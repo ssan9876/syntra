@@ -528,8 +528,19 @@ accounts never belong in `Service Accounts` or `Workstations`. The fix:
 
 **A person goes into their unit's OU only once they have a unit.** A person
 with no org unit keeps the account profile's container (`OU=Users,OU=Staff`).
-Set **Org unit** on the person, and the next run moves their account into
-`OU=IT,…`. With a unit renamed or moved later, Syntra moves the OU itself
+To move an existing account into a department:
+
+1. **Users → People → the person → Edit.** **Org unit** shows
+   *None — placed by the account profile*. Pick `IT`, then **Save**.
+2. On the target, **Run now**, and open the run. It proposes a single
+   `update_account`, whose container changes from `OU=Users,OU=Staff,…` to
+   `OU=IT,OU=Users,OU=Staff,…` with no attribute changes. The **Directory
+   structure** panel lists it under *Accounts changing OU*.
+3. **Apply 1 action.** Syntra moves the object with an LDAP modifyDN, so the
+   account keeps its objectGUID, groups and password.
+4. In ADUC the account now sits in `OU=IT`. An ADUC window that was already
+   open needs **Action → Refresh** on the OU. Pressing **F5** inside a
+   browser console such as noVNC reloads the browser tab instead of ADUC. With a unit renamed or moved later, Syntra moves the OU itself
 (an LDAP rename), with every account in it, and holds that run for a person
 to confirm.
 
@@ -655,7 +666,7 @@ it before blaming the connector.
 | UPN suffixes | `example.local` only | `example.com` added |
 | Business rule | none | *All active staff* → an account |
 | Org units | none | `IT`, `Sales`, `Finance`, `HR`, mirrored as `OU=<unit>,OU=Users,OU=Staff`. The accidental copy of the AD tree under `OU=Users` was removed by hand |
-| First account | none | `jdoe` (renamed from `jane.doe`) in `OU=Users,OU=Staff`, UPN and mail `jdoe@example.com` |
+| First account | none | `jdoe` (renamed from `jane.doe`) in `OU=IT,OU=Users,OU=Staff` (org unit IT), UPN and mail `jdoe@example.com` |
 
 The domain at the end:
 
@@ -663,10 +674,10 @@ The domain at the end:
 DC=example,DC=local                     UPN suffixes: example.com
 ├── OU=Domain Controllers
 ├── OU=Staff
-│   ├── OU=Users                        ← base DN; jdoe lives here
+│   ├── OU=Users                        ← base DN; people with no org unit
 │   │   ├── OU=Finance                  ← mirrored org units
 │   │   ├── OU=HR
-│   │   ├── OU=IT
+│   │   ├── OU=IT                       ← jdoe (org unit IT)
 │   │   └── OU=Sales
 │   └── OU=Groups                       ← entitlement search base
 ├── OU=Leavers                          ← archive container
