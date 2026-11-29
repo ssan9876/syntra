@@ -4,7 +4,23 @@ A real setup, start to finish, with every command and every screen. It starts
 where many people start: an Active Directory target saved in Syntra, and
 **Test connection** answering only `Error: read ECONNRESET`. It ends with a
 verified LDAPS connection, a service account that holds no admin rights, an
-account profile, a business rule, and a checklist for the first run.
+account profile, a business rule, department OUs, logon names that match
+email addresses, and Syntra passwords that become AD passwords.
+
+**In order, what this page does:**
+
+| § | Step | Where |
+|---|---|---|
+| 2 | Find out why the connection resets | Syntra host (read-only) |
+| 3–4 | Get to the DC and inventory it | DC (read-only) |
+| 5 | Export the CA and make Syntra trust it | DC, then Syntra host |
+| 6 | Create the OUs, move and delegate the service account | DC |
+| 7 | Point the target at the new layout and test | Syntra |
+| 8 | Remove the service account from Administrators and retest | DC, Syntra |
+| 9–10 | Account profile and business rule | Syntra |
+| 11 | The first run | Syntra |
+| 12 | Department OUs, and cleaning up a mis-mirrored tree | Syntra, DC |
+| 13 | Logon names, UPN, mail, rename, password sync | DC, Syntra |
 
 The two task guides give the short version:
 [Prepare Active Directory for Syntra](prepare-active-directory.md) and
@@ -488,14 +504,27 @@ accounts never belong in `Service Accounts` or `Workstations`. The fix:
    step 1, or the next run recreates them. Check the branch is empty, then
    remove it in one go:
 
+    Open an elevated PowerShell on the DC (**Start → type `powershell` →
+    Run as Administrator**). Look first:
+
     ```powershell
     $b = "OU=Staff,OU=Users,OU=Staff,DC=example,DC=local"
-    Get-ADObject -SearchBase $b -Filter "objectClass -ne 'organizationalUnit'"   # expect nothing
+    Get-ADObject -SearchBase $b -Filter * | Format-Table Name, ObjectClass -AutoSize
+    ```
+
+    Every row should be an `organizationalUnit`: here, `Staff`,
+    `Service Accounts`, `Users` and `Workstations`. Stop if a `user`,
+    `computer` or `group` shows up, and move it out first. Then remove the
+    branch and check what's left:
+
+    ```powershell
     Remove-ADOrganizationalUnit $b -Recursive -Confirm:$false
+    (Get-ADOrganizationalUnit -Filter *).DistinguishedName
     ```
 
     OUs created by Syntra aren't protected from accidental deletion, so this
-    needs no extra step.
+    needs no extra step. An **Active Directory Users and Computers** window
+    that was already open keeps showing the old OUs until you press **F5**.
 
 **A person goes into their unit's OU only once they have a unit.** A person
 with no org unit keeps the account profile's container (`OU=Users,OU=Staff`).
@@ -533,7 +562,13 @@ match the email address.
     ```
 
     AD accepts the UPN without this, but leaving the suffix out of the list
-    is confusing for anyone using ADUC later.
+    is confusing for anyone using ADUC later. Check the list with
+    `(Get-ADForest).UPNSuffixes`, not with ADUC: ADUC shows `@example.com` in
+    an account's drop-down whenever that account already uses it, even when
+    the forest list is empty. In this walkthrough the list was empty, and
+    after the command it held `example.com`. The UI route is **Active
+    Directory Domains and Trusts → right-click the top node → Properties →
+    UPN Suffixes**.
 
 2. **Account profile**:
 
@@ -587,6 +622,11 @@ to their AD account *first* and only then saves its own copy:
   reset.
 - **The bind account needs Reset Password** on the users. Full control on
   `OU=Staff` (section 6) includes it.
+- **"User must change password at next logon" starts ticked.** The profile's
+  **Require a new password at first sign-in** sets it when Syntra creates the
+  account. The person's first password change in Syntra (under **Security**)
+  writes the new password with that box cleared, so after that one change
+  their Syntra and AD passwords are the same and nothing more is asked.
 
 Every write is audited as `auth.password_synced` or
 `auth.password_sync_failed`, never with the password.
@@ -614,7 +654,25 @@ it before blaming the connector.
 | Password sync | off | on: a password set in Syntra becomes the AD password |
 | UPN suffixes | `example.local` only | `example.com` added |
 | Business rule | none | *All active staff* → an account |
-| Org units | none | `IT`, `Sales`, `Finance`, `HR`, mirrored as `OU=<unit>,OU=Users,OU=Staff` |
+| Org units | none | `IT`, `Sales`, `Finance`, `HR`, mirrored as `OU=<unit>,OU=Users,OU=Staff`. The accidental copy of the AD tree under `OU=Users` was removed by hand |
+| First account | none | `jdoe` (renamed from `jane.doe`) in `OU=Users,OU=Staff`, UPN and mail `jdoe@example.com` |
+
+The domain at the end:
+
+```
+DC=example,DC=local                     UPN suffixes: example.com
+├── OU=Domain Controllers
+├── OU=Staff
+│   ├── OU=Users                        ← base DN; jdoe lives here
+│   │   ├── OU=Finance                  ← mirrored org units
+│   │   ├── OU=HR
+│   │   ├── OU=IT
+│   │   └── OU=Sales
+│   └── OU=Groups                       ← entitlement search base
+├── OU=Leavers                          ← archive container
+└── OU=Service Accounts
+    └── svc-syntra                      ← no groups; full control on OU=Staff and OU=Leavers
+```
 
 ## Undoing it
 
@@ -629,3 +687,13 @@ it before blaming the connector.
   delete. An OU with accounts in it can't be deleted until it's empty.
 - **Profile and rule:** **Delete** on the rule. Edit the profile back. A
   target without a profile simply refuses to run.
+- **Password sync:** untick **Sync passwords from Syntra** and **Save**.
+  Passwords already written to AD stay as they are.
+- **Renames:** untick **Rename an account when the person's name changes**.
+  A rename already applied isn't reversed. Rename back with a new template
+  and another confirmed run.
+- **UPN suffix:**
+  `Set-ADForest -Identity example.local -UPNSuffixes @{Remove = 'example.com'}`.
+  Accounts that use it keep their UPN.
+- **Org-unit mirroring:** untick **Mirror org units as OUs**. Syntra never
+  deletes the OUs it created; remove empty ones by hand as in section 12.
