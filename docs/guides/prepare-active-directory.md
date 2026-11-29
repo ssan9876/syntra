@@ -4,6 +4,9 @@ The domain side of an Active Directory target: the OUs Syntra writes to, the
 service account it binds as, the rights that account needs, and the
 certificate that lets the domain controller serve LDAPS. Do this first, then
 [provision accounts into Active Directory](provision-active-directory.md).
+For both done end to end on a real domain, with the diagnosis and every
+screen, see the
+[walkthrough](active-directory-walkthrough.md).
 
 **You need:**
 

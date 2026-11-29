@@ -80,6 +80,7 @@ nav:
       - Add SSO to an application: guides/sso-from-catalog.md
       - Prepare Active Directory: guides/prepare-active-directory.md
       - Provision into Active Directory: guides/provision-active-directory.md
+      - "Walkthrough: a working AD target": guides/active-directory-walkthrough.md
       - Switch Mattermost users to SAML: guides/mattermost-saml.md
       - Leave one person out of a target: guides/leave-person-out.md
       - Run your first access review: guides/first-access-review.md
