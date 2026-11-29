@@ -2669,7 +2669,10 @@ its error message. Directory and target configuration itself is in
   than waiting for auto-enrolment). Installing a CA changes the forest and is
   not casually reversible; decide deliberately. Connect by the DC's
   **hostname**, not its address: the certificate is issued to the name, and
-  verification fails against an IP.
+  verification fails against an IP. A DC without a certificate still accepts
+  connections on 636 and then resets the handshake, so the error is
+  `read ECONNRESET`, not anything about certificates. Step by step:
+  [Prepare Active Directory for Syntra](guides/prepare-active-directory.md).
 - **Node ignores the system CA store.** `update-ca-certificates` satisfies
   `openssl` and `curl` and does nothing for Node, which carries its own
   bundled list. LDAPS fails with *unable to verify the first certificate*

@@ -1014,7 +1014,7 @@ back to the rules on the next run, through the guard like any other change.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `url` | required | `ldaps://dc.example.local:636`, or `ldap://…` with StartTLS. The hostname the certificate names. |
+| `url` | required | `ldaps://dc.example.local:636`, or `ldap://…:389` with StartTLS. The hostname the certificate names, with no DN after it. `ldaps://` to port 389 is reset (`read ECONNRESET`), as is any TLS connection to a DC without a certificate: see [Prepare Active Directory](guides/prepare-active-directory.md#4-give-the-domain-controller-a-certificate). |
 | `tlsMode` | required | `ldaps` or `starttls`; it has to agree with the URL's scheme. `plain` does not exist here: Active Directory refuses a password write over an unencrypted connection. |
 | `rejectUnauthorized` | `true` | Verify the server certificate. Trust a private CA with `NODE_EXTRA_CA_CERTS` rather than turning this off. |
 | `bindDn` | required | The service account. |
