@@ -444,6 +444,66 @@ No schedule is set, so runs happen only when you click **Run now**. Add a
 cron schedule under **Schedule and enforcement** once the previews look
 right.
 
+## 12. Org units as OUs, and the trap in a blank root
+
+**Mirror org units as OUs** (target page, **Org units**) gives each Syntra
+org unit an OU in AD. Each person's account then goes into their unit's OU
+instead of the account profile's container. Two things about it aren't
+obvious.
+
+**A blank Org-unit root means the base DN**, and the root can never sit
+above the base DN. Here, the mirror root is therefore
+`OU=Users,OU=Staff,DC=example,DC=local`, and every mirrored OU lands under
+`OU=Users`.
+
+**Org units describe your organisation, not your AD tree.** In this
+walkthrough the first attempt created org units that copied the AD layout:
+`Staff`, with `Users`, `Service Accounts` and `Workstations` under it. The
+first applied run faithfully built that copy *under the root*:
+
+```
+OU=Users,OU=Staff,DC=example,DC=local        ← mirror root (blank = base DN)
+└── OU=Staff                                 ← org unit "Staff"
+    ├── OU=Users                             ← org unit "Users"
+    ├── OU=Service Accounts
+    └── OU=Workstations
+```
+
+That's what mirroring is designed to do, just not what was meant. People's
+accounts never belong in `Service Accounts` or `Workstations`. The fix:
+
+1. **Delete the four org units** (**Org units → the unit → Delete**, then
+   type its name), children first. An org unit with no people in it deletes
+   cleanly.
+2. **Create the departments as top-level units**: **New org unit** with
+   **Parent** left at *No parent — top level*. Here that's `IT`, `Sales`,
+   `Finance` and `HR`.
+3. **Check the preview** on the target's **Org units** section. Each unit
+   shows *Mirrored*, its DN (`OU=IT,OU=Users,OU=Staff,…`) and *the next run
+   creates this OU*.
+4. **Run now**, and open the run. The **Directory structure** panel lists
+   *4 OUs to create, parent first*, and nothing else. **Apply 4 actions.**
+5. **Remove the old OUs by hand.** Syntra never deletes an OU, so the
+   copied tree stays in AD after its org units are gone. Do this only after
+   step 1, or the next run recreates them. Check the branch is empty, then
+   remove it in one go:
+
+    ```powershell
+    $b = "OU=Staff,OU=Users,OU=Staff,DC=example,DC=local"
+    Get-ADObject -SearchBase $b -Filter "objectClass -ne 'organizationalUnit'"   # expect nothing
+    Remove-ADOrganizationalUnit $b -Recursive -Confirm:$false
+    ```
+
+    OUs created by Syntra aren't protected from accidental deletion, so this
+    needs no extra step.
+
+**A person goes into their unit's OU only once they have a unit.** A person
+with no org unit keeps the account profile's container (`OU=Users,OU=Staff`).
+Set **Org unit** on the person, and the next run moves their account into
+`OU=IT,…`. With a unit renamed or moved later, Syntra moves the OU itself
+(an LDAP rename), with every account in it, and holds that run for a person
+to confirm.
+
 ## What changed, in one table
 
 | Where | Before | After |
@@ -456,6 +516,7 @@ right.
 | Target archive | `OU=Leavers,OU=Staff,…` (didn't exist) | `OU=Leavers,DC=example,DC=local` |
 | Account profile | none | `jane.doe` in `OU=Users,OU=Staff`, 5 attributes, vault-only password |
 | Business rule | none | *All active staff* → an account |
+| Org units | none | `IT`, `Sales`, `Finance`, `HR`, mirrored as `OU=<unit>,OU=Users,OU=Staff` |
 
 ## Undoing it
 
