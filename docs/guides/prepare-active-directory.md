@@ -235,15 +235,27 @@ nothing for Syntra. Hand Node the CA certificate with `NODE_EXTRA_CA_CERTS`.
 Never turn off **Verify the directory server's TLS certificate** to get past
 this.
 
-Export the CA certificate as PEM, on the CA:
+Export the CA certificate as PEM, on any domain controller. Every domain
+member has it in its Trusted Root store:
 
 ```powershell
-certutil -ca.cert C:\corp-ca.cer
+$ca = Get-ChildItem Cert:\LocalMachine\Root |
+  Where-Object Subject -like "CN=Corp Root CA*" | Select-Object -First 1
+$ca.Thumbprint                                     # note this
+[IO.File]::WriteAllBytes("C:\corp-ca.cer", $ca.RawData)
 certutil -encode C:\corp-ca.cer C:\corp-ca.pem
 ```
 
-The file holds only the public certificate, with no private key. Copy it to
-the Syntra host.
+`RawData` is the public certificate only, with no private key. Don't use
+`certutil -ca.cert` from PowerShell: PowerShell splits `-ca.cert` into two
+arguments, and the command quietly writes nothing.
+
+Copy the PEM to the Syntra host and check that it's the same certificate. The
+SHA-1 fingerprint must match the thumbprint above:
+
+```bash
+openssl x509 -in corp-ca.pem -noout -subject -fingerprint -sha1
+```
 
 ### Docker Compose (Quickstart, Proxmox LXC, Unraid)
 
@@ -339,6 +351,16 @@ an account. The group one clears once `OU=Groups` holds a group.
 | `… data 532` / `data 773` / `data 533` / `data 775` | Bind password expired / must be changed / account disabled / locked out | Fix the account in AD |
 | `INSUFF_ACCESS_RIGHTS`, or *N of 4 write rights not confirmed: … (denied)* | The delegation is missing or on the wrong OU | [Step 3](#3-delegate-rights); check with `Get-Acl` |
 | `0000052D` on a create | The initial password does not meet the domain password policy | Raise **Length** under the account profile's **Initial password** |
+| *a saved credential can only be reused by a target of the same type and transport* | You changed the URL, transport or certificate check and tested before saving. The stored bind password is never sent to a server the target isn't saved with. | **Save** first, then **Test connection**, or type the **Bind password** again |
+
+If you move the service account to another OU, its DN changes. Update
+**Bind DN** on the target, or every bind fails with `data 52e`.
+
+If the service account was ever in a protected group (Administrators, Domain
+Admins, Account Operators and similar), removing it leaves `adminCount=1` and
+inheritance switched off on the account. That doesn't affect Syntra, but you
+can tidy it with `Set-ADUser svc-syntra -Clear adminCount` and by re-enabling
+inheritance on the account's **Security → Advanced** page.
 
 Other pitfalls of a real domain, such as DNS resolvers, proxies, write-back
 and leavers, are in
