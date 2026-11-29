@@ -504,6 +504,102 @@ Set **Org unit** on the person, and the next run moves their account into
 (an LDAP rename), with every account in it, and holds that run for a person
 to confirm.
 
+## 13. Logon names, UPN, mail and passwords
+
+After the first account was created, AD Users and Computers showed
+**User logon name (pre-Windows 2000)** filled in as `jane.doe`, and
+**User logon name** empty. They are two different attributes:
+
+| ADUC field | Attribute | Comes from |
+|---|---|---|
+| User logon name (pre-Windows 2000) | `sAMAccountName` | the profile's **Account name template** |
+| User logon name | `userPrincipalName` (UPN) | a `userPrincipalName` row under **Attributes**, if there is one |
+
+**The UPN was empty because the profile didn't set one, on purpose.**
+Syntra writes an address (`userPrincipalName`, `mail`, `proxyAddresses`)
+only in an email domain verified under **Settings → Domains**, which needs a
+public DNS TXT record. A `.local` domain can never be verified, so a UPN of
+`jane.doe@example.local` would make the person *unprocessable* on this
+target. Once the public domain `example.com` was verified, the UPN could
+match the email address.
+
+### Change the naming and add the UPN and mail
+
+1. **On the DC**, add the public domain as a UPN suffix, so it appears in
+   ADUC's drop-down and is recognised throughout the domain:
+
+    ```powershell
+    Set-ADForest -Identity example.local -UPNSuffixes @{Add = 'example.com'}
+    ```
+
+    AD accepts the UPN without this, but leaving the suffix out of the list
+    is confusing for anyone using ADUC later.
+
+2. **Account profile**:
+
+    | Field | Value | Result for Jane Doe, jdoe@example.com |
+    |---|---|---|
+    | Account name template | `%person.givenName.initial%%person.familyName%` | `jdoe` |
+    | Attribute `userPrincipalName` | `%person.businessEmail%` | `jdoe@example.com` |
+    | Attribute `mail` | `%person.businessEmail%` | `jdoe@example.com` |
+
+    Templates take `.first` (the first word of a value) and `.initial` (its
+    first character) as modifiers. Account names come out lowercase.
+    **Preview** the person before saving: it shows every attribute exactly as
+    it will be written.
+
+3. **Renaming an existing account.** A new template names *new* accounts.
+   An existing account is renamed only when **Rename an account when the
+   person's name changes** (target page, **Lifecycle timings**) is on. Then
+   the run proposes `rename_account`, which always needs confirmation unless
+   **Apply renames automatically** is on. A rename changes both
+   `sAMAccountName` and the object's CN (`CN=jane.doe` → `CN=jdoe`). It
+   breaks cached logons and profile paths on machines the person has already
+   used, so settle the naming pattern before many accounts exist.
+
+4. **Run now.** The run proposed exactly two actions: `update_account`
+   (adding `sn`, `title`, `department`, `userPrincipalName`, `mail`) and
+   `rename_account` (`jane.doe` → `jdoe`, *Needs confirmation*). Tick
+   **Apply the actions that need confirmation**, then **Apply 2 actions**.
+
+### Make the Syntra password the AD password
+
+**Sync passwords from Syntra** (target page) is off by default. With it on,
+every time a person's Syntra password is set, Syntra writes the same password
+to their AD account *first* and only then saves its own copy:
+
+| Where the password is set | Must change it at next AD sign-in |
+|---|---|
+| The person changes it under **Security** | no |
+| Forgot-password reset | no |
+| Renewal of an expired password at sign-in | no |
+| An administrator's **Set password** | yes |
+
+- **It needs a linked login.** The person must have a Syntra login linked
+  to their person record (`User.personId`). An admin login with no person
+  (`admin@…`) has no AD account to write to.
+- **It only works from now on.** Syntra stores only a hash, so a password
+  set before the switch was on can't be copied. Each person has to set
+  their password once more in Syntra.
+- **The domain's policy wins.** AD's complexity and history rules apply. If
+  AD refuses the password, nothing changes anywhere and the person is told
+  why. Minimum password age doesn't apply, because Syntra writes it as a
+  reset.
+- **The bind account needs Reset Password** on the users. Full control on
+  `OU=Staff` (section 6) includes it.
+
+Every write is audited as `auth.password_synced` or
+`auth.password_sync_failed`, never with the password.
+
+### One more lesson: the last Save wins
+
+The account profile was briefly saved with only two attributes and a stray
+character in the fallback container. A second browser tab still held a
+half-filled copy of the form, and its **Save profile** went in after the
+complete one. The first account was created from that version. If a run
+writes fewer attributes than you expect, reload the profile page and check
+it before blaming the connector.
+
 ## What changed, in one table
 
 | Where | Before | After |
@@ -514,7 +610,9 @@ to confirm.
 | Syntra host | trusted public CAs only | trusts `example-DC-01-CA` via `NODE_EXTRA_CA_CERTS` in the compose override |
 | Target URL | `ldaps://example.local:389/DC=…` | `ldaps://DC-01.example.local:636` |
 | Target archive | `OU=Leavers,OU=Staff,…` (didn't exist) | `OU=Leavers,DC=example,DC=local` |
-| Account profile | none | `jane.doe` in `OU=Users,OU=Staff`, 5 attributes, vault-only password |
+| Account profile | none | `jdoe`-style names in `OU=Users,OU=Staff`, 7 attributes including UPN and mail, vault-only initial password |
+| Password sync | off | on: a password set in Syntra becomes the AD password |
+| UPN suffixes | `example.local` only | `example.com` added |
 | Business rule | none | *All active staff* → an account |
 | Org units | none | `IT`, `Sales`, `Finance`, `HR`, mirrored as `OU=<unit>,OU=Users,OU=Staff` |
 
