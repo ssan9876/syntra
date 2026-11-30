@@ -4,11 +4,13 @@ Syntra creates, updates, disables and archives AD accounts for people who
 have a contract. You set up a target, an account profile and a business rule,
 preview the first run, and apply it.
 
-**You need:**
+**You need** the domain prepared as in
+[Prepare Active Directory for Syntra](prepare-active-directory.md):
 
 - A domain controller reachable over LDAPS (port 636) or StartTLS, with a
-  certificate issued to its hostname. Node does not read the system CA store:
-  set `NODE_EXTRA_CA_CERTS` to your CA's PEM if the CA is private.
+  certificate issued to its hostname, and Syntra trusting the CA that issued
+  it (`NODE_EXTRA_CA_CERTS`). Without the certificate, **Test connection**
+  fails with `read ECONNRESET`.
 - An OU for Syntra's accounts, an archive OU outside every directory source's
   search base, and a service account with full control over both:
 
@@ -31,7 +33,7 @@ preview the first run, and apply it.
     | URL | `ldaps://dc01.corp.example.com:636` |
     | Transport | LDAPS |
     | Verify the directory server's TLS certificate | on |
-    | Bind DN | `CN=svc-syntra,OU=Syntra,DC=corp,DC=example,DC=com` |
+    | Bind DN | `CN=svc-syntra,OU=Service Accounts,DC=corp,DC=example,DC=com` |
     | Bind password | the service account's password |
     | Base DN | `OU=Users,OU=Syntra,DC=corp,DC=example,DC=com` |
     | Entitlement search base | `OU=Groups,OU=Syntra,DC=corp,DC=example,DC=com` |
@@ -40,6 +42,8 @@ preview the first run, and apply it.
 4. Leave **Apply scheduled runs automatically** off.
 5. **Test connection**. It reports what it can see and which of the four write
    rights it could confirm. Fix anything it reports, then **Create target**.
+   Error messages and their fixes are under
+   [Troubleshooting](prepare-active-directory.md#troubleshooting).
 
 ## 2. Set the account profile
 
