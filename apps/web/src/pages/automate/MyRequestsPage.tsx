@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Alert, buttonClasses, Empty, Panel, SkeletonRows, StateBadge } from '@syntra/ui';
+import { Alert, buttonClasses, Empty, Pager, Panel, SkeletonRows, StateBadge } from '@syntra/ui';
 import { AppShell } from '../../components/AppShell.js';
 import { useApiResource } from '../../session/use-api-resource.js';
 import { REQUEST_LABEL, REQUEST_STATE, when } from './status.js';
@@ -13,8 +14,9 @@ interface RequestRow {
 }
 
 export function MyRequestsPage() {
-  const { data, error } = useApiResource<{ requests: RequestRow[] }>(
-    '/api/portal/automate/requests',
+  const [page, setPage] = useState(1);
+  const { data, error } = useApiResource<{ requests: RequestRow[]; total?: number; pageSize?: number }>(
+    `/api/portal/automate/requests?page=${page}`,
   );
 
   return (
@@ -66,6 +68,9 @@ export function MyRequestsPage() {
               </ul>
             )}
           </Panel>
+          {data && (data.total ?? 0) > (data.pageSize ?? Infinity) && (
+            <Pager page={page} pageSize={data.pageSize!} total={data.total!} onPage={setPage} />
+          )}
         </div>
       </div>
     </AppShell>

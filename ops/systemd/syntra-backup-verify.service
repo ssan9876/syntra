@@ -26,3 +26,12 @@ Type=oneshot
 ExecStart=/opt/syntra/bin/syntra-backup verify latest
 User=root
 TimeoutStartSec=60min
+
+# Restores through `docker exec` into a scratch database; writes nothing on
+# the host but temporary files. See syntra-backup.service for a backup
+# directory elsewhere.
+ProtectSystem=strict
+ReadWritePaths=-/opt/syntra/backups
+ProtectHome=read-only
+PrivateTmp=true
+NoNewPrivileges=true

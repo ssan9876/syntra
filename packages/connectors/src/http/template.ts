@@ -214,8 +214,23 @@ export function renderPath(template: string, vars: TemplateVars): string {
   return template.replace(PLACEHOLDER, (_match, name: string) => {
     const value = lookup(name, vars, 'url');
     if (value === MISSING) throw new MissingTemplateValueError(name);
-    return encodeURIComponent(Array.isArray(value) ? value.join(',') : String(value));
+    const encoded = encodeURIComponent(Array.isArray(value) ? value.join(',') : String(value));
+    // `encodeURIComponent` leaves `.` alone, and `new URL` collapses a `.` or
+    // `..` segment: `/users/{{anchor}}/disable` with an anchor of `..` is
+    // `/disable`. The encoded forms are refused too, as URL parsers read them
+    // as dots.
+    if (DOT_SEGMENT.test(encoded)) throw new DotSegmentValueError(name);
+    return encoded;
   });
+}
+
+const DOT_SEGMENT = /^(?:\.|%2e){1,2}$/i;
+
+export class DotSegmentValueError extends Error {
+  constructor(readonly placeholder: string) {
+    super(`Request path value for {{${placeholder}}} is "." or "..", which would change the path.`);
+    this.name = 'DotSegmentValueError';
+  }
 }
 
 /**

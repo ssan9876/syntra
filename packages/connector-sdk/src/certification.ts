@@ -1,6 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { ConnectorClient, ConnectorServiceError, type FetchLike, type ReadBack } from './client.js';
-import { HEADERS, PROTOCOL_VERSION, type WriteOperationOf, type WriteResultBody } from './protocol.js';
+import {
+  HEADERS,
+  PROTOCOL_VERSION,
+  type Account,
+  type DescribeResponse,
+  type WriteOperation,
+  type WriteOperationOf,
+  type WriteResultBody,
+} from './protocol.js';
 import { signRequest } from './signing.js';
 import { trimTrailingSlashes } from './url.js';
 
@@ -82,6 +90,22 @@ export async function runLifecycleCertification<R extends ReadBackShape>(
 ): Promise<CertificationReport> {
   const checks: string[] = [];
 
+  // A write reports an operational failure as a result. Syntra records a
+  // thrown write as failed and does not retry it, so a throw fails here.
+  const write = async (
+    operation: Parameters<CertificationSubject<R>['write']>[0],
+    what: string,
+  ): Promise<WriteResultShape> => {
+    try {
+      return await subject.write(operation);
+    } catch (cause) {
+      throw new Error(
+        `${what} threw instead of returning a result: ${cause instanceof Error ? cause.message : String(cause)}`,
+        { cause },
+      );
+    }
+  };
+
   const observeComplete = async (anchor: string, operation: string): Promise<R> => {
     const observed = await subject.readBack(anchor);
     if (!observed.complete) throw new Error(`${operation} produced an incomplete read-back`);
@@ -114,12 +138,12 @@ export async function runLifecycleCertification<R extends ReadBackShape>(
   }
   checks.push('container-placement');
 
-  const created = await subject.write(scenario.create);
+  const created = await write(scenario.create, 'create');
   const anchor = requireSuccess(created, 'create');
   if (!anchor) throw new Error('create succeeded without returning an anchor');
   checks.push('create');
 
-  const retried = await subject.write(scenario.create);
+  const retried = await write(scenario.create, 'idempotent create retry');
   const retryAnchor = requireSuccess(retried, 'idempotent create retry');
   if (retryAnchor !== anchor) {
     throw new Error(`idempotent create retry returned ${retryAnchor ?? 'no anchor'} instead of ${anchor}`);
@@ -135,20 +159,20 @@ export async function runLifecycleCertification<R extends ReadBackShape>(
 
   if (scenario.update) {
     const operation = scenario.update(anchor);
-    requireSuccess(await subject.write(operation), 'update');
-    requireSuccess(await subject.write(operation), 'idempotent update retry');
+    requireSuccess(await write(operation, 'update'), 'update');
+    requireSuccess(await write(operation, 'idempotent update retry'), 'idempotent update retry');
     observed = await observeComplete(anchor, 'update');
     scenario.assertUpdated?.(observed);
     checks.push('update', 'idempotent-update', 'update-read-back');
   }
 
   if (scenario.entitlement) {
-    requireSuccess(await subject.write(scenario.entitlement.grant(anchor)), 'entitlement grant');
+    requireSuccess(await write(scenario.entitlement.grant(anchor), 'entitlement grant'), 'entitlement grant');
     observed = await observeComplete(anchor, 'entitlement grant');
     if (!observed.entitlementIds.includes(scenario.entitlement.id)) {
       throw new Error('granted entitlement was absent from read-back');
     }
-    requireSuccess(await subject.write(scenario.entitlement.revoke(anchor)), 'entitlement revoke');
+    requireSuccess(await write(scenario.entitlement.revoke(anchor), 'entitlement revoke'), 'entitlement revoke');
     observed = await observeComplete(anchor, 'entitlement revoke');
     if (observed.entitlementIds.includes(scenario.entitlement.id)) {
       throw new Error('revoked entitlement remained in read-back');
@@ -158,25 +182,30 @@ export async function runLifecycleCertification<R extends ReadBackShape>(
 
   if (scenario.disable) {
     const operation = scenario.disable(anchor);
-    requireSuccess(await subject.write(operation), 'disable');
-    requireSuccess(await subject.write(operation), 'idempotent disable retry');
+    requireSuccess(await write(operation, 'disable'), 'disable');
+    requireSuccess(await write(operation, 'idempotent disable retry'), 'idempotent disable retry');
     observed = await observeComplete(anchor, 'disable');
     if (observed.enabled !== false) throw new Error('disabled account read back as enabled');
     checks.push('disable', 'idempotent-disable', 'disable-read-back');
   }
 
-  const missing = await subject.write({
-    op: 'disable_account',
-    actionId: `${scenario.create.actionId}-missing`,
-    anchor: scenario.missingAnchor,
-    reason: 'connector certification missing-object probe',
-  });
+  const missing = await write(
+    {
+      op: 'disable_account',
+      actionId: `${scenario.create.actionId}-missing`,
+      anchor: scenario.missingAnchor,
+      reason: 'connector certification missing-object probe',
+    },
+    'missing-object probe',
+  );
   if (missing.ok || missing.failure !== 'not_found') {
     throw new Error(
       `missing object was classified as ${missing.ok ? 'success' : (missing.failure ?? 'unclassified')}`,
     );
   }
   checks.push('missing-object');
+  // Every write above returned rather than threw.
+  checks.push('write-never-throws');
 
   return { name: scenario.name, anchor, checks };
 }
@@ -189,10 +218,19 @@ export interface ServiceCertificationOptions extends Omit<LifecycleScenario<Read
   /** The shared secret it was started with. */
   secret: string;
   name?: string;
+  /**
+   * The login to rename the account to. Required when the service declares
+   * `rename_account`, which is then certified.
+   */
+  renameTo?: string;
   timeoutMs?: number;
   pageSize?: number;
   fetch?: FetchLike;
 }
+
+/** The page size the paging check walks with, and how many pages it allows. */
+const PAGING_PAGE_SIZE = 1;
+const MAX_PAGING_PAGES = 10_000;
 
 /**
  * Certifies a running connector service: the protocol checks first (a wrong
@@ -260,6 +298,11 @@ export async function certifyConnectorService(options: ServiceCertificationOptio
     401,
     'a request signed an hour ago was not refused',
   );
+  expect(
+    await raw('test', signedHeaders('test', '{}', { now: Date.now() + 3_600_000 })),
+    401,
+    'a request signed an hour ahead was not refused',
+  );
   const replayed = signedHeaders('test', '{}');
   expect(await raw('test', replayed), 200, 'a correctly signed request was refused');
   expect(await raw('test', replayed), 401, 'a replayed request was not refused');
@@ -304,5 +347,146 @@ export async function certifyConnectorService(options: ServiceCertificationOptio
     },
     { ...options, name: options.name ?? described.connector.name },
   );
-  return { ...lifecycle, checks: [...protocolChecks, ...lifecycle.checks] };
+
+  const after = await certifyBeyondLifecycle(client, described, options, lifecycle.anchor);
+  return { ...lifecycle, checks: [...protocolChecks, ...lifecycle.checks, ...after] };
+}
+
+/**
+ * The checks only a service gets: a taken login, paging, membership reads,
+ * and every optional write the service declares.
+ */
+async function certifyBeyondLifecycle(
+  client: ConnectorClient,
+  described: DescribeResponse,
+  options: ServiceCertificationOptions,
+  anchor: string,
+): Promise<string[]> {
+  const checks: string[] = [];
+  const declared = new Set(described.capabilities.operations);
+  const actionId = (suffix: string) => `${options.create.actionId}-${suffix}`;
+  const succeed = async (operation: WriteOperation, what: string) => {
+    const result = await client.write(operation);
+    if (!result.ok) throw new Error(`${what} failed certification: ${result.failure}: ${result.message}`);
+  };
+  const read = async (what: string): Promise<ReadBack> => {
+    const observed = await client.readBack(anchor);
+    if (!observed.complete || !observed.account) throw new Error(`${what} produced an incomplete read-back`);
+    return observed;
+  };
+
+  // The same login under another action is somebody else's account.
+  const taken = await client.write({ ...options.create, actionId: actionId('other') });
+  if (taken.ok || taken.failure !== 'conflict') {
+    throw new Error(
+      `a create of ${options.create.correlationKey} under another actionId was answered ` +
+        `${taken.ok ? 'ok' : taken.failure}, expected conflict`,
+    );
+  }
+  checks.push('create-conflict');
+
+  const accounts = await walk('accounts.list', async (cursor) => {
+    const page = await client.call('accounts.list', { cursor, pageSize: PAGING_PAGE_SIZE });
+    return { ids: page.accounts.map((a) => a.anchor), nextCursor: page.nextCursor };
+  });
+  if (!accounts.has(anchor)) throw new Error(`accounts.list paged ${PAGING_PAGE_SIZE} at a time never returned ${anchor}`);
+  if (described.capabilities.entitlements) {
+    const entitlements = await walk('entitlements.list', async (cursor) => {
+      const page = await client.call('entitlements.list', { cursor, pageSize: PAGING_PAGE_SIZE });
+      return { ids: page.entitlements.map((e) => e.id), nextCursor: page.nextCursor };
+    });
+    if (options.entitlement && !entitlements.has(options.entitlement.id)) {
+      throw new Error(`entitlements.list paged ${PAGING_PAGE_SIZE} at a time never returned ${options.entitlement.id}`);
+    }
+  }
+  checks.push('paging');
+
+  if (options.entitlement && described.capabilities.entitlements) {
+    const { id } = options.entitlement;
+    await succeed({ ...options.entitlement.grant(anchor), actionId: actionId('members-grant') }, 'entitlement grant');
+    if (!(await client.entitlementMembers(id)).includes(anchor)) {
+      throw new Error(`entitlements.members for ${id} left out ${anchor} after a grant`);
+    }
+    await succeed({ ...options.entitlement.revoke(anchor), actionId: actionId('members-revoke') }, 'entitlement revoke');
+    if ((await client.entitlementMembers(id)).includes(anchor)) {
+      throw new Error(`entitlements.members for ${id} still listed ${anchor} after a revoke`);
+    }
+    checks.push('entitlement-members');
+  }
+
+  if (declared.has('enable_account')) {
+    const operation = { op: 'enable_account' as const, actionId: actionId('enable'), anchor };
+    await succeed(operation, 'enable');
+    await succeed(operation, 'idempotent enable retry');
+    if ((await read('enable')).enabled !== true) throw new Error('enabled account read back as disabled');
+    checks.push('enable', 'enable-read-back');
+  }
+
+  if (declared.has('rename_account')) {
+    if (options.renameTo === undefined) {
+      throw new Error('the service declares rename_account: give renameTo, a login the account may be renamed to');
+    }
+    const operation = {
+      op: 'rename_account' as const,
+      actionId: actionId('rename'),
+      anchor,
+      correlationKey: options.renameTo,
+    };
+    await succeed(operation, 'rename');
+    await succeed(operation, 'idempotent rename retry');
+    const renamed = (await read('rename')).account as Account;
+    if (renamed.correlationKey !== options.renameTo) {
+      throw new Error(`renamed account read back as ${renamed.correlationKey}, expected ${options.renameTo}`);
+    }
+    checks.push('rename', 'rename-read-back');
+  }
+
+  if (declared.has('archive_account')) {
+    const managed = options.entitlement && described.capabilities.entitlements ? options.entitlement : undefined;
+    if (managed) await succeed({ ...managed.grant(anchor), actionId: actionId('archive-grant') }, 'entitlement grant');
+    const operation = {
+      op: 'archive_account' as const,
+      actionId: actionId('archive'),
+      anchor,
+      entitlementDns: managed ? [managed.id] : [],
+    };
+    await succeed(operation, 'archive');
+    await succeed(operation, 'idempotent archive retry');
+    const archived = await read('archive');
+    if (archived.enabled !== false) throw new Error('archived account read back as enabled');
+    if (managed && archived.entitlementIds.includes(managed.id)) {
+      throw new Error(`archived account still holds ${managed.id}`);
+    }
+    checks.push('archive', 'archive-read-back');
+  }
+
+  return checks;
+}
+
+/**
+ * Walks a list to its end. A page larger than asked for, an id seen twice, a
+ * cursor seen twice or a list that does not end fails it.
+ */
+async function walk(
+  method: string,
+  fetchPage: (cursor: string | null) => Promise<{ ids: string[]; nextCursor: string | null }>,
+): Promise<Set<string>> {
+  const seen = new Set<string>();
+  const cursors = new Set<string>();
+  let cursor: string | null = null;
+  for (let pages = 0; pages < MAX_PAGING_PAGES; pages += 1) {
+    const page = await fetchPage(cursor);
+    if (page.ids.length > PAGING_PAGE_SIZE) {
+      throw new Error(`${method} answered ${page.ids.length} items to a request for ${PAGING_PAGE_SIZE}`);
+    }
+    for (const id of page.ids) {
+      if (seen.has(id)) throw new Error(`${method} returned ${id} twice while paging`);
+      seen.add(id);
+    }
+    if (page.nextCursor === null) return seen;
+    if (cursors.has(page.nextCursor)) throw new Error(`${method} returned the cursor ${page.nextCursor} twice`);
+    cursors.add(page.nextCursor);
+    cursor = page.nextCursor;
+  }
+  throw new Error(`${method} did not end within ${MAX_PAGING_PAGES} pages of ${PAGING_PAGE_SIZE}`);
 }

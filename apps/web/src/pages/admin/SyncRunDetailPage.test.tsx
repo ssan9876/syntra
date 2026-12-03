@@ -278,6 +278,26 @@ describe('SyncRunDetailPage', () => {
     });
   });
 
+  it('names what to leave out when the run has more changes than one page', async () => {
+    mockFetch({ run: run({ changeTotal: 301, proposedTotal: 300 }) });
+    renderPage();
+
+    const included = await screen.findAllByRole('checkbox', {
+      name: /apply this .* change/i,
+    });
+    await userEvent.click(included[0]!);
+    expect(screen.getByText('299 of 300 changes selected')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /next/i })).toBeEnabled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    const apply = vi
+      .mocked(globalThis.fetch)
+      .mock.calls.find(([url]) => String(url).includes('/apply'));
+    expect(JSON.parse(String((apply![1] as RequestInit).body))).toEqual({
+      except: ['c1'],
+    });
+  });
+
   it('sends no list at all when the whole run is applied as reviewed', async () => {
     mockFetch();
     renderPage();

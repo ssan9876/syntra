@@ -1,7 +1,7 @@
 import { withTenant } from '@syntra/db';
 import { currentTenant } from '../tenant-context.js';
 import type { MasterKeyProvider } from '../vault/master-key.js';
-import type { Scheduler } from '../jobs/scheduler.js';
+import { LONG_RUNNING_QUEUE, scopeGroup, type Scheduler } from '../jobs/scheduler.js';
 import { enqueueForRow } from '../jobs/enqueue-for-row.js';
 import { applyRun, previewRun } from './run-service.js';
 
@@ -192,7 +192,12 @@ export function registerSyncJobs(
   scheduler: Scheduler,
   provider: MasterKeyProvider,
 ): void {
+  // One job per source at a time: a scheduled and a manual run of the same
+  // source wait for each other. Different sources and tenants run side by side.
   scheduler.register<SyncJobPayload>(SYNC_JOB, (payload) =>
     runSyncJob(provider, payload),
-  );
+  {
+    ...LONG_RUNNING_QUEUE,
+    groupBy: (payload) => scopeGroup(payload.tenantId, payload.sourceId),
+  });
 }

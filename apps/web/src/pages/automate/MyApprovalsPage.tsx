@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Button, Empty, Field, Panel, SkeletonRows, useToast } from '@syntra/ui';
+import { Alert, Button, Empty, Field, Pager, Panel, SkeletonRows, useToast } from '@syntra/ui';
 import { AppShell } from '../../components/AppShell.js';
 import { ApiError, api } from '../../session/api.js';
 import { useApiResource } from '../../session/use-api-resource.js';
@@ -21,9 +21,12 @@ interface Approval {
 }
 
 export function MyApprovalsPage() {
+  const [page, setPage] = useState(1);
   const { data, error, loading, reload } = useApiResource<{
     approvals: Approval[];
-  }>('/api/portal/automate/approvals');
+    total?: number;
+    pageSize?: number;
+  }>(`/api/portal/automate/approvals?page=${page}`);
   const [comments, setComments] = useState<Record<string, string>>({});
   const [shorten, setShorten] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<string | null>(null);
@@ -146,6 +149,9 @@ export function MyApprovalsPage() {
                 </div>
               </Panel>
             ))}
+          {data && (data.total ?? 0) > (data.pageSize ?? Infinity) && (
+            <Pager page={page} pageSize={data.pageSize!} total={data.total!} onPage={setPage} />
+          )}
         </div>
       </div>
     </AppShell>

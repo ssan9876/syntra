@@ -346,6 +346,27 @@ export function assertCredentialShape(type: string, credential: string | undefin
   }
 }
 
+const httpsUrl = z.string().startsWith('https://', 'Use an https:// URL.');
+const serviceUrlOverHttps = z.object({ config: z.object({ baseUrl: httpsUrl }) });
+
+/**
+ * The URL branches of the `target_system_encrypted_transport` CHECK, run on
+ * the parsed config before the write, so an http:// URL is a 400 on
+ * `config.baseUrl` instead of a constraint violation. The connector schemas
+ * accept http:// because a connection test may reach a local service; a saved
+ * target may not. `startsWith` is case-sensitive, like the constraint's LIKE.
+ * Active Directory and Entra ID are held to their transport by their schemas.
+ */
+const ENCRYPTED_TRANSPORT: Partial<Record<string, z.ZodType>> = {
+  scim2: serviceUrlOverHttps,
+  remote: serviceUrlOverHttps,
+  httpJson: z.object({ config: z.object({ document: z.object({ baseUrl: httpsUrl }) }) }),
+};
+
+function assertEncryptedTransport(type: string, config: Record<string, unknown>): void {
+  ENCRYPTED_TRANSPORT[type]?.parse({ config });
+}
+
 /**
  * Validates the ladder before it reaches the database.
  *
@@ -440,6 +461,7 @@ export async function createTarget(
   // against depends on `scalars.type`.
   const scalars = createScalarsSchema.parse(input);
   const config = targetConfigSchemaFor(scalars.type).parse(input.config) as Record<string, unknown>;
+  assertEncryptedTransport(scalars.type, config);
   assertCredentialShape(scalars.type, scalars.bindPassword);
 
   const created = await withTenant(tenantId, async (tx) => {
@@ -569,6 +591,7 @@ export async function updateTarget(
     if (!existing) throw new TargetNotFoundError(targetId);
     const effectiveType = input.type ?? existing.type;
     config = targetConfigSchemaFor(effectiveType).parse(input.config) as Record<string, unknown>;
+    assertEncryptedTransport(effectiveType, config);
   }
   // Every scalar is optional on an update, so the create schema is reused
   // partially rather than restated. `.partial()` keeps the same bounds.

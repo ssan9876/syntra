@@ -1,7 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startFakeGraphServer, type FakeGraphServer } from '../testing/fake-graph-server.js';
 import { entraPasswordReset, entraTargetConnector } from './connector.js';
 import { forgetEntraTokens } from './graph.js';
+import { readRetry } from '../net/retry.js';
 import { entraTargetConfigSchema, entraUserPrincipalName, type EntraTargetConfig } from './config.js';
 import { readBackTarget, type TargetConnector, type TargetReadBack } from '../types.js';
 import { ENTRA_CAPABILITY_MATRIX } from './capabilities.js';
@@ -69,7 +70,15 @@ const collect = async <T>(source: AsyncIterable<T>): Promise<T[]> => {
 const graphRequests = () => server.requests.filter((r) => r.url.startsWith('/v1.0'));
 const tokenRequests = () => server.requests.filter((r) => r.url.includes('/oauth2/'));
 
+/** How long each read retry asked to wait. Nothing actually waits. */
+let waits: number[];
+
 beforeEach(async () => {
+  waits = [];
+  vi.spyOn(readRetry, 'sleep').mockImplementation(async (ms) => {
+    waits.push(ms);
+  });
+  vi.spyOn(readRetry, 'jitter').mockImplementation((ms) => ms);
   forgetEntraTokens();
   server = await startFakeGraphServer({
     tenantId: TENANT,
@@ -324,6 +333,13 @@ describe('read', () => {
     }
   });
 
+  it('asks again when the batch envelope itself is throttled', async () => {
+    server.throttleNext(1, 3, /^POST \/\$batch/);
+    const records = await collect(entraTargetConnector.read(config()));
+    expect(records.every((r) => r.readFailure === undefined)).toBe(true);
+    expect(waits).toContain(3000);
+  });
+
   it('retries only the throttled items of a batch', async () => {
     server.throttleNext(1, 0, /memberOf/);
     const records = await collect(entraTargetConnector.read(config()));
@@ -356,7 +372,11 @@ describe('entitlements', () => {
 
   it('reads a full membership or throws', async () => {
     expect((await entraTargetConnector.readEntitlementMembers(config(), G_SEC)).sort()).toEqual([U1, U2].sort());
+    // One 503 is asked again; one that persists through every attempt throws.
     server.failNext(1, 503, /members/);
+    expect((await entraTargetConnector.readEntitlementMembers(config(), G_SEC)).sort()).toEqual([U1, U2].sort());
+    expect(waits).toEqual([1000]);
+    server.failNext(readRetry.attempts, 503, /members/);
     await expect(entraTargetConnector.readEntitlementMembers(config(), G_SEC)).rejects.toThrow(/HTTP 503/);
     await expect(entraTargetConnector.readEntitlementMembers(config(), 'no-such-group')).rejects.toThrow(/404/);
   });
@@ -516,7 +536,7 @@ describe('create', () => {
   });
 
   it('never treats a failed marker lookup as "not found"', async () => {
-    server.failNext(1, 503, /%24filter/);
+    server.failNext(readRetry.attempts, 503, /%24filter/);
     const result = await create('action-4');
     expect(result.ok).toBe(false);
     expect(result.failure).toBe('transient');
@@ -695,7 +715,7 @@ describe('read-back', () => {
   });
 
   it('is incomplete when the membership read fails', async () => {
-    server.failNext(1, 503, /memberOf/);
+    server.failNext(readRetry.attempts, 503, /memberOf/);
     const back = await entraTargetConnector.readBack(config(), U1);
     expect(back.account?.anchor).toBe(U1);
     expect(back.account?.readFailure).toMatch(/503/);
@@ -819,7 +839,7 @@ describe('the outbound guard', () => {
       }),
     );
     expect(result.ok).toBe(false);
-    expect(result.message).toMatch(/own network/);
+    expect(result.message).toMatch(/127\.0\.0\.1 resolves to a private network address\./);
     expect(server.requests).toHaveLength(0);
   });
 });

@@ -31,6 +31,9 @@ export const pageQuery = z
   // than a filter that silently did nothing.
   .strict();
 
+/** `page` and `pageSize` alone, for a list with no search. */
+export const pagingQuery = pageQuery.omit({ q: true });
+
 export const statusPageQuery = pageQuery.extend({
   status: z.enum(['active', 'inactive']).optional(),
 });

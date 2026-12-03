@@ -9,8 +9,9 @@
  */
 export function normaliseAnchor(
   attribute: string,
-  raw: Buffer | string,
+  value: Buffer | string,
 ): string {
+  const raw = binaryGuidBytes(attribute, value) ?? value;
   if (Buffer.isBuffer(raw)) {
     if (raw.length !== 16) {
       throw new Error(
@@ -36,6 +37,24 @@ export function normaliseAnchor(
     throw new Error(`${attribute} is empty.`);
   }
   return trimmed;
+}
+
+/** Attributes Active Directory stores as a 16-byte GUID. */
+const BINARY_GUID_ATTRIBUTES = new Set(['objectguid', 'msds-consistencyguid', 'ms-ds-consistencyguid']);
+
+/**
+ * The bytes of a binary GUID that ldapts handed over as a string.
+ *
+ * ldapts decodes every value as UTF-8 when the bytes are valid UTF-8, and
+ * keeps a Buffer only when they are not. Some objectGUIDs are valid UTF-8
+ * (all 16 bytes below 0x80 is one case in 65,536), and arrive as a string of
+ * up to 16 characters; read as text, that account got an anchor no lookup
+ * could match. The decode is strict, so re-encoding restores the bytes.
+ */
+function binaryGuidBytes(attribute: string, value: Buffer | string): Buffer | undefined {
+  if (Buffer.isBuffer(value) || !BINARY_GUID_ATTRIBUTES.has(attribute.toLowerCase())) return undefined;
+  const bytes = Buffer.from(value, 'utf8');
+  return bytes.length === 16 ? bytes : undefined;
 }
 
 /** The 8-4-4-4-12 shape `normaliseAnchor` renders a 16-byte anchor into. */

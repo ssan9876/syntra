@@ -8,6 +8,10 @@ declare module 'fastify' {
     tenantId: string;
     db<T>(fn: (tx: TenantClient) => Promise<T>): Promise<T>;
   }
+  interface FastifyInstance {
+    /** Drops this process's cached hostname resolutions. See `TENANT_HOST_TTL_MS`. */
+    forgetTenantHosts(): void;
+  }
 }
 
 /**
@@ -55,25 +59,69 @@ const UNSCOPED_PATHS = new Set(['/health', '/health/ready', '/metrics', '/api/op
  * function's doing — a credential is bound to the relying party it was created
  * against, and arriving by another name means the browser will not offer it.
  */
-async function resolveTenantId(host: string | undefined): Promise<string | null> {
-  if (!host) return null;
-  const hostname = host.split(':')[0]!.toLowerCase();
-
-  const byDomain = await prisma.tenant.findFirst({
-    where: { primaryDomain: hostname, status: 'active' },
-  });
-  if (byDomain) return byDomain.id;
-
-  const byAdditional = await prisma.tenant.findFirst({
-    where: { additionalDomains: { has: hostname }, status: 'active' },
-  });
-  if (byAdditional) return byAdditional.id;
-
+async function lookupTenantId(hostname: string): Promise<string | null> {
   const slug = hostname.split('.')[0]!;
-  const bySlug = await prisma.tenant.findFirst({
-    where: { slug, status: 'active' },
+  // One query for the three passes; the order is applied to the rows. At most
+  // one row per pass in practice: `primaryDomain` and `slug` are unique.
+  const candidates = await prisma.tenant.findMany({
+    where: {
+      status: 'active',
+      OR: [{ primaryDomain: hostname }, { additionalDomains: { has: hostname } }, { slug }],
+    },
+    select: { id: true, primaryDomain: true, additionalDomains: true, slug: true },
   });
-  return bySlug?.id ?? null;
+  const match =
+    candidates.find((t) => t.primaryDomain === hostname) ??
+    candidates.find((t) => t.additionalDomains.includes(hostname)) ??
+    candidates.find((t) => t.slug === slug);
+  return match?.id ?? null;
+}
+
+/**
+ * How long a resolved hostname is reused without asking the database.
+ *
+ * Every request resolves its tenant, static files included, so without this a
+ * page load costs one tenant query per asset. Only successful resolutions are
+ * kept, and only the id. The cost is staleness, per process: for up to this
+ * long after a hostname is removed, a slug changes, or a tenant is suspended or
+ * deleted, a process that resolved the hostname before keeps routing it to that
+ * tenant. `PUT /tenant` and tenant deletion call `forgetTenantHosts` in the
+ * process that served them; every other path, and every other API process,
+ * catches up within the TTL.
+ */
+export const TENANT_HOST_TTL_MS = 5_000;
+
+/** Bounded, because any `<slug>.<anything>` resolves and the Host header is the caller's. */
+const TENANT_HOST_CACHE_MAX = 1_000;
+
+export function tenantHostResolver(
+  options: { ttlMs?: number; maxEntries?: number; now?: () => number } = {},
+) {
+  const ttlMs = options.ttlMs ?? TENANT_HOST_TTL_MS;
+  const maxEntries = options.maxEntries ?? TENANT_HOST_CACHE_MAX;
+  const now = options.now ?? Date.now;
+  const cache = new Map<string, { tenantId: string; expiresAt: number }>();
+
+  return {
+    async resolve(host: string | undefined): Promise<string | null> {
+      if (!host) return null;
+      const hostname = host.split(':')[0]!.toLowerCase();
+
+      const hit = cache.get(hostname);
+      if (hit !== undefined && hit.expiresAt > now()) return hit.tenantId;
+      cache.delete(hostname);
+
+      const tenantId = await lookupTenantId(hostname);
+      if (tenantId !== null && ttlMs > 0) {
+        if (cache.size >= maxEntries) cache.delete(cache.keys().next().value!);
+        cache.set(hostname, { tenantId, expiresAt: now() + ttlMs });
+      }
+      return tenantId;
+    },
+    forget(): void {
+      cache.clear();
+    },
+  };
 }
 
 export interface TenantContextOptions {
@@ -107,6 +155,8 @@ export function registerTenantContext(
   app: FastifyInstance,
   options: TenantContextOptions = {},
 ): void {
+  const tenants = tenantHostResolver();
+  app.decorate('forgetTenantHosts', () => tenants.forget());
   app.decorateRequest('tenantId', '');
   // Declared here so the property exists on every request; the real
   // implementation is bound per request in the hook below.
@@ -117,7 +167,7 @@ export function registerTenantContext(
   app.addHook('onRequest', async (request: FastifyRequest, reply) => {
     if (UNSCOPED_PATHS.has(request.url.split('?')[0]!)) return;
 
-    const tenantId = await resolveTenantId(request.headers.host);
+    const tenantId = await tenants.resolve(request.headers.host);
     if (!tenantId && options.setupPending && isSetupPageRequest(request) && (await options.setupPending())) {
       return;
     }

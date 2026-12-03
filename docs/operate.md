@@ -105,23 +105,33 @@ Three things follow, and they are the whole design:
    configured systemd install and refuses to run twice. **The old
    tree is left exactly where it is**, so recovery is restoring
    `syntra.service.pre-release-layout` and restarting.
-2. **A release token.** A fine-grained GitHub token, **read-only**, scoped to
-   the one repository, with `Contents: Read` and nothing else, in
-   `/opt/syntra/shared/.env`:
+2. **The release repository**, in `/opt/syntra/shared/.env`:
 
    ```
    RELEASE_REPO=ssan9876/syntra
-   RELEASE_TOKEN=github_pat_…
    RELEASE_ROOT=/opt/syntra
+   # RELEASE_TOKEN=github_pat_…   only for a private repository
    ```
 
-   Not a git credential: the host never gains the ability to read source
-   history, only to download release assets. Revoke it from GitHub without
-   touching the box. The variables (and `PG_CONTAINER`) are listed in
-   [Configuration](configure.md#updating-from-the-console); all are optional,
-   and an install that sets none of them simply has no update button.
-3. **Take the converted tree to its first release**, once, by hand:
-   `SYNTRA_RELEASE_TOKEN=… /opt/syntra/bin/syntra-update --adopt <version>`.
+   `RELEASE_REPO` turns the update button on. A public repository needs no
+   token. For a private one (a fork), add `RELEASE_TOKEN`: a fine-grained
+   GitHub token, **read-only**, scoped to that one repository, with
+   `Contents: Read` and `Attestations: Read` and nothing else. It is not a git
+   credential: the host never gains the ability to read source history, only
+   to download release assets. A token also lifts GitHub's limit of 60
+   unauthenticated API requests an hour per address. The variables (and
+   `PG_CONTAINER`) are listed in
+   [Configuration](configure.md#updating-from-the-console).
+3. **The GitHub CLI**, 2.102.0 or later, which the updater uses to check each
+   release's provenance (see [Verifying a release](#verifying-a-release)).
+   Debian's and Ubuntu's own `gh` packages are older; install it from
+   [GitHub's apt repository](https://github.com/cli/cli/blob/trunk/docs/install_linux.md).
+   It needs no sign-in. To update without it, set
+   `SYNTRA_UPDATE_CHECKSUM_ONLY=1` in `/opt/syntra/shared/.env`; updates are
+   then checked against the `.sha256` from the same release only.
+4. **Take the converted tree to its first release**, once, by hand:
+   `/opt/syntra/bin/syntra-update --adopt <version>` (with
+   `SYNTRA_RELEASE_TOKEN=…` in front for a private repository).
    A working tree reports itself as `dev` and the console will not update it.
 
 **Cutting a release.** Nothing is updatable until something has been released.
@@ -142,9 +152,10 @@ tests fail produces no release.
 
 A green release run publishes, in this order:
 
-1. **The GitHub release** `vX.Y.Z`, with `syntra-X.Y.Z.tar.gz`, its `.sha256`
-   and `syntra-X.Y.Z.spdx.json`. The tarball's provenance and SBOM are
-   attested before the release is created.
+1. **A draft GitHub release** `vX.Y.Z`, with `syntra-X.Y.Z.tar.gz`, its
+   `.sha256` and `syntra-X.Y.Z.spdx.json`. The tarball's provenance and SBOM
+   are attested before the draft is created. A draft is never
+   `releases/latest`, so no updater or installer sees it yet.
 2. **The images** `ghcr.io/ssan9876/syntra-api:X.Y.Z` and `syntra-web:X.Y.Z`
    (and `:latest`, for a tag of numbers and dots only), each with a
    provenance and an SBOM attestation. `syntra-api-X.Y.Z.spdx.json` and
@@ -152,10 +163,13 @@ A green release run publishes, in this order:
 3. **The Helm chart** `oci://ghcr.io/ssan9876/charts/syntra`, version
    `X.Y.Z`, appVersion `X.Y.Z`, with a provenance attestation, and
    `deploy/helm/artifacthub-repo.yml` under the `artifacthub.io` tag.
+4. **The release is published** by the `publish` job and becomes
+   `releases/latest`. A tag that is not numbers and dots only (`v2.0.0-rc1`)
+   is published as a pre-release, which `releases/latest` skips.
 
-A release without the two image SBOMs means the `image` job failed; a chart
-version missing means the `chart` job failed. Re-run the failed job from the
-run's page.
+A release still in draft means the `image`, `chart` or `publish` job failed.
+Re-run the failed jobs from the run's page; the draft is published when they
+pass.
 
 The first release with the chart job creates the `charts/syntra` package on
 GHCR. If `helm show chart oci://ghcr.io/ssan9876/charts/syntra --version X.Y.Z`
@@ -171,6 +185,14 @@ The attestations are listed at
 <https://github.com/ssan9876/syntra/attestations>. Checking them needs the
 [GitHub CLI](https://cli.github.com/), signed in with any GitHub account
 (`gh auth login`).
+
+**The updaters check the tarball for you.** `syntra-update`,
+`syntra-ct-update` and `syntra-lxc.sh` run `gh attestation verify` with
+`--signer-workflow` and `--source-ref` after the checksum and before
+unpacking, and stop when it fails. They fetch the attestation themselves and
+pass it with `--bundle`, so `gh` needs no sign-in on the host. Without `gh`
+2.102.0 or later they refuse to update; set `SYNTRA_UPDATE_CHECKSUM_ONLY=1`
+to accept the checksum alone.
 
 ```bash
 VERSION=1.20.0
@@ -239,7 +261,10 @@ cat /opt/syntra/var/update.status            # what it is doing right now
 
 What an update does, in order:
 
-1. Downloads the release and checks its SHA-256.
+1. Downloads the release, checks its SHA-256, then its provenance
+   attestation (see [Verifying a release](#verifying-a-release)). Nothing is
+   unpacked unless both pass. `SYNTRA_UPDATE_CHECKSUM_ONLY=1` skips the
+   second check.
 2. Unpacks it beside the running one, installs its dependencies, generates the
    client.
 3. **Dumps the database into `/opt/syntra/shared/backups/` — and stops if that
@@ -279,7 +304,8 @@ Things worth knowing before you need them:
 - **The backup units follow the release.** After each successful update the
   updater compares the release's `ops/systemd/syntra-backup*.service` and
   `.timer` files (the backup, the verify and the `syntra-backup-failed@`
-  handler) with `/etc/systemd/system`, installs those that differ or are
+  handler) and `syntra-update-request.{path,service}` with
+  `/etc/systemd/system`, installs those that differ or are
   missing, and runs `systemctl daemon-reload` if it changed any. It never
   touches `syntra.service`, and never enables, disables, starts or stops
   anything. A replaced file is kept in `/opt/syntra/var/replaced-units/`.
@@ -308,19 +334,21 @@ Things worth knowing before you need them:
 `var/update.status`, which is what the console shows. Anything it refuses
 before an update or rollback has started — a malformed version, a version not
 newer than the running one, `--adopt` on a release (or a working tree without
-it), a missing release token, no `DATABASE_URL`, another update already
+it), no `gh` or a `gh` older than 2.102.0 (without
+`SYNTRA_UPDATE_CHECKSUM_ONLY=1`), no `DATABASE_URL`, another update already
 running, a rollback with no previous release or no pre-migration dump — exits
 non-zero with `REFUSED: …` on stderr and does **not** touch that file, so the
 record of the last successful update survives a typo or a double click. Only a
-failure after work has begun (download, checksum, install, dump, migration,
-restart) writes `failed`.
+failure after work has begun (download, checksum, provenance, install, dump,
+migration, restart) writes `failed`.
 
 The scripts are not tied to one host: `SYNTRA_ROOT` moves the release layout
 away from `/opt/syntra`, `SYNTRA_SERVICE` names a unit other than `syntra`,
 and `SYNTRA_RELEASE_REPO` names the GitHub repository whose releases they
 download, for a fork that cuts its own. `ops/rehearsal/README.md` describes a
 full rehearsal of the updater against a local release server, in its own root,
-unit, port and database.
+unit, port and database. Its releases are unsigned, so a rehearsal runs with
+`SYNTRA_UPDATE_CHECKSUM_ONLY=1`.
 
 ### Running under systemd
 
@@ -430,6 +458,60 @@ To go back: stop `syntra` and `syntra-postgres`, restore the old values in
 `.env`, start the old stack and then `syntra`. Once you are satisfied, remove
 it with `docker compose -f <old checkout>/infra/docker-compose.yml down -v`,
 which also deletes its data.
+
+### Running the API as syntra
+
+`syntra-install` runs the API as the system user `syntra`, from
+`ops/systemd/syntra.service`. An install converted before that file existed
+still runs `syntra.service` as root, and keeps working: updates never replace
+`syntra.service`. To move it, once, as root:
+
+```bash
+R=/opt/syntra/current
+cp -a /etc/systemd/system/syntra.service /etc/systemd/system/syntra.service.root
+grep -E '^(Environment|EnvironmentFile|ReadWritePaths)=' /etc/systemd/system/syntra.service   # carry these over below
+getent passwd syntra || useradd --system --user-group --home-dir /nonexistent \
+  --no-create-home --shell /usr/sbin/nologin syntra
+chown root:syntra /opt/syntra/shared /opt/syntra/shared/.env
+chmod 0750 /opt/syntra/shared && chmod 0640 /opt/syntra/shared/.env
+chmod 0700 /opt/syntra/shared/backups
+chgrp -R syntra "$(readlink -f $R)" && chmod -R g+rX "$(readlink -f $R)"
+install -d -o root -g syntra -m 0770 /opt/syntra/var/request
+install -m 0644 $R/ops/systemd/syntra.service $R/ops/systemd/syntra-update-request.* /etc/systemd/system/
+systemctl edit syntra                # the settings printed by grep above, if any
+systemctl daemon-reload
+systemctl enable --now syntra-update-request.path
+systemctl restart syntra
+```
+
+The `chgrp` matters only for a release that came from a converted working
+tree; releases the updater unpacks are world-readable already. Then check:
+
+- `systemctl status syntra` is active and `/health/ready` answers.
+- No path in `shared/.env` is under `/root` or `/home`, which the unit hides
+  (`ProtectHome=true`). Move such files, for example to `/etc/syntra`.
+- `GOVERN_ANCHOR_DIR`, if set, is in a `ReadWritePaths=` drop-in, and a
+  `PORT` below 1024 has `AmbientCapabilities=CAP_NET_BIND_SERVICE` and
+  `CapabilityBoundingSet=CAP_NET_BIND_SERVICE`.
+- Updates from the console: the API writes the version to
+  `/opt/syntra/var/request/update`, and `syntra-update-request.path` starts
+  `syntra-update --request` as root, which reads `RELEASE_REPO` and
+  `RELEASE_TOKEN` from `shared/.env`. Its log:
+  `journalctl -u syntra-update-request.service`.
+
+To go back: restore `syntra.service.root` over `syntra.service`, then
+`systemctl daemon-reload && systemctl restart syntra`, and
+`rmdir /opt/syntra/var/request` so the API starts the updater with
+`systemd-run` again.
+
+**The backup units are sandboxed.** `syntra-backup.service` and
+`syntra-backup-verify.service` write only `/opt/syntra/backups`, and
+`syntra-backup-agent.service` only `/opt/syntra/restore-points`
+(`ProtectSystem=strict`). A different `SYNTRA_BACKUP_DIR`, or a
+`SYNTRA_BACKUP_COPY_COMMAND` that writes to a local path such as a mounted
+share, needs that path in a drop-in: `systemctl edit syntra-backup.service`,
+then `[Service]` and `ReadWritePaths=<path>`. Home directories are read-only
+to the backup units, so a copy command can still use root's SSH keys.
 
 ## Backups
 
@@ -742,6 +824,9 @@ has the details. In short:
   key-rotation job, therefore reaches every replica on its next request. No
   restart is needed, and it works behind PgBouncer transaction pooling
   because it does not use `LISTEN/NOTIFY`.
+- Each process caches which tenant a hostname resolves to for 5 seconds.
+  After a hostname is removed, a tenant is suspended or deleted, other
+  replicas keep routing that hostname to the tenant for up to 5 seconds.
 - Rate-limit counters are shared in Postgres (`RATE_LIMIT_STORE=postgres`,
   the default). `AUTH_RATE_LIMIT_MAX` and `AUTH_RATE_LIMIT_TENANT_MAX` are
   deployment-wide limits whatever the replica count.
@@ -1042,6 +1127,9 @@ later.
 Background jobs need no arrangement. Every host runs the scheduler:
 
 - pg-boss claims each job with `SKIP LOCKED`, so a job runs on one host.
+- Jobs for the same directory source, HR source or provisioning target run
+  one at a time across all hosts; other per-tenant jobs run one per tenant
+  and queue. See [Job queues](#job-queues).
 - Cron schedules are rows in Postgres keyed on queue and key. Each host
   re-applies them at startup, which updates the rows in place.
 - Each interval, one host claims the cron pass and turns due schedules into
@@ -1122,9 +1210,11 @@ headroom. PostgreSQL's default `max_connections` is 100.
 
 - Requests in flight on it fail. The load balancer sends the rest elsewhere
   once its health check fails. Sessions carry on on the other hosts.
-- A job it was running stays active in pg-boss for 15 minutes, then expires
-  and is retried on another host, up to 3 times. The same happens to a job
-  still running 30 seconds after `SIGTERM`.
+- A directory sync, HR import, provisioning or export job it was running is
+  retried on another host once its pg-boss heartbeat is 5 minutes old. Any
+  other job stays active until its expiry (see [Job queues](#job-queues)),
+  then is retried, up to 3 times. The same happens to a job still running 30
+  seconds after `SIGTERM`.
 - A run it had started stays `running`. Operations → Background work shows
   it as `orphaned` once it has had no live job for 10 minutes, and a
   provisioning apply once its heartbeat is 15 minutes old. The repairs are in
@@ -2127,6 +2217,23 @@ rules are `SyntraJobsOrphaned`, `SyntraJobsStuck`, `SyntraJobsPoisoned`,
 `SyntraJobsDelayed`, `SyntraJobsDuplicated` and `SyntraJobHealthBlind`; the
 procedure is the [queue recovery runbook](#runbook-queue-recovery).
 
+### Job queues
+
+Each queue's limits are set when the API starts, and written onto queues that
+already exist.
+
+| Queue | Expiry | Heartbeat | Per process | One at a time per |
+| --- | --- | --- | --- | --- |
+| Directory sync (`sync.run`), HR import (`personSource.run`), provisioning run (`provision.run`) | 6 hours | 5 minutes | 4 | source or target |
+| Target operation (`provision.person`) | 6 hours | 5 minutes | 4 | (tenant concurrency cap) |
+| Export (`exports.generate`) | 2 hours | 5 minutes | 2 | (each export) |
+| Mail outbox, webhooks, back-channel logout, SIEM stream | 15 minutes | none | 4 | tenant |
+| Every other sweep | 15 minutes | none | 1 | tenant |
+
+A job active past its expiry, or whose heartbeat stops, is retried up to 3
+times. "One at a time" holds across hosts: a manual run waits for the
+scheduled run of the same source, target or tenant to finish.
+
 ## Status reporting
 
 Two status views, split by audience:
@@ -2307,11 +2414,13 @@ The query plans at 100,000 events are asserted by
 `packages/core/src/audit/audit-search.test.ts` on every run; see
 [the scale validation runbook](#runbook-scale-validation) for the recorded figures.
 
-A known limit: every page still carries a full chain verification
-(`verifyChain`), which reads the tenant's whole log. The search itself is
-bounded; that check is not, and on a log of millions of events it is what a
-page's latency is made of. Moving the page onto the checkpointed, incremental
-verification Govern already runs nightly is the follow-up.
+Every page carries `chainValid`, and computing it is bounded too. It combines
+the latest stored verification (the nightly incremental run, **Verify now** on
+the Govern integrity screen, or `POST /api/admin/govern/integrity/verify-full`) with a
+re-hash of up to 1,000 events after the last checkpoint. A change to recent
+events shows on the next page load; a change below the last checkpoint shows
+after the next verification run. A broken stored result stays `false` until a
+later run passes.
 
 ## Streaming the audit log to a SIEM
 
@@ -2377,23 +2486,30 @@ workflow calls. Its jobs:
   containers and scratch databases, running `pnpm test -- --shard=N/4`. One
   red shard does not cancel the other three. Locally, `pnpm test` with no
   argument is still the whole suite, unsharded.
-- **`typecheck, lint and console`** — the operational shell tools' own tests
-  (`bash -n` over `ops/syntra-update`, `ops/syntra-install` and
-  `ops/syntra-backup`, then `ops/syntra-update.test.sh` and
-  `ops/syntra-backup.test.sh`), `tsc -b`, `pnpm lint`, the console's
-  component tests and its production build. Run once, beside the shards,
-  since none of it needs a database.
-- **`tests`** — needs the shards and the checks job and is green only when
-  every one of them is, so there is still one `tests` status to require.
+- **`typecheck, lint and console`** — the shell scripts (`bash -n` or
+  `sh -n` and `shellcheck --severity=warning` over every tracked `*.sh` and
+  `ops/syntra-*`, then `ops/syntra-update.test.sh` and
+  `ops/syntra-backup.test.sh`), `tsc -b`, `pnpm lint`, `pnpm mutants:lint`,
+  the console's component tests and its production build. Run once, beside
+  the shards, since none of it needs a database.
+- **`windows reaper`** — `ops/windows/syntra-reap.Tests.ps1` on
+  `windows-latest`, under PowerShell 7 and Windows PowerShell 5.1.
+- **`tests`** — needs the shards, the checks job and the Windows job and is
+  green only when every one of them is, so there is still one `tests` status
+  to require.
 - **`browser`** — the Playwright suite (`pnpm e2e`) against a running, seeded
-  stack; the report is uploaded as an artifact.
+  stack; on failure the HTML report and traces are uploaded as the
+  `playwright-report` artifact.
 - **`docker build`** builds both images (`apps/api/Dockerfile`,
-  `apps/web/Dockerfile`).
+  `apps/web/Dockerfile`) and scans them with Trivy: a HIGH or CRITICAL
+  vulnerability with a fix available fails the job, unless
+  `.trivyignore.yaml` lists it and its `expired_at` has not passed.
 - **`helm chart`** runs `helm lint --strict` and `helm template` over
   `deploy/helm/syntra/ci/*.yaml` and validates the output with kubeconform.
   It also checks that the chart refuses to render without a Secret, that the
-  backup CronJob's script parses, and that the chart's copy of the alert
-  rules matches `ops/prometheus-alerts.yml`.
+  backup agent's Service, the API's `BACKUP_AGENT_URL` and both network
+  policies agree on port 3100, and that the chart's copy of the alert rules
+  matches `ops/prometheus-alerts.yml`.
 - **`openapi document`** regenerates `apps/api/openapi.json` with
   `pnpm openapi:generate` and fails when the committed copy differs; the fix
   it prints is to run the generator and commit the result
@@ -2416,10 +2532,12 @@ out at 30 seconds and take their files with them — `testWorkerCount()`'s old
 oversubscribed the server badly enough to crash a backend roughly one run in
 two. The fix is fewer workers, forced through `SYNTRA_TEST_WORKERS`: four on
 an eight-core machine (0 crashes, 0 hook timeouts across three measured runs),
-two in this job specifically, because GitHub's standard runner is two vCPUs
-and four workers there trips a separate, hardcoded 60-second vitest RPC
-heartbeat timeout, unrelated to `hookTimeout`. Two workers is per runner, so
-it holds unchanged in each shard.
+two in this job. Two was set while the repository was private and its
+standard runners had two vCPUs, where four workers tripped vitest's
+60-second RPC heartbeat (which Vitest 5 no longer produces). The repository
+is public now, and GitHub's standard Linux runners for public repositories
+have four vCPUs; two has not been re-measured there and stays until it is.
+Two workers is per runner, so it holds unchanged in each shard.
 
 **Releases reuse a green run.** `.github/workflows/release.yml` refuses a tag
 whose commit is not reachable from `main`, then looks for a `ci.yml` run in

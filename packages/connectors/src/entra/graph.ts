@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { guardedFetch } from '../net/guarded-fetch.js';
+import { retryingGet } from '../net/retry.js';
 import type { WriteFailure } from '../types.js';
 import type { EntraConnection } from './config.js';
 
@@ -138,6 +139,16 @@ export async function graphAccessToken(connection: EntraConnection): Promise<str
  * connector's bearer token sent there.
  */
 export async function graphRequest(
+  connection: EntraConnection,
+  input: GraphRequestInput,
+): Promise<GraphResponse> {
+  // A GET changes nothing, so a 429, a 5xx, a timeout or a reset is asked
+  // again here. A write is retried by the run, which counts its attempts.
+  if (input.method === 'GET') return retryingGet(() => graphRequestOnce(connection, input));
+  return graphRequestOnce(connection, input);
+}
+
+async function graphRequestOnce(
   connection: EntraConnection,
   input: GraphRequestInput,
 ): Promise<GraphResponse> {
@@ -341,7 +352,7 @@ export const GRAPH_BATCH_LIMIT = 20;
 const MAX_BATCH_ROUNDS = 4;
 
 /**
- * One `$batch` call, with the throttled items retried and nothing else.
+ * One `$batch` of reads, with the throttled items retried and nothing else.
  *
  * Graph answers each sub-request with its own status, and 429 on one item
  * says nothing about the others. The throttled ones are collected, the
@@ -363,11 +374,15 @@ export async function graphBatch(
   let pending = requests;
 
   for (let round = 0; pending.length > 0 && round < MAX_BATCH_ROUNDS; round += 1) {
-    const response = await graphRequest(connection, {
-      method: 'POST',
-      path: '/$batch',
-      body: { requests: pending },
-    });
+    // The envelope is retried like a GET: the batch holds reads only, and a
+    // throttled envelope would otherwise fail every user in it.
+    const response = await retryingGet(() =>
+      graphRequestOnce(connection, {
+        method: 'POST',
+        path: '/$batch',
+        body: { requests: pending },
+      }),
+    );
     if (response.status >= 400) {
       // The envelope itself failed; every item inherits that answer.
       for (const request of pending) {

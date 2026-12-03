@@ -137,7 +137,7 @@ export const INVENTORY_PROFILES = {
     title: 'Protocol state',
     purpose: 'Carry one sign-in, federation or single-logout exchange from start to finish.',
     source: 'The product, during a protocol exchange.',
-    retention: 'Minutes to hours: each row expires or is consumed; removed with the tenant.',
+    retention: 'Minutes to hours: each row expires or is consumed. The lifecycle retention job removes expired and consumed WebAuthn challenges; step-up attempts, federation requests (with their PKCE verifier secrets), parked SAML AuthnRequests and OIDC authorization decisions once consumed or a day past expiry; SAML SSO sessions once ended or once their Syntra session is revoked, expired or deleted; and back-channel logout deliveries once delivered or given up and older than `notificationRetentionDays`. The job also removes OIDC artifacts once expired; the provider deletes them earlier when it destroys or revokes them. The rate limiter removes its own expired buckets. Everything is removed with the tenant.',
     legalBasis: `${PLACEHOLDER} Typically legitimate interests in securing systems (6(1)(f)).`,
     access: 'No administrative screen reads these.',
   },
@@ -177,7 +177,7 @@ export const INVENTORY_PROFILES = {
     title: 'Notifications',
     purpose: 'Deliver email and webhook notifications about access and lifecycle events.',
     source: 'The product.',
-    retention: 'Removed by the lifecycle retention job once sent (`notificationRetentionDays`); removed with the tenant.',
+    retention: 'Email and webhook deliveries are removed by the lifecycle retention job once sent or given up and older than `notificationRetentionDays`; removed with the tenant.',
     legalBasis: `${PLACEHOLDER} Typically legitimate interests (6(1)(f)).`,
     access: 'No administrative screen reads message bodies.',
   },
@@ -973,6 +973,7 @@ const RAW = {
     deliveredAt: 'authentication',
     lastStatus: 'authentication',
     lastError: 'authentication',
+    claimedUntil: 'none',
     createdAt: 'operational',
   }, {
     links: {user: ['userId']},
@@ -2165,6 +2166,7 @@ const RAW = {
     lastError: 'operational!literal:erased by a data-subject request',
     sentAt: 'operational',
     digest: 'operational',
+    claimedUntil: 'none',
     createdAt: 'operational',
   }, {
     links: {user: ['userId'], identifier: ['to']},
@@ -2223,6 +2225,7 @@ const RAW = {
     deliveredAt: 'operational',
     lastStatus: 'operational',
     lastError: 'operational',
+    claimedUntil: 'none',
     createdAt: 'operational',
   }),
   NotificationPreference: table('notifications', {

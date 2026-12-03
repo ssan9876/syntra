@@ -1,4 +1,5 @@
 import { guardedFetch } from '../net/guarded-fetch.js';
+import { retryingGet } from '../net/retry.js';
 import { REDACTED, scrubText } from '../observability/redact.js';
 import type { WriteFailure } from '../types.js';
 import type { ListSpec, ResolvedHttpConnectorDocument } from './document.js';
@@ -402,48 +403,25 @@ export function errorFailure(
   };
 }
 
-/** `Retry-After` in seconds or as an HTTP date, where the target sent one. */
-export function retryAfterMs(headers: Headers, now = Date.now()): number | undefined {
-  const value = headers.get('retry-after');
-  if (!value) return undefined;
-  const seconds = Number(value);
-  if (Number.isFinite(seconds)) return seconds >= 0 ? seconds * 1000 : undefined;
-  const at = Date.parse(value);
-  return Number.isNaN(at) ? undefined : Math.max(0, at - now);
-}
+export { readRetry, retryAfterMs } from '../net/retry.js';
 
 /**
- * How a read waits before it tries again. An object so a test can replace
- * `sleep`.
- *
- * Writes are not retried here: `apply` retries a throttled or transient write
- * itself, with its own count. A read has nobody above it to do that, and one
- * throttled page out of forty would otherwise fail the whole run.
- */
-export const readRetry = {
-  attempts: 4,
-  maxWaitMs: 60_000,
-  sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
-};
-
-/**
- * A GET, tried again while the target answers `throttled` or `transient`,
- * waiting as long as its `Retry-After` says (up to a minute) or 1, 2, 4
- * seconds. The last answer is returned as it is, failure or not.
+ * A GET, tried again while the target answers `throttled` or `transient` or
+ * the request times out or is reset, through `retryingGet`. The last answer
+ * is returned as it is, failure or not.
  */
 export async function readRequest(
   document: ResolvedHttpConnectorDocument,
   credential: Credential,
   input: { path: string; query?: Record<string, string> },
 ): Promise<HttpResponse> {
-  for (let attempt = 1; ; attempt += 1) {
-    const response = await httpRequest(document, credential, { method: 'GET', ...input });
-    if (response.status < 400 || attempt >= readRetry.attempts) return response;
-    const failure = classify(document, response.status);
-    if (failure !== 'throttled' && failure !== 'transient') return response;
-    const backoff = 1000 * 2 ** (attempt - 1);
-    await readRetry.sleep(Math.min(retryAfterMs(response.headers) ?? backoff, readRetry.maxWaitMs));
-  }
+  return retryingGet(() => httpRequest(document, credential, { method: 'GET', ...input }), {
+    retryable: (response) => {
+      if (response.status < 400) return false;
+      const failure = classify(document, response.status);
+      return failure === 'throttled' || failure === 'transient';
+    },
+  });
 }
 
 /** The `rel="next"` URL in a `Link` header (RFC 8288), as written. */

@@ -47,10 +47,36 @@ describe('connector service targets', () => {
     expect(merged?.bindPassword).toBe(SECRET);
   });
 
-  it('is refused by the database without https', async () => {
-    await expect(createRemote({ config: { baseUrl: 'http://hr.acme.test/syntra' } })).rejects.toThrow(
-      /target_system_encrypted_transport/,
+  it('refuses an http:// service URL on the field, on create and on update', async () => {
+    const onBaseUrl = {
+      name: 'ZodError',
+      issues: [expect.objectContaining({ path: ['config', 'baseUrl'], message: 'Use an https:// URL.' })],
+    };
+    await expect(createRemote({ config: { baseUrl: 'http://hr.acme.test/syntra' } })).rejects.toMatchObject(
+      onBaseUrl,
     );
+    const { id } = await createRemote();
+    await expect(
+      updateTarget(tenantId, provider, null, id, { config: { baseUrl: 'http://hr.acme.test/syntra' } }),
+    ).rejects.toMatchObject(onBaseUrl);
+    const row = await withTenant(tenantId, (tx) => tx.targetSystem.findUniqueOrThrow({ where: { id } }));
+    expect(row.config).toMatchObject({ baseUrl: 'https://hr.acme.test/syntra' });
+  });
+
+  it('is refused by the database without https', async () => {
+    await expect(
+      withTenant(tenantId, (tx) =>
+        tx.targetSystem.create({
+          data: {
+            tenantId,
+            name: 'HR system',
+            type: 'remote',
+            config: { baseUrl: 'http://hr.acme.test/syntra' },
+            secretName: 'pending',
+          },
+        }),
+      ),
+    ).rejects.toThrow(/target_system_encrypted_transport/);
   });
 
   it('refuses a shared secret shorter than 32 characters, on create and on update', async () => {

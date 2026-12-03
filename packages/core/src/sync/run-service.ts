@@ -116,7 +116,7 @@ export async function previewRun(
 ) {
   // Phase 1: create the run row, so there is something to mark `failed` no
   // matter where the rest of this gives out.
-  const run = await withTenant(tenantId, async (tx) => {
+  const { run, claimed } = await withTenant(tenantId, async (tx) => {
     const source = await tx.directorySource.findUnique({ where: { id: sourceId } });
     if (!source) throw new Error(`no such source: ${sourceId}`);
     const boundTenant = await currentTenant(tx);
@@ -125,18 +125,22 @@ export async function previewRun(
       // status is about what is happening to the directory, and between the
       // two a job can sit in the queue for as long as the queue is busy.
       //
-      // Conditional, because that wait is exactly when somebody cancels: a run
-      // cancelled while queued must stay cancelled when its job arrives, not
-      // be resurrected as `running` with a resolved cancellation on it.
-      await tx.syncRun.updateMany({
-        where: { id: existingRunId, status: { not: 'cancelled' } },
+      // Only from `queued`. A run cancelled while queued stays cancelled, and
+      // a second delivery of the same job finds the run already running or
+      // finished and leaves it, rather than reading the directory again and
+      // writing a second set of proposed changes onto it.
+      const { count } = await tx.syncRun.updateMany({
+        where: { id: existingRunId, status: 'queued' },
         data: { status: 'running', startedAt: new Date() },
       });
-      return tx.syncRun.findUniqueOrThrow({ where: { id: existingRunId } });
+      return {
+        run: await tx.syncRun.findUniqueOrThrow({ where: { id: existingRunId } }),
+        claimed: count === 1,
+      };
     }
-    return tx.syncRun.create({ data: { tenantId: boundTenant, sourceId } });
+    return { run: await tx.syncRun.create({ data: { tenantId: boundTenant, sourceId } }), claimed: true };
   });
-  if (run.status === 'cancelled') return run;
+  if (!claimed) return run;
 
   /**
    * A checkpoint: stop here if somebody asked. Throws to the catch below,
@@ -763,7 +767,7 @@ async function currentMemberships(
 export async function applyRun(
   tenantId: string,
   runId: string,
-  opts: { only?: string[]; confirm?: boolean } = {},
+  opts: { only?: string[]; except?: string[]; confirm?: boolean } = {},
 ) {
   const run = await withTenant(tenantId, (tx) =>
     tx.syncRun.findUnique({ where: { id: runId } }),
@@ -820,7 +824,14 @@ export async function applyRun(
       where: {
         runId,
         status: 'proposed',
-        ...(opts.only ? { id: { in: opts.only } } : {}),
+        ...(opts.only || opts.except
+          ? {
+              id: {
+                ...(opts.only ? { in: opts.only } : {}),
+                ...(opts.except ? { notIn: opts.except } : {}),
+              },
+            }
+          : {}),
       },
       orderBy: { id: 'asc' },
     }),

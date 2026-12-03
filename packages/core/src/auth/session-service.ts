@@ -374,6 +374,15 @@ export async function readSession(
 }
 
 /**
+ * Whether a session cookie still names a live session, by resolveSession's
+ * rules, without touching it. False for a token that names no row.
+ */
+export async function isSessionTokenLive(tx: TenantClient, token: string): Promise<boolean> {
+  const row = await tx.session.findFirst({ where: { tokenHash: hashToken(token) } });
+  return row !== null && (await isLive(tx, row, Date.now(), await readSessionPolicy(tx)));
+}
+
+/**
  * A session as somebody is shown it.
  *
  * Never the token hash. There is no screen on which a session's stored digest

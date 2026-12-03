@@ -97,6 +97,20 @@ export class MultipleFilesMatchedError extends Error {
   }
 }
 
+export class SftpTimeoutError extends Error {
+  constructor(
+    readonly host: string,
+    readonly timeoutMs: number,
+  ) {
+    super(`SFTP read from ${host} did not finish within ${timeoutMs / 1000} seconds.`);
+    this.name = 'SftpTimeoutError';
+  }
+}
+
+/** Seconds between SSH keepalives, and how many may go unanswered. */
+const KEEPALIVE_INTERVAL_MS = 15_000;
+const KEEPALIVE_COUNT_MAX = 4;
+
 export interface FetchResult {
   text: string;
   hostKey: { fingerprint: string; status: 'matched' | 'unknown' | 'mismatch' };
@@ -162,6 +176,7 @@ export async function fetchFile(
     const finish = (fn: () => void) => {
       if (settled) return;
       settled = true;
+      clearTimeout(deadline);
       client.end();
       fn();
     };
@@ -187,11 +202,20 @@ export async function fetchFile(
       finish(() => reject(error));
     };
 
+    // The whole import, connection to last byte. ssh2's `readyTimeout` covers
+    // only the handshake, and a server that stalls a read after that would
+    // otherwise hold the import open for ever.
+    const deadline = setTimeout(() => fail(new SftpTimeoutError(config.host, config.timeoutMs)), config.timeoutMs);
+
     const connectConfig: ConnectConfig = {
       // The literal address that was checked, never the name.
       host: address,
       port: config.port,
       username: config.username,
+      readyTimeout: config.connectTimeoutMs,
+      // A dead peer is noticed in about a minute, not at the TCP timeout.
+      keepaliveInterval: KEEPALIVE_INTERVAL_MS,
+      keepaliveCountMax: KEEPALIVE_COUNT_MAX,
       // `passphrase` is spread only when it exists. Under
       // `exactOptionalPropertyTypes` an explicit `undefined` is not the same
       // as an absent key, and ssh2's type refuses the first.

@@ -527,7 +527,13 @@ export async function buildApp(
     publicUrl: config.publicUrl,
     ...(options.scheduler ? { scheduler: options.scheduler } : {}),
   });
-  await app.register(registerAdminAuditRoutes, { prefix: '/api/admin', host: new URL(config.publicUrl).host });
+  await app.register(registerAdminAuditRoutes, {
+    prefix: '/api/admin',
+    host: new URL(config.publicUrl).host,
+    // The page seeds its chain check from the last checkpoint, so it needs the
+    // same signer the nightly verification signs with.
+    checkpointSigner: () => configuredCheckpointSigner(config),
+  });
   await app.register(registerAdminAuditStreamRoutes, {
     prefix: '/api/admin',
     keyProvider,

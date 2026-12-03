@@ -9,6 +9,7 @@ import { auditEventHash, recordEvent, stableStringify } from '../audit/audit-ser
 import { AUDIT_CHAIN_REF } from './types.js';
 import {
   anchorHead,
+  auditChainVerdict,
   fileAnchorSink,
   integrityStatus,
   localFileCheckpointSigner,
@@ -494,6 +495,55 @@ describe('verifyIncremental', () => {
     const status = await withTenant(tenantId, (tx) => integrityStatus(tx, false, null));
     expect(status.checkpointStatement).toContain('unsigned and no signing key is set');
     expect(status.lastCheckpoint).toMatchObject({ signatureState: 'unsigned_no_signer_configured' });
+  });
+});
+
+describe('auditChainVerdict', () => {
+  const verdict = (options: Parameters<typeof auditChainVerdict>[1] = {}) =>
+    withTenant(tenantId, (tx) => auditChainVerdict(tx, options));
+
+  it('verifies from genesis while there is no checkpoint yet', async () => {
+    await appendEvents(4);
+    expect(await verdict()).toEqual({ valid: true });
+
+    await tamper(`UPDATE "AuditEvent" SET action = 'tampered' WHERE "tenantId" = $1 AND sequence = 2`, [tenantId]);
+    expect(await verdict()).toEqual({ valid: false, brokenAtSequence: 2 });
+  });
+
+  it('re-reads only the events after the last checkpoint, bounded by tailLimit', async () => {
+    await appendEvents(5);
+    await verifyIncremental(tenantId, { now: NOW });
+    await appendEvents(3);
+
+    // Below the checkpoint: the nightly run's job, not this one's.
+    await tamper(`UPDATE "AuditEvent" SET action = 'tampered' WHERE "tenantId" = $1 AND sequence = 2`, [tenantId]);
+    expect(await verdict()).toEqual({ valid: true });
+
+    // Above it: found on the next read.
+    await tamper(`UPDATE "AuditEvent" SET action = 'tampered' WHERE "tenantId" = $1 AND sequence = 8`, [tenantId]);
+    expect(await verdict()).toEqual({ valid: false, brokenAtSequence: 8 });
+    // Past the bound: not read.
+    expect(await verdict({ tailLimit: 2 })).toEqual({ valid: true });
+  });
+
+  it('reports the stored nightly break even when the tail holds', async () => {
+    await appendEvents(5);
+    await verifyIncremental(tenantId, { now: NOW });
+    await appendEvents(2);
+    await tamper(`UPDATE "AuditEvent" SET action = 'tampered' WHERE "tenantId" = $1 AND sequence = 3`, [tenantId]);
+    await verifyFull(tenantId);
+
+    expect(await verdict()).toEqual({ valid: false, brokenAtSequence: 3 });
+  });
+
+  it('refuses to seed from a checkpoint whose signature does not hold', async () => {
+    const signer = localFileCheckpointSigner('key-1', Buffer.alloc(32, 9));
+    await appendEvents(3);
+    await verifyIncremental(tenantId, { now: NOW, signer });
+    expect(await verdict({ signer })).toEqual({ valid: true });
+
+    await tamper(`UPDATE "AuditCheckpoint" SET hash = $2 WHERE "tenantId" = $1`, [tenantId, 'f'.repeat(64)]);
+    expect(await verdict({ signer })).toEqual({ valid: false, brokenAtSequence: 3 });
   });
 });
 

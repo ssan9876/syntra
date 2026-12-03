@@ -1751,6 +1751,8 @@ model LogoutDelivery {
   deliveredAt   DateTime?
   lastStatus    Int?
   lastError     String?
+  /// Held by the pass sending it, so two passes never send it twice.
+  claimedUntil  DateTime?
   createdAt     DateTime   @default(now())
 
   @@index([tenantId])
@@ -3181,6 +3183,11 @@ model ProvisionAction {
   /// The order's provenance travels into `before` as plain values at plan time,
   /// so this column identifies the order and the audit event names the human --
   /// without Provision ever querying Govern.
+  ///
+  /// Indexed by the partial index `provision_action_revocation_order` (non-null
+  /// rows only), hand-written in migration
+  /// `20261202300000_provision_action_revocation_order_index`: Prisma has no
+  /// syntax for a partial index.
   revocationOrderId    String?      @db.Uuid
   /// The AccessGrant this action is applying or removing, when one caused it.
   /// A bare column and not a relation: Automate's reflection pass reads it,
@@ -3995,6 +4002,8 @@ model NotificationOutbox {
   /// Failures, blocks and confirmations are never digested regardless of
   /// preference, so this is false on those rows whatever the preference says.
   digest    Boolean   @default(false)
+  /// Held by the pass sending it, so two passes never send it twice.
+  claimedUntil DateTime?
 
   createdAt DateTime @default(now())
 
@@ -4044,6 +4053,8 @@ model WebhookEndpoint {
  * express that on a single row shared between them.
  * Rows are never deleted by the sender. One that exhausts its attempts is the
  * only evidence there is when somebody says the integration missed something.
+ * The lifecycle retention job removes delivered and given-up rows once older
+ * than `notificationRetentionDays`.
  */
 model WebhookDelivery {
   id         String @id @default(uuid()) @db.Uuid
@@ -4065,6 +4076,8 @@ model WebhookDelivery {
   /// The HTTP status of the last attempt, or null if it never got one.
   lastStatus    Int?
   lastError     String?
+  /// Held by the pass sending it, so two passes never send it twice.
+  claimedUntil  DateTime?
 
   createdAt DateTime @default(now())
 

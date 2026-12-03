@@ -83,6 +83,7 @@ export * from './auth/password-sync.js';
 export {
   createSession,
   isRecentElevation,
+  isSessionTokenLive,
   listSessionsForUser,
   readSession,
   readSessionPolicy,

@@ -1,12 +1,13 @@
 import { prisma, withTenant } from '@syntra/db';
 import { recordEvent } from '../audit/audit-service.js';
-import type { Scheduler } from '../jobs/scheduler.js';
+import { DELIVERY_QUEUE, type Scheduler } from '../jobs/scheduler.js';
 import type { MasterKeyProvider } from '../vault/master-key.js';
 import { webhookBody, type WebhookEvent } from './webhook-event.js';
 import { classifyStatus, nextAttemptAt, WEBHOOK_MAX_ATTEMPTS } from './webhook-retry.js';
 import { signWebhook } from './webhook-signature.js';
 import { endpointSecret } from './webhook-service.js';
 import { guardedFetch } from '../net/guarded-fetch.js';
+import { claimExpiry, utcTimestamp } from './delivery-claim.js';
 
 export const WEBHOOK_DELIVER_JOB = 'notify.webhook';
 
@@ -165,19 +166,30 @@ export async function runWebhookJob(
   });
   if (tenant === null) return { delivered: 0, failed: 0, abandoned: 0 };
 
-  // Phase 1: read out, with the endpoint and its secret.
+  // Phase 1: claim the due rows, then read them out with the endpoint and its
+  // secret. The claim is one statement, so two passes running at once (two
+  // hosts, or a retried job beside the first) each get different rows.
   const work = await withTenant(payload.tenantId, async (tx) => {
-    const rows = await tx.webhookDelivery.findMany({
-      where: {
-        deliveredAt: null,
-        nextAttemptAt: { lte: now },
-        attempts: { lt: WEBHOOK_MAX_ATTEMPTS },
-        // Read here rather than filtered afterwards: an endpoint switched off
-        // while its deliveries were queued should stop sending, not drain.
-        endpoint: { enabled: true },
-      },
+    const claimed = await tx.$queryRaw<{ id: string }[]>`
+      UPDATE "WebhookDelivery" SET "claimedUntil" = ${utcTimestamp(claimExpiry(now))}
+      WHERE id IN (
+        SELECT d.id FROM "WebhookDelivery" d
+        JOIN "WebhookEndpoint" e ON e.id = d."endpointId"
+        WHERE d."deliveredAt" IS NULL
+          AND d."nextAttemptAt" <= ${utcTimestamp(now)}
+          AND d.attempts < ${WEBHOOK_MAX_ATTEMPTS}
+          -- An endpoint switched off while its deliveries were queued stops
+          -- sending rather than draining.
+          AND e.enabled
+          AND (d."claimedUntil" IS NULL OR d."claimedUntil" < ${utcTimestamp(now)})
+        ORDER BY d."nextAttemptAt"
+        LIMIT ${batchSize}
+        FOR UPDATE OF d SKIP LOCKED
+      )
+      RETURNING id`;
+    const rows = claimed.length === 0 ? [] : await tx.webhookDelivery.findMany({
+      where: { id: { in: claimed.map((row) => row.id) } },
       orderBy: { nextAttemptAt: 'asc' },
-      take: batchSize,
       include: { endpoint: { select: { id: true, url: true } } },
     });
 
@@ -245,7 +257,7 @@ export async function runWebhookJob(
       if (outcome === 'delivered') {
         await tx.webhookDelivery.update({
           where: { id },
-          data: { deliveredAt: now, attempts: row.attempts + 1, lastStatus: status, lastError: null },
+          data: { deliveredAt: now, attempts: { increment: 1 }, lastStatus: status, lastError: null, claimedUntil: null },
         });
         delivered += 1;
         continue;
@@ -278,9 +290,11 @@ export async function runWebhookJob(
       await tx.webhookDelivery.update({
         where: { id },
         data: {
-          attempts,
+          // Incremented in SQL; `permanent` sets the cap outright.
+          attempts: outcome === 'permanent' ? WEBHOOK_MAX_ATTEMPTS : { increment: 1 },
           lastStatus: status,
           lastError,
+          claimedUntil: null,
           // Left where it was when there will be no next attempt, so the
           // column keeps saying when the last one was tried.
           ...(due === null ? {} : { nextAttemptAt: due }),
@@ -332,7 +346,7 @@ export function registerWebhookJobs(
     await runWebhookJob(provider, payload, {
       allowPrivateAddresses: options.allowPrivateAddresses ?? true,
     });
-  });
+  }, DELIVERY_QUEUE);
 }
 
 /**

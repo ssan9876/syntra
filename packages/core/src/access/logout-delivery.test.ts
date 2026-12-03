@@ -178,6 +178,38 @@ describe('enqueueLogoutDeliveries', () => {
 });
 
 describe('runLogoutDeliveryJob', () => {
+  it('tells a relying party once when two passes overlap', async () => {
+    // Two hosts, or a retried job beside the first: the second pass starts
+    // while the first is still posting.
+    await seedClient('https://a.test/logout', { clientId: 'a' });
+    await seedGrant('a');
+    await seedClient('https://b.test/logout', { clientId: 'b' });
+    await seedGrant('b');
+    expect(await enqueue()).toBe(2);
+
+    const posted: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let started!: () => void;
+    const inFlight = new Promise<void>((resolve) => { started = resolve; });
+    const poster = async (url: string) => {
+      posted.push(url);
+      if (posted.length === 1) { started(); await gate; }
+      return { status: 200 };
+    };
+
+    const first = runLogoutDeliveryJob(tenantId, provider, { publicUrl: PUBLIC_URL, poster });
+    await inFlight;
+    const second = await runLogoutDeliveryJob(tenantId, provider, { publicUrl: PUBLIC_URL, poster });
+    release();
+
+    expect(second).toEqual({ delivered: 0, failed: 0 });
+    expect(await first).toEqual({ delivered: 2, failed: 0 });
+    expect(posted.sort()).toEqual(['https://a.test/logout', 'https://b.test/logout']);
+    const rows = await withTenant(tenantId, (tx) => tx.logoutDelivery.findMany());
+    expect(rows.map((row) => [row.attempts, row.claimedUntil])).toEqual([[1, null], [1, null]]);
+  });
+
   it('POSTs a verifiable logout token and marks the delivery done', async () => {
     rp = await listenAs(() => 200);
     await seedClient(rp.url, { clientId: 'a' });

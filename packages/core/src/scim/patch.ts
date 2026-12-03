@@ -108,11 +108,35 @@ function activeValue(value: unknown): boolean {
   throw new ScimError(400, 'invalidValue', 'active must be true or false');
 }
 
+/** `members[value eq "<JSON string>"]`, case-insensitive, spaces allowed. */
+const MEMBER_VALUE_FILTER = /^members\s*\[\s*value\s+eq\s+("(?:[^"\\]|\\.)*")\s*\]$/i;
+
 function operationFor(
   path: string,
   value: unknown,
   op: 'add' | 'replace' | 'remove',
 ): ScimPatchOperation {
+  // `members[value eq "id"]`: the RFC 7644 3.5.2.2 form for removing one
+  // member, which Entra and Okta send. Any other filter on members is refused.
+  if (/^members\s*\[/i.test(path)) {
+    const quoted = MEMBER_VALUE_FILTER.exec(path)?.[1];
+    if (quoted === undefined) {
+      throw new ScimError(400, 'invalidFilter', `Unsupported members filter: ${path}`);
+    }
+    if (op !== 'remove') {
+      throw new ScimError(400, 'invalidPath', `A members filter can only be removed: ${path}`);
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(quoted);
+    } catch {
+      throw new ScimError(400, 'invalidFilter', `Unsupported members filter: ${path}`);
+    }
+    const id = asString(parsed);
+    if (id === null) throw new ScimError(400, 'invalidValue', 'The members filter names no member');
+    return { kind: 'removeMembers', ids: [id] };
+  }
+
   // Case-insensitive: SCIM attribute names are, and a client sending
   // `Active` is not making a mistake.
   switch (path.toLowerCase()) {

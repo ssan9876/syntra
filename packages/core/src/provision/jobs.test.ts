@@ -1024,7 +1024,7 @@ describe('registerProvisionJobs — what the registration passes, and what arriv
   it('registers a handler on the provision queue', () => {
     const scheduler = schedulerStub();
     registerProvisionJobs(scheduler as never, provider, memoryTransport());
-    expect(scheduler.register).toHaveBeenCalledWith(PROVISION_JOB, expect.any(Function));
+    expect(scheduler.register).toHaveBeenCalledWith(PROVISION_JOB, expect.any(Function), expect.objectContaining({ groupBy: expect.any(Function) }));
   });
 
   it('carries the transport all the way to the apply', async () => {

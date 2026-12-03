@@ -269,6 +269,34 @@ describe('interpretPatch', () => {
     ).toThrow(ScimError);
   });
 
+  it('reads the filtered remove of one member', () => {
+    // Entra and Okta remove a member this way, with no value.
+    expect(
+      interpretPatch({ Operations: [{ op: 'remove', path: 'members[value eq "u-1"]' }] }),
+    ).toEqual([{ kind: 'removeMembers', ids: ['u-1'] }]);
+    expect(
+      interpretPatch({ Operations: [{ op: 'Remove', path: 'Members[ Value EQ "a\\"b" ]' }] }),
+    ).toEqual([{ kind: 'removeMembers', ids: ['a"b'] }]);
+  });
+
+  it('refuses any other members filter, and a filter on add or replace', () => {
+    const refused = (path: string, op = 'remove') => {
+      try {
+        interpretPatch({ Operations: [{ op, path, value: [{ value: 'u-1' }] }] });
+      } catch (error) {
+        return error as ScimError;
+      }
+      throw new Error(`${path} was accepted`);
+    };
+    expect(refused('members[display eq "Ann"]').scimType).toBe('invalidFilter');
+    expect(refused('members[value eq "u-1" or value eq "u-2"]').scimType).toBe('invalidFilter');
+    expect(refused('members[value co "u"]').scimType).toBe('invalidFilter');
+    expect(refused('members[value eq "\\q"]').scimType).toBe('invalidFilter');
+    expect(refused('members[value eq ""]').scimType).toBe('invalidValue');
+    expect(refused('members[value eq "u-1"]', 'add').scimType).toBe('invalidPath');
+    expect(refused('members[value eq "u-1"]', 'replace').scimType).toBe('invalidPath');
+  });
+
   it('refuses a path it does not implement rather than reporting success', () => {
     // THE case. A patch answering 200 without changing anything is the failure
     // that takes days to find, because the IdP believes it landed and stops

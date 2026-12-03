@@ -408,6 +408,40 @@ describe('buildSnapshot', () => {
     );
     expect(count).toBe(25);
   });
+
+  it('reads the previous snapshot in pages and still carries firstSeenAt and the diff', async () => {
+    const personId = await withTenant(tenantId, async (tx) => {
+      const p = await tx.person.create({ data: { tenantId, givenName: 'A', familyName: 'B' } });
+      return p.id;
+    });
+    const holding = (i: number) => ({
+      subject: { kind: 'person' as const, personId },
+      systemKind: 'syntraInternal' as const, systemId: 'syntra', systemName: 'Syntra',
+      resourceKind: 'syntraGroup' as const, resourceId: `g-${i}`, resourceName: `g-${i}`,
+      state: 'held' as const, observedAt: NOW, observedVia: 'syntra',
+      attribution: {
+        rules: [], requests: [], directAssignments: [], groupInheritance: [],
+        orgUnitInheritance: [], directorySources: [], discovered: [], manual: [],
+      },
+    });
+    const first = Array.from({ length: 25 }, (_, i) => holding(i));
+    await buildSnapshot(tenantId, { now: NOW, collect: async () => emptyCollection({ holdings: first }) });
+
+    // An hour on: inside the source's 24-hour freshness window.
+    const later = new Date(NOW.getTime() + 3_600_000);
+    const second = await buildSnapshot(tenantId, {
+      now: later,
+      readBatchSize: 4,
+      collect: async () => emptyCollection({ asOf: later, holdings: [...first, holding(25)] }),
+    });
+
+    const { firstSeen, gained } = await withTenant(tenantId, async (tx) => ({
+      firstSeen: await tx.holding.findMany({ where: { snapshotId: second.snapshotId }, select: { resourceId: true, firstSeenAt: true } }),
+      gained: await tx.holdingEvent.findMany({ where: { toSnapshotId: second.snapshotId, change: 'gained' }, select: { resourceId: true } }),
+    }));
+    expect(firstSeen.filter((h) => h.firstSeenAt.getTime() === NOW.getTime())).toHaveLength(25);
+    expect(gained).toEqual([{ resourceId: 'g-25' }]);
+  });
 });
 
 describe('pruneSnapshots', () => {

@@ -25,6 +25,7 @@ import {
   findVisibleProduct,
   handBackGrant,
   hasPermission,
+  normalisePaging,
   recordDecision,
   resourcesManagedBy,
   searchVisibleProducts,
@@ -38,6 +39,10 @@ import {
 } from '@syntra/core';
 import { ProblemError } from '../plugins/problem-json.js';
 import { requireSession } from '../plugins/require-session.js';
+import { pagingQuery } from './admin/list-query.js';
+
+/** The shape of a record id. Anything else cannot name a row, and a uuid column refuses it. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface AutomatePortalRouteOptions {
   publicUrl: string;
@@ -125,13 +130,27 @@ export async function registerAutomatePortalRoutes(
    *
    * The picker below narrows this further, so the ordinary path never offers a
    * choice that would be refused. That is presentation; this is the floor.
+   *
+   * Only the SUBMITTED ids are looked up, never whole tables: a lookup value is
+   * checked by `includes`, so a set holding just the submitted ids that exist
+   * answers exactly as the whole table would.
    */
-  const lookupsFor = async (request: FastifyRequest) => {
+  const lookupsFor = async (request: FastifyRequest, values: Record<string, unknown>) => {
+    const ids = [
+      ...new Set(
+        Object.values(values).filter(
+          (value): value is string => typeof value === 'string' && UUID.test(value),
+        ),
+      ),
+    ];
+    if (ids.length === 0) return { user: [], group: [], orgUnit: [], person: [] };
+    const where = { id: { in: ids } };
+    const select = { id: true } as const;
     return request.db(async (tx) => ({
-      user: (await tx.user.findMany({ select: { id: true } })).map((u) => u.id),
-      group: (await tx.group.findMany({ select: { id: true } })).map((g) => g.id),
-      orgUnit: (await tx.orgUnit.findMany({ select: { id: true } })).map((o) => o.id),
-      person: (await tx.person.findMany({ select: { id: true } })).map((p) => p.id),
+      user: (await tx.user.findMany({ where, select })).map((u) => u.id),
+      group: (await tx.group.findMany({ where, select })).map((g) => g.id),
+      orgUnit: (await tx.orgUnit.findMany({ where, select })).map((o) => o.id),
+      person: (await tx.person.findMany({ where, select })).map((p) => p.id),
     }));
   };
 
@@ -154,7 +173,6 @@ export async function registerAutomatePortalRoutes(
     // what cannot be chosen. The refusal still exists, for anybody submitting
     // an id they did not get from here.
     const allowed = {
-      ...(await lookupsFor(request)),
       user: await request.db((tx) => actionableUserIds(tx, request.session.userId)),
     };
     const wanted = new Set(
@@ -220,7 +238,7 @@ export async function registerAutomatePortalRoutes(
       sourceIp: request.ip,
       publicUrl: options.publicUrl,
       transport: options.transport,
-      lookups: await lookupsFor(request),
+      lookups: await lookupsFor(request, body.values),
     }).catch((cause: unknown) => {
       if (cause instanceof TaskNotAvailableError) {
         throw new ProblemError(404, 'no-such-task', 'Not available to you', cause.message);
@@ -442,17 +460,22 @@ export async function registerAutomatePortalRoutes(
   });
 
   app.get('/automate/requests', async (request) => {
+    const { skip, take, page, pageSize } = normalisePaging(pagingQuery.parse(request.query));
     const personId = await personFor(request);
-    const requests = await request.db((tx) =>
-      tx.accessRequest.findMany({
-        where: {
-          OR: [{ subjectPersonId: personId }, { requestedByPersonId: personId }],
-        },
-        include: { product: { select: { name: true } }, items: true },
-        orderBy: { submittedAt: 'desc' },
-      }),
+    const where = { OR: [{ subjectPersonId: personId }, { requestedByPersonId: personId }] };
+    const [requests, total] = await request.db((tx) =>
+      Promise.all([
+        tx.accessRequest.findMany({
+          where,
+          include: { product: { select: { name: true } }, items: true },
+          orderBy: [{ submittedAt: 'desc' }, { id: 'asc' }],
+          skip,
+          take,
+        }),
+        tx.accessRequest.count({ where }),
+      ]),
     );
-    return { requests };
+    return { requests, total, page, pageSize };
   });
 
   app.get('/automate/requests/:id', async (request) => {
@@ -503,20 +526,27 @@ export async function registerAutomatePortalRoutes(
   });
 
   app.get('/automate/approvals', async (request) => {
+    const { skip, take, page, pageSize } = normalisePaging(pagingQuery.parse(request.query));
     const personId = await personFor(request);
-    const steps = await request.db((tx) =>
-      tx.approvalStep.findMany({
-        where: { status: 'open', approvers: { some: { personId } } },
-        include: {
-          request: { include: { product: { select: { name: true } }, items: true } },
-        },
-        orderBy: { openedAt: 'asc' },
-      }),
+    const where = { status: 'open', approvers: { some: { personId } } };
+    const [steps, total] = await request.db((tx) =>
+      Promise.all([
+        tx.approvalStep.findMany({
+          where,
+          include: {
+            request: { include: { product: { select: { name: true } }, items: true } },
+          },
+          orderBy: [{ openedAt: 'asc' }, { id: 'asc' }],
+          skip,
+          take,
+        }),
+        tx.approvalStep.count({ where }),
+      ]),
     );
     // An approver sees the product name and description for requests routed to
     // them whether or not their own audience admits the product: being routed
     // the decision IS the authorisation. It is not a general catalog read.
-    return { approvals: steps };
+    return { approvals: steps, total, page, pageSize };
   });
 
   app.post('/automate/approvals/:id/decide', async (request, reply) => {
@@ -550,14 +580,16 @@ export async function registerAutomatePortalRoutes(
   });
 
   app.get('/automate/grants', async (request) => {
+    const { skip, take, page, pageSize } = normalisePaging(pagingQuery.parse(request.query));
     const personId = await personFor(request);
-    const grants = await request.db((tx) =>
-      tx.accessGrant.findMany({
-        where: { subjectPersonId: personId },
-        orderBy: { createdAt: 'desc' },
-      }),
+    const where = { subjectPersonId: personId };
+    const [grants, total] = await request.db((tx) =>
+      Promise.all([
+        tx.accessGrant.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], skip, take }),
+        tx.accessGrant.count({ where }),
+      ]),
     );
-    return { grants };
+    return { grants, total, page, pageSize };
   });
 
   app.post('/automate/grants/:id/hand-back', async (request, reply) => {

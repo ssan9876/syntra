@@ -131,6 +131,18 @@ describe('GroupDetailPage', () => {
       expect(screen.queryByRole('option', { name: /Maya Okafor/ })).toBeNull();
       expect(searched).toContain('/api/admin/users?q=doe&pageSize=20');
     });
+    it('pages a membership larger than one page', async () => {
+      const fetchSpy = mockApi(GROUP, {
+        '/members': () => json({ users: MEMBERS, total: 450, page: 1, pageSize: 200 }),
+      });
+      renderPage();
+
+      await userEvent.click(await screen.findByRole('button', { name: /next/i }));
+      expect(
+        fetchSpy.mock.calls.some((c) => String(c[0]).endsWith('/groups/g1/members?page=2&pageSize=200')),
+      ).toBe(true);
+    });
+
     it('lists the members, each opening its account', async () => {
       mockApi();
       renderPage();

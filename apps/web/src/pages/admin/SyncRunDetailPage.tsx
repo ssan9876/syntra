@@ -6,6 +6,7 @@ import {
   Check,
   Checkbox,
   Empty,
+  Pager,
   Panel,
   SkeletonRows,
   Table,
@@ -40,10 +41,16 @@ interface Change {
   message: string | null;
 }
 
-/** The run as the API returns it, plus the changes the detail route joins on. */
+/** The run as the API returns it, plus one page of its changes. */
 interface RunDetail extends SyncRunSummary {
   changes: Change[];
+  /** Every change of the run, and those still proposed, across all pages. */
+  changeTotal?: number;
+  proposedTotal?: number;
 }
+
+/** Changes per page: the most the API serves at once. */
+const CHANGE_PAGE_SIZE = 200;
 
 interface SourceRow {
   id: string;
@@ -73,8 +80,9 @@ const summarise = (value: Record<string, unknown> | null) =>
 
 export function SyncRunDetailPage() {
   const { id } = useParams();
+  const [page, setPage] = useState(1);
   const { data, error, reload } = useApiResource<RunDetail>(
-    `/api/admin/sync-runs/${id}`,
+    `/api/admin/sync-runs/${id}?page=${page}&pageSize=${CHANGE_PAGE_SIZE}`,
   );
   // Fetched alongside the run rather than joined server-side: the source is
   // exactly what an administrator needs to identify while staring at a
@@ -131,14 +139,17 @@ export function SyncRunDetailPage() {
   const [skipping, setSkipping] = useState<string | null>(null);
   const toast = useToast();
 
-  async function onApply(confirm: boolean, only: string[] | null) {
+  async function onApply(
+    confirm: boolean,
+    selection: { only: string[] } | { except: string[] } | null,
+  ) {
     setApplying(true);
     setApplyError(null);
     try {
       await api(`/api/admin/sync-runs/${id}/apply`, {
         method: 'POST',
         body: JSON.stringify({
-          ...(only ? { only } : {}),
+          ...(selection ?? {}),
           ...(confirm ? { confirm: true } : {}),
         }),
       });
@@ -167,6 +178,11 @@ export function SyncRunDetailPage() {
     setApplyError(null);
     try {
       await api(`/api/admin/sync-changes/${changeId}/skip`, { method: 'POST' });
+      setExcluded((current) => {
+        const next = new Set(current);
+        next.delete(changeId);
+        return next;
+      });
       toast({ title: 'Change skipped' });
       reload();
     } catch (cause) {
@@ -209,10 +225,21 @@ export function SyncRunDetailPage() {
    * partial apply a discard.
    */
   const proposed = data.changes.filter((change) => change.status === 'proposed');
+  const proposedTotal = data.proposedTotal ?? proposed.length;
+  // Every proposed change is on this page: name what to apply, as before.
+  // Otherwise the page cannot list the rest, so it names what to leave out.
+  const allProposedShown = proposed.length >= proposedTotal;
   const included = proposed
     .filter((change) => !excluded.has(change.id))
     .map((change) => change.id);
-  const partial = included.length > 0 && included.length < proposed.length;
+  const includedCount = allProposedShown ? included.length : proposedTotal - excluded.size;
+  const partial = includedCount > 0 && includedCount < proposedTotal;
+  const selection = !partial
+    ? null
+    : allProposedShown
+      ? { only: included }
+      : { except: [...excluded] };
+  const changeTotal = data.changeTotal ?? data.changes.length;
   const grouped = new Map<string, Change[]>();
   for (const change of data.changes) {
     grouped.set(change.changeType, [
@@ -233,7 +260,7 @@ export function SyncRunDetailPage() {
               // control an administrator (and every test) reaches for is still
               // called Apply.
               <span className="text-sm text-muted">
-                {included.length} of {proposed.length} changes selected
+                {includedCount} of {proposedTotal} changes selected
               </span>
             )}
             {isCancellable(data, CANCELLABLE) && (
@@ -247,11 +274,11 @@ export function SyncRunDetailPage() {
             )}
             <Button
               variant="primary"
-              onClick={() => onApply(confirmable, partial ? included : null)}
+              onClick={() => onApply(confirmable, selection)}
               loading={applying}
               disabled={
                 (blocked && !(confirmable && confirmed)) ||
-                included.length === 0
+                includedCount === 0
               }
             >
               Apply
@@ -347,7 +374,7 @@ export function SyncRunDetailPage() {
           </Alert>
         )}
 
-        {data.changes.length === 0 ? (
+        {changeTotal === 0 ? (
           <Empty title="Already matches the source" />
         ) : (
           [...grouped.entries()].map(([type, changes]) => (
@@ -436,6 +463,10 @@ export function SyncRunDetailPage() {
               </Table>
             </Panel>
           ))
+        )}
+
+        {changeTotal > CHANGE_PAGE_SIZE && (
+          <Pager page={page} pageSize={CHANGE_PAGE_SIZE} total={changeTotal} onPage={setPage} />
         )}
 
         <Link

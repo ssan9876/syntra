@@ -5,6 +5,7 @@ import {
   Button,
   Empty,
   Field,
+  Pager,
   Panel,
   SkeletonRows,
   StateBadge,
@@ -35,6 +36,9 @@ interface GroupDetail {
   ruleEvaluatedAt?: string | null;
   ruleHeldRemoveCount?: number | null;
 }
+
+/** Members per page: the most the API serves at once. */
+const MEMBER_PAGE_SIZE = 200;
 
 interface MemberRow {
   id: string;
@@ -70,9 +74,11 @@ export function GroupDetailPage() {
     sources: { id: string; name: string }[];
   }>('/api/admin/sources');
 
+  const [memberPage, setMemberPage] = useState(1);
   const { data: memberData, reload: reloadMembers } = useApiResource<{
     users: MemberRow[];
-  }>(`/api/admin/groups/${id}/members`);
+    total?: number;
+  }>(`/api/admin/groups/${id}/members?page=${memberPage}&pageSize=${MEMBER_PAGE_SIZE}`);
 
   /**
    * Whether the accounts can be searched at all. The picker itself asks the
@@ -128,6 +134,8 @@ export function GroupDetailPage() {
     ? (sourcesData?.sources ?? []).find((s) => s.id === data.sourceId)
     : null;
   const members = memberData?.users ?? [];
+  const memberTotal = memberData?.total ?? members.length;
+  // This page's members only. Adding someone who is already a member is a no-op.
   const memberIds = new Set(members.map((m) => m.id));
 
   return (
@@ -243,7 +251,7 @@ export function GroupDetailPage() {
               </div>
             )}
 
-            {members.length === 0 ? (
+            {memberTotal === 0 ? (
               <div className="p-6">
                 <Empty title="Nobody is in this group" />
               </div>
@@ -291,6 +299,11 @@ export function GroupDetailPage() {
                   ))}
                 </tbody>
               </Table>
+            )}
+            {memberTotal > MEMBER_PAGE_SIZE && (
+              <div className="px-4">
+                <Pager page={memberPage} pageSize={MEMBER_PAGE_SIZE} total={memberTotal} onPage={setMemberPage} />
+              </div>
             )}
 
             <div className="space-y-3 border-t border-border-subtle p-4">

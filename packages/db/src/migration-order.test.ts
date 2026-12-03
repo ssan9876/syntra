@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   KNOWN_MIGRATIONS,
   MIGRATION_NAME_FLOOR,
+  migrationListProblems,
   migrationsBelowFloor,
 } from './migration-order.js';
 
@@ -48,10 +49,47 @@ describe('migration naming order', () => {
   });
 
   /**
-   * The grandfather list must describe the tree it ships with, or the check
-   * silently stops covering whatever drifted out of it.
+   * The list must describe the tree it ships with, or the check silently
+   * stops covering whatever drifted out of it.
    */
-  it('grandfathers exactly the migrations that exist', () => {
+  it('lists exactly the migrations that exist', () => {
     expect([...KNOWN_MIGRATIONS].sort()).toEqual(directories());
+  });
+
+  /**
+   * Compared as written, not sorted: a migration appended to the end of the
+   * list with a name older than the entries above it is the one `migrate
+   * deploy` would replay before them.
+   */
+  it('lists them in name order, newest last', () => {
+    expect(migrationListProblems(KNOWN_MIGRATIONS)).toEqual([]);
+    expect(KNOWN_MIGRATIONS.at(-1)).toBe(directories().at(-1));
+  });
+
+  it('flags a migration appended out of order', () => {
+    const last = KNOWN_MIGRATIONS.at(-1)!;
+    expect(migrationListProblems([...KNOWN_MIGRATIONS, '20261101000000_late_branch'])).toEqual([
+      `20261101000000_late_branch: sorts before ${last}, listed above it`,
+    ]);
+  });
+
+  it('accepts migrations appended in order', () => {
+    expect(
+      migrationListProblems([
+        ...KNOWN_MIGRATIONS,
+        '29991231100000_first',
+        '29991231200000_second',
+        '29991231300000_third',
+      ]),
+    ).toEqual([]);
+  });
+
+  it('flags a duplicate and a malformed name', () => {
+    expect(
+      migrationListProblems(['20261202100000_a', '20261202100000_a', '20261202200000 Bad']),
+    ).toEqual([
+      '20261202100000_a: listed twice',
+      '20261202200000 Bad: not <timestamp>_<name>',
+    ]);
   });
 });

@@ -111,6 +111,19 @@ describe('FakeTarget', () => {
     expect(retry.message).toContain('adopted');
   });
 
+  it('enables a half-created account when the retry adopts it', async () => {
+    const target = new FakeTarget();
+    target.program('create_account', { halfCreateTimes: 1 });
+    const first = await target.write(config, create('act-1', 'a.novak'));
+    expect(first).toMatchObject({ ok: false, failure: 'transient' });
+    expect([...target.objects.values()][0]?.enabled).toBe(false);
+
+    const retry = await target.write(config, create('act-1', 'a.novak'));
+    expect(retry).toMatchObject({ ok: true });
+    expect(target.objects.size).toBe(1);
+    expect(target.objects.get(retry.anchor!)?.enabled).toBe(true);
+  });
+
   it('conflicts rather than adopting somebody else account', async () => {
     // Same name, different provenance. Never a silent adoption: anybody able
     // to create an object in the target could otherwise choose a name that
