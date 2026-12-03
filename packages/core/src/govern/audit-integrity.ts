@@ -2,7 +2,8 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { withTenant, type TenantClient } from '@syntra/db';
-import { GENESIS_HASH, auditEventHash, recordEvent } from '../audit/audit-service.js';
+import { GENESIS_HASH, auditEventHash, recordEvent, type ChainResult } from '../audit/audit-service.js';
+import { currentTenant } from '../tenant-context.js';
 import { type Transport } from '../notify/notification-service.js';
 import { resolveAuditIntegrityFindings, upsertFindings } from './finding-service.js';
 import { AUDIT_CHAIN_REF, AUDIT_CHECKPOINT_REF } from './types.js';
@@ -23,6 +24,52 @@ export interface SegmentResult {
   result: 'valid' | 'broken';
   brokenAtSequence: number | null;
   durationMs: number;
+}
+
+type StoredEvent = {
+  sequence: number;
+  occurredAt: Date;
+  actorUserId: string | null;
+  action: string;
+  targetType: string;
+  targetId: string | null;
+  outcome: string;
+  sourceIp: string | null;
+  payload: unknown;
+  prevHash: string;
+  hash: string;
+};
+
+/**
+ * Checks a run of consecutive events against `expectedPrev`: each must link to
+ * its predecessor and reproduce its own digest. Returns the first sequence that
+ * does not, and the hash to seed the next run from.
+ */
+function walkEvents(
+  tenantId: string,
+  events: readonly StoredEvent[],
+  expectedPrev: string,
+): { brokenAtSequence: number | null; lastHash: string } {
+  let prev = expectedPrev;
+  for (const e of events) {
+    if (e.prevHash !== prev) return { brokenAtSequence: e.sequence, lastHash: prev };
+    const recomputed = auditEventHash({
+      tenantId,
+      sequence: e.sequence,
+      occurredAt: e.occurredAt,
+      actorUserId: e.actorUserId,
+      action: e.action,
+      targetType: e.targetType,
+      targetId: e.targetId,
+      outcome: e.outcome as 'success' | 'failure',
+      sourceIp: e.sourceIp,
+      payload: e.payload as Record<string, unknown>,
+      prevHash: e.prevHash,
+    });
+    if (recomputed !== e.hash) return { brokenAtSequence: e.sequence, lastHash: prev };
+    prev = e.hash;
+  }
+  return { brokenAtSequence: null, lastHash: prev };
 }
 
 /**
@@ -60,41 +107,18 @@ export async function verifySegment(
     );
     if (page.length === 0) break;
 
-    for (const e of page) {
-      if (e.prevHash !== expectedPrev) {
-        return {
-          fromSequence,
-          toSequence: e.sequence,
-          result: 'broken',
-          brokenAtSequence: e.sequence,
-          durationMs: Date.now() - startedAt,
-        };
-      }
-      const recomputed = auditEventHash({
-        tenantId,
-        sequence: e.sequence,
-        occurredAt: e.occurredAt,
-        actorUserId: e.actorUserId,
-        action: e.action,
-        targetType: e.targetType,
-        targetId: e.targetId,
-        outcome: e.outcome as 'success' | 'failure',
-        sourceIp: e.sourceIp,
-        payload: e.payload as Record<string, unknown>,
-        prevHash: e.prevHash,
-      });
-      if (recomputed !== e.hash) {
-        return {
-          fromSequence,
-          toSequence: e.sequence,
-          result: 'broken',
-          brokenAtSequence: e.sequence,
-          durationMs: Date.now() - startedAt,
-        };
-      }
-      expectedPrev = e.hash;
-      last = e.sequence;
+    const walked = walkEvents(tenantId, page, expectedPrev);
+    if (walked.brokenAtSequence !== null) {
+      return {
+        fromSequence,
+        toSequence: walked.brokenAtSequence,
+        result: 'broken',
+        brokenAtSequence: walked.brokenAtSequence,
+        durationMs: Date.now() - startedAt,
+      };
     }
+    expectedPrev = walked.lastHash;
+    last = page[page.length - 1]!.sequence;
 
     cursor = last + 1;
     if (page.length < pageSize) break;
@@ -469,6 +493,60 @@ export async function verifyFull(
   );
   return result;
 }
+
+/** Events past the last checkpoint that one audit page re-verifies. */
+export const AUDIT_PAGE_TAIL_LIMIT = AUDIT_VERIFY_PAGE;
+
+/**
+ * The chain verdict an audit page carries, in bounded work.
+ *
+ * The events up to the last checkpoint were verified by the nightly
+ * `verifyIncremental`, whose result is the latest `AuditChainCheck`. A broken
+ * check stays broken here until a later check passes. On top of that, up to
+ * `tailLimit` events after the checkpoint are re-hashed in this transaction,
+ * so a change to recent events shows on the next page load rather than the
+ * next night. Tampering with events below the checkpoint is found by the next
+ * nightly or "Verify now" run, not by this call.
+ *
+ * Cost: three indexed single-row reads and at most `tailLimit` events, however
+ * long the log is. `verifyChain` read every event ever recorded.
+ */
+export async function auditChainVerdict(
+  tx: TenantClient,
+  options: { signer?: CheckpointSigner | null; tailLimit?: number } = {},
+): Promise<ChainResult> {
+  const tenantId = await currentTenant(tx);
+  const check = await tx.auditChainCheck.findFirst({
+    orderBy: { startedAt: 'desc' },
+    select: { result: true, fromSequence: true, brokenAtSequence: true },
+  });
+  if (check?.result === 'broken') {
+    return { valid: false, brokenAtSequence: check.brokenAtSequence ?? check.fromSequence };
+  }
+
+  // Seeded the way `verifyIncremental` seeds: a checkpoint whose signature does
+  // not hold is a break at that checkpoint, not a starting point.
+  const checkpoint = await tx.auditCheckpoint.findFirst({ orderBy: { sequence: 'desc' } });
+  let seedSequence = 0;
+  let seedHash = GENESIS_HASH;
+  if (checkpoint !== null) {
+    const trust = await checkpointTrust(checkpoint, options.signer ?? null);
+    if (!trust.seedable) return { valid: false, brokenAtSequence: checkpoint.sequence };
+    seedSequence = checkpoint.sequence;
+    seedHash = checkpoint.hash;
+  }
+
+  const tail = await tx.auditEvent.findMany({
+    where: { sequence: { gt: seedSequence } },
+    orderBy: { sequence: 'asc' },
+    take: options.tailLimit ?? AUDIT_PAGE_TAIL_LIMIT,
+  });
+  const walked = walkEvents(tenantId, tail, seedHash);
+  return walked.brokenAtSequence === null
+    ? { valid: true }
+    : { valid: false, brokenAtSequence: walked.brokenAtSequence };
+}
+
 export interface AnchorSink {
   method: 'file' | 'mail';
   deliver(payload: {

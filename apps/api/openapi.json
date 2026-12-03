@@ -2443,7 +2443,7 @@
           "Audit"
         ],
         "summary": "Search audit events, newest first, with the hash-chain verdict",
-        "description": "Every filter is applied on the server. Keyset-paged by sequence number: pass the response's `nextBefore` as `before` to read the next (older) page; it is null on the last page. `subject` may be repeated to filter to events done by or to particular records, and `correlation` returns everything one request or job recorded (the `x-correlation-id` of its response). `chainValid` reports whether the tamper-evident hash chain verifies, and `brokenAtSequence` where it does not. To export the results, `POST /exports` with kind `audit_log` and the same filters.\n\nRequires `audit.read`.",
+        "description": "Every filter is applied on the server. Keyset-paged by sequence number: pass the response's `nextBefore` as `before` to read the next (older) page; it is null on the last page. `subject` may be repeated to filter to events done by or to particular records, and `correlation` returns everything one request or job recorded (the `x-correlation-id` of its response). `chainValid` reports whether the tamper-evident hash chain verifies, and `brokenAtSequence` where it does not: the latest stored verification run combined with a re-check of up to 1000 events after the last checkpoint. To export the results, `POST /exports` with kind `audit_log` and the same filters.\n\nRequires `audit.read`.",
         "x-syntra-permission": [
           "audit.read"
         ],

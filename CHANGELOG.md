@@ -8,6 +8,9 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Changed
+- Activity → All events: the chain check on each page no longer reads the whole audit log. `chainValid` now comes from the latest stored verification plus a re-check of up to 1,000 events after the last checkpoint.
+
 ## [1.25.0] - 2026-10-10
 
 ### Added

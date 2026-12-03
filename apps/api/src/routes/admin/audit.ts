@@ -5,13 +5,14 @@ import { prisma } from '@syntra/db';
 import {
   PERMISSIONS,
   SavedViewLimitError,
+  auditChainVerdict,
   buildInfo,
   eventJson,
   deleteSavedView,
   listSavedViews,
   saveView,
   searchAuditEvents,
-  verifyChain,
+  type CheckpointSigner,
 } from '@syntra/core';
 import { ProblemError } from '../../plugins/problem-json.js';
 import { requireSession } from '../../plugins/require-session.js';
@@ -38,7 +39,7 @@ export const auditStreamQuery = z.object({
 
 export async function registerAdminAuditRoutes(
   app: FastifyInstance,
-  options: { host?: string } = {},
+  options: { host?: string; checkpointSigner?: () => CheckpointSigner | null } = {},
 ): Promise<void> {
   app.addHook('preHandler', requireSession('admin'));
 
@@ -69,8 +70,10 @@ export async function registerAdminAuditRoutes(
 
         // Verification travels with the page. Serving entries without saying
         // whether the chain still holds would present a tampered log as
-        // trustworthy, which is worse than having no log at all.
-        const chain = await verifyChain(tx);
+        // trustworthy, which is worse than having no log at all. Bounded:
+        // the stored nightly result plus the events since the last
+        // checkpoint, see `auditChainVerdict`.
+        const chain = await auditChainVerdict(tx, { signer: options.checkpointSigner?.() ?? null });
 
         return {
           events: page.events,

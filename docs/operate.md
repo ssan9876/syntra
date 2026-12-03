@@ -2307,11 +2307,13 @@ The query plans at 100,000 events are asserted by
 `packages/core/src/audit/audit-search.test.ts` on every run; see
 [the scale validation runbook](#runbook-scale-validation) for the recorded figures.
 
-A known limit: every page still carries a full chain verification
-(`verifyChain`), which reads the tenant's whole log. The search itself is
-bounded; that check is not, and on a log of millions of events it is what a
-page's latency is made of. Moving the page onto the checkpointed, incremental
-verification Govern already runs nightly is the follow-up.
+Every page carries `chainValid`, and computing it is bounded too. It combines
+the latest stored verification (the nightly incremental run, **Verify now** on
+the Govern integrity screen, or `POST /api/admin/govern/integrity/verify-full`) with a
+re-hash of up to 1,000 events after the last checkpoint. A change to recent
+events shows on the next page load; a change below the last checkpoint shows
+after the next verification run. A broken stored result stays `false` until a
+later run passes.
 
 ## Streaming the audit log to a SIEM
 
