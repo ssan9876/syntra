@@ -123,4 +123,26 @@ describe('guardedFetch', () => {
       guardedFetch({ allowPrivateAddresses: true, maxBytes: 512 })(base),
     ).rejects.toThrow(/too large/);
   });
+
+  it('keeps the query string out of a timeout and a status error', async () => {
+    // Never answers.
+    const { base } = await listen(() => undefined);
+    const failure = await guardedFetch({ allowPrivateAddresses: true, timeoutMs: 100 })(
+      `${base}/users?api_key=query-secret-1234`,
+    ).catch((cause: unknown) => cause as Error);
+    expect(failure.message).toMatch(/did not answer in time/);
+    expect(failure.message).toContain('/users');
+    expect(failure.message).not.toContain('query-secret-1234');
+  });
+
+  it('keeps the query string out of a redirect refusal', async () => {
+    const { base } = await listen((_req, res) => {
+      res.statusCode = 302;
+      res.setHeader('location', 'http://169.254.169.254/');
+      res.end();
+    });
+    await expect(
+      guardedFetch({ allowPrivateAddresses: true })(`${base}/x?token=query-secret-1234`),
+    ).rejects.toThrow(/^http:\/\/127\.0\.0\.1:\d+\/x answered with a redirect/);
+  });
 });

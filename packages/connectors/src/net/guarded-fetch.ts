@@ -1,7 +1,7 @@
 import { lookup } from 'node:dns/promises';
 import { request as httpRequest, type IncomingHttpHeaders } from 'node:http';
 import { request as httpsRequest } from 'node:https';
-import { classifyAddress } from './outbound.js';
+import { classifyAddress, shownUrl } from './outbound.js';
 import { traceFetch } from '../observability/tracing.js';
 
 export interface GuardedFetchOptions {
@@ -92,6 +92,9 @@ export function guardedFetch(options: GuardedFetchOptions = {}): GuardedFetch {
     // is settled once.
     const request = new Request(String(input), init as RequestInit);
     const url = new URL(request.url);
+    // Never `url.href` in a message: a target that takes its credential in
+    // the query string would have it in every error.
+    const shown = shownUrl(url);
 
     if (url.protocol !== 'http:' && url.protocol !== 'https:') {
       throw new Error(
@@ -153,13 +156,13 @@ export function guardedFetch(options: GuardedFetchOptions = {}): GuardedFetch {
           if (status >= 300 && status < 400) {
             res.destroy();
             reject(
-              new Error(`${url.href} answered with a redirect, which is not followed`),
+              new Error(`${shown} answered with a redirect, which is not followed`),
             );
             return;
           }
           if (status < 200) {
             res.destroy();
-            reject(new Error(`${url.href} answered ${status}`));
+            reject(new Error(`${shown} answered ${status}`));
             return;
           }
 
@@ -169,7 +172,7 @@ export function guardedFetch(options: GuardedFetchOptions = {}): GuardedFetch {
             total += chunk.length;
             if (total > maxBytes) {
               res.destroy();
-              reject(new Error(`${url.href} returned a document that is too large`));
+              reject(new Error(`${shown} returned a document that is too large`));
               return;
             }
             chunks.push(chunk);
@@ -191,7 +194,7 @@ export function guardedFetch(options: GuardedFetchOptions = {}): GuardedFetch {
       // The caller's deadline, honoured. `openid-client` passes one derived
       // from its own timeout, and a request that ignored it would outlive the
       // call that made it.
-      const abort = () => req.destroy(new Error(`${url.href} was aborted`));
+      const abort = () => req.destroy(new Error(`${shown} was aborted`));
       if (request.signal.aborted) {
         abort();
       } else {
@@ -199,7 +202,7 @@ export function guardedFetch(options: GuardedFetchOptions = {}): GuardedFetch {
       }
 
       req.on('timeout', () => {
-        req.destroy(new Error(`${url.href} did not answer in time`));
+        req.destroy(new Error(`${shown} did not answer in time`));
       });
       req.on('error', reject);
       req.end(body);

@@ -14,7 +14,8 @@ message, shown on the GitHub release and in Administration → Updates.
 - SCIM targets: a server that returns fewer users per page than asked was read as having only its first page, and an empty list response without `Resources` failed the run. Every page is now read.
 - SCIM targets: HTTP 429 is retried after the server's `Retry-After`; the create check asks for one `userName` instead of reading every user (servers without filters are still scanned); server messages no longer repeat the initial password or the token; anchors and group ids with `/`, `?` or `"` are sent intact.
 - Reads from Entra ID, SCIM and REST targets are asked again (up to 4 times, honouring `Retry-After`) after HTTP 429, a 5xx, a timeout or a dropped connection. A throttled Entra `$batch` no longer marks all 20 users in it as unreadable.
-- Active Directory: granting a group the account already held failed permanently instead of counting as done.
+- Active Directory: LDAP errors are classified by result code. A grant the account already held, or a revoke it no longer had, on a server whose diagnostic text differs from Samba's, failed permanently instead of counting as done.
+- REST targets whose document sends the credential in the query string (`auth.type: query`) showed it in timeout, redirect and size errors. Outbound errors now show the address without its query.
 
 ## [1.25.0] - 2026-10-10
 

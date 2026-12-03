@@ -2,6 +2,7 @@ import { lookup } from 'node:dns/promises';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import ipaddr from 'ipaddr.js';
+import { scrubUrl } from '../observability/redact.js';
 
 /** Ranges nothing an administrator types may resolve to, unless allowed. */
 const BLOCKED_RANGES = new Set([
@@ -43,6 +44,14 @@ export function classifyAddress(address: string): 'allowed' | 'blocked' {
   return BLOCKED_RANGES.has(parsed.range()) ? 'blocked' : 'allowed';
 }
 
+/**
+ * A URL as an error message may show it: origin and path, without the query
+ * (which can carry a credential) or any user:password.
+ */
+export function shownUrl(url: URL): string {
+  return `${url.origin}${url.pathname}`;
+}
+
 export interface OutboundOptions {
   /** Lifts the private-address refusal. From `OUTBOUND_ALLOW_PRIVATE`. */
   allowPrivateAddresses?: boolean | undefined;
@@ -81,11 +90,12 @@ export async function fetchExternalDocument(
   try {
     url = new URL(rawUrl);
   } catch {
-    throw new Error(`not a usable address: ${rawUrl}`);
+    throw new Error(`not a usable address: ${scrubUrl(rawUrl) ?? ''}`);
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new Error(`only http and https addresses may be fetched, not ${url.protocol}`);
   }
+  const shown = shownUrl(url);
 
   const resolved = await lookup(url.hostname, { all: true });
   if (resolved.length === 0) {
@@ -124,12 +134,12 @@ export async function fetchExternalDocument(
         const status = res.statusCode ?? 0;
         if (status >= 300 && status < 400) {
           res.destroy();
-          reject(new Error(`${url.href} answered with a redirect, which is not followed`));
+          reject(new Error(`${shown} answered with a redirect, which is not followed`));
           return;
         }
         if (status < 200 || status >= 300) {
           res.destroy();
-          reject(new Error(`${url.href} answered ${status}`));
+          reject(new Error(`${shown} answered ${status}`));
           return;
         }
 
@@ -139,7 +149,7 @@ export async function fetchExternalDocument(
           total += chunk.length;
           if (total > maxBytes) {
             res.destroy();
-            reject(new Error(`${url.href} returned a document that is too large`));
+            reject(new Error(`${shown} returned a document that is too large`));
             return;
           }
           chunks.push(chunk);
@@ -149,7 +159,7 @@ export async function fetchExternalDocument(
       },
     );
     req.on('timeout', () => {
-      req.destroy(new Error(`${url.href} did not answer in time`));
+      req.destroy(new Error(`${shown} did not answer in time`));
     });
     req.on('error', reject);
     req.end();
