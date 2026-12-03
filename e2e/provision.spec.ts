@@ -286,7 +286,9 @@ test('configure a target, write a rule, review a run, apply part of it', async (
     .fill('%person.givenName%.%person.familyName%');
   await page.getByLabel('Container template').fill(OU_DN);
   await page.getByLabel('Fallback container').fill(OU_DN);
-  await page.getByLabel('Person').selectOption({ label: PERSON_NAME });
+  // A search picker: type part of the name, then choose the person it finds.
+  await page.getByRole('combobox', { name: 'Person' }).fill(FAMILY_NAME);
+  await page.getByRole('option', { name: new RegExp(PERSON_NAME) }).click();
   await page.getByRole('button', { name: 'Preview' }).click();
   // The name the run would actually create, before anything is written.
   await expect(page.getByText(ACCOUNT_NAME)).toBeVisible();

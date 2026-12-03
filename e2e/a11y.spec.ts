@@ -34,14 +34,16 @@ async function signIn(page: Page, login: string, password: string) {
   await expect(page.getByRole('heading', { name: /good day/i })).toBeVisible();
 }
 
+// Every test signs in afresh, so the console always asks for the password
+// again. Wait for that screen: checking for it straight after `goto` raced the
+// redirect and sometimes went on from the portal.
 async function elevateTo(page: Page, path: string) {
   await page.goto(path);
   const confirm = page.getByRole('heading', { name: /confirm your password/i });
-  if (await confirm.isVisible().catch(() => false)) {
-    await page.getByLabel('Password').fill(ADMIN!);
-    await page.getByRole('button', { name: 'Continue' }).click();
-    await expect(confirm).toBeHidden();
-  }
+  await expect(confirm).toBeVisible();
+  await page.getByLabel('Password').fill(ADMIN!);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page).toHaveURL(new RegExp(path.split('?')[0]!));
 }
 
 async function settle(page: Page) {
