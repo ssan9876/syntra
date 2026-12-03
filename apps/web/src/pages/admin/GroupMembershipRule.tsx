@@ -3,6 +3,7 @@ import { Alert, Button, Panel, useToast } from '@syntra/ui';
 import { ApiError, api } from '../../session/api.js';
 import { ConditionGroupEditor } from './ConditionGroupEditor.js';
 import { conditionOf, describeCondition, draftConditionFrom, type ConditionDraft } from './BusinessRulesPage.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 interface PreviewSide {
   count: number;
@@ -148,7 +149,7 @@ export function GroupMembershipRule({
               <div className="space-y-1">
                 <p className="text-ink">{describeCondition(rule)}</p>
                 <p className="text-sm text-muted">
-                  {evaluatedAt ? `Last applied ${new Date(evaluatedAt).toLocaleString()}` : 'Not applied yet'}
+                  {evaluatedAt ? `Last applied ${formatNow().dateTime(evaluatedAt)}` : 'Not applied yet'}
                   {!active && ' · Paused while the group is inactive'}
                 </p>
               </div>

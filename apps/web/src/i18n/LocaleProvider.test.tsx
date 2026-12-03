@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Pager } from '@syntra/ui';
+import { Pager, createFormat } from '@syntra/ui';
 import {
   LanguagePicker,
   LocaleProvider,
@@ -199,6 +199,25 @@ describe('plurals', () => {
       </LocaleProvider>,
     );
     expect(screen.getByText('12.345 Ergebnisse')).toBeInTheDocument();
+  });
+});
+
+describe('format.day and format.bytes', () => {
+  it('reads a stored calendar day in UTC, so it is the same day everywhere', () => {
+    // Midnight UTC is still the previous evening in the Americas; a local
+    // reading would show 28 February.
+    expect(createFormat('en-US').day('2026-03-01T00:00:00.000Z')).toBe('3/1/2026');
+    expect(createFormat('de').day('2026-03-01T00:00:00.000Z')).toBe('1.3.2026');
+  });
+
+  it.each([
+    ['en', 10, '1 kB'],
+    ['en', 300 * 1024, '300 kB'],
+    ['en', 5.25 * 1024 ** 2, '5.3 MB'],
+    ['de', 5.25 * 1024 ** 2, '5,3 MB'],
+    ['fr', 2 * 1024 ** 3, '2 Go'],
+  ] as const)('%s, %i bytes: %s', (locale, bytes, text) => {
+    expect(createFormat(locale).bytes(bytes).replace(/\s/g, ' ')).toBe(text);
   });
 });
 

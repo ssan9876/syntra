@@ -4,6 +4,7 @@ import { Alert, Button, Select, Table, useToast } from '@syntra/ui';
 import { useCan } from '../../session/SessionProvider.js';
 import { ApiError, api } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 type Recipient = 'profile' | 'personalEmail' | 'manager' | 'admin';
 
@@ -28,7 +29,7 @@ const RECIPIENT_LABELS: Record<string, string> = {
   admin: 'Administrator',
 };
 
-const when = (iso: string) => new Date(iso).toLocaleString();
+const when = (iso: string) => formatNow().dateTime(iso);
 
 /** What happened to a link, as one cell. */
 function outcome(row: PickupRow): string {

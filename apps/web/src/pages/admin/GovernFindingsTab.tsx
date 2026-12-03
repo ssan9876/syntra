@@ -16,6 +16,7 @@ import {
 import { api, problemMessage } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
 import { localDay } from '../../local-day.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 interface Finding {
   id: string;
@@ -220,7 +221,7 @@ export function GovernFindingsTab() {
                       <Status tone={SEVERITY_TONE[finding.severity]}>{finding.severity}</Status>
                     </td>
                     <td>
-                      {new Date(finding.firstSeenAt).toLocaleDateString()}
+                      {formatNow().date(finding.firstSeenAt)}
                     </td>
                     <td className="text-right">
                       {finding.status === 'open' && (

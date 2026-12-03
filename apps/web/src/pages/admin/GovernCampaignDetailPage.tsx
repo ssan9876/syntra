@@ -18,6 +18,7 @@ import { localDay } from '../../local-day.js';
 import { useApiResource } from './hooks.js';
 import { PageHeader } from './PageHeader.js';
 import { CampaignState } from './GovernCampaignsTab.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 interface Signal {
   personId: string;
@@ -209,7 +210,7 @@ export function GovernCampaignDetailPage() {
                   { value: '', label: 'Choose a snapshot…' },
                   ...(snapshotList?.snapshots ?? []).map((snapshot) => ({
                     value: snapshot.id,
-                    label: new Date(snapshot.asOf).toLocaleString(),
+                    label: formatNow().dateTime(snapshot.asOf),
                   })),
                 ]}
               />
@@ -242,7 +243,7 @@ export function GovernCampaignDetailPage() {
                 open={extending}
                 onClose={() => setExtending(false)}
                 title="Extend due date"
-                subject={`${data.campaign.name}, due ${new Date(data.campaign.dueAt).toLocaleDateString()}`}
+                subject={`${data.campaign.name}, due ${formatNow().day(data.campaign.dueAt)}`}
                 date={{ label: 'New due date', required: true, min: localDay(new Date(), 1) }}
                 confirmLabel="Extend"
                 errorText={(cause) => problemMessage(cause, 'Due date not changed.')}
@@ -320,9 +321,9 @@ export function GovernCampaignDetailPage() {
 
           <p className="text-muted">
             Due{' '}
-            {new Date(data.campaign.dueAt).toLocaleDateString()}
+            {formatNow().day(data.campaign.dueAt)}
             {data.campaign.dueAt !== data.campaign.originalDueAt &&
-              `, extended from ${new Date(data.campaign.originalDueAt).toLocaleDateString()}`}
+              `, extended from ${formatNow().day(data.campaign.originalDueAt)}`}
             .
           </p>
         </div>

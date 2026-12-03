@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Alert, Button, Field, Panel, Select, SkeletonRows, StateBadge, useToast } from '@syntra/ui';
 import { ApiError, api } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 /**
  * Which adapter release writes to this target -- see `GET /targets/:id/adapter`.
@@ -255,7 +256,7 @@ export function TargetAdapterPanel({ targetId }: { targetId: string }) {
                   {data.deprecationOverride.active ? 'Active' : 'Expired'} override for{' '}
                   {data.deprecationOverride.version}
                   {data.deprecationOverride.expiresAt
-                    ? ` until ${new Date(data.deprecationOverride.expiresAt).toLocaleString()}`
+                    ? ` until ${formatNow().dateTime(data.deprecationOverride.expiresAt)}`
                     : ''}
                   : {data.deprecationOverride.reason}
                 </p>

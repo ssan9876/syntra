@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Alert, Button, Field, Identifier, Panel, SkeletonRows, StateBadge, type State } from '@syntra/ui';
 import { ApiError, api } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 /**
  * Offboarding: the evidence, and the four-eyes path to erasing this tenant.
@@ -71,7 +72,7 @@ function message(error: unknown): string {
 }
 
 function when(iso: string | null) {
-  return iso ? new Date(iso).toLocaleString() : '—';
+  return iso ? formatNow().dateTime(iso) : '—';
 }
 
 /** Hands the browser a JSON file; a no-op where there is no object-URL support. */

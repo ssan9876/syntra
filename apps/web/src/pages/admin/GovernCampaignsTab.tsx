@@ -11,6 +11,7 @@ import {
   type State,
 } from '@syntra/ui';
 import { useApiResource } from './hooks.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 interface CampaignRow {
   id: string;
@@ -158,13 +159,13 @@ export function GovernCampaignsTab() {
                     <CampaignState status={campaign.status} />
                   </td>
                   <td>
-                    {new Date(campaign.dueAt).toLocaleDateString()}
+                    {formatNow().day(campaign.dueAt)}
                     {/* An extension is a recorded fact, not a silent edit of the
                         date: a campaign that closes on time because its due date
                         moved four times is not a campaign that closed on time. */}
                     {campaign.dueAt !== campaign.originalDueAt && (
                       <span className="ml-2 text-muted">
-                        extended from {new Date(campaign.originalDueAt).toLocaleDateString()}
+                        extended from {formatNow().day(campaign.originalDueAt)}
                       </span>
                     )}
                   </td>

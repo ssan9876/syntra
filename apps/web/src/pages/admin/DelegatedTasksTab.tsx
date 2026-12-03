@@ -17,6 +17,7 @@ import { ApiError, api } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
 import { GroupPicker } from './PickerNote.js';
 import { DeleteButton } from './DeleteButton.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 interface ActionInput {
   key: string;
@@ -279,7 +280,7 @@ function TaskRuns({ taskId }: { taskId: string }) {
           {runs.map((run) => (
             <tr key={run.id}>
               <td className="whitespace-nowrap">
-                {new Date(run.createdAt).toLocaleString()}
+                {formatNow().dateTime(run.createdAt)}
               </td>
               <td>
                 {run.outcome === 'success' && <StateBadge state="healthy">Done</StateBadge>}

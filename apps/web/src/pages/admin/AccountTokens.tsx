@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Alert, Button, Empty, Field, Identifier, Panel, SkeletonRows, useToast } from '@syntra/ui';
 import { useCan } from '../../session/SessionProvider.js';
 import { useApiResource } from './hooks.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 interface TokenRow {
   id: string;
@@ -133,7 +134,7 @@ export function AccountTokens({ userId }: { userId: string }) {
                   {' · '}
                   {token.expiresAt === null
                     ? 'never expires'
-                    : `expires ${new Date(token.expiresAt).toLocaleDateString()}`}
+                    : `expires ${formatNow().date(token.expiresAt)}`}
                   {token.scopes.length > 0 && ` · ${token.scopes.length} scope(s)`}
                 </div>
               </div>

@@ -4,6 +4,7 @@ import { Alert, Button, Empty, Field, Panel, SkeletonRows, Status, Table, type C
 import { ApiError, api } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
 import { UserPicker } from './PickerNote.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 type CredentialStatus = 'expired' | 'expiring' | 'ok' | 'no_expiry' | 'unknown';
 
@@ -57,7 +58,7 @@ const SOURCE_LABEL: Record<CredentialItem['expirySource'], string> = {
 const problem = (cause: unknown, fallback: string) =>
   cause instanceof ApiError ? (cause.problem.detail ?? cause.problem.title) : fallback;
 
-const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString() : '—');
+const day = (iso: string | null) => (iso ? formatNow().date(iso) : '—');
 
 /** The badge beside every entry: how long, or that it has gone, or that nobody knows. */
 export function ExpiryBadge({ item }: { item: Pick<CredentialItem, 'status' | 'daysRemaining'> }) {
@@ -406,7 +407,7 @@ function RotationPanel({ item, onChanged }: { item: CredentialItem; onChanged(te
             {rotation.evidence.map((entry, index) => (
               <li key={index}>
                 {STEP_LABEL[entry.step] ?? entry.step}
-                {entry.ok === undefined ? '' : entry.ok ? ': passed' : ': failed'} · {new Date(entry.at).toLocaleString()}
+                {entry.ok === undefined ? '' : entry.ok ? ': passed' : ': failed'} · {formatNow().dateTime(entry.at)}
               </li>
             ))}
           </ol>

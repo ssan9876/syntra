@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Alert, Button, Check, Field, Panel, SkeletonRows, StateBadge, Table, type State } from '@syntra/ui';
 import { ApiError, api } from '../../session/api.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 interface Preview {
   revision: string;
@@ -133,7 +134,7 @@ export function EmployeeOffboarding({ personId, personName, onChanged }: { perso
           </tbody>
         </Table>
         {outcome.provisionMessage ? <Alert tone="warning">{outcome.provisionMessage}</Alert> : null}
-        {outcome.sloDeadlineAt ? <dl className="text-sm"><dt className="font-medium text-muted">Target access removed by ({outcome.priority === 'critical' ? 'urgent' : 'standard'})</dt><dd className="mt-0.5 font-medium text-ink">{new Date(outcome.sloDeadlineAt).toLocaleString()}</dd></dl> : null}
+        {outcome.sloDeadlineAt ? <dl className="text-sm"><dt className="font-medium text-muted">Target access removed by ({outcome.priority === 'critical' ? 'urgent' : 'standard'})</dt><dd className="mt-0.5 font-medium text-ink">{formatNow().dateTime(outcome.sloDeadlineAt)}</dd></dl> : null}
         {outcome.approvalRequired ? <Alert tone="info" title="Approval required">{outcome.approvalReason ?? 'Target changes need a second approver.'}</Alert> : null}
         <Link className="link" to={`/admin/lifecycle-operations/${outcome.operationId}`}>Open offboarding operation</Link>
       </>}

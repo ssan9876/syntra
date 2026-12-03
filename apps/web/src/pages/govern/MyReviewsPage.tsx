@@ -13,6 +13,7 @@ import {
 import { AppShell } from '../../components/AppShell.js';
 import { api, ApiError, problemMessage } from '../../session/api.js';
 import { useApiResource } from '../../session/use-api-resource.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 interface ReviewItem {
   id: string;
@@ -258,10 +259,10 @@ function Reviews() {
                         <p className="text-muted">{item.provenance}</p>
                         <p className="text-muted">
                           Last confirmed by {item.observedVia} on{' '}
-                          {new Date(item.observedAt).toLocaleDateString()}.{' '}
+                          {formatNow().date(item.observedAt)}.{' '}
                           {item.lastCertifiedAt === null
                             ? 'Never certified.'
-                            : `Last certified by ${item.lastCertifiedBy} on ${new Date(item.lastCertifiedAt).toLocaleDateString()}.`}
+                            : `Last certified by ${item.lastCertifiedBy} on ${formatNow().date(item.lastCertifiedAt)}.`}
                         </p>
                       </div>
                       <div className="flex items-center gap-2">

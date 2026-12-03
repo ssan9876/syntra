@@ -4,6 +4,7 @@ import { Alert, Button, Check, Empty, Field, Panel, Select, SkeletonRows, Status
 import { ApiError, api } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
 import { PageHeader } from './PageHeader.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 /**
  * Data-subject requests (backlog #70): the case register, and opening a case.
@@ -57,7 +58,7 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : 'The request failed.';
 }
 
-const day = (iso: string) => new Date(iso).toLocaleDateString();
+const day = (iso: string) => formatNow().date(iso);
 
 function OpenCaseForm({ initialPersonId, onOpened }: { initialPersonId: string | null; onOpened(id: string): void }) {
   const [term, setTerm] = useState('');

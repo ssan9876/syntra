@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Alert, Button, Field } from '@syntra/ui';
 import { Wordmark } from '../components/Wordmark.js';
 import { ApiError, api, isRateLimited } from '../session/api.js';
+import { formatNow } from '../i18n/format-now.js';
 
 const REASON_MIN = 20;
 
@@ -60,7 +61,7 @@ export function BreakGlass() {
             <Alert tone="warning" title="Requested. All administrators notified.">
               <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
                 <dt className="text-muted">Takes effect</dt>
-                <dd>{new Date(pending.activatesAt).toLocaleString()}</dd>
+                <dd>{formatNow().dateTime(pending.activatesAt)}</dd>
                 <dt className="text-muted">Lasts</dt>
                 <dd>{pending.durationMinutes} minutes</dd>
               </dl>

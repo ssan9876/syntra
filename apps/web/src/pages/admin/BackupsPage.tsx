@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Dialog, Empty, Field, Panel, Select, SkeletonRows, Status, Table } from '@syntra/ui';
 import { ApiError, api } from '../../session/api.js';
 import { PageFacts, PageHeader } from './PageHeader.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 type Kind = 'scheduled' | 'manual' | 'uploaded' | 'pre-restore';
 
@@ -85,7 +86,7 @@ const JOB_TITLE: Record<BackupJob['kind'], (name: string | null) => string> = {
 };
 const POLL_MS = 2_000;
 
-const when = (iso: string) => new Date(iso).toLocaleString();
+const when = (iso: string) => formatNow().dateTime(iso);
 
 function size(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;

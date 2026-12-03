@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Alert, Button, Empty, Panel, Select, SkeletonRows, StateBadge, Status } from '@syntra/ui';
 import { api, ApiError } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 interface BusinessFunction {
   id: string;
@@ -241,7 +242,7 @@ export function GovernSodTab() {
                     Side B: {v.holdingsB.map((h) => h.resourceName ?? '?').join(', ') || 'none'}
                   </p>
                   <p className="text-muted">
-                    First seen {new Date(v.firstSeenAt).toLocaleDateString()}. {v.rule.rationale}
+                    First seen {formatNow().date(v.firstSeenAt)}. {v.rule.rationale}
                   </p>
                 </li>
               ))}

@@ -4,6 +4,7 @@ import { Alert, Button, Check, Field, Panel, Select, StateBadge, Status, Table, 
 import { api, ApiError } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
 import { PageFacts, PageHeader } from './PageHeader.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 interface TargetState { accountPresent: boolean; enabled: boolean; entitlements: string[] }
 interface Observation {
@@ -57,7 +58,7 @@ const CATEGORY_LABEL: Record<string, string> = {
 };
 
 function when(value: string | null | undefined) {
-  return value ? new Date(value).toLocaleString() : '—';
+  return value ? formatNow().dateTime(value) : '—';
 }
 
 function stateSummary(state: TargetState | null) {

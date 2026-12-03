@@ -6,6 +6,7 @@ import { useApiResource } from './hooks.js';
 import { PageFacts, PageHeader } from './PageHeader.js';
 import { GovernRuleCandidates } from './GovernRuleCandidates.js';
 import { RunState } from './run-states.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 interface SourceLine {
   sourceKind: string;
@@ -95,13 +96,13 @@ export function GovernSnapshotDetailPage() {
             <div className="grid grid-cols-2 gap-4 p-4">
               <div>
                 <p className="figure text-2xl font-semibold text-ink">
-                  {snapshot.holdingCount.toLocaleString()}
+                  {formatNow().number(snapshot.holdingCount)}
                 </p>
                 <p className="text-muted">holdings</p>
               </div>
               <div>
                 <p className="figure text-2xl font-semibold text-ink">
-                  {snapshot.personsWithActiveContract.toLocaleString()}
+                  {formatNow().number(snapshot.personsWithActiveContract)}
                 </p>
                 <p className="text-muted">people with an active contract</p>
               </div>

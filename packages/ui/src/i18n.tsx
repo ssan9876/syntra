@@ -89,6 +89,14 @@ export interface Format {
   /** Date and time, as `Date#toLocaleString` writes them. */
   dateTime(value: Date | string): string;
   date(value: Date | string, options?: Intl.DateTimeFormatOptions): string;
+  /**
+   * A calendar day with no time: a start date, a due date, an expiry stored as
+   * midnight UTC. Read in UTC, so `2026-03-01` is 1 March everywhere and not
+   * 28 February west of Greenwich.
+   */
+  day(value: Date | string, options?: Intl.DateTimeFormatOptions): string;
+  /** A size in bytes, in KB, MB or GB (base 1024) with the locale's digits. */
+  bytes(value: number): string;
 }
 
 export interface UiLocale<K extends string = UiKey> {
@@ -149,10 +157,37 @@ export function createTranslate<K extends string>(
 export function createFormat(locale: string): Format {
   const numbers = new Intl.NumberFormat(locale);
   const toDate = (value: Date | string) => (typeof value === 'string' ? new Date(value) : value);
+  const units = ['kilobyte', 'megabyte', 'gigabyte', 'terabyte'] as const;
+  const sizes = new Map<string, Intl.NumberFormat>();
+  const size = (unit: string, digits: number) => {
+    const key = `${unit}:${digits}`;
+    let formatter = sizes.get(key);
+    if (!formatter) {
+      formatter = new Intl.NumberFormat(locale, {
+        style: 'unit',
+        unit,
+        unitDisplay: 'short',
+        maximumFractionDigits: digits,
+      });
+      sizes.set(key, formatter);
+    }
+    return formatter;
+  };
   return {
     number: (value) => numbers.format(value),
     dateTime: (value) => toDate(value).toLocaleString(locale),
     date: (value, options) => toDate(value).toLocaleDateString(locale, options),
+    day: (value, options) => toDate(value).toLocaleDateString(locale, { ...options, timeZone: 'UTC' }),
+    bytes: (value) => {
+      // At least 1 KB: "0 KB" for a file that exists reads as empty.
+      let amount = Math.max(value, 1024) / 1024;
+      let index = 0;
+      while (amount >= 1024 && index < units.length - 1) {
+        amount /= 1024;
+        index += 1;
+      }
+      return size(units[index]!, index === 0 ? 0 : 1).format(amount);
+    },
   };
 }
 

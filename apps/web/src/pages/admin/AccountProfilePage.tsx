@@ -24,6 +24,7 @@ import { PersonPicker } from './PickerNote.js';
 import { PageHeader } from './PageHeader.js';
 import { StaleBadge, draftKey, draftStatus } from './DraftState.js';
 import { useUnsavedGuard } from './useUnsavedGuard.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 interface Preview {
   correlationKey: string | null;
@@ -642,7 +643,7 @@ function AccountProfileEditor() {
                       </div>
                       <div>
                         <dt className="text-muted">Recorded at</dt>
-                        <dd className="tabular-nums text-ink">{new Date(profile.sensitiveApprovedAt).toLocaleString()}</dd>
+                        <dd className="tabular-nums text-ink">{formatNow().dateTime(profile.sensitiveApprovedAt)}</dd>
                       </div>
                     </dl>
                   )}

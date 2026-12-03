@@ -23,6 +23,7 @@ import { StatusToggle } from './StatusToggle.js';
 import { SubjectLog } from './SubjectLog.js';
 import { PageFacts, PageHeader } from './PageHeader.js';
 import { orgUnitLabel, type EffectiveOrgUnit } from './org-unit-label.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 interface AccountDetail {
   id: string;
@@ -612,7 +613,7 @@ export function AccountDetailPage() {
                   <div className="flex gap-2">
                     <dt className="text-muted">Expires</dt>
                     <dd className="text-ink">
-                      {new Date(setupLink.expiresAt).toLocaleString()}
+                      {formatNow().dateTime(setupLink.expiresAt)}
                     </dd>
                   </div>
                   <div className="flex gap-2">

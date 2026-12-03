@@ -3,6 +3,7 @@ import { Alert, Button, Field, Panel, SkeletonRows, Status, type ComboOption } f
 import { ApiError, api } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
 import { UserPicker } from './PickerNote.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 /**
  * Emergency (break-glass) access: the accounts designated for it, how long
@@ -61,7 +62,7 @@ function message(error: unknown): string {
 }
 
 function when(iso: string | null) {
-  return iso ? new Date(iso).toLocaleString() : '—';
+  return iso ? formatNow().dateTime(iso) : '—';
 }
 
 export function BreakGlassTab() {

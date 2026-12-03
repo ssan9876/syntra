@@ -5,6 +5,7 @@ import { ApiError, api } from '../../session/api.js';
 import { useCan } from '../../session/SessionProvider.js';
 import { useApiResource } from './hooks.js';
 import { PageHeader } from './PageHeader.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 /**
  * Operations: service status (backlog #63), background-work health and its
@@ -112,7 +113,7 @@ const READINESS_REASON: Record<string, string> = {
   failing: 'last test failed',
 };
 
-const when = (iso: string | null) => (iso === null ? '—' : new Date(iso).toLocaleString());
+const when = (iso: string | null) => (iso === null ? '—' : formatNow().dateTime(iso));
 
 function problemOf(cause: unknown, fallback: string): string {
   return cause instanceof ApiError ? (cause.problem.detail ?? cause.problem.title) : fallback;

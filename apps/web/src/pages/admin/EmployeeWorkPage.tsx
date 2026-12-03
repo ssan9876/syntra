@@ -29,6 +29,7 @@ import { useApiResource } from './hooks.js';
 import { api, ApiError } from '../../session/api.js';
 import { useOptionalSession } from '../../session/SessionProvider.js';
 import { PageHeader } from './PageHeader.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 type Lane = 'action' | 'waiting' | 'blocked' | 'overdue';
 type Kind = 'onboarding' | 'offboarding' | 'failed';
@@ -398,7 +399,7 @@ export function EmployeeWorkPage() {
                     count ? (option.state === 'blocked' ? 'text-danger' : option.state === 'attention' ? 'text-warning' : 'text-accent') : 'text-muted',
                   ].join(' ')}
                 >
-                  {count === undefined ? '—' : count.toLocaleString()}
+                  {count === undefined ? '—' : formatNow().number(count)}
                 </span>
                 <StateBadge state={count ? option.state : 'healthy'}>
                   {count ? option.badge : 'Clear'}
@@ -532,7 +533,7 @@ export function EmployeeWorkPage() {
             selected={
               selected.size === 0
                 ? 'No lifecycle operations selected'
-                : `${selected.size.toLocaleString()} lifecycle operation${selected.size === 1 ? '' : 's'} selected`
+                : `${formatNow().number(selected.size)} lifecycle operation${selected.size === 1 ? '' : 's'} selected`
             }
             onClear={() => setSelected(new Set())}
             result={bulkOutcome}
@@ -661,7 +662,7 @@ export function EmployeeWorkPage() {
                       )}
                     </td>
                     <td className="whitespace-nowrap text-muted">
-                      <time dateTime={item.updatedAt} title={new Date(item.updatedAt).toLocaleString()}>
+                      <time dateTime={item.updatedAt} title={formatNow().dateTime(item.updatedAt)}>
                         {relativeTime(new Date(item.updatedAt))}
                       </time>
                     </td>

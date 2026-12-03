@@ -1,4 +1,5 @@
 import type { State } from '@syntra/ui';
+import { formatNow } from '../../i18n/format-now.js';
 
 /**
  * A request's status in the console's state language (`StateBadge`).
@@ -54,4 +55,4 @@ export const GRANT_LABEL: Record<string, string> = {
 };
 
 export const when = (iso: string | null): string =>
-  iso === null ? '—' : new Date(iso).toLocaleDateString();
+  iso === null ? '—' : formatNow().date(iso);

@@ -14,6 +14,7 @@ import {
 import { ApiError, api } from '../../session/api.js';
 import { PageHeader } from './PageHeader.js';
 import { RunState } from './run-states.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 interface Run {
   id: string;
@@ -195,7 +196,7 @@ export function ProvisionRunsPage() {
                           to={`/admin/targets/${id}/runs/${run.id}`}
                           className="font-medium text-ink underline-offset-2 hover:text-primary hover:underline"
                         >
-                          {new Date(run.startedAt).toLocaleString()}
+                          {formatNow().dateTime(run.startedAt)}
                         </Link>
                       </td>
                       <td>

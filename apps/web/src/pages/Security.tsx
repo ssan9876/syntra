@@ -12,6 +12,7 @@ import { useT } from '../i18n/LocaleProvider.js';
 import type { MfaStatusResponse } from '@syntra/contracts';
 import { PasswordPanel } from './security/PasswordPanel.js';
 import { DevicesPanel } from './security/DevicesPanel.js';
+import { formatNow } from '../i18n/format-now.js';
 
 
 interface Enrolment {
@@ -268,9 +269,9 @@ export function Security() {
                     <span>
                       <span className="block font-medium text-ink">{credential.label}</span>
                       <span className="block text-sm text-muted">
-                        Added {new Date(credential.createdAt).toLocaleDateString()}
+                        Added {formatNow().date(credential.createdAt)}
                         {credential.lastUsedAt
-                          ? ` · last used ${new Date(credential.lastUsedAt).toLocaleDateString()}`
+                          ? ` · last used ${formatNow().date(credential.lastUsedAt)}`
                           : ' · never used'}
                       </span>
                     </span>

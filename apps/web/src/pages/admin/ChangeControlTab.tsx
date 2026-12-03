@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Alert, Button, Check, Field, Panel, SkeletonRows, Status } from '@syntra/ui';
 import { ApiError, ChangeHeldError, api } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 /**
  * Separation of duties for privileged administrative changes.
@@ -52,7 +53,7 @@ function message(error: unknown): string {
 }
 
 function when(iso: string | null) {
-  return iso ? new Date(iso).toLocaleString() : '—';
+  return iso ? formatNow().dateTime(iso) : '—';
 }
 
 /** A secret the approval produced: shown once, never again. */

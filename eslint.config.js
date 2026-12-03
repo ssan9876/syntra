@@ -230,6 +230,23 @@ export default tseslint.config(
   },
 
   {
+    // Dates and numbers in the console follow the reader's chosen language,
+    // not the browser's. Replaces the SQL rule above for these files, which
+    // run no SQL.
+    files: ['apps/web/src/**/*.{ts,tsx}', 'packages/ui/src/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'CallExpression[callee.property.name=/^toLocale(Date|Time)?String$/][arguments.length=0]',
+          message: 'Use format.dateTime/date/day/number from useLocale() (or formatNow() outside a component).',
+        },
+      ],
+    },
+  },
+
+  {
     // Plain JavaScript: the mutation runner and this file. No type
     // information is available for them, so the type-aware rules must not be
     // asked for it.

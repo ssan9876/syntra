@@ -25,6 +25,7 @@ import {
   isCancellable,
   type CancelState,
 } from './RunCancellation.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 /** Statuses with something left to cancel, as the server's policy has them. */
 const CANCELLABLE = ['running', 'previewed', 'blocked', 'applying'];
@@ -491,7 +492,7 @@ export function ProvisionRunDetailPage() {
           somebody checks before reading a single proposed change. */}
       <PageFacts
         facts={[
-          { label: 'Started', value: new Date(run.startedAt).toLocaleString() },
+          { label: 'Started', value: formatNow().dateTime(run.startedAt) },
           { label: 'Persons evaluated', value: run.personsEvaluated },
         ]}
       />
