@@ -909,6 +909,27 @@ for a person pressing a button); then marks the user inactive and revokes every
 session and refresh token; then puts the linked person on the ordinary leaver
 ladder. If AD refuses, nothing changes anywhere. **Reactivate** reverses it.
 
+### HR feed over SFTP
+
+An HR feed (`sftpDelimited`) reads one delimited file over SFTP. The
+console's source editor sets the host, port, user, path and host key; the
+other settings are set through `PATCH /api/admin/person-sources/:id` and kept
+when the console saves.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `delimiter`, `quoteChar` | `,` and `"` | One character each |
+| `encoding` | `utf8` | `utf8` or `latin1` |
+| `hasHeaderRow` | `true` | The first row names the columns |
+| `maxBytes` | `52428800` (50 MiB) | A larger file fails the import |
+| `maxRows` | `200000` | More rows fail the import |
+| `connectTimeoutMs` | `20000` | How long the SSH handshake and login may take; at most 120000 |
+| `timeoutMs` | `600000` (10 minutes) | How long one import may take, connection to last byte; at most 3600000 |
+
+SSH keepalives go every 15 seconds, so a dead connection fails in about a
+minute. An import past `timeoutMs` fails with `SFTP read from <host> did not
+finish within <n> seconds.` and changes nothing.
+
 ## Connectors: provisioning into target systems
 
 A **target system** is somewhere Provision creates, updates, disables and

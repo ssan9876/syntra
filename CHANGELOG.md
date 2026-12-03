@@ -19,6 +19,7 @@ message, shown on the GitHub release and in Administration → Updates.
 - Outbound requests to administrator-supplied addresses now allow only public unicast addresses (documentation, benchmarking, reserved and IPv6 transition ranges were not refused), no longer name the private address a host resolved to, and end after three times their idle timeout even when the server keeps sending.
 - Inbound SCIM: removing a member with `members[value eq "id"]`, as Entra ID and Okta send it, was refused. The member is now removed; other member filters are refused with `invalidFilter`.
 - REST targets: an anchor or other path value of `.` or `..` changed which endpoint a request went to. It is now refused.
+- HR feed (SFTP): a server that stopped sending mid-file held the import open with no end. Imports now fail after `timeoutMs` (default 10 minutes), the SSH handshake after `connectTimeoutMs` (default 20 seconds), and keepalives detect a dead connection.
 
 ## [1.25.0] - 2026-10-10
 
