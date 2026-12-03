@@ -3,15 +3,17 @@ import { useParams } from 'react-router-dom';
 import {
   Alert,
   Button,
+  Dialog,
   Metric,
   MetricRow,
   Panel,
+  ReasonDialog,
   SkeletonRows,
   Status,
   Table,
   useToast,
 } from '@syntra/ui';
-import { api, ApiError } from '../../session/api.js';
+import { api, problemMessage } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
 import { PageHeader } from './PageHeader.js';
 import { ActionState, RunState } from './run-states.js';
@@ -71,6 +73,10 @@ export function GovernBatchPage() {
     id === undefined ? null : `/api/admin/govern/batches/${id}`,
   );
   const [actionError, setActionError] = useState<string | null>(null);
+  const [skipping, setSkipping] = useState<Dispatch | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [dispatching, setDispatching] = useState(false);
+  const [dispatchError, setDispatchError] = useState<string | null>(null);
   const toast = useToast();
 
   const rows = data?.dispatches ?? [];
@@ -163,20 +169,7 @@ export function GovernBatchPage() {
                         <Button
                           size="sm"
                           variant="ghost"
-                          onClick={() => {
-                            const reason = window.prompt('Reason for skipping');
-                            if (reason === null || reason.trim() === '') return;
-                            void api(`/api/admin/govern/dispatches/${d.id}/skip`, {
-                              method: 'POST',
-                              body: JSON.stringify({ reason }),
-                            })
-                              .then(() => {
-                                setActionError(null);
-                                toast({ title: 'Row skipped' });
-                                reload();
-                              })
-                              .catch(() => setActionError(`Row for ${d.holdingDescriptor.subjectKey ?? 'unknown person'} could not be skipped.`));
-                          }}
+                          onClick={() => setSkipping(d)}
                         >
                           Skip
                         </Button>
@@ -227,38 +220,89 @@ export function GovernBatchPage() {
               variant="danger"
               disabled={blocked}
               onClick={() => {
-                if (
-                  !window.confirm(
-                    `Dispatch ${dispatchable.length} removals? This cannot be undone.`,
-                  )
-                ) {
-                  return;
-                }
-                // `confirmed: true` is sent EXPLICITLY. The field is required by
-                // the body schema and is never defaulted: §13's second axis is a
-                // confirmation somebody makes on purpose, and a default would
-                // make it a formality every caller passes by not thinking.
-                void api(`/api/admin/govern/batches/${data.batch.id}/confirm`, {
-                  method: 'POST',
-                  body: JSON.stringify({ confirmed: true }),
-                })
-                  .then(() => {
-                    setActionError(null);
-                    toast({ title: 'Batch dispatched' });
-                    reload();
-                  })
-                  .catch((cause: unknown) =>
-                    setActionError(
-                      cause instanceof ApiError
-                        ? (cause.problem.detail ?? cause.problem.title)
-                        : 'Batch could not be dispatched.',
-                    ),
-                  );
+                setDispatchError(null);
+                setConfirming(true);
               }}
             >
               Confirm and dispatch
             </Button>
           )}
+
+          <Dialog
+            open={confirming}
+            onClose={() => {
+              if (!dispatching) setConfirming(false);
+            }}
+            title={`Dispatch ${dispatchable.length} ${dispatchable.length === 1 ? 'removal' : 'removals'}?`}
+            actions={
+              <>
+                <Button
+                  variant="secondary"
+                  disabled={dispatching}
+                  onClick={() => setConfirming(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  variant="danger"
+                  loading={dispatching}
+                  onClick={() => {
+                    setDispatching(true);
+                    setDispatchError(null);
+                    // `confirmed: true` is sent EXPLICITLY. The field is
+                    // required by the body schema and is never defaulted:
+                    // §13's second axis is a confirmation made on purpose.
+                    api(`/api/admin/govern/batches/${data.batch.id}/confirm`, {
+                      method: 'POST',
+                      body: JSON.stringify({ confirmed: true }),
+                    })
+                      .then(() => {
+                        setActionError(null);
+                        setConfirming(false);
+                        toast({ title: 'Batch dispatched' });
+                        reload();
+                      })
+                      .catch((cause: unknown) =>
+                        setDispatchError(problemMessage(cause, 'Batch not dispatched.')),
+                      )
+                      .finally(() => setDispatching(false));
+                  }}
+                >
+                  Dispatch
+                </Button>
+              </>
+            }
+          >
+            <p>Access is removed at each target. This cannot be undone.</p>
+            {dispatchError && (
+              <div className="mt-3">
+                <Alert tone="danger">{dispatchError}</Alert>
+              </div>
+            )}
+          </Dialog>
+
+          <ReasonDialog
+            open={skipping !== null}
+            onClose={() => setSkipping(null)}
+            title="Skip row"
+            subject={
+              skipping &&
+              `${skipping.holdingDescriptor.subjectKey ?? 'Unknown person'}: ${skipping.holdingDescriptor.resourceName ?? 'this holding'}`
+            }
+            label="Reason for skipping"
+            confirmLabel="Skip"
+            errorText={(cause) => problemMessage(cause, 'Row not skipped.')}
+            onSubmit={async ({ reason }) => {
+              if (!skipping) return;
+              await api(`/api/admin/govern/dispatches/${skipping.id}/skip`, {
+                method: 'POST',
+                body: JSON.stringify({ reason }),
+              });
+              setActionError(null);
+              toast({ title: 'Row skipped' });
+              reload();
+            }}
+          />
 
           {finished && (
             <Panel title={`Batch ${data.batch.status.replace(/_/g, ' ')}`} bodyClassName="p-4">

@@ -59,6 +59,10 @@ export const pt: Catalog = {
   'ui.error.title': 'Esta página não carregou',
   'ui.error.reload_hint': 'Recarregue para tentar de novo.',
   'ui.error.reload': 'Recarregar',
+  'ui.reason.cancel': 'Cancelar',
+  'ui.reason.required': 'Obrigatório.',
+  'ui.reason.too_short': 'Digite pelo menos {count} caracteres.',
+  'ui.reason.failed': 'Não foi salvo. Tente de novo.',
 
   'common.back_to_sign_in': 'Voltar para o login',
   'common.cancel': 'Cancelar',

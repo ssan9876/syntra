@@ -54,6 +54,10 @@ export const es: Catalog = {
   'ui.error.title': 'Esta página no se ha cargado',
   'ui.error.reload_hint': 'Recarga para volver a intentarlo.',
   'ui.error.reload': 'Recargar',
+  'ui.reason.cancel': 'Cancelar',
+  'ui.reason.required': 'Obligatorio.',
+  'ui.reason.too_short': 'Escribe al menos {count} caracteres.',
+  'ui.reason.failed': 'No se ha guardado. Inténtalo de nuevo.',
 
   'common.back_to_sign_in': 'Volver a iniciar sesión',
   'common.cancel': 'Cancelar',

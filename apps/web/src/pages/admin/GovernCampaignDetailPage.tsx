@@ -7,12 +7,14 @@ import {
   Metric,
   MetricRow,
   Panel,
+  ReasonDialog,
   Select,
   SkeletonRows,
   Table,
   useToast,
 } from '@syntra/ui';
-import { api, ApiError } from '../../session/api.js';
+import { api, ApiError, problemMessage } from '../../session/api.js';
+import { localDay } from '../../local-day.js';
 import { useApiResource } from './hooks.js';
 import { PageHeader } from './PageHeader.js';
 import { CampaignState } from './GovernCampaignsTab.js';
@@ -60,6 +62,7 @@ export function GovernCampaignDetailPage() {
   const [batchId, setBatchId] = useState<string | null>(null);
   const [rebaseTo, setRebaseTo] = useState('');
   const [started, setStarted] = useState<string | null>(null);
+  const [extending, setExtending] = useState(false);
   const toast = useToast();
 
   const { data: snapshotList } = useApiResource<{
@@ -231,16 +234,28 @@ export function GovernCampaignDetailPage() {
 
               <Button
                 variant="secondary"
-                onClick={() => {
-                  const when = window.prompt('New due date (YYYY-MM-DD)');
-                  if (when === null || when.trim() === '') return;
-                  act(`/api/admin/govern/campaigns/${data.campaign.id}/extend`, { dueAt: when }, () =>
-                    toast({ title: 'Due date extended' }),
-                  );
-                }}
+                onClick={() => setExtending(true)}
               >
                 Extend due date
               </Button>
+              <ReasonDialog
+                open={extending}
+                onClose={() => setExtending(false)}
+                title="Extend due date"
+                subject={`${data.campaign.name}, due ${new Date(data.campaign.dueAt).toLocaleDateString()}`}
+                date={{ label: 'New due date', required: true, min: localDay(new Date(), 1) }}
+                confirmLabel="Extend"
+                errorText={(cause) => problemMessage(cause, 'Due date not changed.')}
+                onSubmit={async ({ date }) => {
+                  await api(`/api/admin/govern/campaigns/${data.campaign.id}/extend`, {
+                    method: 'POST',
+                    body: JSON.stringify({ dueAt: date }),
+                  });
+                  setActionError(null);
+                  toast({ title: 'Due date extended' });
+                  reload();
+                }}
+              />
               <Button
                 variant="secondary"
                 onClick={() =>

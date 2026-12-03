@@ -181,10 +181,9 @@ test('a manager reviews from the PORTAL, with no administrative session', async 
   const item = page.getByText(GROUP_NAME).first();
   await expect(item).toBeVisible();
 
-  // A revoke always needs a comment, and the page asks for it before it sends
-  // anything. `on`, not `once`: the loop below decides every item in the queue
-  // and each one asks.
-  page.on('dialog', (dialog) => void dialog.accept('Wanda left the ward in January'));
+  // A revoke always needs a comment, and the page asks for it in a dialog
+  // before it sends anything; every item in the loop below asks.
+  const dialog = page.getByRole('dialog');
 
   // DECIDE THE WHOLE QUEUE, not one item.
   //
@@ -197,9 +196,12 @@ test('a manager reviews from the PORTAL, with no administrative session', async 
   //
   // Draining is also what the assertion below actually means: decided items
   // leave the queue, and nothing is left waiting.
-  const remove = page.getByRole('button', { name: 'Remove' });
+  const remove = page.getByRole('button', { name: 'Remove', exact: true });
   for (let left = await remove.count(); left > 0; left -= 1) {
     await remove.first().click();
+    await dialog.getByLabel('Reason for removal').fill('Wanda left the ward in January');
+    await dialog.getByRole('button', { name: 'Remove', exact: true }).click();
+    await expect(dialog).toBeHidden();
     // Waited for, rather than clicking blind: the decision is a request and
     // the list re-reads afterwards.
     await expect(remove).toHaveCount(left - 1);

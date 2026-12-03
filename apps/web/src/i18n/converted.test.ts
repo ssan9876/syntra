@@ -18,6 +18,7 @@ export const CONVERTED = [
   // packages/ui: every component that renders text of its own.
   '../../packages/ui/src/AsyncCombobox.tsx',
   '../../packages/ui/src/ErrorBoundary.tsx',
+  '../../packages/ui/src/ReasonDialog.tsx',
   '../../packages/ui/src/Filters.tsx',
   '../../packages/ui/src/Form.tsx',
   '../../packages/ui/src/Freshness.tsx',

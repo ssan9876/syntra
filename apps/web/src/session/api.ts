@@ -27,6 +27,16 @@ export class ApiError extends Error {
 }
 
 /**
+ * What to show for a failed request: the server's own detail, else its title,
+ * else `fallback` (already translated by the caller) for anything that is not a
+ * problem response — a dropped connection, a bug.
+ */
+export function problemMessage(cause: unknown, fallback: string): string {
+  if (cause instanceof ApiError) return cause.problem.detail || cause.problem.title || fallback;
+  return fallback;
+}
+
+/**
  * Whether a failure was the rate limiter, not the credential itself.
  *
  * Five pre-authentication screens catch this the same way and used to say so

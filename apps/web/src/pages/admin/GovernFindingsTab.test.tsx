@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { GovernFindingsTab } from './GovernFindingsTab.js';
@@ -111,5 +111,52 @@ describe('GovernFindingsTab', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Show open findings' }));
     expect(await screen.findByText(/Domain Admins/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Open' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('asks for the reason and date in the page, and keeps them when the server refuses', async () => {
+    const posts: unknown[] = [];
+    let refuse = true;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === 'POST') {
+          posts.push(JSON.parse(String(init.body)));
+          if (refuse) {
+            refuse = false;
+            return new Response(
+              JSON.stringify({ type: 'about:blank', title: 'Bad Request', status: 400, detail: 'The date is in the past.' }),
+              { status: 400, headers: { 'content-type': 'application/problem+json' } },
+            );
+          }
+          return new Response(null, { status: 204 });
+        }
+        return new Response(JSON.stringify({ findings }), { status: 200 });
+      }),
+    );
+    const prompt = vi.spyOn(window, 'prompt');
+    render(
+      <MemoryRouter>
+        <GovernFindingsTab />
+      </MemoryRouter>,
+    );
+    await screen.findByText(/Domain Admins/);
+    await userEvent.click(screen.getAllByRole('button', { name: 'Accept' })[0]!);
+
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByText(/Domain Admins in Acme AD/)).toBeInTheDocument();
+    await userEvent.type(dialog.getByLabelText('Reason for accepting'), 'Break-glass account');
+    await userEvent.type(dialog.getByLabelText('Accept until'), '2027-01-31');
+    await userEvent.click(dialog.getByRole('button', { name: 'Accept' }));
+
+    expect(await dialog.findByText('The date is in the past.')).toBeInTheDocument();
+    expect(dialog.getByLabelText('Reason for accepting')).toHaveValue('Break-glass account');
+
+    await userEvent.click(dialog.getByRole('button', { name: 'Accept' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(posts).toEqual([
+      { reason: 'Break-glass account', until: '2027-01-31' },
+      { reason: 'Break-glass account', until: '2027-01-31' },
+    ]);
+    expect(prompt).not.toHaveBeenCalled();
   });
 });

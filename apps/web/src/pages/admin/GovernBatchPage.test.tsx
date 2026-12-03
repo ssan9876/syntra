@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { GovernBatchPage } from './GovernBatchPage.js';
 
@@ -115,5 +116,59 @@ describe('GovernBatchPage', () => {
     // The partial-removal trap, named on the row. A reader not told which
     // attributions survive reads "removed".
     expect(within(changes).getByText(/Not removed: the rule/)).toBeInTheDocument();
+  });
+
+  describe('in the page, not in browser dialogs', () => {
+    const serve = (payload: unknown, answer: () => Response) => {
+      const posts: { url: string; body: unknown }[] = [];
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+          if (init?.method === 'POST') {
+            posts.push({ url: String(input), body: JSON.parse(String(init.body)) });
+            return answer();
+          }
+          return json(payload);
+        }),
+      );
+      render(
+        <MemoryRouter initialEntries={['/admin/govern/batches/b-1']}>
+          <Routes>
+            <Route path="/admin/govern/batches/:id" element={<GovernBatchPage />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+      return posts;
+    };
+    const refused = () =>
+      new Response(
+        JSON.stringify({ type: 'about:blank', title: 'Conflict', status: 409, detail: 'Batch was superseded.' }),
+        { status: 409, headers: { 'content-type': 'application/problem+json' } },
+      );
+
+    it('asks why a row is skipped, naming the row', async () => {
+      const posts = serve(body({}, [dispatch()]), () => json({}));
+      await userEvent.click(await screen.findByRole('button', { name: 'Skip' }));
+      const dialog = within(screen.getByRole('dialog'));
+      expect(dialog.getByText('Anna Admin: Domain Admins')).toBeInTheDocument();
+      await userEvent.type(dialog.getByLabelText('Reason for skipping'), 'Handled by hand');
+      await userEvent.click(dialog.getByRole('button', { name: 'Skip' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(posts).toEqual([
+        { url: '/api/admin/govern/dispatches/d-1/skip', body: { reason: 'Handled by hand' } },
+      ]);
+    });
+
+    it('confirms a dispatch and shows a refusal inside the dialog', async () => {
+      const posts = serve(body({}, [dispatch()]), refused);
+      await userEvent.click(await screen.findByRole('button', { name: 'Confirm and dispatch' }));
+      const dialog = within(screen.getByRole('dialog'));
+      expect(dialog.getByText('Dispatch 1 removal?')).toBeInTheDocument();
+      await userEvent.click(dialog.getByRole('button', { name: 'Dispatch' }));
+      expect(await dialog.findByText('Batch was superseded.')).toBeInTheDocument();
+      expect(posts).toEqual([
+        { url: '/api/admin/govern/batches/b-1/confirm', body: { confirmed: true } },
+      ]);
+    });
   });
 });

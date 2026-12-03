@@ -55,6 +55,10 @@ export const nl: Catalog = {
   'ui.error.title': 'Deze pagina is niet geladen',
   'ui.error.reload_hint': 'Laad de pagina opnieuw om het nog eens te proberen.',
   'ui.error.reload': 'Opnieuw laden',
+  'ui.reason.cancel': 'Annuleren',
+  'ui.reason.required': 'Verplicht.',
+  'ui.reason.too_short': 'Vul minstens {count} tekens in.',
+  'ui.reason.failed': 'Niet opgeslagen. Probeer het opnieuw.',
 
   'common.back_to_sign_in': 'Terug naar aanmelden',
   'common.cancel': 'Annuleren',

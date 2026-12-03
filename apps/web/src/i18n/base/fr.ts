@@ -56,6 +56,10 @@ export const fr: Catalog = {
   'ui.error.title': 'Cette page ne s’est pas chargée',
   'ui.error.reload_hint': 'Rechargez pour réessayer.',
   'ui.error.reload': 'Recharger',
+  'ui.reason.cancel': 'Annuler',
+  'ui.reason.required': 'Obligatoire.',
+  'ui.reason.too_short': 'Saisissez au moins {count} caractères.',
+  'ui.reason.failed': 'Non enregistré. Réessayez.',
 
   'common.back_to_sign_in': 'Retour à la connexion',
   'common.cancel': 'Annuler',

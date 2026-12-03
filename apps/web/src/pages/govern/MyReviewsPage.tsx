@@ -1,7 +1,17 @@
 import { useState } from 'react';
-import { Alert, Button, Check, Empty, Panel, SkeletonRows, StateBadge, useToast } from '@syntra/ui';
+import {
+  Alert,
+  Button,
+  Check,
+  Empty,
+  Panel,
+  ReasonDialog,
+  SkeletonRows,
+  StateBadge,
+  useToast,
+} from '@syntra/ui';
 import { AppShell } from '../../components/AppShell.js';
-import { api, ApiError } from '../../session/api.js';
+import { api, ApiError, problemMessage } from '../../session/api.js';
 import { useApiResource } from '../../session/use-api-resource.js';
 
 interface ReviewItem {
@@ -70,39 +80,38 @@ function Reviews() {
     groups.set(key, [...(groups.get(key) ?? []), item]);
   }
 
+  // The decision waiting for its comment, asked in a dialog.
+  const [asking, setAsking] = useState<{ item: ReviewItem; decision: 'certify' | 'revoke' } | null>(
+    null,
+  );
+
+  const send = async (item: ReviewItem, decision: 'certify' | 'revoke', comment: string | null) => {
+    setDeciding(item.id);
+    try {
+      await api(`/api/portal/govern/reviews/${item.id}/decide`, {
+        method: 'POST',
+        body: JSON.stringify({ decision, comment }),
+      });
+      setActionError(null);
+      toast({ title: decision === 'certify' ? 'Kept' : 'Marked for removal' });
+      reload();
+    } finally {
+      setDeciding(null);
+    }
+  };
+
   const decide = (item: ReviewItem, decision: 'certify' | 'revoke') => {
     // A revoke is a removal, and a double-click sent two: two decisions in the
     // audit trail for one item, and under `quorum: 'any'` a second decision
     // the state machine then has to reconcile against the first.
     if (deciding !== null) return;
-    const needsComment = decision === 'revoke' || item.riskFlags.includes('unattributable');
-    const comment = needsComment
-      ? window.prompt(
-          decision === 'revoke'
-            ? 'Reason for removal (required):'
-            : 'No known source for this access. Who confirmed it, and why?',
-        )
-      : null;
-    if (needsComment && (comment === null || comment.trim() === '')) return;
-
-    setDeciding(item.id);
-    void api(`/api/portal/govern/reviews/${item.id}/decide`, {
-      method: 'POST',
-      body: JSON.stringify({ decision, comment }),
-    })
-      .then(() => {
-        setActionError(null);
-        toast({ title: decision === 'certify' ? 'Kept' : 'Marked for removal' });
-        reload();
-      })
-      .catch((cause: unknown) =>
-        setActionError(
-          cause instanceof ApiError
-            ? (cause.problem.detail ?? cause.problem.title)
-            : 'Decision not saved. Try again.',
-        ),
-      )
-      .finally(() => setDeciding(null));
+    if (decision === 'revoke' || item.riskFlags.includes('unattributable')) {
+      setAsking({ item, decision });
+      return;
+    }
+    send(item, decision, null).catch((cause: unknown) =>
+      setActionError(problemMessage(cause, 'Decision not saved. Try again.')),
+    );
   };
 
   /**
@@ -178,6 +187,25 @@ function Reviews() {
 
       {error && <Alert tone="danger">{error}</Alert>}
       {actionError && <Alert tone="danger">{actionError}</Alert>}
+
+      <ReasonDialog
+        open={asking !== null}
+        onClose={() => setAsking(null)}
+        title={asking?.decision === 'revoke' ? 'Remove access' : 'Keep access'}
+        subject={
+          asking &&
+          `${asking.item.resourceName} for ${asking.item.subjectName} in ${asking.item.systemName}`
+        }
+        label={
+          asking?.decision === 'revoke'
+            ? 'Reason for removal'
+            : 'No known source for this access. Who confirmed it, and why?'
+        }
+        confirmLabel={asking?.decision === 'revoke' ? 'Remove' : 'Keep'}
+        tone={asking?.decision === 'revoke' ? 'danger' : 'primary'}
+        errorText={(cause) => problemMessage(cause, 'Decision not saved. Try again.')}
+        onSubmit={({ reason }) => (asking ? send(asking.item, asking.decision, reason) : undefined)}
+      />
       {!data && loading && <SkeletonRows rows={6} cols={4} />}
 
       {data && items.length === 0 && (

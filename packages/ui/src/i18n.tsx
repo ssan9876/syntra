@@ -57,6 +57,10 @@ export const uiMessages = {
   'ui.error.title': 'This page failed to load',
   'ui.error.reload_hint': 'Reload to try again.',
   'ui.error.reload': 'Reload',
+  'ui.reason.cancel': 'Cancel',
+  'ui.reason.required': 'Required.',
+  'ui.reason.too_short': 'Enter at least {count} characters.',
+  'ui.reason.failed': 'Not saved. Try again.',
 } as const;
 
 export type UiKey = keyof typeof uiMessages;

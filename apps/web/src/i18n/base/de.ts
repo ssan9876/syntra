@@ -56,6 +56,10 @@ export const de: Catalog = {
   'ui.error.title': 'Diese Seite wurde nicht geladen',
   'ui.error.reload_hint': 'Laden Sie die Seite neu, um es erneut zu versuchen.',
   'ui.error.reload': 'Neu laden',
+  'ui.reason.cancel': 'Abbrechen',
+  'ui.reason.required': 'Pflichtfeld.',
+  'ui.reason.too_short': 'Mindestens {count} Zeichen eingeben.',
+  'ui.reason.failed': 'Nicht gespeichert. Versuchen Sie es erneut.',
 
   'common.back_to_sign_in': 'Zurück zur Anmeldung',
   'common.cancel': 'Abbrechen',
