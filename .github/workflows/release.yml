@@ -594,6 +594,30 @@ jobs:
           gh release upload "$TAG" --repo "$REPO" --clobber \
             "syntra-api-$VERSION.spdx.json" "syntra-web-$VERSION.spdx.json"
 
+      # The pushed images, by digest, scanned as CI scans its local builds.
+      # A HIGH or CRITICAL finding with a fix fails this job, so `publish`
+      # does not run and the release stays a draft. The images are already
+      # in GHCR by then; `:latest` has moved for a numeric tag.
+      - name: Scan the pushed api image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: ghcr.io/ssan9876/syntra-api@${{ steps.api.outputs.digest }}
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+
+      - name: Scan the pushed web image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: ghcr.io/ssan9876/syntra-web@${{ steps.web.outputs.digest }}
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+
   # ---------------------------------------------------------------------------
   # The Helm chart, to oci://ghcr.io/ssan9876/charts/syntra, with version AND
   # appVersion set to the release. An empty `api.image.tag` / `web.image.tag`
