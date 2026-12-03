@@ -24,6 +24,7 @@ import {
 } from './MappingEditor.js';
 import { TestReport, type TestResult } from './SourceTestReport.js';
 import { StaleBadge, draftKey, draftStatus, rebaseDraft, summaryOf } from './DraftState.js';
+import { useUnsavedGuard } from './useUnsavedGuard.js';
 import {
   BLANK,
   FLAVOURS,
@@ -277,10 +278,12 @@ export function SourceDetailPage() {
             method: 'PUT',
             body: JSON.stringify({ rules }),
           });
+          unsaved.allowNextNavigation();
           navigate(`/admin/sources/${created.id}`, {
             state: { notice: 'Source and attribute mappings saved.' },
           });
         } catch (cause) {
+          unsaved.allowNextNavigation();
           navigate(`/admin/sources/${created.id}`, {
             state: {
               notice:
@@ -373,6 +376,8 @@ export function SourceDetailPage() {
       await api(`/api/admin/sources/${id}?${acknowledged}`, {
         method: 'DELETE',
       });
+      // Deleted: there is nothing left to save.
+      unsaved.allowNextNavigation();
       navigate('/admin/sources');
     } catch (cause) {
       if (cause instanceof ApiError && cause.kind === 'source-counts-changed') {
@@ -389,6 +394,9 @@ export function SourceDetailPage() {
     }
   }
 
+  const dirty = draftKey(form) !== draftKey(baseline) || rulesTouched;
+  const unsaved = useUnsavedGuard(dirty);
+
   if (error) return <Alert tone="danger">{error}</Alert>;
   if (!isNew && loading && !data) {
     return (
@@ -403,7 +411,6 @@ export function SourceDetailPage() {
     owned.users > 0 || owned.groups > 0 || owned.orgUnits > 0;
 
   const testStale = result !== null && resultFor !== testedDraft(form, extraConfig);
-  const dirty = draftKey(form) !== draftKey(baseline) || rulesTouched;
 
   /** How many of a stage's fields were refused, as that stage's state. */
   const refusedIn = (fields: string[]) => {
@@ -429,6 +436,7 @@ export function SourceDetailPage() {
 
   return (
     <>
+      {unsaved.prompt}
       <PageHeader
         title={isNew ? 'New directory source' : form.name || 'Directory source'}
         actions={

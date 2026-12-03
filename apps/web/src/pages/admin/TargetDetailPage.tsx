@@ -32,6 +32,7 @@ import { OrgUnitMirrorPreview } from './OrgUnitMirrorPreview.js';
 import { TestReport, type TestResult } from './TargetTestReport.js';
 import { StaleBadge, draftKey, draftStatus, rebaseDraft, summaryOf } from './DraftState.js';
 import { SAFETY_THRESHOLDS_ANCHOR } from './threshold-hints.js';
+import { useUnsavedGuard } from './useUnsavedGuard.js';
 import {
   BLANK,
   ORG_UNITS_ANCHOR,
@@ -403,6 +404,7 @@ export function TargetDetailPage() {
    */
   const testStale = result !== null && resultFor !== testedDraft(form, extraConfig);
   const dirty = draftKey(form) !== draftKey(baseline);
+  const unsaved = useUnsavedGuard(dirty);
 
   function fail(cause: unknown, fallback: string) {
     // A path inside the connector document names a line of the document, not
@@ -512,6 +514,7 @@ export function TargetDetailPage() {
             }),
           });
           toast({ tone: 'success', title: 'Target created' });
+          unsaved.allowNextNavigation();
           navigate(`/admin/targets/${created.id}`, { replace: true });
         } catch (cause) {
           // No navigate. Said whether or not the refusal named fields: "the
@@ -567,6 +570,7 @@ export function TargetDetailPage() {
       // page deliberately stayed on `/new` so a refetch could not overwrite
       // what had not been stored yet.
       if (id === undefined && createdId !== null) {
+        unsaved.allowNextNavigation();
         navigate(`/admin/targets/${createdId}`, { replace: true });
         return;
       }
@@ -634,6 +638,7 @@ export function TargetDetailPage() {
 
   return (
     <>
+      {unsaved.prompt}
       <PageHeader
         title={isNew ? 'New target' : form.name || 'Target system'}
         actions={

@@ -90,6 +90,10 @@ export const catalog: ConsoleCatalog = {
   'console.held.reason': 'Motivo para quien aprueba',
   'console.held.too_short': 'Al menos {count} caracteres',
   'console.held.send': 'Enviar para aprobación',
+  'console.unsaved.title': '¿Salir sin guardar?',
+  'console.unsaved.body': 'Los cambios de esta página no están guardados.',
+  'console.unsaved.stay': 'Seguir editando',
+  'console.unsaved.leave': 'Descartar cambios',
 
   'writeStop.tenant_title': 'Escrituras externas de todo el tenant',
   'writeStop.tenant_stopped': 'Escrituras de aprovisionamiento detenidas en todos los sistemas de destino',

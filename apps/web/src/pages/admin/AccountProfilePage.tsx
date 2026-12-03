@@ -22,6 +22,7 @@ import { fieldErrors, useApiResource } from './hooks.js';
 import { PickerNote } from './PickerNote.js';
 import { PageHeader } from './PageHeader.js';
 import { StaleBadge, draftKey, draftStatus } from './DraftState.js';
+import { useUnsavedGuard } from './useUnsavedGuard.js';
 
 interface Preview {
   correlationKey: string | null;
@@ -447,6 +448,9 @@ function AccountProfileEditor() {
     }
   }
 
+  const dirty = draftKey(profile) !== draftKey(baseline);
+  const unsaved = useUnsavedGuard(dirty);
+
   const header = <PageHeader title="Account profile" />;
 
   const back = (
@@ -498,10 +502,9 @@ function AccountProfileEditor() {
       : { message: `${field}: ${message}` };
   });
 
-  const dirty = draftKey(profile) !== draftKey(baseline);
-
   return (
     <>
+      {unsaved.prompt}
       {header}
 
       <div className="space-y-6">

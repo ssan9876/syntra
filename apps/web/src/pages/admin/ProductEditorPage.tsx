@@ -4,6 +4,8 @@ import { Alert, Button, Field, Panel, Select, Textarea, useToast } from '@syntra
 import { PageHeader } from './PageHeader.js';
 import { fieldErrors, useApiResource } from './hooks.js';
 import { ApiError, api } from '../../session/api.js';
+import { draftKey } from './DraftState.js';
+import { useUnsavedGuard } from './useUnsavedGuard.js';
 
 interface Preview {
   matched: number;
@@ -98,23 +100,57 @@ export function ProductEditorPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
+  // What the boxes hold, and what they held when last loaded or saved.
+  const values = {
+    name,
+    slug,
+    description,
+    category,
+    requestInstructions,
+    kind,
+    workflowId,
+    resourceId,
+    audience,
+    durationMode,
+    defaultDurationDays,
+    maxDurationDays,
+    status,
+  };
+  const [savedValues, setSavedValues] = useState(() => draftKey(values));
+  const dirty = draftKey(values) !== savedValues;
+  const unsaved = useUnsavedGuard(dirty);
+
   useEffect(() => {
     if (!loaded) return;
-    setName(loaded.name);
-    setSlug(loaded.slug);
-    setDescription(loaded.description ?? '');
-    setCategory(loaded.category ?? '');
-    setRequestInstructions(loaded.requestInstructions ?? '');
-    setKind(loaded.kind);
-    setWorkflowId(loaded.workflowId);
-    setResourceId(loaded.grants[0]?.resourceId ?? '');
-    setAudience(
-      loaded.audienceCondition === null ? '' : JSON.stringify(loaded.audienceCondition),
-    );
-    setDurationMode(loaded.durationMode);
-    setDefaultDurationDays(loaded.defaultDurationDays?.toString() ?? '');
-    setMaxDurationDays(loaded.maxDurationDays?.toString() ?? '');
-    setStatus(loaded.status);
+    const from = {
+      name: loaded.name,
+      slug: loaded.slug,
+      description: loaded.description ?? '',
+      category: loaded.category ?? '',
+      requestInstructions: loaded.requestInstructions ?? '',
+      kind: loaded.kind,
+      workflowId: loaded.workflowId,
+      resourceId: loaded.grants[0]?.resourceId ?? '',
+      audience: loaded.audienceCondition === null ? '' : JSON.stringify(loaded.audienceCondition),
+      durationMode: loaded.durationMode,
+      defaultDurationDays: loaded.defaultDurationDays?.toString() ?? '',
+      maxDurationDays: loaded.maxDurationDays?.toString() ?? '',
+      status: loaded.status,
+    };
+    setName(from.name);
+    setSlug(from.slug);
+    setDescription(from.description);
+    setCategory(from.category);
+    setRequestInstructions(from.requestInstructions);
+    setKind(from.kind);
+    setWorkflowId(from.workflowId);
+    setResourceId(from.resourceId);
+    setAudience(from.audience);
+    setDurationMode(from.durationMode);
+    setDefaultDurationDays(from.defaultDurationDays);
+    setMaxDurationDays(from.maxDurationDays);
+    setStatus(from.status);
+    setSavedValues(draftKey(from));
     setCarried({
       formSchema: loaded.formSchema,
       iconUrl: loaded.iconUrl,
@@ -205,6 +241,7 @@ export function ProductEditorPage() {
       // Confirmed in passing. `problem` is for what went wrong, and a
       // warning-toned "Saved." read as one.
       setProblem(null);
+      setSavedValues(draftKey(values));
       toast({ title: 'Product saved' });
     } catch (cause) {
       setErrors(fieldErrors(cause));
@@ -220,6 +257,7 @@ export function ProductEditorPage() {
 
   return (
     <>
+      {unsaved.prompt}
       <PageHeader title={isNew ? 'New product' : 'Product'} />
       {error && <Alert tone="danger">{error}</Alert>}
       {problem && <Alert tone="warning">{problem}</Alert>}

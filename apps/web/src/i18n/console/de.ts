@@ -87,6 +87,10 @@ export const catalog: ConsoleCatalog = {
   'console.held.reason': 'Begründung für die genehmigende Person',
   'console.held.too_short': 'Mindestens {count} Zeichen',
   'console.held.send': 'Zur Genehmigung senden',
+  'console.unsaved.title': 'Ohne Speichern verlassen?',
+  'console.unsaved.body': 'Änderungen auf dieser Seite sind nicht gespeichert.',
+  'console.unsaved.stay': 'Weiter bearbeiten',
+  'console.unsaved.leave': 'Änderungen verwerfen',
 
   'writeStop.tenant_title': 'Externe Schreibvorgänge im ganzen Mandanten',
   'writeStop.tenant_stopped': 'Provisioning-Schreibvorgänge für alle Zielsysteme gestoppt',

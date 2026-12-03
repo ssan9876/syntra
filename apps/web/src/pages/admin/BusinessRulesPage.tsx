@@ -21,6 +21,7 @@ import { fieldErrors, useApiResource } from './hooks.js';
 import { PageHeader } from './PageHeader.js';
 import { ConditionGroupEditor } from './ConditionGroupEditor.js';
 import { StaleBadge, draftKey, draftStatus, summaryOf } from './DraftState.js';
+import { useUnsavedGuard } from './useUnsavedGuard.js';
 
 interface Entitlement {
   id: string;
@@ -607,9 +608,11 @@ function BusinessRulesEditor() {
   // access away, so its impact is seen before it is saved.
   const previewRequired = draft.id !== undefined || authoritative || !target;
   const dirty = draftKey(draft) !== draftKey(editingFrom);
+  const unsaved = useUnsavedGuard(dirty);
 
   return (
     <>
+      {unsaved.prompt}
       <PageHeader
         title="Business rules"
         actions={

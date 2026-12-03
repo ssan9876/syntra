@@ -18,6 +18,7 @@ import { ApiError, api } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
 import { formFieldErrors, summaryErrors } from './RecordPanel.js';
 import { PageHeader } from './PageHeader.js';
+import { useUnsavedGuard } from './useUnsavedGuard.js';
 import { CountryPicker, DEVICE_OPTIONS, DevicePicker, countryName } from './policy-conditions.js';
 // The CONTRACT, not a local restatement. The API builds this response by hand
 // and this file described it independently, so the two could drift with
@@ -214,6 +215,7 @@ export function PoliciesPage() {
     contractField !== '' ||
     contractValues !== '';
   const conditionTotal = conditionCount(ipRanges, devicePlatforms, countries, contractField);
+  const unsaved = useUnsavedGuard(adding && dirty);
 
   /** One refusal, split into what belongs against a field and what does not. */
   function refuse(cause: unknown, fallback: string) {
@@ -324,6 +326,7 @@ export function PoliciesPage() {
 
   return (
     <>
+      {unsaved.prompt}
       <PageHeader
         title="Authentication policy"
         actions={

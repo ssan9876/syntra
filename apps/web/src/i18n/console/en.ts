@@ -105,6 +105,12 @@ export const consoleEn = {
   'console.held.too_short': 'At least {count} characters',
   'console.held.send': 'Send for approval',
 
+  // Asked when a link would leave an editor with unsaved changes.
+  'console.unsaved.title': 'Leave without saving?',
+  'console.unsaved.body': 'Changes on this page are not saved.',
+  'console.unsaved.stay': 'Keep editing',
+  'console.unsaved.leave': 'Discard changes',
+
   // The external-write stop, on the target list and on each target.
   'writeStop.tenant_title': 'Tenant-wide external writes',
   'writeStop.tenant_stopped': 'Provisioning writes stopped for every target',

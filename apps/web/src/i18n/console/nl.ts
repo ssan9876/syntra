@@ -87,6 +87,10 @@ export const catalog: ConsoleCatalog = {
   'console.held.reason': 'Reden voor de goedkeurder',
   'console.held.too_short': 'Minstens {count} tekens',
   'console.held.send': 'Ter goedkeuring sturen',
+  'console.unsaved.title': 'Verlaten zonder opslaan?',
+  'console.unsaved.body': 'Wijzigingen op deze pagina zijn niet opgeslagen.',
+  'console.unsaved.stay': 'Verder bewerken',
+  'console.unsaved.leave': 'Wijzigingen verwerpen',
 
   'writeStop.tenant_title': 'Externe schrijfacties voor de hele tenant',
   'writeStop.tenant_stopped': 'Provisioning-schrijfacties gestopt voor alle doelsystemen',
