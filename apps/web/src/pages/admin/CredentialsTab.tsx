@@ -59,7 +59,17 @@ const SOURCE_LABEL: Record<CredentialItem['expirySource'], string> = {
 const problem = (cause: unknown, fallback: string) =>
   cause instanceof ApiError ? (cause.problem.detail ?? cause.problem.title) : fallback;
 
-const day = (iso: string | null) => (iso ? formatNow().date(iso) : '—');
+const when = (iso: string | null) => (iso ? formatNow().date(iso) : '—');
+
+/**
+ * The expiry's date. A declared expiry is the calendar day an administrator
+ * typed, stored as midnight UTC, so it is read in UTC; every other source is
+ * an instant and is shown in the reader's time zone.
+ */
+export function expiryDate(item: Pick<CredentialItem, 'expiresAt' | 'expirySource'>): string {
+  if (!item.expiresAt) return '';
+  return item.expirySource === 'declared' ? formatNow().day(item.expiresAt) : formatNow().date(item.expiresAt);
+}
 
 /** The badge beside every entry: how long, or that it has gone, or that nobody knows. */
 export function ExpiryBadge({ item }: { item: Pick<CredentialItem, 'status' | 'daysRemaining'> }) {
@@ -221,7 +231,7 @@ function CredentialRow({
           <div className="flex flex-wrap items-center gap-2">
             <ExpiryBadge item={item} />
             <span className="text-sm text-muted">
-              {item.expiresAt ? day(item.expiresAt) : ''} {SOURCE_LABEL[item.expirySource]}
+              {expiryDate(item)} {SOURCE_LABEL[item.expirySource]}
             </span>
           </div>
           {item.openRotation && (
@@ -230,7 +240,7 @@ function CredentialRow({
             </div>
           )}
         </td>
-        <td className="text-sm">{day(item.lastRotatedAt)}</td>
+        <td className="text-sm">{when(item.lastRotatedAt)}</td>
         <td className="text-sm">{item.ownerName ?? <span className="text-muted">Unassigned</span>}</td>
         <td>
           <div className="row-actions">

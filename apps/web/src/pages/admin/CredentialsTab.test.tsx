@@ -1,8 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { CredentialsTab, ExpiryBadge, type CredentialItem } from './CredentialsTab.js';
+import { CredentialsTab, ExpiryBadge, expiryDate, type CredentialItem } from './CredentialsTab.js';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -68,6 +68,27 @@ describe('ExpiryBadge', () => {
     expect(screen.getByText('No expiry')).toBeVisible();
     rerender(<ExpiryBadge item={{ status: 'unknown', daysRemaining: null }} />);
     expect(screen.getByText('Expiry unknown')).toBeVisible();
+  });
+});
+
+describe('expiryDate', () => {
+  // West of Greenwich, where midnight UTC is still the previous evening.
+  const zone = process.env.TZ;
+  beforeAll(() => {
+    process.env.TZ = 'America/Los_Angeles';
+  });
+  afterAll(() => {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  });
+
+  it('shows a declared expiry on the day that was typed, and an instant in local time', () => {
+    const midnight = '2026-10-02T00:00:00.000Z';
+    // The zone took effect, or this test proves nothing.
+    expect(new Date(midnight).getDate()).toBe(1);
+    expect(expiryDate({ expiresAt: midnight, expirySource: 'declared' })).toBe('10/2/2026');
+    expect(expiryDate({ expiresAt: midnight, expirySource: 'certificate' })).toBe('10/1/2026');
+    expect(expiryDate({ expiresAt: null, expirySource: 'unknown' })).toBe('');
   });
 });
 
