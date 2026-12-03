@@ -27,6 +27,7 @@ import { CountryPicker, DEVICE_OPTIONS, DevicePicker, countryName } from './poli
 // legitimately started sending.
 import type { RuleImpactResponse } from '@syntra/contracts';
 import { StatCard, StatGrid } from '../../components/StatCards.js';
+import { counted } from '../../i18n/english-plural.js';
 
 interface Rule {
   id: string;
@@ -423,7 +424,7 @@ export function PoliciesPage() {
                 <span className="text-muted">
                   {conditionTotal === 0
                     ? 'Every sign-in'
-                    : `${conditionTotal} condition${conditionTotal === 1 ? '' : 's'}`}
+                    : counted(conditionTotal, 'condition', 'conditions')}
                 </span>
               }
             >

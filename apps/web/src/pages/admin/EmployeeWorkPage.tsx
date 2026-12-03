@@ -30,6 +30,7 @@ import { api, ApiError } from '../../session/api.js';
 import { useOptionalSession } from '../../session/SessionProvider.js';
 import { PageHeader } from './PageHeader.js';
 import { formatNow } from '../../i18n/format-now.js';
+import { counted } from '../../i18n/english-plural.js';
 
 type Lane = 'action' | 'waiting' | 'blocked' | 'overdue';
 type Kind = 'onboarding' | 'offboarding' | 'failed';
@@ -272,7 +273,7 @@ export function EmployeeWorkPage() {
             </>,
           );
           if (succeeded > 0) {
-            toast({ tone: failed > 0 ? 'warning' : 'success', title: `${succeeded} operation${succeeded === 1 ? '' : 's'} ${verb}` });
+            toast({ tone: failed > 0 ? 'warning' : 'success', title: `${counted(succeeded, 'operation', 'operations')} ${verb}` });
           }
         }
         setSelected(new Set());
@@ -533,7 +534,7 @@ export function EmployeeWorkPage() {
             selected={
               selected.size === 0
                 ? 'No lifecycle operations selected'
-                : `${formatNow().number(selected.size)} lifecycle operation${selected.size === 1 ? '' : 's'} selected`
+                : `${counted(selected.size, 'lifecycle operation', 'lifecycle operations')} selected`
             }
             onClear={() => setSelected(new Set())}
             result={bulkOutcome}

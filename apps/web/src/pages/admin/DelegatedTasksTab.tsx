@@ -18,6 +18,7 @@ import { useApiResource } from './hooks.js';
 import { GroupPicker } from './PickerNote.js';
 import { DeleteButton } from './DeleteButton.js';
 import { formatNow } from '../../i18n/format-now.js';
+import { counted } from '../../i18n/english-plural.js';
 
 interface ActionInput {
   key: string;
@@ -173,7 +174,7 @@ export function DelegatedTasksTab() {
                         )}
                         {audience.kind === 'groups' && (
                           <Status tone="neutral">
-                            {audience.ids.length} group{audience.ids.length === 1 ? '' : 's'}
+                            {counted(audience.ids.length, 'group', 'groups')}
                           </Status>
                         )}
                         {audience.kind === 'other' && <Status tone="neutral">Custom rule</Status>}

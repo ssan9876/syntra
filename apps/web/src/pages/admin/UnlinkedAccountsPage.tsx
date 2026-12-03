@@ -4,6 +4,7 @@ import { Alert, Button, Empty, Panel, SkeletonRows, Table, useToast } from '@syn
 import { ApiError, api } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
 import { PageHeader } from './PageHeader.js';
+import { counted } from '../../i18n/english-plural.js';
 
 interface Candidate {
   personId: string;
@@ -105,7 +106,7 @@ export function UnlinkedAccountsPage() {
                 for (const row of confidentRows) {
                   await link(row.id, row.topCandidate!.personId);
                 }
-              }, `Linked ${confidentRows.length} account${confidentRows.length === 1 ? '' : 's'}`)
+              }, `Linked ${counted(confidentRows.length, 'account', 'accounts')}`)
             }
           >
             {/* The label says what "confident" means: one exact work-email

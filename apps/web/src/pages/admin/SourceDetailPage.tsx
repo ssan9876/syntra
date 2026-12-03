@@ -37,6 +37,7 @@ import {
   type SourceDetail,
   type TlsMode,
 } from './source-form.js';
+import { counted } from '../../i18n/english-plural.js';
 
 /** On-screen names for the fields the API reports problems against. */
 const LABELS: Record<string, string> = {
@@ -416,7 +417,7 @@ export function SourceDetailPage() {
   const refusedIn = (fields: string[]) => {
     const count = fields.filter((field) => invalid[field]).length;
     return count > 0 ? (
-      <StateBadge state="blocked">{count === 1 ? '1 to fix' : `${count} to fix`}</StateBadge>
+      <StateBadge state="blocked">{count} to fix</StateBadge>
     ) : null;
   };
 
@@ -727,9 +728,9 @@ export function SourceDetailPage() {
                 <Alert
                   tone="warning"
                   title={
-                    `This source owns ${owned.users} ${owned.users === 1 ? 'user' : 'users'}, ` +
-                    `${owned.groups} ${owned.groups === 1 ? 'group' : 'groups'} and ` +
-                    `${owned.orgUnits} ${owned.orgUnits === 1 ? 'organizational unit' : 'organizational units'}`
+                    `This source owns ${counted(owned.users, 'user', 'users')}, ` +
+                    `${counted(owned.groups, 'group', 'groups')} and ` +
+                    `${counted(owned.orgUnits, 'organizational unit', 'organizational units')}`
                   }
                 >
                   <ul className="list-disc space-y-0.5 pl-5">
@@ -752,11 +753,9 @@ export function SourceDetailPage() {
                   // acknowledges all of what happens rather than the two
                   // thirds of it that deactivates.
                   label={
-                    `Deactivate ${owned.users} ` +
-                    `${owned.users === 1 ? 'user' : 'users'} and ` +
-                    `${owned.groups} ${owned.groups === 1 ? 'group' : 'groups'}, ` +
-                    `and detach ${owned.orgUnits} ` +
-                    `${owned.orgUnits === 1 ? 'unit' : 'units'}`
+                    `Deactivate ${counted(owned.users, 'user', 'users')} and ` +
+                    `${counted(owned.groups, 'group', 'groups')}, ` +
+                    `and detach ${counted(owned.orgUnits, 'unit', 'units')}`
                   }
                 />
               )}

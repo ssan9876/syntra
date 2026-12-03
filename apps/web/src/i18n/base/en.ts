@@ -126,6 +126,13 @@ export const en = {
   'shell.portal_nav': 'Portal',
   'shell.skip_to_content': 'Skip to main content',
 
+  'security.key_removed_codes_one': 'Key removed. {count} unused recovery code stopped working.',
+  'security.key_removed_codes_other': 'Key removed. {count} unused recovery codes stopped working.',
+  'security.totp_removed_codes_one': 'Authenticator app removed. {count} unused recovery code stopped working.',
+  'security.totp_removed_codes_other': 'Authenticator app removed. {count} unused recovery codes stopped working.',
+  'security.codes_remaining_one': '{count} unused code remaining.',
+  'security.codes_remaining_other': '{count} unused codes remaining.',
+
   'nav.applications': 'Applications',
   'nav.catalog': 'Request access',
   'nav.requests': 'My requests',

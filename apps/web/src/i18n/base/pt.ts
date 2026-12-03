@@ -169,6 +169,13 @@ export const pt: Catalog = {
   'shell.portal_nav': 'Portal',
   'shell.skip_to_content': 'Pular para o conteúdo principal',
 
+  'security.key_removed_codes_one': 'Chave removida. {count} código de recuperação não usado parou de funcionar.',
+  'security.key_removed_codes_other': 'Chave removida. {count} códigos de recuperação não usados pararam de funcionar.',
+  'security.totp_removed_codes_one': 'Aplicativo autenticador removido. {count} código de recuperação não usado parou de funcionar.',
+  'security.totp_removed_codes_other': 'Aplicativo autenticador removido. {count} códigos de recuperação não usados pararam de funcionar.',
+  'security.codes_remaining_one': 'Resta {count} código não usado.',
+  'security.codes_remaining_other': 'Restam {count} códigos não usados.',
+
   'nav.applications': 'Aplicativos',
   'nav.catalog': 'Solicitar acesso',
   'nav.requests': 'Minhas solicitações',

@@ -163,6 +163,13 @@ export const nl: Catalog = {
   'shell.portal_nav': 'Portaal',
   'shell.skip_to_content': 'Naar de hoofdinhoud',
 
+  'security.key_removed_codes_one': 'Sleutel verwijderd. {count} ongebruikte herstelcode werkt niet meer.',
+  'security.key_removed_codes_other': 'Sleutel verwijderd. {count} ongebruikte herstelcodes werken niet meer.',
+  'security.totp_removed_codes_one': 'Authenticator-app verwijderd. {count} ongebruikte herstelcode werkt niet meer.',
+  'security.totp_removed_codes_other': 'Authenticator-app verwijderd. {count} ongebruikte herstelcodes werken niet meer.',
+  'security.codes_remaining_one': '{count} ongebruikte code over.',
+  'security.codes_remaining_other': '{count} ongebruikte codes over.',
+
   'nav.applications': 'Applicaties',
   'nav.catalog': 'Toegang aanvragen',
   'nav.requests': 'Mijn aanvragen',

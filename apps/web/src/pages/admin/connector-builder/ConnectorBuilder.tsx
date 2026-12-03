@@ -11,6 +11,7 @@ import {
   textAt,
   type Doc,
 } from './doc-path.js';
+import { counted } from '../../../i18n/english-plural.js';
 
 /**
  * A form over an HTTP connector document, section by section, for adding an
@@ -346,7 +347,7 @@ function Section({
     <details open={open || count > 0} className="rounded-control border border-border-subtle">
       <summary className="cursor-pointer select-none px-4 py-3 font-medium text-ink">
         {title}
-        {count > 0 && <span className="ml-2 text-sm text-danger">{count === 1 ? '1 problem' : `${count} problems`}</span>}
+        {count > 0 && <span className="ml-2 text-sm text-danger">{counted(count, 'problem', 'problems')}</span>}
       </summary>
       <div className="space-y-4 border-t border-border-subtle p-4">{children}</div>
     </details>
@@ -803,7 +804,7 @@ export function ConnectorBuilder({
     <BuilderContext.Provider value={{ doc: document, update: onChange, errors }}>
       <div className="space-y-3">
         {problems.length > 0 && (
-          <Alert tone="danger" title={problems.length === 1 ? '1 problem in the connector' : `${problems.length} problems in the connector`}>
+          <Alert tone="danger" title={`${counted(problems.length, 'problem', 'problems')} in the connector`}>
             <ul className="space-y-0.5">
               {problems.map(([path, message]) => (
                 <li key={path}>

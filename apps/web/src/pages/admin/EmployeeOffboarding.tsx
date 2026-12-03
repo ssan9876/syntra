@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Alert, Button, Check, Field, Panel, SkeletonRows, StateBadge, Table, type State } from '@syntra/ui';
 import { ApiError, api } from '../../session/api.js';
 import { formatNow } from '../../i18n/format-now.js';
+import { counted } from '../../i18n/english-plural.js';
 
 interface Preview {
   revision: string;
@@ -45,7 +46,7 @@ function ResultState({ status }: { status: string }) {
   return <StateBadge state="pending">{status}</StateBadge>;
 }
 
-const days = (n: number) => `${n} day${n === 1 ? '' : 's'}`;
+const days = (n: number) => counted(n, 'day', 'days');
 
 export function EmployeeOffboarding({ personId, personName, onChanged }: { personId: string; personName: string; onChanged(): void }) {
   const [open, setOpen] = useState(false);

@@ -5,6 +5,7 @@ import { api, ApiError } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
 import { PageHeader } from './PageHeader.js';
 import { formatNow } from '../../i18n/format-now.js';
+import { counted } from '../../i18n/english-plural.js';
 
 interface Named { entitlementId: string; displayName: string; privileged: boolean }
 interface SimulatedTarget {
@@ -97,7 +98,7 @@ export function LifecycleSimulationPage() {
       </div> : null}
       <Button type="submit" loading={busy} disabled={scope === 'person' ? !personId.trim() : !department.trim()}>{stale ? 'Simulate again' : 'Simulate without writes'}</Button>
     </form></Panel>
-    {outcome ? <Panel title={`Expected effects — ${outcome.kind} (${outcome.people.length} ${outcome.people.length === 1 ? 'person' : 'people'})`} actions={stale ? <StateBadge state="attention">Out of date</StateBadge> : null}><div className="space-y-3 p-4" aria-live="polite">
+    {outcome ? <Panel title={`Expected effects — ${outcome.kind} (${counted(outcome.people.length, 'person', 'people')})`} actions={stale ? <StateBadge state="attention">Out of date</StateBadge> : null}><div className="space-y-3 p-4" aria-live="polite">
       <dl className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
         <div className="flex gap-2"><dt className="text-muted">Computed</dt><dd className="text-ink">{formatNow().dateTime(outcome.computedAt)}</dd></div>
         <div className="flex gap-2"><dt className="text-muted">External writes</dt><dd><StateBadge state="healthy">None</StateBadge></dd></div>

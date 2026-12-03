@@ -164,6 +164,13 @@ export const es: Catalog = {
   'shell.portal_nav': 'Portal',
   'shell.skip_to_content': 'Ir al contenido principal',
 
+  'security.key_removed_codes_one': 'Llave eliminada. {count} código de recuperación sin usar ha dejado de funcionar.',
+  'security.key_removed_codes_other': 'Llave eliminada. {count} códigos de recuperación sin usar han dejado de funcionar.',
+  'security.totp_removed_codes_one': 'Aplicación de autenticación eliminada. {count} código de recuperación sin usar ha dejado de funcionar.',
+  'security.totp_removed_codes_other': 'Aplicación de autenticación eliminada. {count} códigos de recuperación sin usar han dejado de funcionar.',
+  'security.codes_remaining_one': 'Queda {count} código sin usar.',
+  'security.codes_remaining_other': 'Quedan {count} códigos sin usar.',
+
   'nav.applications': 'Aplicaciones',
   'nav.catalog': 'Solicitar acceso',
   'nav.requests': 'Mis solicitudes',

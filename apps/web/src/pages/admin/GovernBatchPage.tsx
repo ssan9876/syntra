@@ -17,6 +17,7 @@ import { api, problemMessage } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
 import { PageHeader } from './PageHeader.js';
 import { ActionState, RunState } from './run-states.js';
+import { counted } from '../../i18n/english-plural.js';
 
 interface Dispatch {
   id: string;
@@ -233,7 +234,7 @@ export function GovernBatchPage() {
             onClose={() => {
               if (!dispatching) setConfirming(false);
             }}
-            title={`Dispatch ${dispatchable.length} ${dispatchable.length === 1 ? 'removal' : 'removals'}?`}
+            title={`Dispatch ${counted(dispatchable.length, 'removal', 'removals')}?`}
             actions={
               <>
                 <Button

@@ -116,11 +116,7 @@ export function Security() {
         { method: 'DELETE' },
       );
       if (result.recoveryCodesRevoked > 0) {
-        setNotice(
-          `Key removed. ${result.recoveryCodesRevoked} unused recovery code${
-            result.recoveryCodesRevoked === 1 ? '' : 's'
-          } stopped working.`,
-        );
+        setNotice(t.plural('security.key_removed_codes', result.recoveryCodesRevoked));
       }
       await load();
     } catch (cause) {
@@ -156,11 +152,7 @@ export function Security() {
         { method: 'DELETE' },
       );
       if (result.recoveryCodesRevoked > 0) {
-        setNotice(
-          `Authenticator app removed. ${result.recoveryCodesRevoked} unused recovery code${
-            result.recoveryCodesRevoked === 1 ? '' : 's'
-          } stopped working.`,
-        );
+        setNotice(t.plural('security.totp_removed_codes', result.recoveryCodesRevoked));
       } else {
         setNotice('Authenticator app removed.');
       }
@@ -313,8 +305,7 @@ export function Security() {
         >
           <div className="space-y-3 p-4">
             <p className="text-muted">
-              {status?.recoveryCodes.remaining ?? 0} unused code
-              {status?.recoveryCodes.remaining === 1 ? '' : 's'} remaining.
+              {t.plural('security.codes_remaining', status?.recoveryCodes.remaining ?? 0)}
             </p>
             {codes && (
               <>

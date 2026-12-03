@@ -26,6 +26,7 @@ import {
   type CancelState,
 } from './RunCancellation.js';
 import { formatNow } from '../../i18n/format-now.js';
+import { counted } from '../../i18n/english-plural.js';
 
 /** Statuses with something left to cancel, as the server's policy has them. */
 const CANCELLABLE = ['running', 'previewed', 'blocked', 'applying'];
@@ -175,9 +176,6 @@ interface ApplyResult {
   skipped: number;
 }
 
-const count = (n: number, singular: string, plural: string) =>
-  `${n} ${n === 1 ? singular : plural}`;
-
 /**
  * Never `info` while anything is unresolved.
  *
@@ -193,17 +191,17 @@ function applyTone(result: ApplyResult): 'info' | 'warning' | 'danger' {
 
 function applyTitle(result: ApplyResult): string {
   if (result.inFlight > 0) {
-    return `${count(result.inFlight, 'action is', 'actions are')} in flight`;
+    return `${counted(result.inFlight, 'action is', 'actions are')} in flight`;
   }
-  if (result.failed > 0) return `${count(result.failed, 'action', 'actions')} failed`;
+  if (result.failed > 0) return `${counted(result.failed, 'action', 'actions')} failed`;
   if ((result.refused ?? 0) > 0) {
-    return `${count(result.refused ?? 0, 'action was', 'actions were')} refused`;
+    return `${counted(result.refused ?? 0, 'action was', 'actions were')} refused`;
   }
   if (result.deferred > 0) {
-    return `${count(result.deferred, 'action was', 'actions were')} deferred`;
+    return `${counted(result.deferred, 'action was', 'actions were')} deferred`;
   }
   if (result.pendingRetry > 0) {
-    return `${count(result.pendingRetry, 'action is', 'actions are')} awaiting retry`;
+    return `${counted(result.pendingRetry, 'action is', 'actions are')} awaiting retry`;
   }
   // Deliberately not `${n} actions applied`, which is word-for-word the first
   // line of the list below: a heading that repeats a line of its own body reads
@@ -513,13 +511,13 @@ export function ProvisionRunDetailPage() {
                 omission of two of these that this alert was rewritten for. */}
             <p>The run is now {outcome.status}.</p>
             <ul className="mt-2 list-disc pl-5">
-              <li>{count(outcome.applied, 'action', 'actions')} applied</li>
-              <li>{count(outcome.failed, 'action', 'actions')} failed</li>
-              <li>{count(outcome.pendingRetry, 'action', 'actions')} awaiting retry</li>
-              <li>{count(outcome.inFlight, 'action', 'actions')} in flight — unconfirmed at the target</li>
-              <li>{count(outcome.deferred, 'action', 'actions')} deferred — not confirmed</li>
+              <li>{counted(outcome.applied, 'action', 'actions')} applied</li>
+              <li>{counted(outcome.failed, 'action', 'actions')} failed</li>
+              <li>{counted(outcome.pendingRetry, 'action', 'actions')} awaiting retry</li>
+              <li>{counted(outcome.inFlight, 'action', 'actions')} in flight — unconfirmed at the target</li>
+              <li>{counted(outcome.deferred, 'action', 'actions')} deferred — not confirmed</li>
               {outcome.refused !== undefined && (
-                <li>{count(outcome.refused, 'action', 'actions')} refused — never attempted</li>
+                <li>{counted(outcome.refused, 'action', 'actions')} refused — never attempted</li>
               )}
             </ul>
             {outcome.skipped > 0 && (
@@ -527,7 +525,7 @@ export function ProvisionRunDetailPage() {
               // `proposed`, and a deferred action is left `proposed`, so the
               // deferred are inside this number rather than beside it.
               <p className="mt-2">
-                {count(outcome.skipped, 'action', 'actions')} left unapplied, deferred included.
+                {counted(outcome.skipped, 'action', 'actions')} left unapplied, deferred included.
               </p>
             )}
           </Alert>
@@ -568,9 +566,7 @@ export function ProvisionRunDetailPage() {
         {(run.capabilityRefusedCount ?? 0) > 0 && (
           <Alert
             tone="danger"
-            title={`${run.capabilityRefusedCount} action${
-              run.capabilityRefusedCount === 1 ? '' : 's'
-            } refused by capability enforcement`}
+            title={`${counted(run.capabilityRefusedCount ?? 0, 'action', 'actions')} refused by capability enforcement`}
           >
             {/* Shown, never dropped: a refused action is what the plan would
                 have done, and the reason is what somebody has to fix. */}
@@ -588,9 +584,7 @@ export function ProvisionRunDetailPage() {
         {run.exceptions.length > 0 && (
           <Alert
             tone="danger"
-            title={`${run.exceptions.length} person${
-              run.exceptions.length === 1 ? '' : 's'
-            } could not be processed`}
+            title={`${counted(run.exceptions.length, 'person', 'people')} could not be processed`}
           >
             {/* An exception is not a warning to be scrolled past: every person
                 on that list is a person whose access is frozen until somebody
@@ -839,7 +833,7 @@ export function ProvisionRunDetailPage() {
                   (maintenanceClosed && (!maintenanceOverrideAllowed || maintenanceReason.trim().length < 10))
                 }
               >
-                Apply {selected.size} action{selected.size === 1 ? '' : 's'}
+                Apply {counted(selected.size, 'action', 'actions')}
               </Button>
               {selected.size > 0 &&
                 selected.size < run.actions.filter((a) => a.status === 'proposed').length && (

@@ -51,6 +51,7 @@ import {
   type TargetType,
   type TlsMode,
 } from './target-form.js';
+import { counted } from '../../i18n/english-plural.js';
 
 /**
  * What each field is called on screen, keyed by the name the API reports a
@@ -618,7 +619,7 @@ export function TargetDetailPage() {
   const refusedIn = (fields: Set<string>) => {
     const count = Object.keys(invalid).filter((key) => fields.has(key)).length;
     return count > 0 ? (
-      <StateBadge state="blocked">{count === 1 ? '1 to fix' : `${count} to fix`}</StateBadge>
+      <StateBadge state="blocked">{count} to fix</StateBadge>
     ) : null;
   };
 
@@ -679,9 +680,7 @@ export function TargetDetailPage() {
         {data && data.consecutiveSkippedRuns > 0 && (
           <Alert
             tone="danger"
-            title={`${data.consecutiveSkippedRuns} scheduled run${
-              data.consecutiveSkippedRuns === 1 ? '' : 's'
-            } did not start`}
+            title={`${counted(data.consecutiveSkippedRuns, 'scheduled run', 'scheduled runs')} did not start`}
           >
             <p>{data.lastSkipReason}</p>
             <p className="mt-2">{skipAdvice(data.lastSkipReason)}</p>

@@ -166,6 +166,13 @@ export const fr: Catalog = {
   'shell.portal_nav': 'Portail',
   'shell.skip_to_content': 'Aller au contenu principal',
 
+  'security.key_removed_codes_one': 'Clé supprimée. {count} code de récupération inutilisé ne fonctionne plus.',
+  'security.key_removed_codes_other': 'Clé supprimée. {count} codes de récupération inutilisés ne fonctionnent plus.',
+  'security.totp_removed_codes_one': 'Application d’authentification supprimée. {count} code de récupération inutilisé ne fonctionne plus.',
+  'security.totp_removed_codes_other': 'Application d’authentification supprimée. {count} codes de récupération inutilisés ne fonctionnent plus.',
+  'security.codes_remaining_one': '{count} code inutilisé restant.',
+  'security.codes_remaining_other': '{count} codes inutilisés restants.',
+
   'nav.applications': 'Applications',
   'nav.catalog': 'Demander un accès',
   'nav.requests': 'Mes demandes',

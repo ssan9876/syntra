@@ -25,6 +25,7 @@ import { PageHeader } from './PageHeader.js';
 import { StaleBadge, draftKey, draftStatus } from './DraftState.js';
 import { useUnsavedGuard } from './useUnsavedGuard.js';
 import { formatNow } from '../../i18n/format-now.js';
+import { counted } from '../../i18n/english-plural.js';
 
 interface Preview {
   correlationKey: string | null;
@@ -613,7 +614,7 @@ function AccountProfileEditor() {
               {sensitiveAttributes.length > 0 && (
                 <div className="space-y-3" aria-live="polite">
                   <Alert tone="warning" title="Sensitive data needs approval">
-                    Personal email will be sent to {sensitiveAttributes.length} target attribute{sensitiveAttributes.length === 1 ? '' : 's'}.
+                    Personal email will be sent to {counted(sensitiveAttributes.length, 'target attribute', 'target attributes')}.
                   </Alert>
                   <Table tight>
                     <thead><tr><th scope="col">Target attribute</th><th scope="col">Source field</th><th scope="col">Classification</th></tr></thead>

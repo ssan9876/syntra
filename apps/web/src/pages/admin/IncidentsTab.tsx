@@ -19,6 +19,7 @@ import {
   type AttentionSummary,
 } from './attention.js';
 import { formatNow } from '../../i18n/format-now.js';
+import { plural } from '../../i18n/english-plural.js';
 
 
 /**
@@ -89,7 +90,7 @@ export function IncidentsTab() {
             ))}
             {moreRuns > 0 && (
               <li className="p-4 text-muted">
-                {moreRuns} more provisioning {moreRuns === 1 ? 'run' : 'runs'} waiting
+                {moreRuns} more provisioning {plural(moreRuns, 'run', 'runs')} waiting
               </li>
             )}
             {held.map((item) => (

@@ -14,6 +14,7 @@ import { AppShell } from '../../components/AppShell.js';
 import { api, ApiError, problemMessage } from '../../session/api.js';
 import { useApiResource } from '../../session/use-api-resource.js';
 import { formatNow } from '../../i18n/format-now.js';
+import { counted } from '../../i18n/english-plural.js';
 
 interface ReviewItem {
   id: string;
@@ -166,7 +167,7 @@ function Reviews() {
       const certified = results.reduce((sum, r) => sum + r.certified, 0);
       // Refusals stay inline above, where they are read; the toast only says
       // how many took.
-      toast({ title: `${certified} item${certified === 1 ? '' : 's'} certified` });
+      toast({ title: `${counted(certified, 'item', 'items')} certified` });
       setSelected(new Set());
       reload();
     } catch (cause) {

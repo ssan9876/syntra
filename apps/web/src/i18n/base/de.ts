@@ -164,6 +164,13 @@ export const de: Catalog = {
   'shell.portal_nav': 'Portal',
   'shell.skip_to_content': 'Zum Hauptinhalt springen',
 
+  'security.key_removed_codes_one': 'Schlüssel entfernt. {count} nicht verwendeter Wiederherstellungscode funktioniert nicht mehr.',
+  'security.key_removed_codes_other': 'Schlüssel entfernt. {count} nicht verwendete Wiederherstellungscodes funktionieren nicht mehr.',
+  'security.totp_removed_codes_one': 'Authenticator-App entfernt. {count} nicht verwendeter Wiederherstellungscode funktioniert nicht mehr.',
+  'security.totp_removed_codes_other': 'Authenticator-App entfernt. {count} nicht verwendete Wiederherstellungscodes funktionieren nicht mehr.',
+  'security.codes_remaining_one': '{count} nicht verwendeter Code übrig.',
+  'security.codes_remaining_other': '{count} nicht verwendete Codes übrig.',
+
   'nav.applications': 'Anwendungen',
   'nav.catalog': 'Zugriff anfordern',
   'nav.requests': 'Meine Anfragen',

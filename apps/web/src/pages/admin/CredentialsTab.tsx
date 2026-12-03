@@ -5,6 +5,7 @@ import { ApiError, api } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
 import { UserPicker } from './PickerNote.js';
 import { formatNow } from '../../i18n/format-now.js';
+import { counted } from '../../i18n/english-plural.js';
 
 type CredentialStatus = 'expired' | 'expiring' | 'ok' | 'no_expiry' | 'unknown';
 
@@ -68,7 +69,7 @@ export function ExpiryBadge({ item }: { item: Pick<CredentialItem, 'status' | 'd
     case 'expiring':
       return (
         <Status tone="warning">
-          {item.daysRemaining === 0 ? 'Expires today' : `${item.daysRemaining} ${item.daysRemaining === 1 ? 'day' : 'days'} left`}
+          {item.daysRemaining === 0 ? 'Expires today' : `${counted(item.daysRemaining ?? 0, 'day', 'days')} left`}
         </Status>
       );
     case 'ok':
@@ -110,7 +111,7 @@ export function CredentialsTab() {
       });
       setNotice({
         tone: 'success',
-        text: `Scan complete: ${result.alertsRaised} ${result.alertsRaised === 1 ? 'alert' : 'alerts'} raised, ${result.discovered} ${result.discovered === 1 ? 'expiry' : 'expiries'} discovered.`,
+        text: `Scan complete: ${counted(result.alertsRaised, 'alert', 'alerts')} raised, ${counted(result.discovered, 'expiry', 'expiries')} discovered.`,
       });
       reload();
     } catch (cause) {

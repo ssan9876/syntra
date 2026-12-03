@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { SessionProvider } from '../session/SessionProvider.js';
+import { LocaleProvider } from '../i18n/LocaleProvider.js';
 import { Security } from './Security.js';
 
 const json = (body: unknown, status = 200) =>
@@ -81,6 +82,37 @@ describe('the authenticator app can be removed without an administrator', () => 
     await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
     expect(
       await screen.findByText(/7 unused recovery codes stopped working/),
+    ).toBeInTheDocument();
+  });
+
+  it('says one code in the singular, and in the reader’s language', async () => {
+    mockApi({ totpDelete: json({ recoveryCodesRevoked: 1 }) });
+    const { unmount } = renderPage();
+    await screen.findByText('Set up');
+    await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(
+      await screen.findByText('Authenticator app removed. 1 unused recovery code stopped working.'),
+    ).toBeInTheDocument();
+    unmount();
+    // A Response body reads once; the second page gets its own.
+    vi.restoreAllMocks();
+    mockApi({ totpDelete: json({ recoveryCodesRevoked: 1 }) });
+
+    render(
+      <LocaleProvider initial="de">
+        <MemoryRouter>
+          <SessionProvider>
+            <Security />
+          </SessionProvider>
+        </MemoryRouter>
+      </LocaleProvider>,
+    );
+    expect(await screen.findByText('5 nicht verwendete Codes übrig.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(
+      await screen.findByText(
+        'Authenticator-App entfernt. 1 nicht verwendeter Wiederherstellungscode funktioniert nicht mehr.',
+      ),
     ).toBeInTheDocument();
   });
 

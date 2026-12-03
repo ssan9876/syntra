@@ -21,6 +21,7 @@ message, shown on the GitHub release and in Administration → Updates.
 - Portal: an application opened after a second-factor check shows **Open <application>** instead of a tab the browser blocked. A tile click opens its tab straight away and fills it once the launch is approved; if the browser blocks the tab, the portal offers a link, and *Recently used* records only applications that opened.
 - End-to-end tests: the keyboard checks now run in CI (`e2e/a11y.spec.ts`; they were in the opt-in visual suite), with a skip-link check and an axe scan of sign-in, the portal, the people list, a person record, the employee work queue and targets. Serious and critical axe violations fail the run.
 - Web server: `/assets/` answers a missing file with 404 instead of `index.html`, caches hashed files for a year and compresses them; `index.html` is revalidated on every load.
+- Console and portal: counts say *1 action*, *2 actions* through one plural rule. *Security* says how many recovery codes stopped working, and how many remain, in the chosen language. A provisioning run with exceptions says *2 people could not be processed* (was *2 persons*), and *Revoke sessions* says *1 application sign-out queued*. Counts use the chosen language's digits (*1,200 users*). A new lint rule rejects `n === 1 ? … : …` plurals in `apps/web` and `packages/ui`.
 
 ## [1.25.0] - 2026-10-10
 

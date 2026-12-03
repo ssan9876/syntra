@@ -242,6 +242,12 @@ export default tseslint.config(
           selector: 'CallExpression[callee.property.name=/^toLocale(Date|Time)?String$/][arguments.length=0]',
           message: 'Use format.dateTime/date/day/number from useLocale() (or formatNow() outside a component).',
         },
+        {
+          // `n === 1 ? 'action' : 'actions'`: a plural built by hand.
+          selector:
+            "ConditionalExpression[test.operator=/^[!=]==$/][test.right.value=1]:matches([consequent.type='Literal'], [consequent.type='TemplateLiteral'])",
+          message: 'Use t.plural(key, n) on a translated page, or plural()/counted() from i18n/english-plural.ts.',
+        },
       ],
     },
   },

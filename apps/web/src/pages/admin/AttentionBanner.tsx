@@ -13,6 +13,7 @@ import {
   runSentence,
   type AttentionSummary,
 } from './attention.js';
+import { plural } from '../../i18n/english-plural.js';
 
 const POLL_MS = 60_000;
 /** Runs named in the banner itself; the rest are one click away on Attention. */
@@ -100,7 +101,7 @@ export function AttentionBanner() {
         ))}
         {moreRuns > 0 && (
           <li>
-            {moreRuns} more {moreRuns === 1 ? 'run' : 'runs'} waiting for review.
+            {moreRuns} more {plural(moreRuns, 'run', 'runs')} waiting for review.
           </li>
         )}
         {summary.heldActions?.items.slice(0, RUNS_SHOWN).map((item) => (

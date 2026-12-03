@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Alert, Button, Dialog, Field, Panel, StateBadge, useToast } from '@syntra/ui';
 import { useCan } from '../../session/SessionProvider.js';
 import { ApiError, api } from '../../session/api.js';
+import { counted } from '../../i18n/english-plural.js';
 
 export interface DangerZoneApplication {
   id: string;
@@ -119,7 +120,7 @@ export function ApplicationDangerZone({
   const holders =
     assignmentCount === null
       ? 'everyone assigned'
-      : `${assignmentCount} assignment${assignmentCount === 1 ? '' : 's'}`;
+      : counted(assignmentCount, 'assignment', 'assignments');
 
   return (
     <Panel title="Danger zone">
