@@ -285,7 +285,9 @@ if wait_ready; then
     echo "from the console -- it would overwrite uncommitted work. To take it to its"
     echo "first release, once, by hand:"
     echo
-    echo "    SYNTRA_RELEASE_TOKEN=… $ROOT/bin/syntra-update --adopt <version>"
+    echo "    $ROOT/bin/syntra-update --adopt <version>"
+    echo
+    echo "(prefix SYNTRA_RELEASE_TOKEN=… for a private repository)"
   fi
   exit 0
 fi

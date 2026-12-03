@@ -112,8 +112,13 @@ function releaseFrom(body: ReleaseApi): AvailableRelease | null {
   };
 }
 
-const forgeHeaders = (token: string) => ({
-  authorization: `Bearer ${token}`,
+/**
+ * No token, no Authorization header: a public repository serves its releases
+ * without one. `user-agent` is required either way; GitHub answers a request
+ * without one with 403 "Request forbidden by administrative rules".
+ */
+const forgeHeaders = (token: string | null): Record<string, string> => ({
+  ...(token === null ? {} : { authorization: `Bearer ${token}` }),
   accept: 'application/vnd.github+json',
   'user-agent': 'syntra',
 });
@@ -153,27 +158,25 @@ export type LatestReleaseResult =
   | { ok: false; reason: string };
 
 /** What a non-ok answer from the forge means, said plainly. */
-function refusal(status: number, repo: string): string {
+function refusal(status: number, repo: string, token: string | null): string {
   if (status === 401) {
     return 'the release token was rejected (401) — it may have been revoked or expired';
   }
   if (status === 403) {
-    return (
-      'the forge refused the request (403) — either a rate limit, or a request ' +
-      'it will not serve as sent'
-    );
+    return token === null
+      ? 'the forge refused the request (403) — either the hourly limit for requests without a token, or a request it will not serve as sent. RELEASE_TOKEN raises the limit.'
+      : 'the forge refused the request (403) — either a rate limit, or a request it will not serve as sent';
   }
   if (status === 404) {
-    return (
-      `no published release was found for ${repo} (404) — either the repository ` +
-      'has none yet, or the token cannot see it'
-    );
+    return token === null
+      ? `no published release was found for ${repo} (404) — either the repository has none yet, or it is private and RELEASE_TOKEN is not set`
+      : `no published release was found for ${repo} (404) — either the repository has none yet, or the token cannot see it`;
   }
   return `the forge answered ${status}`;
 }
 
 export async function fetchLatestRelease(
-  token: string,
+  token: string | null,
   repo: string,
   // `GuardedFetch` is deliberately narrower than `typeof fetch` -- it follows
   // no redirects and streams no bodies. The cast is safe here and only here,
@@ -185,17 +188,10 @@ export async function fetchLatestRelease(
     response = await fetchImpl(
       `https://api.github.com/repos/${repo}/releases/latest`,
       {
-        headers: {
-          authorization: `Bearer ${token}`,
-          accept: 'application/vnd.github+json',
-          // REQUIRED, not courtesy. GitHub answers a request without one with
-          // 403 "Request forbidden by administrative rules", and every
-          // non-ok response here becomes `null` -- which the console renders
-          // as "nothing to show". A deployment with a valid token, a
-          // reachable forge and a published release sat on the previous
-          // version for exactly this reason, saying nothing about why.
-          'user-agent': 'syntra',
-        },
+        // `user-agent` in here is REQUIRED, not courtesy: a deployment with a
+        // valid token, a reachable forge and a published release once sat on
+        // the previous version because GitHub 403s a request without one.
+        headers: forgeHeaders(token),
         signal: AbortSignal.timeout(10_000),
       },
     );
@@ -206,7 +202,7 @@ export async function fetchLatestRelease(
     return { ok: false, reason: 'the forge could not be reached' };
   }
 
-  if (!response.ok) return { ok: false, reason: refusal(response.status, repo) };
+  if (!response.ok) return { ok: false, reason: refusal(response.status, repo, token) };
 
   try {
     const release = releaseFrom((await response.json()) as ReleaseApi);
@@ -225,7 +221,7 @@ export async function fetchLatestRelease(
  * between this one and the newest, not only the newest.
  */
 export async function fetchReleases(
-  token: string,
+  token: string | null,
   repo: string,
   fetchImpl: typeof fetch = forgeFetch,
 ): Promise<{ ok: true; releases: AvailableRelease[] } | { ok: false; reason: string }> {
@@ -238,7 +234,7 @@ export async function fetchReleases(
   } catch {
     return { ok: false, reason: 'the forge could not be reached' };
   }
-  if (!response.ok) return { ok: false, reason: refusal(response.status, repo) };
+  if (!response.ok) return { ok: false, reason: refusal(response.status, repo, token) };
   try {
     const body = (await response.json()) as ReleaseApi[];
     if (!Array.isArray(body)) return { ok: false, reason: 'the forge did not return a release list' };
@@ -256,7 +252,7 @@ export async function fetchReleases(
 export interface UpdateEnvironment {
   /** The GitHub repository releases are published to. */
   repo: string;
-  /** Read-only, single-repo, and sealed in the vault. Never logged. */
+  /** Read-only and single-repo; null for a public repository. Never logged. */
   token: string | null;
   /** Where the release layout lives. */
   root: string;
@@ -319,11 +315,12 @@ export async function checkForUpdate(
     };
   }
 
-  if (env.token === null) {
+  // A token is optional: a public repository is read without one.
+  if (env.repo === '') {
     return {
       current: build.version,
       updatable: false,
-      reason: 'No release token is configured. New versions cannot be checked.',
+      reason: 'No release repository is configured. Set RELEASE_REPO.',
       latest: null,
       updateAvailable: false,
     };
@@ -332,7 +329,7 @@ export async function checkForUpdate(
   // `\u0000` as the separator, written as an escape rather than a raw byte:
   // it cannot occur in a repository name or a token, so no pair of values
   // can collide by concatenating to the same string.
-  const key = `${env.repo}\u0000${env.token}`;
+  const key = `${env.repo}\u0000${env.token ?? ''}`;
   let latest: AvailableRelease | null = null;
   // Carried out of the branch below so the caller is told WHICH nothing this
   // is. Only a failed lookup sets it; a cache hit cannot fail.
@@ -391,15 +388,16 @@ export function readProgress(root: string): UpdateProgress | null {
  * every restart it causes, and is still there to roll back when the new
  * release does not come up.
  *
- * The token is passed as a unit environment variable, never written to a file
- * and never on the command line — `--setenv` is read by systemd from this
- * process, while argv is world-readable in /proc for as long as it runs.
+ * The token, when there is one, is passed as a unit environment variable,
+ * never written to a file and never on the command line — `--setenv` is read
+ * by systemd from this process, while argv is world-readable in /proc for as
+ * long as it runs.
  */
 export function launchUpdater(
   env: UpdateEnvironment,
   argument: string,
 ): { ok: true } | { ok: false; reason: string } {
-  if (env.token === null) return { ok: false, reason: 'no release token is configured' };
+  if (env.repo === '') return { ok: false, reason: 'no release repository is configured' };
 
   const child = spawn(
     'systemd-run',
@@ -407,7 +405,7 @@ export function launchUpdater(
       '--unit=syntra-update',
       '--collect',
       '--quiet',
-      `--setenv=SYNTRA_RELEASE_TOKEN=${env.token}`,
+      ...(env.token === null ? [] : [`--setenv=SYNTRA_RELEASE_TOKEN=${env.token}`]),
       `--setenv=SYNTRA_ROOT=${env.root}`,
       `--setenv=SYNTRA_RELEASE_REPO=${env.repo}`,
       `--setenv=SYNTRA_READY_URL=${env.readyUrl}`,
