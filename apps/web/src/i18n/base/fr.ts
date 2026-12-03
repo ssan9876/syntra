@@ -159,6 +159,8 @@ export const fr: Catalog = {
   'portal.filter': 'Filtrer les applications',
   'portal.no_match': 'Aucune application ne correspond à « {query} »',
   'portal.clear_filter': 'Effacer le filtre',
+  'portal.ready': '{name} est prêt à être ouvert.',
+  'portal.open_app': 'Ouvrir {name}',
   'shell.administration': 'Administration',
   'shell.security': 'Sécurité',
   'shell.portal_nav': 'Portail',

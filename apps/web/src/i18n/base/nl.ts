@@ -156,6 +156,8 @@ export const nl: Catalog = {
   'portal.filter': 'Applicaties filteren',
   'portal.no_match': 'Geen applicaties gevonden voor “{query}”',
   'portal.clear_filter': 'Filter wissen',
+  'portal.ready': '{name} kan worden geopend.',
+  'portal.open_app': '{name} openen',
   'shell.administration': 'Beheer',
   'shell.security': 'Beveiliging',
   'shell.portal_nav': 'Portaal',

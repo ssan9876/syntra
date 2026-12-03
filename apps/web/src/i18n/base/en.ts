@@ -119,6 +119,8 @@ export const en = {
   'portal.filter': 'Filter applications',
   'portal.no_match': 'No applications match “{query}”',
   'portal.clear_filter': 'Clear filter',
+  'portal.ready': '{name} is ready to open.',
+  'portal.open_app': 'Open {name}',
   'shell.administration': 'Administration',
   'shell.security': 'Security',
   'shell.portal_nav': 'Portal',

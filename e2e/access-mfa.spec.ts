@@ -170,6 +170,33 @@ test.describe.serial('access, second factors and the console', () => {
     await opened.close();
   });
 
+  test('back from a step-up, the portal offers the application instead of opening a blocked pop-up', async ({
+    page,
+    context,
+  }) => {
+    await context.route('https://example.com/**', (route) =>
+      route.fulfill({ status: 200, contentType: 'text/html', body: '<h1>The rota</h1>' }),
+    );
+    await signInAndLand(page, 'jdoe', USER!);
+    const { applications } = (await (await page.request.get('/api/portal/applications')).json()) as {
+      applications: { id: string; name: string }[];
+    };
+    const rota = applications.find((app) => /rota planner/i.test(app.name))!;
+
+    // Where the challenge returns to: `/?launch=<id>`, set by the portal before
+    // the step-up. Nothing opens until the person clicks.
+    await page.goto(`/?launch=${rota.id}`);
+    const open = page.getByRole('button', { name: `Open ${rota.name}` });
+    await expect(open).toBeVisible();
+    await expect(page).toHaveURL(/\/$/);
+    expect(context.pages()).toHaveLength(1);
+
+    const [opened] = await Promise.all([context.waitForEvent('page'), open.click()]);
+    await expect(opened).toHaveURL('https://example.com/rota');
+    await opened.close();
+    await expect(open).toHaveCount(0);
+  });
+
   test('a forgotten password answers the same for a real and an invented account', async ({
     page,
   }) => {

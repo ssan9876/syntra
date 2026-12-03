@@ -157,6 +157,8 @@ export const de: Catalog = {
   'portal.filter': 'Anwendungen filtern',
   'portal.no_match': 'Keine Anwendungen passen zu „{query}“',
   'portal.clear_filter': 'Filter löschen',
+  'portal.ready': '{name} kann geöffnet werden.',
+  'portal.open_app': '{name} öffnen',
   'shell.administration': 'Verwaltung',
   'shell.security': 'Sicherheit',
   'shell.portal_nav': 'Portal',
