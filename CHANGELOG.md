@@ -8,6 +8,9 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Fixed
+- Provision: a target write that timed out, lost its connection or failed DNS was marked failed and not retried. It is now a transient failure the run retries, and a REST create whose answer was lost is adopted on the retry.
+
 ## [1.25.0] - 2026-10-10
 
 ### Added

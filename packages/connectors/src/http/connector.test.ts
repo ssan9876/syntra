@@ -9,6 +9,7 @@ import { httpConnectorDocument, type HttpConnectorDocument } from './document.js
 import { httpTargetConnector } from './connector.js';
 import { forgetAccessTokens, readPath, readRetry } from './client.js';
 import { certifyTargetConnector } from '../testing/target-connector-certification.js';
+import { targetConnectorFor } from '../registry.js';
 
 /**
  * Every request the connector made, and the canned answers it got.
@@ -511,6 +512,45 @@ describe('write', () => {
     });
     expect(collision).toMatchObject({ ok: false, failure: 'conflict' });
     expect(calls).toHaveLength(1);
+  });
+
+  it('returns a create that timed out as transient, and adopts and disables it on retry', async () => {
+    // The target stored the account, then the answer was lost.
+    const users: Record<string, unknown>[] = [];
+    const patched: unknown[] = [];
+    responder = (call) => {
+      const path = new URL(call.url).pathname.replace('/v1', '');
+      if (call.method === 'GET' && path === '/users') return { status: 200, body: { items: users } };
+      if (call.method === 'POST' && path === '/users') {
+        users.push({ id: 'u-9', active: true, ...(call.body as Record<string, unknown>) });
+        throw new Error('https://api.example.com/v1/users?api_key=k-123456789 did not answer in time');
+      }
+      if (call.method === 'PATCH' && path === '/users/u-9') {
+        patched.push(call.body);
+        return { status: 200, body: {} };
+      }
+      return { status: 404, body: null };
+    };
+    const document = simple({ account: { ...simple().account, createsEnabled: true } });
+    const op = {
+      op: 'create_account' as const,
+      actionId: 'act-timeout',
+      correlationKey: 'ada',
+      attributes: { displayName: ['Ada'] },
+      enabled: false,
+      initialPassword: 'not-retained',
+    };
+    const connector = targetConnectorFor('httpJson');
+
+    const first = await connector.write(config(document) as never, op);
+    expect(first).toMatchObject({ ok: false, failure: 'transient' });
+    expect(first.message).toMatch(/did not answer in time/);
+    expect(first.message).not.toContain('k-123456789');
+
+    const retried = await connector.write(config(document) as never, op);
+    expect(retried).toMatchObject({ ok: true, anchor: 'u-9' });
+    expect(users).toHaveLength(1);
+    expect(patched).toEqual([{ active: false }]);
   });
 
   it('creates an account and reports the anchor the target chose', async () => {

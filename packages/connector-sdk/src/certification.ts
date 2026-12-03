@@ -82,6 +82,22 @@ export async function runLifecycleCertification<R extends ReadBackShape>(
 ): Promise<CertificationReport> {
   const checks: string[] = [];
 
+  // A write reports an operational failure as a result. Syntra records a
+  // thrown write as failed and does not retry it, so a throw fails here.
+  const write = async (
+    operation: Parameters<CertificationSubject<R>['write']>[0],
+    what: string,
+  ): Promise<WriteResultShape> => {
+    try {
+      return await subject.write(operation);
+    } catch (cause) {
+      throw new Error(
+        `${what} threw instead of returning a result: ${cause instanceof Error ? cause.message : String(cause)}`,
+        { cause },
+      );
+    }
+  };
+
   const observeComplete = async (anchor: string, operation: string): Promise<R> => {
     const observed = await subject.readBack(anchor);
     if (!observed.complete) throw new Error(`${operation} produced an incomplete read-back`);
@@ -114,12 +130,12 @@ export async function runLifecycleCertification<R extends ReadBackShape>(
   }
   checks.push('container-placement');
 
-  const created = await subject.write(scenario.create);
+  const created = await write(scenario.create, 'create');
   const anchor = requireSuccess(created, 'create');
   if (!anchor) throw new Error('create succeeded without returning an anchor');
   checks.push('create');
 
-  const retried = await subject.write(scenario.create);
+  const retried = await write(scenario.create, 'idempotent create retry');
   const retryAnchor = requireSuccess(retried, 'idempotent create retry');
   if (retryAnchor !== anchor) {
     throw new Error(`idempotent create retry returned ${retryAnchor ?? 'no anchor'} instead of ${anchor}`);
@@ -135,20 +151,20 @@ export async function runLifecycleCertification<R extends ReadBackShape>(
 
   if (scenario.update) {
     const operation = scenario.update(anchor);
-    requireSuccess(await subject.write(operation), 'update');
-    requireSuccess(await subject.write(operation), 'idempotent update retry');
+    requireSuccess(await write(operation, 'update'), 'update');
+    requireSuccess(await write(operation, 'idempotent update retry'), 'idempotent update retry');
     observed = await observeComplete(anchor, 'update');
     scenario.assertUpdated?.(observed);
     checks.push('update', 'idempotent-update', 'update-read-back');
   }
 
   if (scenario.entitlement) {
-    requireSuccess(await subject.write(scenario.entitlement.grant(anchor)), 'entitlement grant');
+    requireSuccess(await write(scenario.entitlement.grant(anchor), 'entitlement grant'), 'entitlement grant');
     observed = await observeComplete(anchor, 'entitlement grant');
     if (!observed.entitlementIds.includes(scenario.entitlement.id)) {
       throw new Error('granted entitlement was absent from read-back');
     }
-    requireSuccess(await subject.write(scenario.entitlement.revoke(anchor)), 'entitlement revoke');
+    requireSuccess(await write(scenario.entitlement.revoke(anchor), 'entitlement revoke'), 'entitlement revoke');
     observed = await observeComplete(anchor, 'entitlement revoke');
     if (observed.entitlementIds.includes(scenario.entitlement.id)) {
       throw new Error('revoked entitlement remained in read-back');
@@ -158,25 +174,30 @@ export async function runLifecycleCertification<R extends ReadBackShape>(
 
   if (scenario.disable) {
     const operation = scenario.disable(anchor);
-    requireSuccess(await subject.write(operation), 'disable');
-    requireSuccess(await subject.write(operation), 'idempotent disable retry');
+    requireSuccess(await write(operation, 'disable'), 'disable');
+    requireSuccess(await write(operation, 'idempotent disable retry'), 'idempotent disable retry');
     observed = await observeComplete(anchor, 'disable');
     if (observed.enabled !== false) throw new Error('disabled account read back as enabled');
     checks.push('disable', 'idempotent-disable', 'disable-read-back');
   }
 
-  const missing = await subject.write({
-    op: 'disable_account',
-    actionId: `${scenario.create.actionId}-missing`,
-    anchor: scenario.missingAnchor,
-    reason: 'connector certification missing-object probe',
-  });
+  const missing = await write(
+    {
+      op: 'disable_account',
+      actionId: `${scenario.create.actionId}-missing`,
+      anchor: scenario.missingAnchor,
+      reason: 'connector certification missing-object probe',
+    },
+    'missing-object probe',
+  );
   if (missing.ok || missing.failure !== 'not_found') {
     throw new Error(
       `missing object was classified as ${missing.ok ? 'success' : (missing.failure ?? 'unclassified')}`,
     );
   }
   checks.push('missing-object');
+  // Every write above returned rather than threw.
+  checks.push('write-never-throws');
 
   return { name: scenario.name, anchor, checks };
 }

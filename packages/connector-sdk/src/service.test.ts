@@ -78,6 +78,7 @@ describe('certifyConnectorService', () => {
       'idempotent-disable',
       'disable-read-back',
       'missing-object',
+      'write-never-throws',
     ]);
   });
 

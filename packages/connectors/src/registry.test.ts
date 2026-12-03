@@ -13,6 +13,7 @@ import { httpTargetConnector } from './http/connector.js';
 import { httpTargetConfigSchema } from './http/document.js';
 import { entraTargetConnector } from './entra/connector.js';
 import { entraTargetConfigSchema } from './entra/config.js';
+import { safeWrite } from './safe-write.js';
 
 describe('registry', () => {
   it('lists every connector type', () => {
@@ -20,22 +21,22 @@ describe('registry', () => {
   });
 
   it('resolves activeDirectory to the AD connector and config schema', () => {
-    expect(targetConnectorFor('activeDirectory')).toBe(adTargetConnector);
+    expect(targetConnectorFor('activeDirectory').read).toBe(adTargetConnector.read);
     expect(targetConfigSchemaFor('activeDirectory')).toBe(adTargetConfigSchema);
   });
 
   it('resolves scim2 to the SCIM connector and config schema', () => {
-    expect(targetConnectorFor('scim2')).toBe(scimTargetConnector);
+    expect(targetConnectorFor('scim2').read).toBe(scimTargetConnector.read);
     expect(targetConfigSchemaFor('scim2')).toBe(scim2TargetConfigSchema);
   });
 
   it('resolves httpJson to the declarative connector and config schema', () => {
-    expect(targetConnectorFor('httpJson')).toBe(httpTargetConnector);
+    expect(targetConnectorFor('httpJson').read).toBe(httpTargetConnector.read);
     expect(targetConfigSchemaFor('httpJson')).toBe(httpTargetConfigSchema);
   });
 
   it('resolves entraId to the native Graph connector and config schema', () => {
-    expect(targetConnectorFor('entraId')).toBe(entraTargetConnector);
+    expect(targetConnectorFor('entraId').read).toBe(entraTargetConnector.read);
     expect(targetConfigSchemaFor('entraId')).toBe(entraTargetConfigSchema);
   });
 
@@ -58,6 +59,43 @@ describe('registry', () => {
     for (const type of TARGET_CONNECTOR_TYPES) {
       expect(typeof targetConnectorFor(type).placesAccountsInContainers).toBe('function');
     }
+  });
+
+  it('returns a thrown write as a transient failure for every type', async () => {
+    // `null` makes every connector's config normalisation throw before any
+    // network call: the throw is what is under test, not its cause.
+    const op = {
+      op: 'update_account' as const,
+      actionId: 'a-1',
+      anchor: 'x',
+      attributes: { displayName: ['Jane'] },
+    };
+    for (const type of TARGET_CONNECTOR_TYPES) {
+      const result = await targetConnectorFor(type).write(null as never, op);
+      expect(result.ok, type).toBe(false);
+      expect(['transient', 'rejected'], type).toContain(result.failure);
+    }
+    expect((await targetConnectorFor('httpJson').write(null as never, op)).failure).toBe('transient');
+  });
+
+  it('scrubs a thrown write message and classifies it transient', async () => {
+    const throwing = {
+      ...httpTargetConnector,
+      write: async () => {
+        throw new Error('https://api.example.com/users?api_key=hunter2hunter2 did not answer in time');
+      },
+    };
+    const result = await safeWrite(throwing).write(null as never, {
+      op: 'enable_account',
+      actionId: 'a-1',
+      anchor: 'x',
+    });
+    expect(result).toEqual({
+      ok: false,
+      failure: 'transient',
+      message: expect.stringContaining('did not answer in time') as unknown as string,
+    });
+    expect(result.message).not.toContain('hunter2');
   });
 
   it('refuses a type nothing implements, by name', () => {
