@@ -137,7 +137,6 @@ describe('PersonDetailPage', () => {
     const posted: unknown[] = [];
     mockRoutes({
       '/api/admin/persons/p1': () => json({ ...person, contracts: [] }),
-      '/api/admin/users?pageSize=200': () => json({ users: [] }),
       '/api/admin/persons/p1/contracts': (init) => {
         posted.push(JSON.parse(String(init?.body)));
         return json({ id: 'c9' });
@@ -170,7 +169,6 @@ describe('PersonDetailPage', () => {
     mockRoutes({
       // `person` already holds sequences 1 and 2, and 1 is primary.
       '/api/admin/persons/p1': () => json(person),
-      '/api/admin/users?pageSize=200': () => json({ users: [] }),
       '/api/admin/persons/p1/contracts': (init) => {
         posted.push(JSON.parse(String(init?.body)));
         return json({ id: 'c9' });
@@ -239,7 +237,6 @@ describe('PersonDetailPage', () => {
         }
         return json(person);
       },
-      '/api/admin/users?pageSize=200': () => json({ users: [] }),
     });
 
     renderPage();
@@ -264,7 +261,6 @@ describe('PersonDetailPage', () => {
         }
         return json(person);
       },
-      '/api/admin/users?pageSize=200': () => json({ users: [] }),
     });
 
     renderPage();
@@ -283,7 +279,6 @@ describe('PersonDetailPage', () => {
     const user = userEvent.setup();
     mockRoutes({
       '/api/admin/persons/p1': () => json(person),
-      '/api/admin/users?pageSize=200': () => json({ users: [] }),
     });
 
     renderPage();
@@ -312,7 +307,6 @@ describe('PersonDetailPage', () => {
               { status: 409, headers: { 'content-type': 'application/problem+json' } },
             ) as never)
           : json(person),
-      '/api/admin/users?pageSize=200': () => json({ users: [] }),
     });
 
     renderPage();
@@ -335,7 +329,6 @@ describe('PersonDetailPage', () => {
     const user = userEvent.setup();
     mockRoutes({
       '/api/admin/persons/p1': () => json(person),
-      '/api/admin/users?pageSize=200': () => json({ users: [] }),
     });
 
     renderPage();
@@ -436,7 +429,6 @@ describe('PersonDetailPage org unit assignment', () => {
       }
       return json(person);
     },
-    '/api/admin/users?pageSize=200': () => json({ users: [] }),
     '/api/admin/org-units': () => json(orgUnits),
   });
 

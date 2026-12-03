@@ -666,9 +666,7 @@ export function PersonDetailPage() {
                       ...unlinked.map((u) => ({ value: u.id, label: u.login })),
                     ]}
                   />
-                  {/* No PickerNote. It says a picker is not showing
-                      everything it chooses from, and this one is: the
-                      endpoint behind it is unpaged. */}
+                  {/* A plain select: the endpoint behind it is unpaged. */}
                 </>
               )}
             />

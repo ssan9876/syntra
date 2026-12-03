@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { CredentialsTab, ExpiryBadge, type CredentialItem } from './CredentialsTab.js';
@@ -187,9 +187,8 @@ describe('CredentialsTab', () => {
     });
     renderTab();
     await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
-    const owner = await screen.findByLabelText('Owner');
-    await waitFor(() => expect(within(owner).getByRole('option', { name: 'Dana Owner (dana)' })).toBeInTheDocument());
-    await userEvent.selectOptions(owner, 'u-1');
+    await userEvent.type(await screen.findByRole('combobox', { name: 'Owner' }), 'dan');
+    await userEvent.click(await screen.findByRole('option', { name: /Dana Owner/ }));
     await userEvent.type(screen.getByLabelText('Expires on (declared)'), '2027-01-31');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() =>

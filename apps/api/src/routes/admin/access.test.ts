@@ -312,6 +312,12 @@ describe('assignments', () => {
 
     const list = await call('GET', `/api/admin/applications/${appId}/assignments`);
     expect(list.json().assignments).toHaveLength(2);
+    // Named by the server, so the console does not have to find them in a
+    // first page of accounts and groups.
+    const group = list.json().assignments.find((a: { subjectType: string }) => a.subjectType === 'group');
+    expect(group.name).toBe('Nurses');
+    const user = list.json().assignments.find((a: { subjectType: string }) => a.subjectType === 'user');
+    expect(typeof user.name).toBe('string');
   });
 
   it('is idempotent', async () => {

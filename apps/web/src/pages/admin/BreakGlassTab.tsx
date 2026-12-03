@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Alert, Button, Field, Panel, Select, SkeletonRows, Status } from '@syntra/ui';
+import { Alert, Button, Field, Panel, SkeletonRows, Status, type ComboOption } from '@syntra/ui';
 import { ApiError, api } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
+import { UserPicker } from './PickerNote.js';
 
 /**
  * Emergency (break-glass) access: the accounts designated for it, how long
@@ -65,8 +66,7 @@ function when(iso: string | null) {
 
 export function BreakGlassTab() {
   const { data, error, loading, reload } = useApiResource<BreakGlassState>('/api/admin/break-glass');
-  const users = useApiResource<{ users: { id: string; login: string; displayName: string }[] }>('/api/admin/users?pageSize=200');
-  const [chosen, setChosen] = useState('');
+  const [chosen, setChosen] = useState<ComboOption | null>(null);
   const [delay, setDelay] = useState<string | null>(null);
   const [reviews, setReviews] = useState<Record<string, string>>({});
   const [credential, setCredential] = useState<{ login: string; value: string } | null>(null);
@@ -82,17 +82,18 @@ export function BreakGlassTab() {
     finally { setBusy(null); }
   };
 
-  const designated = new Set(data.accounts.map((account) => account.userId));
-  const candidates = (users.data?.users ?? []).filter((user) => !designated.has(user.id) && user.id !== data.viewerUserId);
+  // Never yourself, and never an account that already is one.
+  const excluded = new Set([...data.accounts.map((account) => account.userId), data.viewerUserId]);
   const loginOf = (userId: string) => data.accounts.find((account) => account.userId === userId)?.login
-    ?? users.data?.users.find((user) => user.id === userId)?.login ?? userId;
+    ?? (chosen?.value === userId ? chosen.detail : undefined) ?? userId;
 
   const designate = () => run('designate', async () => {
+    if (!chosen) return;
     const issued = await api<{ credential: string; userId: string }>('/api/admin/break-glass/accounts', {
-      method: 'POST', body: JSON.stringify({ userId: chosen }),
+      method: 'POST', body: JSON.stringify({ userId: chosen.value }),
     });
     setCredential({ login: loginOf(issued.userId), value: issued.credential });
-    setChosen('');
+    setChosen(null);
     reload();
   });
   const rotate = (userId: string) => run(`rotate:${userId}`, async () => {
@@ -154,13 +155,14 @@ export function BreakGlassTab() {
           ))}
         </ul>}
         <div className="flex flex-wrap items-end gap-3">
-          <Select
+          <UserPicker
             label="Designate an account"
             value={chosen}
             onChange={setChosen}
-            options={[{ value: '', label: 'Choose an account' }, ...candidates.map((user) => ({ value: user.id, label: `${user.displayName} (${user.login})` }))]}
+            exclude={excluded}
+            className="min-w-64"
           />
-          <Button loading={busy === 'designate'} disabled={chosen === ''} onClick={() => void designate()}>Designate</Button>
+          <Button loading={busy === 'designate'} disabled={chosen === null} onClick={() => void designate()}>Designate</Button>
         </div>
       </div>
     </Panel>

@@ -139,7 +139,9 @@ describe('DelegatedTasksTab', () => {
 
     await user.click(await screen.findByRole('button', { name: /new task/i }));
     await user.click(await screen.findByRole('button', { name: /unlock an account/i }));
-    await user.click(screen.getByLabelText(/members of service desk/i));
+    await user.type(screen.getByRole('combobox', { name: 'Add a group' }), 'serv');
+    await user.click(await screen.findByRole('option', { name: /Service desk/ }));
+    expect(screen.getByLabelText(/members of service desk/i)).toBeChecked();
     await user.click(screen.getByRole('button', { name: /create task/i }));
 
     await waitFor(() =>
@@ -161,8 +163,10 @@ describe('DelegatedTasksTab', () => {
 
     await user.click(await screen.findByRole('button', { name: /new task/i }));
     await user.click(await screen.findByRole('button', { name: /unlock an account/i }));
-    // Not a JSON box with a paragraph explaining what to type in it.
-    expect(screen.getByLabelText(/members of service desk/i)).toBeInTheDocument();
+    // Not a JSON box with a paragraph explaining what to type in it, and not
+    // the first 200 groups: the box asks the server for what was typed.
+    await user.type(screen.getByRole('combobox', { name: 'Add a group' }), 'fin');
+    expect(await screen.findByRole('option', { name: /Finance/ })).toBeInTheDocument();
     expect(screen.queryByLabelText(/audience condition/i)).toBeNull();
   });
 

@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Alert, Button, Empty, Field, Panel, Select, SkeletonRows, Status, Table } from '@syntra/ui';
+import { Alert, Button, Empty, Field, Panel, SkeletonRows, Status, Table, type ComboOption } from '@syntra/ui';
 import { ApiError, api } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
+import { UserPicker } from './PickerNote.js';
 
 type CredentialStatus = 'expired' | 'expiring' | 'ok' | 'no_expiry' | 'unknown';
 
@@ -261,23 +262,15 @@ function CredentialRow({
 }
 
 function MetadataForm({ item, onSaved, onCancel }: { item: CredentialItem; onSaved(): void; onCancel(): void }) {
-  const users = useApiResource<{ users?: { id: string; displayName: string; login: string }[] }>(
-    '/api/admin/users?pageSize=200',
+  // Empty is unassigned.
+  const [owner, setOwner] = useState<ComboOption | null>(
+    item.ownerUserId ? { value: item.ownerUserId, label: item.ownerName ?? item.ownerUserId } : null,
   );
-  const [owner, setOwner] = useState(item.ownerUserId ?? '');
   const [declared, setDeclared] = useState(item.declaredExpiresAt ? item.declaredExpiresAt.slice(0, 10) : '');
   const [note, setNote] = useState(item.note ?? '');
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const declarable = DECLARABLE.has(item.kind);
-
-  const options = [
-    { value: '', label: 'Unassigned' },
-    ...(users.data?.users ?? []).map((u) => ({ value: u.id, label: `${u.displayName} (${u.login})` })),
-  ];
-  if (item.ownerUserId && !options.some((o) => o.value === item.ownerUserId)) {
-    options.push({ value: item.ownerUserId, label: item.ownerName ?? item.ownerUserId });
-  }
 
   async function save() {
     setBusy(true);
@@ -286,7 +279,7 @@ function MetadataForm({ item, onSaved, onCancel }: { item: CredentialItem; onSav
       await api(`/api/admin/credentials/${item.key}`, {
         method: 'PATCH',
         body: JSON.stringify({
-          ownerUserId: owner === '' ? null : owner,
+          ownerUserId: owner?.value ?? null,
           ...(declarable ? { declaredExpiresAt: declared ? new Date(`${declared}T00:00:00Z`).toISOString() : null } : {}),
           note: note.trim() === '' ? null : note.trim(),
         }),
@@ -301,7 +294,7 @@ function MetadataForm({ item, onSaved, onCancel }: { item: CredentialItem; onSav
 
   return (
     <div className="grid gap-3 p-2 sm:grid-cols-3">
-      <Select label="Owner" value={owner} onChange={setOwner} options={options} />
+      <UserPicker label="Owner" value={owner} onChange={setOwner} />
       {declarable && (
         <Field
           label="Expires on (declared)"

@@ -1,40 +1,10 @@
 import { useCallback } from 'react';
-import { Link } from 'react-router-dom';
 import { AsyncCombobox, type ComboOption } from '@syntra/ui';
 import { api } from '../../session/api.js';
 
-export interface PickerNoteProps {
-  /** How many options the picker actually holds. */
-  shown: number;
-  /** How many exist. */
-  total: number;
-  /** The list screen that can search the whole set. */
-  to: string;
-  /** What that screen is called, in the words its nav entry uses. */
-  label: string;
-}
-
-/**
- * Said when a picker is not showing everything it is choosing from.
- *
- * These lists page now, so a picker that asks for one page and renders it is
- * quietly missing whoever is not on it — and a chooser that silently lacks the
- * person you are looking for is worse than one that admits it, because the
- * reader concludes the record does not exist.
- *
- * The honest fix is a picker that searches on its own — `PersonPicker` below,
- * for people. Until every capped picker has moved to one, this says so and
- * points at the screen that can.
- */
-export function PickerNote({ shown, total, to, label }: PickerNoteProps) {
-  if (total <= shown) return null;
-  return (
-    <p className="mt-1 text-sm text-muted">
-      Showing the first {shown.toLocaleString()} of {total.toLocaleString()} ·{' '}
-      <Link to={to}>Search {label}</Link>
-    </p>
-  );
-}
+// Pickers that search the server for what was typed. The console's pickers
+// used to be `<select>`s filled from the first 100 or 200 rows of a list, so
+// anybody past them could not be chosen.
 
 interface PersonRow {
   id: string;
@@ -63,6 +33,93 @@ export async function searchPeople(query: string, signal: AbortSignal): Promise<
     label: `${person.givenName} ${person.familyName}`.trim(),
     detail: person.businessEmail ?? person.externalId ?? undefined,
   }));
+}
+
+interface UserRow {
+  id: string;
+  login: string;
+  displayName: string;
+}
+
+/**
+ * One account search (`/api/admin/users?q=`), which matches login, display
+ * name and email. The login is the detail line: two "Sam Taylor"s never share
+ * one.
+ */
+export async function searchUsers(
+  query: string,
+  signal: AbortSignal,
+  { status }: { status?: 'active' | 'inactive' } = {},
+): Promise<ComboOption[]> {
+  const params = new URLSearchParams({ q: query.trim(), pageSize: String(PERSON_SEARCH_PAGE) });
+  if (status) params.set('status', status);
+  const result = await api<{ users: UserRow[] }>(`/api/admin/users?${params.toString()}`, { signal });
+  return result.users.map((user) => ({
+    value: user.id,
+    label: user.displayName || user.login,
+    detail: user.login,
+  }));
+}
+
+interface GroupRow {
+  id: string;
+  name: string;
+  description?: string | null;
+}
+
+/** One group search (`/api/admin/groups?q=`). */
+export async function searchGroups(
+  query: string,
+  signal: AbortSignal,
+  { status }: { status?: 'active' | 'inactive' } = {},
+): Promise<ComboOption[]> {
+  const params = new URLSearchParams({ q: query.trim(), pageSize: String(PERSON_SEARCH_PAGE) });
+  if (status) params.set('status', status);
+  const result = await api<{ groups: GroupRow[] }>(`/api/admin/groups?${params.toString()}`, { signal });
+  return result.groups.map((group) => ({
+    value: group.id,
+    label: group.name,
+    detail: group.description ?? undefined,
+  }));
+}
+
+interface SearchPickerProps {
+  label: string;
+  value: ComboOption | null;
+  onChange(option: ComboOption | null): void;
+  name?: string | undefined;
+  error?: string | undefined;
+  warning?: string | undefined;
+  /** Ids that cannot be the answer: existing members, the record itself. */
+  exclude?: ReadonlySet<string> | undefined;
+  /** Only active records. */
+  activeOnly?: boolean | undefined;
+  disabled?: boolean | undefined;
+  className?: string | undefined;
+}
+
+/** An account chooser that searches every account, not a first page. */
+export function UserPicker({ exclude, activeOnly, ...props }: SearchPickerProps) {
+  const load = useCallback(
+    async (query: string, signal: AbortSignal) =>
+      (await searchUsers(query, signal, activeOnly ? { status: 'active' } : {})).filter(
+        (option) => !exclude?.has(option.value),
+      ),
+    [exclude, activeOnly],
+  );
+  return <AsyncCombobox {...props} load={load} placeholder="Search name, login or email" />;
+}
+
+/** A group chooser that searches every group, not a first page. */
+export function GroupPicker({ exclude, activeOnly, ...props }: SearchPickerProps) {
+  const load = useCallback(
+    async (query: string, signal: AbortSignal) =>
+      (await searchGroups(query, signal, activeOnly ? { status: 'active' } : {})).filter(
+        (option) => !exclude?.has(option.value),
+      ),
+    [exclude, activeOnly],
+  );
+  return <AsyncCombobox {...props} load={load} placeholder="Search group name" />;
 }
 
 /**

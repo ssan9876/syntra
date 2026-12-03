@@ -13,6 +13,7 @@ message, shown on the GitHub release and in Administration → Updates.
 - Console: following a link from one record to another of the same kind (a parent org unit, another run) opened the new record with the previous one's form and selection, so **Save** could rename the wrong org unit. Each record now opens fresh.
 - Sign-in: a link opened while signed out, or a console page whose session expired, returns to that page and tab after signing in. The sign-in page carries it as `/login?next=…`.
 - Console: the target, source, account profile, business rules, product and authentication policy editors ask **Leave without saving?** before a link to another page drops unsaved changes, and the browser asks before a reload or a closed tab. Saving a maintenance window or write stop on a target no longer reverts unsaved edits in the form above it.
+- Console: the account, group, person and owner pickers on groups, applications, new accounts, account profiles, delegated tasks, emergency access, credentials and lifecycle policy search the directory as you type. They used to list only the first 100 or 200, so later records could not be chosen. Application assignments show each name from the server (`GET /api/admin/applications/{id}/assignments` returns `name`).
 - Web server: `/assets/` answers a missing file with 404 instead of `index.html`, caches hashed files for a year and compresses them; `index.html` is revalidated on every load.
 
 ## [1.25.0] - 2026-10-10

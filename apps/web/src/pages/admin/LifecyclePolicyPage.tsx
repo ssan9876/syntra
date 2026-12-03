@@ -8,13 +8,14 @@ import {
   FormActions,
   FormSection,
   Panel,
-  Select,
   SkeletonRows,
   useToast,
+  type ComboOption,
   type SummaryError,
 } from '@syntra/ui';
 import { api, ApiError } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
+import { UserPicker } from './PickerNote.js';
 import { PageHeader } from './PageHeader.js';
 import { formFieldErrors, summaryErrors } from './RecordPanel.js';
 
@@ -115,7 +116,10 @@ function numberProblem(key: NumberKey, value: string): string | undefined {
 export function LifecyclePolicyPage() {
   const toast = useToast();
   const resource = useApiResource<Policy>('/api/admin/lifecycle-policy');
-  const users = useApiResource<{ items?: UserRow[]; users?: UserRow[] }>('/api/admin/users?pageSize=100');
+  // The saved escalation owner, by name. The picker searches for a new one.
+  const savedOwnerId = resource.data?.escalationOwnerUserId ?? null;
+  const savedOwner = useApiResource<UserRow>(savedOwnerId ? `/api/admin/users/${savedOwnerId}` : null);
+  const [picked, setPicked] = useState<ComboOption | null>(null);
   /** What the server last said the policy is, for "Unsaved changes". */
   const [baseline, setBaseline] = useState<Policy | null>(null);
   const [form, setForm] = useState<Policy | null>(null);
@@ -146,7 +150,15 @@ export function LifecyclePolicyPage() {
     );
   }
 
-  const userList = users.data?.items ?? users.data?.users ?? [];
+  const ownerId = form.escalationOwnerUserId;
+  const owner: ComboOption | null = !ownerId
+    ? null
+    : picked?.value === ownerId
+      ? picked
+      : {
+          value: ownerId,
+          label: savedOwner.data?.id === ownerId ? savedOwner.data.displayName || savedOwner.data.login : ownerId,
+        };
   const set = (patch: Partial<Policy>) => setForm((current) => (current ? { ...current, ...patch } : current));
 
   const baseNumbers = numbersOf(baseline);
@@ -266,15 +278,15 @@ export function LifecyclePolicyPage() {
           {number('onboardSloHours')}
           {number('moveSloHours')}
           {number('maxConcurrentTargetOperations')}
-          <Select
+          {/* Empty is no escalation. */}
+          <UserPicker
             name="escalationOwnerUserId"
             label={LABELS.escalationOwnerUserId!}
-            value={form.escalationOwnerUserId ?? ''}
-            onChange={(value) => set({ escalationOwnerUserId: value || null })}
-            options={[
-              { value: '', label: 'No escalation' },
-              ...userList.map((user) => ({ value: user.id, label: `${user.displayName} (${user.login})` })),
-            ]}
+            value={owner}
+            onChange={(option) => {
+              setPicked(option);
+              set({ escalationOwnerUserId: option?.value ?? null });
+            }}
             error={errors.escalationOwnerUserId}
             className="sm:col-span-2"
           />

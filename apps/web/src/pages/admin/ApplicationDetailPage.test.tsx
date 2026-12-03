@@ -37,13 +37,16 @@ function mockApi(mutation: () => Response) {
               userId: null,
               groupId: 'g1',
               orgUnitId: null,
+              name: 'Nurses',
             },
           ],
         }),
       );
     }
     if (url.includes('/groups')) {
-      return Promise.resolve(json({ groups: [{ id: 'g1', name: 'Nurses' }] }));
+      return Promise.resolve(
+        json({ groups: [{ id: 'g1', name: 'Nurses' }, { id: 'g2', name: 'Porters' }] }),
+      );
     }
     if (url.includes('/users')) return Promise.resolve(json({ users: [] }));
     if (url.includes('/org-units')) return Promise.resolve(json({ orgUnits: [] }));
@@ -73,9 +76,7 @@ describe('assignment controls', () => {
   it('renders the server refusal when a removal is forbidden', async () => {
     mockApi(forbidden);
     renderPage();
-    // 'Nurses' appears twice: once as the assignment row, once as the picker
-    // option. Either is proof the page has loaded.
-    await screen.findAllByText('Nurses');
+    await screen.findByText('Nurses');
 
     await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
     expect(await screen.findByText('Requires access.manage')).toBeInTheDocument();
@@ -84,18 +85,26 @@ describe('assignment controls', () => {
   it('renders it for an assignment too', async () => {
     mockApi(forbidden);
     renderPage();
-    // 'Nurses' appears twice: once as the assignment row, once as the picker
-    // option. Either is proof the page has loaded.
-    await screen.findAllByText('Nurses');
+    await screen.findByText('Nurses');
 
     // The GROUP picker's own Assign. The page renders one picker per subject
     // kind -- user, group, org unit -- each with its own button, and clicking
     // the user picker's would return early on an empty selection and assert
     // nothing.
-    const group = screen.getByLabelText('Group');
+    const group = screen.getByRole('combobox', { name: 'Group' });
     const picker = group.closest('div.flex-wrap') as HTMLElement;
-    await userEvent.selectOptions(group, 'g1');
+    await userEvent.type(group, 'por');
+    await userEvent.click(await screen.findByRole('option', { name: /Porters/ }));
     await userEvent.click(within(picker).getByRole('button', { name: 'Assign' }));
     expect(await screen.findByText('Requires access.manage')).toBeInTheDocument();
+  });
+
+  it('searches every group and leaves out the ones already assigned', async () => {
+    mockApi(forbidden);
+    renderPage();
+    await screen.findByText('Nurses');
+    await userEvent.type(screen.getByRole('combobox', { name: 'Group' }), 'r');
+    expect(await screen.findByRole('option', { name: /Porters/ })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /Nurses/ })).toBeNull();
   });
 });

@@ -11,10 +11,11 @@ import {
   Status,
   Table,
   useToast,
+  type ComboOption,
 } from '@syntra/ui';
 import { ApiError, api } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
-import { PickerNote } from './PickerNote.js';
+import { GroupPicker } from './PickerNote.js';
 import { DeleteButton } from './DeleteButton.js';
 
 interface ActionInput {
@@ -318,19 +319,15 @@ function TaskForm({
   onCancel(): void;
   onSaved(): void;
 }) {
-  const { data: groupData } = useApiResource<{
-    groups: { id: string; name: string }[];
-    total: number;
-  }>('/api/admin/groups?pageSize=200');
   const [action, setAction] = useState<Action | null>(null);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [everyone, setEveryone] = useState(false);
-  const [groupIds, setGroupIds] = useState<string[]>([]);
+  const [groups, setGroups] = useState<ComboOption[]>([]);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
-  const groups = groupData?.groups ?? [];
+  const groupIds = groups.map((group) => group.value);
   const ready = action !== null && name.trim() !== '' && (everyone || groupIds.length > 0);
 
   async function save() {
@@ -405,29 +402,32 @@ function TaskForm({
                 checked={everyone}
                 onChange={(on) => {
                   setEveryone(on);
-                  if (on) setGroupIds([]);
+                  if (on) setGroups([]);
                 }}
                 label="Anyone with an active contract"
               />
               {!everyone &&
                 groups.map((group) => (
                   <Check
-                    key={group.id}
-                    checked={groupIds.includes(group.id)}
-                    onChange={(on) =>
-                      setGroupIds((current) =>
-                        on ? [...current, group.id] : current.filter((id) => id !== group.id),
-                      )
-                    }
-                    label={`Members of ${group.name}`}
+                    key={group.value}
+                    checked
+                    onChange={(on) => {
+                      if (!on) setGroups((current) => current.filter((g) => g.value !== group.value));
+                    }}
+                    label={`Members of ${group.label}`}
                   />
                 ))}
               {!everyone && (
-                <PickerNote
-                  shown={groupData?.groups?.length ?? 0}
-                  total={groupData?.total ?? 0}
-                  to="/admin/groups"
-                  label="Groups"
+                // Searches every group; a pick is added to the ticked list
+                // above and the box clears for the next one.
+                <GroupPicker
+                  label="Add a group"
+                  value={null}
+                  onChange={(option) => {
+                    if (option) setGroups((current) => [...current, option]);
+                  }}
+                  exclude={new Set(groupIds)}
+                  className="max-w-md"
                 />
               )}
             </div>
