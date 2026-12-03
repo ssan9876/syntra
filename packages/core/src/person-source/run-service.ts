@@ -897,6 +897,15 @@ export async function applyImportRun(
       // row, its status and its audit event — or not at all.
       const outcome = await withTenant(tenantId, async (tx) => {
         if (await cancellationRequested(runs(tx), runId)) return 'cancel' as const;
+        // Claimed first, in the same transaction as the write, as
+        // `sync/apply.ts` does. Two applies of one run both read this change
+        // as `proposed`; the second blocks on the row here until the first
+        // commits, then matches nothing and leaves it alone.
+        const claimed = await tx.personImportChange.updateMany({
+          where: { id: change.id, status: 'proposed' },
+          data: { status: 'proposed' },
+        });
+        if (claimed.count === 0) return 'taken' as const;
         const restrictedBy = await importRestriction(tx, run.sourceId, change);
         if (restrictedBy !== null) {
           // Skipped, not failed: a skip is "not now", and the next run
@@ -939,20 +948,23 @@ export async function applyImportRun(
         cancelled = true;
         break;
       }
+      if (outcome === 'taken') continue;
       if (outcome === 'withheld') {
         withheld += 1;
         continue;
       }
       applied += 1;
     } catch (cause) {
-      failed += 1;
       // Prisma's and the driver's words, on an error path, into a column.
-      await withTenant(tenantId, (tx) =>
-        tx.personImportChange.update({
-          where: { id: change.id },
+      // Only onto a change still `proposed`: another apply may have written
+      // it while this one was failing.
+      const marked = await withTenant(tenantId, (tx) =>
+        tx.personImportChange.updateMany({
+          where: { id: change.id, status: 'proposed' },
           data: { status: 'failed', message: storableCause(cause) },
         }),
       );
+      if (marked.count === 1) failed += 1;
     }
   }
 

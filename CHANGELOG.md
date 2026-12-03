@@ -11,6 +11,7 @@ message, shown on the GitHub release and in Administration → Updates.
 ### Fixed
 - Background jobs: a directory sync, HR import or provisioning job running longer than 15 minutes was retried while it was still running, and the provisioning retry recorded a skipped run on the target. These queues now expire after 6 hours, detect a dead worker by heartbeat within 5 minutes, and run one job per source or target at a time across hosts. Different tenants' sync, import, provisioning, export and delivery jobs now run side by side. See Operating Syntra → Job queues.
 - Directory sync and HR import: a second delivery of a run's job reset a previewed or applied run to `running` and wrote its proposed changes again. A job now starts only a `queued` run.
+- HR import: two applies of one run (a resumed apply beside the one still running, or a redelivered job) both wrote and audited each change, and a failure in one could overwrite the other's `applied`. Each change is now claimed before it is written.
 
 ## [1.25.0] - 2026-10-10
 
