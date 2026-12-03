@@ -105,6 +105,38 @@ describe('createTarget', () => {
     );
     expect(target.type).toBe('httpJson');
   });
+
+  it('refuses an http:// SCIM or REST base URL on the field, before the database does', async () => {
+    const document = structuredClone(entraIdDocument);
+    if (document.auth.type !== 'oauth2') throw new Error('Entra document must use OAuth');
+    document.auth.tokenUrl = document.auth.tokenUrl.replace('{tenant}', 'tenant-id');
+    document.auth.clientId = 'client-id';
+    // The REST document's own schema takes any case; the constraint's LIKE does not.
+    document.baseUrl = document.baseUrl.replace(/^https:/, 'HTTPS:');
+
+    await expect(
+      createTarget(tenantId, provider, null, {
+        type: 'scim2',
+        name: 'Acme SCIM',
+        config: { baseUrl: 'http://scim.acme.test/scim/v2' },
+        bindPassword: 'token',
+      }),
+    ).rejects.toMatchObject({
+      name: 'ZodError',
+      issues: [expect.objectContaining({ path: ['config', 'baseUrl'], message: 'Use an https:// URL.' })],
+    });
+    await expect(
+      createTarget(tenantId, provider, null, {
+        type: 'httpJson',
+        name: 'Microsoft Entra ID',
+        config: { document },
+        bindPassword: 'a-client-secret',
+      }),
+    ).rejects.toMatchObject({
+      name: 'ZodError',
+      issues: [expect.objectContaining({ path: ['config', 'document', 'baseUrl'] })],
+    });
+  });
 });
 
 describe('updateTarget', () => {

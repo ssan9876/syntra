@@ -17,8 +17,9 @@ export const remoteTargetConfigSchema = z.object({
   /**
    * The service's base URL; methods are posted under it. `http://` passes
    * here so a connection test can reach a local service; a saved target is
-   * `https://`, enforced by the `target_system_encrypted_transport` check
-   * constraint (migration 20261122000000_remote_target_transport).
+   * `https://`: refused on the field by core's save, and by the
+   * `target_system_encrypted_transport` check constraint (migration
+   * 20261122000000_remote_target_transport).
    */
   baseUrl: configString.refine((v) => v.startsWith('http://') || v.startsWith('https://'), {
     message: 'baseUrl must start with http:// or https://',

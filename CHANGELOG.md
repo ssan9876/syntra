@@ -25,6 +25,7 @@ message, shown on the GitHub release and in Administration → Updates.
 - REST targets: an anchor or other path value of `.` or `..` changed which endpoint a request went to. It is now refused.
 - HR feed (SFTP): a server that stopped sending mid-file held the import open with no end. Imports now fail after `timeoutMs` (default 10 minutes), the SSH handshake after `connectTimeoutMs` (default 20 seconds), and keepalives detect a dead connection.
 - Active Directory targets: an account in more groups than the server's value-range limit (1,500 by default) was left out of every plan as a read failure. Its `memberOf` is now read in full. Accounts are read one page at a time instead of all at once. An objectGUID whose bytes are valid UTF-8 (at least one in 65,536) was read as text, on targets and on directory sources, and got an anchor no lookup matched. It is now read as bytes.
+- Saving a connector service, SCIM or REST target with an `http://` URL failed with a 500 from the database constraint. It now answers 400 with "Use an https:// URL." on `config.baseUrl` (`config.document.baseUrl` for REST), shown on the URL field.
 
 ## [1.25.0] - 2026-10-10
 
