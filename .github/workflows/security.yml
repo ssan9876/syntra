@@ -4,8 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Daily: a new advisory against an unchanged lockfile is found the next
+  # morning, not up to a week later.
   schedule:
-    - cron: '23 4 * * 1'
+    - cron: '23 4 * * *'
   workflow_dispatch:
 
 permissions:
@@ -17,17 +19,17 @@ jobs:
     name: CodeQL
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: github/codeql-action/init@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with: { languages: javascript-typescript }
-      - uses: github/codeql-action/autobuild@v4
-      - uses: github/codeql-action/analyze@v4
+      - uses: github/codeql-action/autobuild@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
 
   secrets:
     name: Secret scan
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0 }
       # The gitleaks CLI directly: gitleaks-action needs a paid license on a
       # repository owned by an organization. Pinned by version and checksum.
@@ -42,26 +44,34 @@ jobs:
           rm gitleaks.tar.gz
       # Whole history, every run. Fixtures are allowlisted in .gitleaks.toml.
       - name: Scan history
-        run: $RUNNER_TEMP/gitleaks git --redact --verbose --exit-code 1 .
+        run: '"$RUNNER_TEMP/gitleaks" git --redact --verbose --exit-code 1 .'
 
   dependencies:
     name: Dependency vulnerabilities
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: 22 }
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
+      # The gate: what a production `pnpm install --prod` would install.
       - run: pnpm audit --prod --audit-level=high
+      # Everything, devDependencies included, because apps/api/Dockerfile and
+      # the release tarball's `pnpm install --frozen-lockfile` install them
+      # too. Reported, not blocking: ci.yml's image scan is the gate on what
+      # ships, and a dev-only advisory should not stop unrelated work.
+      - name: Audit every dependency (reported, not blocking)
+        continue-on-error: true
+        run: pnpm audit --audit-level=high
 
   containers:
     name: Container vulnerabilities
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      # v0.35.0, pinned so a mutable tag cannot change scanner code between runs.
-      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Pinned by commit so a mutable tag cannot change scanner code between runs.
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scan-ref: .

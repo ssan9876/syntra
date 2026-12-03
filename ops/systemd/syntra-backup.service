@@ -22,3 +22,15 @@ User=root
 # A backup that hangs on an unreachable database must not hold the timer
 # open forever; the next run is a day away and will say the same thing.
 TimeoutStartSec=30min
+
+# Writes only the backup directory. The Docker socket still connects: a
+# read-only mount does not block connect() on a socket. A different
+# SYNTRA_BACKUP_DIR, or a SYNTRA_BACKUP_COPY_COMMAND that writes to a local
+# path, needs that path in a drop-in: `systemctl edit syntra-backup.service`,
+# then `[Service]` / `ReadWritePaths=<path>`. Home directories are read-only,
+# so a copy command can still read root's SSH keys and rclone config.
+ProtectSystem=strict
+ReadWritePaths=-/opt/syntra/backups
+ProtectHome=read-only
+PrivateTmp=true
+NoNewPrivileges=true

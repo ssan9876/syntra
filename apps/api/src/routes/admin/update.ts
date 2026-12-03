@@ -70,8 +70,8 @@ export async function registerAdminUpdateRoutes(
     fetchImpl: options.fetchImpl,
   });
 
-  const configured = (): boolean =>
-    options.releaseRepo !== null && options.releaseToken !== null;
+  // RELEASE_REPO alone turns updating on; RELEASE_TOKEN is for a private one.
+  const configured = (): boolean => options.releaseRepo !== null;
 
   app.get(
     '/update',
@@ -96,11 +96,11 @@ export async function registerAdminUpdateRoutes(
     async () => {
       const availability = await checkForUpdate(env());
       const latest = availability.latest;
-      if (!availability.updateAvailable || latest === null || options.releaseToken === null) {
+      if (!availability.updateAvailable || latest === null || options.releaseRepo === null) {
         return { target: null, ready: false, releases: [], checks: [] };
       }
 
-      const listed = await fetchReleases(options.releaseToken, options.releaseRepo ?? '', options.fetchImpl);
+      const listed = await fetchReleases(options.releaseToken, options.releaseRepo, options.fetchImpl);
       const between = listed.ok ? releasesBetween(listed.releases, availability.current, latest.version) : [];
       const releases = between.length > 0 ? between : [latest];
 
@@ -148,7 +148,7 @@ export async function registerAdminUpdateRoutes(
           409,
           'updates-not-configured',
           'Updates are not configured',
-          'No release repository or token is configured.',
+          'No release repository is configured. Set RELEASE_REPO.',
         );
       }
 

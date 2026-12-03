@@ -43,3 +43,8 @@ Type=oneshot
 ExecStart=/bin/sh -c '{ echo "BACKUP FAILED: %i did not complete."; echo "  what happened:   journalctl -u %i -n 50 --no-pager"; echo "  what is on disk: /opt/syntra/bin/syntra-backup list"; } | systemd-cat -t syntra-backup -p err'
 
 User=root
+# Writes only to the journal.
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
