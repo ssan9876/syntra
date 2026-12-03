@@ -176,6 +176,18 @@ export function RecordPanel({
     retryWith: Record<string, unknown>;
   } | null>(null);
 
+  // The values belong to the record they were typed for. A panel left open
+  // while the page moves to another record (same component, new `path`) would
+  // otherwise PATCH the first record's text onto the second.
+  const [valuesFor, setValuesFor] = useState(path);
+  if (valuesFor !== path) {
+    setValuesFor(path);
+    setValues(initial ?? {});
+    setErrors({});
+    setProblem(null);
+    setPending(null);
+  }
+
   const set = (key: string, value: string) =>
     setValues((current) => ({ ...current, [key]: value }));
 

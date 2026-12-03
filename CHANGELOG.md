@@ -10,6 +10,7 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ### Fixed
 - Console: a page that fails to render shows **This page failed to load** with **Reload** instead of a blank screen; the rail and header stay. A tab left open across an update reloads once when it asks for a chunk the update removed.
+- Console: following a link from one record to another of the same kind (a parent org unit, another run) opened the new record with the previous one's form and selection, so **Save** could rename the wrong org unit. Each record now opens fresh.
 - Web server: `/assets/` answers a missing file with 404 instead of `index.html`, caches hashed files for a year and compresses them; `index.html` is revalidated on every load.
 
 ## [1.25.0] - 2026-10-10

@@ -36,6 +36,12 @@ export interface Resource<T> {
  * "new source" route has no id to fetch - and settles as loaded with no data
  * rather than as an error. Hooks cannot be called conditionally, so the
  * condition has to live here.
+ *
+ * DATA BELONGS TO THE PATH IT WAS READ FROM. A reload of the same path keeps
+ * the rows on screen; a different path does not. React Router keeps a page
+ * mounted when only its `:id` changes, and handing the previous record's data
+ * to the next record's page let a form seed itself from unit A while the URL
+ * said unit B, so Save renamed the wrong unit.
  */
 /** What a refusal says when the server did not say anything more specific. */
 const GENERIC: Record<number, string> = {
@@ -47,46 +53,58 @@ const GENERIC: Record<number, string> = {
   404: 'That record no longer exists.',
 };
 
+interface Loaded<T> {
+  path: string;
+  data: T;
+  updatedAt: Date;
+}
+
+interface Failed {
+  path: string;
+  message: string;
+}
+
 export function useApiResource<T>(path: string | null): Resource<T> {
-  const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState<Loaded<T> | null>(null);
+  const [failed, setFailed] = useState<Failed | null>(null);
+  const [inFlight, setInFlight] = useState(path !== null);
   const [nonce, setNonce] = useState(0);
-  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
 
   useEffect(() => {
     let cancelled = false;
 
     if (path === null) {
-      setData(null);
-      setError(null);
-      setLoading(false);
+      setLoaded(null);
+      setFailed(null);
+      setInFlight(false);
       return;
     }
 
-    setLoading(true);
-    setError(null);
+    setInFlight(true);
+    setFailed(null);
 
     api<T>(path)
       .then((value) => {
         if (cancelled) return;
-        setData(value);
-        setUpdatedAt(new Date());
+        setLoaded({ path, data: value, updatedAt: new Date() });
       })
       .catch((cause: unknown) => {
         if (cancelled) return;
         if (!(cause instanceof ApiError)) {
-          setError('This page did not load. Try again.');
+          setFailed({ path, message: 'This page did not load. Try again.' });
           return;
         }
         // A 500 deliberately carries no detail — the server logs it and tells
         // the client nothing — so it falls through to the generic sentence
         // rather than reporting an empty one.
-        setError(cause.problem.detail ?? GENERIC[cause.problem.status] ??
-          'This page did not load. Try again.');
+        setFailed({
+          path,
+          message:
+            cause.problem.detail ?? GENERIC[cause.problem.status] ?? 'This page did not load. Try again.',
+        });
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setInFlight(false);
       });
 
     return () => {
@@ -95,5 +113,18 @@ export function useApiResource<T>(path: string | null): Resource<T> {
   }, [path, nonce]);
 
   const reload = useCallback(() => setNonce((n) => n + 1), []);
-  return { data, error, loading, updatedAt, reload };
+
+  const current = loaded !== null && loaded.path === path ? loaded : null;
+  const error = failed !== null && failed.path === path ? failed.message : null;
+  // Between a path change and the effect that fetches it there is one render
+  // with nothing for the new path: that render is loading, not empty.
+  const loading = path !== null && (inFlight || (current === null && error === null));
+
+  return {
+    data: current?.data ?? null,
+    error,
+    loading,
+    updatedAt: current?.updatedAt ?? null,
+    reload,
+  };
 }

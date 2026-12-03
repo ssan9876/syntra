@@ -8,6 +8,7 @@ import { AttentionBanner } from './AttentionBanner.js';
 import { HeldChangePrompt } from './HeldChangePrompt.js';
 import { useConsoleT } from '../../i18n/console/index.js';
 import { RouteBoundary } from '../../components/RouteBoundary.js';
+import { KeyedByParams } from '../../components/KeyedByParams.js';
 
 /**
  * Every console page is its own chunk.
@@ -115,14 +116,14 @@ export function AdminApp() {
             {/* One account, on its own screen. Every control that used to sit
                 on a row of the accounts table lives here now, along with that
                 account's own slice of the audit log. */}
-            <Route path="users/:id" element={<AccountDetailPage />} />
+            <Route path="users/:id" element={<KeyedByParams><AccountDetailPage /></KeyedByParams>} />
             <Route path="groups" element={<GroupsPage />} />
             {/* One group, with its membership. The list is a list again. */}
-            <Route path="groups/:id" element={<GroupDetailPage />} />
+            <Route path="groups/:id" element={<KeyedByParams><GroupDetailPage /></KeyedByParams>} />
             <Route path="org-units" element={<OrgUnitsPage />} />
             {/* A node in a tree is a row, and a row opens a record: the unit,
                 who is sitting in it, and what is beneath it. */}
-            <Route path="org-units/:id" element={<OrgUnitDetailPage />} />
+            <Route path="org-units/:id" element={<KeyedByParams><OrgUnitDetailPage /></KeyedByParams>} />
             {/* People, accounts and import are tabs of Users now. The old
                 paths are kept as redirects rather than deleted: they are in
                 bookmarks, in tickets, and in the `to=` of links on pages that
@@ -135,12 +136,12 @@ export function AdminApp() {
                 dynamic one regardless, so "new" is never read as an id. */}
             <Route path="people/new" element={<GuidedOnboardingPage />} />
             <Route path="people/new/manual" element={<OnboardPersonPage />} />
-            <Route path="people/:id" element={<PersonDetailPage />} />
+            <Route path="people/:id" element={<KeyedByParams><PersonDetailPage /></KeyedByParams>} />
             {/* After the person, so the more specific path is reached rather
                 than shadowed by the less specific one. */}
-            <Route path="people/:id/access" element={<PersonAccessPage />} />
+            <Route path="people/:id/access" element={<KeyedByParams><PersonAccessPage /></KeyedByParams>} />
             <Route path="employee-work" element={<EmployeeWorkPage />} />
-            <Route path="lifecycle-operations/:id" element={<LifecycleOperationPage />} />
+            <Route path="lifecycle-operations/:id" element={<KeyedByParams><LifecycleOperationPage /></KeyedByParams>} />
             <Route path="lifecycle-simulation" element={<LifecycleSimulationPage />} />
             <Route path="lifecycle-policy" element={<LifecyclePolicyPage />} />
             <Route path="provisioning-setup" element={<ProvisioningSetupPage />} />
@@ -149,29 +150,29 @@ export function AdminApp() {
                 id that will 404 on its way to the editor. */}
             <Route path="sources/new" element={<SourceDetailPage />} />
             <Route path="person-sources/new" element={<PersonSourceDetailPage />} />
-            <Route path="person-sources/:id" element={<PersonSourceDetailPage />} />
+            <Route path="person-sources/:id" element={<KeyedByParams><PersonSourceDetailPage /></KeyedByParams>} />
             <Route
               path="person-import-runs/:id"
-              element={<PersonImportRunDetailPage />}
+              element={<KeyedByParams><PersonImportRunDetailPage /></KeyedByParams>}
             />
-            <Route path="sources/:id" element={<SourceDetailPage />} />
+            <Route path="sources/:id" element={<KeyedByParams><SourceDetailPage /></KeyedByParams>} />
             {/* Runs are a tab of Sources now — a run is a source's history,
                 not a peer of it. Redirected rather than dropped: the path is
                 in bookmarks and in links from run detail pages. */}
             <Route path="sync-runs" element={<Navigate to="/admin/sources?tab=runs" replace />} />
-            <Route path="sync-runs/:id" element={<SyncRunDetailPage />} />
+            <Route path="sync-runs/:id" element={<KeyedByParams><SyncRunDetailPage /></KeyedByParams>} />
             <Route path="targets" element={<TargetsPage />} />
             {/* React Router ranks a static segment above a dynamic one however
                 they are ordered, so "new" is never captured as an id. Listed
                 first for readability, exactly as sources/new is. */}
             <Route path="targets/new" element={<TargetDetailPage />} />
-            <Route path="targets/:id" element={<TargetDetailPage />} />
-            <Route path="targets/:id/profile" element={<AccountProfilePage />} />
-            <Route path="targets/:id/rules" element={<BusinessRulesPage />} />
-            <Route path="targets/:id/runs" element={<ProvisionRunsPage />} />
+            <Route path="targets/:id" element={<KeyedByParams><TargetDetailPage /></KeyedByParams>} />
+            <Route path="targets/:id/profile" element={<KeyedByParams><AccountProfilePage /></KeyedByParams>} />
+            <Route path="targets/:id/rules" element={<KeyedByParams><BusinessRulesPage /></KeyedByParams>} />
+            <Route path="targets/:id/runs" element={<KeyedByParams><ProvisionRunsPage /></KeyedByParams>} />
             <Route
               path="targets/:id/runs/:runId"
-              element={<ProvisionRunDetailPage />}
+              element={<KeyedByParams><ProvisionRunDetailPage /></KeyedByParams>}
             />
             {/* One destination for the whole request pipeline. The five old
                 paths redirect: they are linked from approval emails, which
@@ -181,38 +182,38 @@ export function AdminApp() {
             {/* Before the parametric route, so "new" is a page rather than an
                 id that will 404 on its way to the editor. */}
             <Route path="automate/products/new" element={<ProductEditorPage />} />
-            <Route path="automate/products/:id" element={<ProductEditorPage />} />
+            <Route path="automate/products/:id" element={<KeyedByParams><ProductEditorPage /></KeyedByParams>} />
             <Route path="automate/workflows" element={<Navigate to="/admin/requests?tab=workflows" replace />} />
             <Route path="automate/requests" element={<Navigate to="/admin/requests?tab=queue" replace />} />
-            <Route path="automate/requests/:id" element={<RequestDetailAdminPage />} />
+            <Route path="automate/requests/:id" element={<KeyedByParams><RequestDetailAdminPage /></KeyedByParams>} />
             <Route path="automate/sweeps" element={<Navigate to="/admin/requests?tab=sweeps" replace />} />
             <Route path="automate/tasks" element={<Navigate to="/admin/requests?tab=tasks" replace />} />
-            <Route path="automate/sweeps/:id" element={<SweepDetailPage />} />
+            <Route path="automate/sweeps/:id" element={<KeyedByParams><SweepDetailPage /></KeyedByParams>} />
             {/* Relative paths, and the literal segment before the parametric one. */}
             {/* One governance destination. The seven old paths redirect —
                 they appear in exported reports and in audit tickets. */}
             <Route path="govern" element={<GovernPage />} />
             <Route path="govern/findings" element={<Navigate to="/admin/govern?tab=findings" replace />} />
             <Route path="govern/snapshots" element={<Navigate to="/admin/govern?tab=snapshots" replace />} />
-            <Route path="govern/snapshots/:id" element={<GovernSnapshotDetailPage />} />
+            <Route path="govern/snapshots/:id" element={<KeyedByParams><GovernSnapshotDetailPage /></KeyedByParams>} />
             <Route path="govern/reports" element={<Navigate to="/admin/govern?tab=reports" replace />} />
             <Route path="govern/campaigns" element={<Navigate to="/admin/govern?tab=reviews" replace />} />
             {/* Before the parametric route, so "new" is a page rather than an
                 id that will 404 on its way to the detail screen. */}
             <Route path="govern/campaigns/new" element={<GovernCampaignNewPage />} />
-            <Route path="govern/campaigns/:id" element={<GovernCampaignDetailPage />} />
-            <Route path="govern/batches/:id" element={<GovernBatchPage />} />
+            <Route path="govern/campaigns/:id" element={<KeyedByParams><GovernCampaignDetailPage /></KeyedByParams>} />
+            <Route path="govern/batches/:id" element={<KeyedByParams><GovernBatchPage /></KeyedByParams>} />
             <Route path="govern/sod" element={<Navigate to="/admin/govern?tab=sod" replace />} />
             <Route path="govern/orphans" element={<Navigate to="/admin/govern?tab=orphans" replace />} />
             <Route path="govern/integrity" element={<Navigate to="/admin/govern?tab=integrity" replace />} />
             <Route path="applications" element={<ApplicationsPage />} />
-            <Route path="applications/:id" element={<ApplicationDetailPage />} />
+            <Route path="applications/:id" element={<KeyedByParams><ApplicationDetailPage /></KeyedByParams>} />
             <Route path="policy" element={<PoliciesPage />} />
             {/* Attention is the audit log filtered, not a second place. */}
             <Route path="activity" element={<ActivityPage />} />
             <Route path="operations" element={<OperationsPage />} />
             <Route path="privacy" element={<PrivacyPage />} />
-            <Route path="privacy/:id" element={<PrivacyCasePage />} />
+            <Route path="privacy/:id" element={<KeyedByParams><PrivacyCasePage /></KeyedByParams>} />
             <Route path="audit" element={<Navigate to="/admin/activity?tab=all" replace />} />
             <Route path="exports" element={<Navigate to="/admin/activity?tab=exports" replace />} />
             <Route path="roles" element={<RolesPage />} />
