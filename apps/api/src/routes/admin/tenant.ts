@@ -141,9 +141,11 @@ export async function registerAdminTenantRoutes(
     { preHandler: requirePermission(PERMISSIONS.TENANT_MANAGE) },
     async (request) => {
       const { id } = deletionIdParam.parse(request.params);
-      return refusalsAsProblems(() => executeTenantDeletion(request.tenantId, id, {
+      const receipt = await refusalsAsProblems(() => executeTenantDeletion(request.tenantId, id, {
         actorUserId: request.session.userId, stepUpAt: request.session.createdAt,
       }));
+      request.server.forgetTenantHosts();
+      return receipt;
     },
   );
 
@@ -271,7 +273,10 @@ export async function registerAdminTenantRoutes(
       const hostnamesMoved =
         saved.primaryDomain !== hostnamesBefore.primaryDomain ||
         saved.additionalDomains.join(',') !== hostnamesBefore.additionalDomains.join(',');
-      if (hostnamesMoved) invalidateProvider(request.tenantId);
+      if (hostnamesMoved) {
+        invalidateProvider(request.tenantId);
+        request.server.forgetTenantHosts();
+      }
 
       return saved;
     },

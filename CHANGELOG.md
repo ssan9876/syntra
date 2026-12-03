@@ -10,6 +10,7 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ### Changed
 - Activity → All events: the chain check on each page no longer reads the whole audit log. `chainValid` now comes from the latest stored verification plus a re-check of up to 1,000 events after the last checkpoint.
+- Tenant lookup by hostname is one query and is cached per process for 5 seconds. A removed hostname, or a suspended or deleted tenant, stops resolving on other API replicas within 5 seconds.
 
 ## [1.25.0] - 2026-10-10
 

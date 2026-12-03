@@ -742,6 +742,9 @@ has the details. In short:
   key-rotation job, therefore reaches every replica on its next request. No
   restart is needed, and it works behind PgBouncer transaction pooling
   because it does not use `LISTEN/NOTIFY`.
+- Each process caches which tenant a hostname resolves to for 5 seconds.
+  After a hostname is removed, a tenant is suspended or deleted, other
+  replicas keep routing that hostname to the tenant for up to 5 seconds.
 - Rate-limit counters are shared in Postgres (`RATE_LIMIT_STORE=postgres`,
   the default). `AUTH_RATE_LIMIT_MAX` and `AUTH_RATE_LIMIT_TENANT_MAX` are
   deployment-wide limits whatever the replica count.

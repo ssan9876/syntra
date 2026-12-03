@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { prisma } from '@syntra/db';
 import { buildTestApp } from '../test-support.js';
+import { tenantHostResolver } from './tenant-context.js';
 
 describe('tenant resolution', () => {
   it('binds the tenant matching the request host', async () => {
@@ -76,6 +77,55 @@ describe('tenant resolution', () => {
       headers: { host: 'gone.syntra.test' },
     });
     expect(res.statusCode).toBe(404);
+  });
+
+  it('resolves by additional domain in preference to slug, in one query', async () => {
+    await buildTestApp();
+    const byDomain = await prisma.tenant.create({
+      data: { name: 'Alias', slug: 'alias', additionalDomains: ['acme.alias.test'] },
+    });
+    const resolver = tenantHostResolver({ ttlMs: 0 });
+    // `acme` is also the slug of the test tenant: the additional domain wins.
+    expect(await resolver.resolve('acme.alias.test')).toBe(byDomain.id);
+  });
+
+  it('reuses a resolution for the TTL, and forgets on demand', async () => {
+    const { tenantId, host } = await buildTestApp();
+    let clock = 0;
+    const resolver = tenantHostResolver({ ttlMs: 5_000, now: () => clock });
+    expect(await resolver.resolve(host)).toBe(tenantId);
+
+    await prisma.tenant.update({ where: { id: tenantId }, data: { status: 'suspended' } });
+    expect(await resolver.resolve(`${host}:3000`)).toBe(tenantId);
+
+    clock = 5_001;
+    expect(await resolver.resolve(host)).toBeNull();
+
+    await prisma.tenant.update({ where: { id: tenantId }, data: { status: 'active' } });
+    expect(await resolver.resolve(host)).toBe(tenantId);
+    await prisma.tenant.update({ where: { id: tenantId }, data: { status: 'suspended' } });
+    resolver.forget();
+    expect(await resolver.resolve(host)).toBeNull();
+  });
+
+  it('does not cache an unknown host', async () => {
+    await buildTestApp();
+    const resolver = tenantHostResolver({ ttlMs: 60_000 });
+    expect(await resolver.resolve('late.syntra.test')).toBeNull();
+    const late = await prisma.tenant.create({ data: { name: 'Late', slug: 'late' } });
+    expect(await resolver.resolve('late.syntra.test')).toBe(late.id);
+  });
+
+  it('keeps at most maxEntries hostnames', async () => {
+    const { tenantId } = await buildTestApp();
+    const resolver = tenantHostResolver({ maxEntries: 2 });
+    await resolver.resolve('acme.one.test');
+    await resolver.resolve('acme.two.test');
+    await resolver.resolve('acme.three.test');
+    await prisma.tenant.update({ where: { id: tenantId }, data: { status: 'suspended' } });
+    // The oldest entry was evicted and is looked up again; the newest is not.
+    expect(await resolver.resolve('acme.one.test')).toBeNull();
+    expect(await resolver.resolve('acme.three.test')).toBe(tenantId);
   });
 
   it('scopes request.db to the resolved tenant', async () => {
