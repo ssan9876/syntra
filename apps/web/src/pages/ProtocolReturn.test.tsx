@@ -61,6 +61,8 @@ afterEach(() => {
 });
 
 const atUrl = (url: string) => window.history.replaceState({}, '', url);
+// The sign-in page reads `next` through the router, so the router starts there.
+const here = () => window.location.pathname + window.location.search;
 
 describe('signing in on the way to a service provider', () => {
   it('returns the browser to the protocol route that sent it here', async () => {
@@ -70,7 +72,7 @@ describe('signing in on the way to a service provider', () => {
     fetchMock.mockResolvedValueOnce(json(SESSION));
 
     render(
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[here()]}>
         <SessionProvider>
           <Login />
         </SessionProvider>
@@ -93,7 +95,7 @@ describe('signing in on the way to a service provider', () => {
     fetchMock.mockResolvedValueOnce(json(SESSION));
 
     render(
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[here()]}>
         <SessionProvider>
           <Login />
         </SessionProvider>

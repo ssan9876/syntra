@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { SessionProvider } from '../session/SessionProvider.js';
 import { BrandProvider } from '../branding/BrandProvider.js';
 import { Login } from './Login.js';
+import { RequireSession, signInPath } from '../routes.js';
+import { api } from '../session/api.js';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -126,6 +128,110 @@ describe('Login', () => {
       'aria-invalid',
       'true',
     );
+  });
+});
+
+describe('a deep link through sign-in', () => {
+  function Where() {
+    const location = useLocation();
+    return <p data-testid="where">{location.pathname + location.search}</p>;
+  }
+
+  function App({ admin = false }: { admin?: boolean }) {
+    return (
+      <SessionProvider>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route
+            path="/admin/*"
+            element={
+              <RequireSession scope={admin ? 'admin' : 'portal'}>
+                <Where />
+              </RequireSession>
+            }
+          />
+        </Routes>
+      </SessionProvider>
+    );
+  }
+
+  it('returns to the page and tab that sent the reader to sign in', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch');
+    fetchMock.mockResolvedValueOnce(problem('unauthenticated', 401));
+    fetchMock.mockResolvedValueOnce(json(SESSION));
+
+    render(
+      <MemoryRouter initialEntries={['/admin/users?tab=people']}>
+        <App />
+      </MemoryRouter>,
+    );
+    // Redirected with the destination in the URL, not in router state.
+    await userEvent.type(await screen.findByLabelText(/login/i), 'jdoe');
+    await userEvent.type(screen.getByLabelText(/password/i), 'secret');
+    await userEvent.click(screen.getByRole('button', { name: /sign in/i }));
+
+    expect(await screen.findByTestId('where')).toHaveTextContent('/admin/users?tab=people');
+  });
+
+  it('reads an encoded next off the sign-in URL', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch');
+    fetchMock.mockResolvedValueOnce(problem('unauthenticated', 401));
+    fetchMock.mockResolvedValueOnce(json(SESSION));
+
+    render(
+      <MemoryRouter initialEntries={[signInPath('/admin/govern?tab=orphans&q=x')]}>
+        <App />
+      </MemoryRouter>,
+    );
+    await userEvent.type(await screen.findByLabelText(/login/i), 'jdoe');
+    await userEvent.type(screen.getByLabelText(/password/i), 'secret');
+    await userEvent.click(screen.getByRole('button', { name: /sign in/i }));
+
+    expect(await screen.findByTestId('where')).toHaveTextContent('/admin/govern?tab=orphans&q=x');
+  });
+
+  it('keeps the page when the session expires on it', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch');
+    fetchMock.mockResolvedValueOnce(json(SESSION));
+    fetchMock.mockResolvedValueOnce(problem('unauthenticated', 401));
+
+    function Expiring() {
+      return (
+        <button type="button" onClick={() => void api('/api/admin/users').catch(() => {})}>
+          Load
+        </button>
+      );
+    }
+    function Login() {
+      const location = useLocation();
+      return <p data-testid="login">{location.search}</p>;
+    }
+    render(
+      <MemoryRouter initialEntries={['/admin/users/u1?tab=sessions']}>
+        <SessionProvider>
+          <Routes>
+            <Route path="/login" element={<Login />} />
+            <Route
+              path="/admin/*"
+              element={
+                <RequireSession scope="portal">
+                  <Expiring />
+                </RequireSession>
+              }
+            />
+          </Routes>
+        </SessionProvider>
+      </MemoryRouter>,
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Load' }));
+    expect(await screen.findByTestId('login')).toHaveTextContent(
+      '?next=%2Fadmin%2Fusers%2Fu1%3Ftab%3Dsessions',
+    );
+  });
+
+  it('builds the sign-in path', () => {
+    expect(signInPath('/')).toBe('/login');
+    expect(signInPath('/admin/users?tab=people')).toBe('/login?next=%2Fadmin%2Fusers%3Ftab%3Dpeople');
   });
 });
 
