@@ -77,9 +77,9 @@ describe('migration naming order', () => {
     expect(
       migrationListProblems([
         ...KNOWN_MIGRATIONS,
-        '20261202100000_first',
-        '20261202200000_second',
-        '20261202300000_third',
+        '29991231100000_first',
+        '29991231200000_second',
+        '29991231300000_third',
       ]),
     ).toEqual([]);
   });
