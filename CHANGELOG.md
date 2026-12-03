@@ -29,6 +29,7 @@ message, shown on the GitHub release and in Administration → Updates.
 - A connection test could send a saved SCIM target's bearer token to another host. The token is now reused only for the same scheme, host and port. (#141)
 - Rendering a correlation key from an attribute with a long run of `.` or `-` took quadratic time (CodeQL `js/polynomial-redos`). (#139)
 - `zod` 4.6.7 (GHSA-mrhx-c7xc-m3w5) and `effect` 3.22.5 (GHSA-7589-6fvf-x4pw). (#146)
+- `pnpm audit` reports no advisories: `fastify` 5.12.8, `nodemailer` 10.6.3, `react-router` 7.18.7, `cross-spawn` 7.1.2, `fast-uri` 4.2.4 and 3.1.9, `ip-address` 10.7.7, and `glob` 14.0.7 through `@fastify/static` 10.1.12. Development only: `vite` 8.4.1, `undici` 8.14.0, `source-map-js` 1.3.0, `minimatch` 11.0.10 through ESLint 10.16 and typescript-eslint 8.74, and `zod` 4 under `eslint-plugin-react-hooks`.
 
 ## [1.25.0] - 2026-10-10
 

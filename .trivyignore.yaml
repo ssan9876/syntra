@@ -23,18 +23,6 @@ vulnerabilities:
   - id: CVE-2026-102278
     statement: pnpm 9.12.0 in the api image (corepack, from package.json packageManager); fixed by pnpm 10
     expired_at: 2027-01-15
-  - id: CVE-2026-109383
-    statement: undici in the api image's node_modules; fixed by a lockfile update
-    expired_at: 2027-01-15
-  - id: CVE-2026-109829
-    statement: undici in the api image's node_modules; fixed by a lockfile update
-    expired_at: 2027-01-15
-  - id: CVE-2026-109869
-    statement: undici in the api image's node_modules; fixed by a lockfile update
-    expired_at: 2027-01-15
-  - id: CVE-2026-112942
-    statement: vite in the api image's node_modules; fixed by a lockfile update
-    expired_at: 2027-01-15
   - id: CVE-2026-113425
     statement: nginx 1.30.6 in nginxinc/nginx-unprivileged:1.30-alpine; fixed by its next rebuild, which Dependabot proposes
     expired_at: 2027-01-15
@@ -57,7 +45,7 @@ vulnerabilities:
     statement: pnpm 9.12.0 in the api image (corepack, from package.json packageManager); fixed by pnpm 10
     expired_at: 2027-01-15
   - id: CVE-2026-137199
-    statement: pnpm 9.12.0 in the api image (corepack, from package.json packageManager); fixed by pnpm 10; cross-spawn in the api image's node_modules; fixed by a lockfile update
+    statement: pnpm 9.12.0 in the api image (corepack, from package.json packageManager); fixed by pnpm 10
     expired_at: 2027-01-15
   - id: CVE-2026-140230
     statement: pnpm 9.12.0 in the api image (corepack, from package.json packageManager); fixed by pnpm 10
@@ -154,12 +142,6 @@ vulnerabilities:
     expired_at: 2027-01-15
   - id: CVE-2026-82393
     statement: pnpm 9.12.0 in the api image (corepack, from package.json packageManager); fixed by pnpm 10
-    expired_at: 2027-01-15
-  - id: CVE-2026-87018
-    statement: undici in the api image's node_modules; fixed by a lockfile update
-    expired_at: 2027-01-15
-  - id: CVE-2026-93749
-    statement: source-map-js in the api image's node_modules; fixed by a lockfile update
     expired_at: 2027-01-15
   - id: GHSA-72r4-9c5j-mj57
     statement: pnpm 9.12.0 in the api image (corepack, from package.json packageManager); fixed by pnpm 10
