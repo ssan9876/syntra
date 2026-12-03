@@ -90,7 +90,7 @@ describe('runLifecycleRetention: delivery and challenge rows', () => {
     expect(prune).toEqual([
       {
         outcome: 'success',
-        payload: { webhookDeliveriesRemoved: 2, logoutDeliveriesRemoved: 1, webauthnChallengesRemoved: 2 },
+        payload: expect.objectContaining({ webhookDeliveriesRemoved: 2, logoutDeliveriesRemoved: 1, webauthnChallengesRemoved: 2 }),
       },
     ]);
   });
@@ -107,5 +107,93 @@ describe('runLifecycleRetention: delivery and challenge rows', () => {
     const report = await runLifecycleRetention(tenantId, NOW, { batchSize: 3 });
     expect(report.webhookDeliveriesRemoved).toBe(7);
     expect(await withTenant(tenantId, (tx) => tx.webhookDelivery.count())).toBe(0);
+  });
+});
+
+describe('runLifecycleRetention: protocol rows', () => {
+  const SOON = new Date(NOW.getTime() + 60_000);
+  const HOUR_AGO = new Date(NOW.getTime() - 3_600_000); // expired, inside the one-day grace
+  const IDS = {
+    app: '00000000-0000-4000-8000-0000000000a1',
+    idp: '00000000-0000-4000-8000-0000000000b1',
+    gone: '00000000-0000-4000-8000-0000000000c1',
+  };
+  const bytes = Buffer.from('x');
+
+  async function seedProtocol() {
+    return withTenant(tenantId, async (tx) => {
+      let n = 0;
+      const attempt = (over: { expiresAt: Date; consumedAt?: Date }) =>
+        tx.authAttempt.create({ data: { tenantId, userId, tokenHash: `t${n++}`, requiredOutcome: 'require_mfa', ...over } });
+      await attempt({ expiresAt: SOON, consumedAt: RECENT }); // removed: consumed
+      await attempt({ expiresAt: OLD }); // removed: long expired
+      await attempt({ expiresAt: HOUR_AGO }); // kept: in the grace day
+      await attempt({ expiresAt: SOON }); // kept: live
+
+      await tx.secret.create({
+        data: { tenantId, name: 'federation/verifier/old', ciphertext: bytes, iv: bytes, tag: bytes, wrappedDek: bytes, dekIv: bytes, dekTag: bytes },
+      });
+      const federation = (over: { expiresAt: Date; consumedAt?: Date; verifierName?: string }) =>
+        tx.federationRequest.create({
+          data: { tenantId, upstreamIdpId: IDS.idp, state: `s${n++}`, browserBinding: 'b', returnTo: '/', ...over },
+        });
+      await federation({ expiresAt: OLD, verifierName: 'federation/verifier/old' }); // removed, with its secret
+      await federation({ expiresAt: SOON }); // kept
+
+      const saml = (over: { expiresAt: Date; consumedAt?: Date }) =>
+        tx.samlAuthnRequest.create({
+          data: { tenantId, applicationId: IDS.app, handle: `h${n++}`, acsUrl: 'https://sp.acme.test/acs', browserBinding: 'b', ...over },
+        });
+      await saml({ expiresAt: SOON, consumedAt: RECENT }); // removed
+      await saml({ expiresAt: HOUR_AGO }); // kept: in the grace day
+
+      const decision = (over: { expiresAt: Date; consumedAt?: Date }) =>
+        tx.authorizationDecision.create({ data: { tenantId, userId, clientId: 'crm', interactionUid: `i${n++}`, ...over } });
+      await decision({ expiresAt: OLD }); // removed
+      await decision({ expiresAt: SOON }); // kept
+
+      const session = (over: { absoluteExpiresAt: Date; revokedAt?: Date }) =>
+        tx.session.create({ data: { tenantId, userId, tokenHash: `session${n++}`, scope: 'portal', ...over } });
+      const live = await session({ absoluteExpiresAt: SOON });
+      const revoked = await session({ absoluteExpiresAt: SOON, revokedAt: RECENT });
+      const expired = await session({ absoluteExpiresAt: RECENT });
+      const sso = (sessionId: string, endedAt?: Date) =>
+        tx.samlSsoSession.create({
+          data: { tenantId, sessionId, applicationId: IDS.app, nameId: 'a@acme.test', sessionIndex: `x${n++}`, ...(endedAt ? { endedAt } : {}) },
+        });
+      await sso(live.id, RECENT); // removed: ended
+      const keep = await sso(live.id); // kept: its session is live
+      await sso(revoked.id); // removed: session revoked
+      await sso(expired.id); // removed: session expired
+      await sso(IDS.gone); // removed: session deleted
+      return { keepSso: keep.id };
+    });
+  }
+
+  it('removes consumed and long-expired rows and SSO sessions with no live session', async () => {
+    const { keepSso } = await seedProtocol();
+    const expected = {
+      authAttemptsRemoved: 2,
+      federationRequestsRemoved: 1,
+      samlAuthnRequestsRemoved: 1,
+      authorizationDecisionsRemoved: 1,
+      samlSsoSessionsRemoved: 4,
+    };
+
+    expect(await runLifecycleRetention(tenantId, NOW, { dryRun: true, batchSize: 2 })).toMatchObject(expected);
+    expect(await withTenant(tenantId, (tx) => tx.samlSsoSession.count())).toBe(5);
+
+    expect(await runLifecycleRetention(tenantId, NOW, { batchSize: 2 })).toMatchObject(expected);
+    const left = await withTenant(tenantId, async (tx) => ({
+      attempts: await tx.authAttempt.count(),
+      federation: await tx.federationRequest.count(),
+      secrets: await tx.secret.count({ where: { name: 'federation/verifier/old' } }),
+      saml: await tx.samlAuthnRequest.count(),
+      decisions: await tx.authorizationDecision.count(),
+      sso: (await tx.samlSsoSession.findMany({ select: { id: true } })).map((r) => r.id),
+      prune: await tx.auditEvent.findFirstOrThrow({ where: { action: 'lifecycle.retention.prune' } }),
+    }));
+    expect(left).toMatchObject({ attempts: 2, federation: 1, secrets: 0, saml: 1, decisions: 1, sso: [keepSso] });
+    expect(left.prune.payload).toMatchObject(expected);
   });
 });

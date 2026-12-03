@@ -21,6 +21,16 @@ export interface RetentionReport {
   logoutDeliveriesRemoved: number;
   /** Expired or consumed WebAuthn challenges, at any age. */
   webauthnChallengesRemoved: number;
+  /** Step-up attempts consumed, or expired for over a day. */
+  authAttemptsRemoved: number;
+  /** Upstream sign-in requests consumed, or expired for over a day, with their PKCE verifier secrets. */
+  federationRequestsRemoved: number;
+  /** Parked SAML AuthnRequests consumed, or expired for over a day. */
+  samlAuthnRequestsRemoved: number;
+  /** OIDC authorization decisions consumed, or expired for over a day. */
+  authorizationDecisionsRemoved: number;
+  /** SAML SSO sessions that were ended, or whose Syntra session is revoked, expired or gone. */
+  samlSsoSessionsRemoved: number;
   /**
    * Always zero from this job. Audit events are immutable at the database
    * (`audit_no_delete` is a rule that turns DELETE into a no-op), so the
@@ -191,6 +201,11 @@ export async function runLifecycleRetention(
       webhookDeliveriesRemoved: transient.webhookDeliveries,
       logoutDeliveriesRemoved: transient.logoutDeliveries,
       webauthnChallengesRemoved: transient.webauthnChallenges,
+      authAttemptsRemoved: transient.authAttempts,
+      federationRequestsRemoved: transient.federationRequests,
+      samlAuthnRequestsRemoved: transient.samlAuthnRequests,
+      authorizationDecisionsRemoved: transient.authorizationDecisions,
+      samlSsoSessionsRemoved: transient.samlSsoSessions,
       auditEventsRemoved: 0,
       auditEventsEligible,
       auditNote,
@@ -221,14 +236,37 @@ export async function runLifecycleRetention(
 /** Rows per delete statement, each in its own transaction. */
 export const RETENTION_BATCH = 1_000;
 
+/**
+ * How long an expired, never-consumed protocol row is kept. Consumers check
+ * expiry when they read a row but not always again when they spend it (a
+ * parked SAML request is read before the sign-in and spent after it), so a
+ * row is left for a day past its expiry rather than deleted under a sign-in
+ * still in flight.
+ */
+export const PROTOCOL_EXPIRY_GRACE_MS = MS_PER_DAY;
+
 interface TransientCounts {
   webhookDeliveries: number;
   logoutDeliveries: number;
   webauthnChallenges: number;
+  authAttempts: number;
+  federationRequests: number;
+  samlAuthnRequests: number;
+  authorizationDecisions: number;
+  samlSsoSessions: number;
 }
 
 function emptyTransientCounts(): TransientCounts {
-  return { webhookDeliveries: 0, logoutDeliveries: 0, webauthnChallenges: 0 };
+  return {
+    webhookDeliveries: 0,
+    logoutDeliveries: 0,
+    webauthnChallenges: 0,
+    authAttempts: 0,
+    federationRequests: 0,
+    samlAuthnRequests: 0,
+    authorizationDecisions: 0,
+    samlSsoSessions: 0,
+  };
 }
 
 /**
@@ -251,9 +289,7 @@ async function recordPrune(
       outcome: cause === null ? 'success' : 'failure',
       sourceIp: null,
       payload: {
-        webhookDeliveriesRemoved: counts.webhookDeliveries,
-        logoutDeliveriesRemoved: counts.logoutDeliveries,
-        webauthnChallengesRemoved: counts.webauthnChallenges,
+        ...Object.fromEntries(Object.entries(counts).map(([key, count]) => [`${key}Removed`, count])),
         ...(cause === null ? {} : { error: cause instanceof Error ? cause.message : String(cause) }),
       },
     }),
@@ -261,10 +297,12 @@ async function recordPrune(
 }
 
 /**
- * Delivery and challenge rows that are finished with: webhook and back-channel
+ * Delivery and protocol rows that are finished with: webhook and back-channel
  * logout deliveries once delivered or given up and older than
- * `notificationRetentionDays`, and WebAuthn challenges once expired or
- * consumed. These tables grow with every event and sign-in, so they are
+ * `notificationRetentionDays`; WebAuthn challenges once expired or consumed;
+ * step-up attempts, federation requests, parked SAML requests and OIDC
+ * authorization decisions once consumed or a day past expiry; and SAML SSO
+ * sessions once ended or once their Syntra session is dead. These tables grow with every event and sign-in, so they are
  * deleted in batches of short transactions rather than in the pass's own
  * transaction, which would hold every deleted row's lock until the pass ends.
  */
@@ -282,13 +320,28 @@ async function pruneTransientRows(
   // A live challenge is unconsumed and unexpired; `consumeChallenge` treats a
   // missing row and an expired one alike.
   const deadChallenge = { OR: [{ consumedAt: { not: null } }, { expiresAt: { lte: now } }] };
+  // Every reader of these four filters on `consumedAt: null` and a future
+  // `expiresAt`, so a consumed or long-expired row is never read again.
+  const spent = {
+    OR: [
+      { consumedAt: { not: null } },
+      { expiresAt: { lt: new Date(now.getTime() - PROTOCOL_EXPIRY_GRACE_MS) } },
+    ],
+  };
+  const endedSso = { endedAt: { not: null } };
 
   if (options.dryRun) {
     await withTenant(tenantId, async (tx) => {
       counts.webhookDeliveries = await tx.webhookDelivery.count({ where: finishedDelivery });
       counts.logoutDeliveries = await tx.logoutDelivery.count({ where: finishedDelivery });
       counts.webauthnChallenges = await tx.webAuthnChallenge.count({ where: deadChallenge });
+      counts.authAttempts = await tx.authAttempt.count({ where: spent });
+      counts.federationRequests = await tx.federationRequest.count({ where: spent });
+      counts.samlAuthnRequests = await tx.samlAuthnRequest.count({ where: spent });
+      counts.authorizationDecisions = await tx.authorizationDecision.count({ where: spent });
+      counts.samlSsoSessions = await tx.samlSsoSession.count({ where: endedSso });
     });
+    await pruneOrphanedSsoSessions(tenantId, now, counts, options);
     return;
   }
 
@@ -306,6 +359,78 @@ async function pruneTransientRows(
     const ids = (await tx.webAuthnChallenge.findMany({ where: deadChallenge, select, take })).map((r) => r.id);
     return ids.length === 0 ? 0 : (await tx.webAuthnChallenge.deleteMany({ where: { id: { in: ids } } })).count;
   });
+  await deleteInBatches(tenantId, take, counts, 'authAttempts', async (tx) => {
+    const ids = (await tx.authAttempt.findMany({ where: spent, select, take })).map((r) => r.id);
+    return ids.length === 0 ? 0 : (await tx.authAttempt.deleteMany({ where: { id: { in: ids } } })).count;
+  });
+  await deleteInBatches(tenantId, take, counts, 'federationRequests', async (tx) => {
+    const rows = await tx.federationRequest.findMany({ where: spent, select: { id: true, verifierName: true }, take });
+    if (rows.length === 0) return 0;
+    // `takeFederationRequest` deletes the verifier when it spends the request;
+    // one that expired unspent still has its secret.
+    const names = rows.flatMap((r) => (r.verifierName ? [r.verifierName] : []));
+    if (names.length > 0) await tx.secret.deleteMany({ where: { name: { in: names } } });
+    return (await tx.federationRequest.deleteMany({ where: { id: { in: rows.map((r) => r.id) } } })).count;
+  });
+  await deleteInBatches(tenantId, take, counts, 'samlAuthnRequests', async (tx) => {
+    const ids = (await tx.samlAuthnRequest.findMany({ where: spent, select, take })).map((r) => r.id);
+    return ids.length === 0 ? 0 : (await tx.samlAuthnRequest.deleteMany({ where: { id: { in: ids } } })).count;
+  });
+  await deleteInBatches(tenantId, take, counts, 'authorizationDecisions', async (tx) => {
+    const ids = (await tx.authorizationDecision.findMany({ where: spent, select, take })).map((r) => r.id);
+    return ids.length === 0 ? 0 : (await tx.authorizationDecision.deleteMany({ where: { id: { in: ids } } })).count;
+  });
+  await deleteInBatches(tenantId, take, counts, 'samlSsoSessions', async (tx) => {
+    const ids = (await tx.samlSsoSession.findMany({ where: endedSso, select, take })).map((r) => r.id);
+    return ids.length === 0 ? 0 : (await tx.samlSsoSession.deleteMany({ where: { id: { in: ids } } })).count;
+  });
+  await pruneOrphanedSsoSessions(tenantId, now, counts, options);
+}
+
+/**
+ * Unended SAML SSO sessions whose Syntra session is revoked, past its absolute
+ * expiry, or deleted. Only a SAML single logout sets `endedAt`, so every other
+ * sign-out leaves its rows open. There is no relation to `Session` to filter
+ * on, so the open rows are walked by id in keyset pages, each page in its own
+ * transaction, adding what each page removes (or, dry, finds) to
+ * `counts.samlSsoSessions`.
+ */
+async function pruneOrphanedSsoSessions(
+  tenantId: string,
+  now: Date,
+  counts: TransientCounts,
+  options: { dryRun: boolean; batchSize: number },
+): Promise<void> {
+  let after: string | undefined;
+  for (;;) {
+    const page = await withTenant(tenantId, async (tx) => {
+      const rows = await tx.samlSsoSession.findMany({
+        where: { endedAt: null, ...(after ? { id: { gt: after } } : {}) },
+        select: { id: true, sessionId: true },
+        orderBy: { id: 'asc' },
+        take: options.batchSize,
+      });
+      if (rows.length === 0) return { size: 0, last: after, dead: 0 };
+      const live = await tx.session.findMany({
+        where: {
+          id: { in: [...new Set(rows.map((r) => r.sessionId))] },
+          revokedAt: null,
+          absoluteExpiresAt: { gt: now },
+        },
+        select: { id: true },
+      });
+      const liveIds = new Set(live.map((l) => l.id));
+      const dead = rows.filter((r) => !liveIds.has(r.sessionId)).map((r) => r.id);
+      const removed =
+        options.dryRun || dead.length === 0
+          ? dead.length
+          : (await tx.samlSsoSession.deleteMany({ where: { id: { in: dead }, endedAt: null } })).count;
+      return { size: rows.length, last: rows[rows.length - 1]!.id, dead: removed };
+    });
+    counts.samlSsoSessions += page.dead;
+    if (page.size < options.batchSize) return;
+    after = page.last;
+  }
 }
 
 /**

@@ -537,7 +537,7 @@ Not personal data: `tenantId`.
 
 - **Purpose.** Carry one sign-in, federation or single-logout exchange from start to finish.
 - **Source.** The product, during a protocol exchange.
-- **Retention.** Minutes to hours: each row expires or is consumed. The lifecycle retention job removes expired and consumed WebAuthn challenges, and back-channel logout deliveries once delivered or given up and older than `notificationRetentionDays`; removed with the tenant.
+- **Retention.** Minutes to hours: each row expires or is consumed. The lifecycle retention job removes expired and consumed WebAuthn challenges; step-up attempts, federation requests (with their PKCE verifier secrets), parked SAML AuthnRequests and OIDC authorization decisions once consumed or a day past expiry; SAML SSO sessions once ended or once their Syntra session is revoked, expired or deleted; and back-channel logout deliveries once delivered or given up and older than `notificationRetentionDays`. The rate limiter removes its own expired buckets. OIDC artifacts are removed when the provider consumes or revokes them; expired ones stay until the tenant is removed.
 - **Legal basis.** PLACEHOLDER -- to be confirmed by the controller. Typically legitimate interests in securing systems (6(1)(f)).
 - **Access.** No administrative screen reads these.
 
