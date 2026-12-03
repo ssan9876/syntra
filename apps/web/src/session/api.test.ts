@@ -1,5 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, api, onSessionExpired } from './api.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError, ChangeHeldError, api, onSessionExpired } from './api.js';
+import { baseValue } from '../i18n/LocaleProvider.js';
+import { setActiveTranslate } from '../i18n/format-now.js';
 
 const ok = (body: unknown = { ok: true }) =>
   new Response(JSON.stringify(body), {
@@ -89,6 +91,55 @@ describe('api', () => {
     );
 
     await expect(api('/api/admin/groups/x/members/y')).resolves.toBeUndefined();
+  });
+});
+
+describe('what a failed or held request says', () => {
+  afterEach(() => setActiveTranslate(baseValue('en').t));
+
+  it('titles a body-less failure in the reader’s language, and keeps the server’s own words', async () => {
+    setActiveTranslate(baseValue('de').t);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response('<html>bad gateway</html>', { status: 502 }) as never,
+    );
+    await expect(api('/api/admin/users')).rejects.toMatchObject({
+      problem: { title: 'Anfrage fehlgeschlagen (HTTP 502)' },
+    });
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ type: 'about:blank', title: 'Conflict', status: 409, detail: 'Name taken.' }), {
+        status: 409,
+      }) as never,
+    );
+    await expect(api('/api/admin/users')).rejects.toMatchObject({
+      problem: { title: 'Conflict', detail: 'Name taken.' },
+    });
+  });
+
+  it('says a held change is waiting for a second administrator, in the reader’s language', async () => {
+    const held = () =>
+      new Response(
+        JSON.stringify({
+          status: 'pending_approval',
+          changeRequest: { id: 'cr-1', summary: 'Grant role "Owner" to svc', changeClass: 'role_grant' },
+        }),
+        { status: 202 },
+      ) as never;
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(held());
+    const english = await api('/api/admin/roles/r/assignments', { method: 'POST', body: '{}' }).catch((e: unknown) => e);
+    expect(english).toBeInstanceOf(ChangeHeldError);
+    expect((english as ChangeHeldError).problem).toMatchObject({
+      title: 'Sent for approval',
+      detail: 'Waiting for a second administrator: Grant role "Owner" to svc. Approve it under Settings → Change control.',
+    });
+
+    setActiveTranslate(baseValue('fr').t);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(held());
+    const french = await api('/api/admin/roles/r/assignments', { method: 'POST', body: '{}' }).catch((e: unknown) => e);
+    expect((french as ChangeHeldError).problem).toMatchObject({
+      title: 'Envoyé pour approbation',
+      detail: 'En attente d’un second administrateur : Grant role "Owner" to svc. Approuvez-le sous Paramètres → Change control.',
+    });
   });
 });
 

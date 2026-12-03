@@ -36,6 +36,10 @@ export const en = {
   'common.forbidden': 'You do not have permission to view this.',
   'common.not_found': 'That record no longer exists.',
 
+  'api.request_failed': 'Request failed (HTTP {status})',
+  'api.change_held_title': 'Sent for approval',
+  'api.change_held': 'Waiting for a second administrator: {summary}. Approve it under Settings → Change control.',
+
   'login.title': 'Sign in',
   'login.login': 'Login',
   'login.password': 'Password',

@@ -13,6 +13,7 @@ import {
 } from './LocaleProvider.js';
 import { CATALOGS, en, type Locale, type MessageKey } from './catalog.js';
 import { useConsoleT } from './console/index.js';
+import { formatNow, translateNow } from './format-now.js';
 
 function Show() {
   const t = useT();
@@ -158,6 +159,15 @@ describe('LocaleProvider', () => {
     );
     expect(screen.getByRole('button', { name: 'Précédent' })).toBeInTheDocument();
     expect(screen.getByText('1–10 sur 25')).toBeInTheDocument();
+  });
+
+  it('hands its language to code outside React', () => {
+    const { unmount } = render(<LocaleProvider initial="nl"><Show /></LocaleProvider>);
+    expect(translateNow()('api.change_held_title')).toBe('Ter goedkeuring verstuurd');
+    expect(formatNow().number(1234)).toBe('1.234');
+    unmount();
+    render(<LocaleProvider initial="en"><Show /></LocaleProvider>);
+    expect(translateNow()('api.change_held_title')).toBe('Sent for approval');
   });
 });
 

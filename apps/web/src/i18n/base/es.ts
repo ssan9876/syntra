@@ -76,6 +76,10 @@ export const es: Catalog = {
   'common.forbidden': 'No tienes permiso para ver esto.',
   'common.not_found': 'Ese registro ya no existe.',
 
+  'api.request_failed': 'La solicitud ha fallado (HTTP {status})',
+  'api.change_held_title': 'Enviado para aprobación',
+  'api.change_held': 'Pendiente de un segundo administrador: {summary}. Apruébalo en Configuración → Change control.',
+
   'login.title': 'Iniciar sesión',
   'login.login': 'Usuario',
   'login.password': 'Contraseña',

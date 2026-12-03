@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Dialog, Empty, Field, Panel, Select, SkeletonRows, Status, Table } from '@syntra/ui';
 import { ApiError, api } from '../../session/api.js';
 import { PageFacts, PageHeader } from './PageHeader.js';
-import { formatNow } from '../../i18n/format-now.js';
+import { formatNow, translateNow } from '../../i18n/format-now.js';
 
 type Kind = 'scheduled' | 'manual' | 'uploaded' | 'pre-restore';
 
@@ -98,7 +98,7 @@ function problemText(cause: unknown, fallback: string): string {
 async function raw(path: string, init: RequestInit): Promise<Response> {
   const response = await fetch(path, { ...init, credentials: 'include' });
   if (response.ok) return response;
-  let problem = { type: 'about:blank', title: 'Request failed', status: response.status };
+  let problem = { type: 'about:blank', title: translateNow()('api.request_failed', { status: response.status }), status: response.status };
   try {
     problem = { ...problem, ...(await response.json()) };
   } catch {

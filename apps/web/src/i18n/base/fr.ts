@@ -78,6 +78,10 @@ export const fr: Catalog = {
   'common.forbidden': 'Vous n’avez pas l’autorisation de voir ceci.',
   'common.not_found': 'Cet enregistrement n’existe plus.',
 
+  'api.request_failed': 'La requête a échoué (HTTP {status})',
+  'api.change_held_title': 'Envoyé pour approbation',
+  'api.change_held': 'En attente d’un second administrateur : {summary}. Approuvez-le sous Paramètres → Change control.',
+
   'login.title': 'Connexion',
   'login.login': 'Identifiant',
   'login.password': 'Mot de passe',

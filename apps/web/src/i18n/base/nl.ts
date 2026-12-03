@@ -77,6 +77,10 @@ export const nl: Catalog = {
   'common.forbidden': 'Je hebt geen toestemming om dit te bekijken.',
   'common.not_found': 'Dit record bestaat niet meer.',
 
+  'api.request_failed': 'Verzoek mislukt (HTTP {status})',
+  'api.change_held_title': 'Ter goedkeuring verstuurd',
+  'api.change_held': 'Wacht op een tweede beheerder: {summary}. Keur het goed onder Instellingen → Change control.',
+
   'login.title': 'Aanmelden',
   'login.login': 'Gebruikersnaam',
   'login.password': 'Wachtwoord',

@@ -81,6 +81,10 @@ export const pt: Catalog = {
   'common.forbidden': 'Você não tem permissão para ver isto.',
   'common.not_found': 'Esse registro não existe mais.',
 
+  'api.request_failed': 'A solicitação falhou (HTTP {status})',
+  'api.change_held_title': 'Enviado para aprovação',
+  'api.change_held': 'Aguardando um segundo administrador: {summary}. Aprove em Configurações → Change control.',
+
   'login.title': 'Entrar',
   'login.login': 'Usuário',
   'login.password': 'Senha',

@@ -1,3 +1,5 @@
+import { translateNow } from '../i18n/format-now.js';
+
 export interface Problem {
   type: string;
   title: string;
@@ -16,7 +18,7 @@ export interface Problem {
 
 export class ApiError extends Error {
   constructor(readonly problem: Problem) {
-    super(problem.title || `Request failed (${problem.status})`);
+    super(problem.title || translateNow()('api.request_failed', { status: problem.status }));
     this.name = 'ApiError';
   }
 
@@ -99,9 +101,9 @@ export class ChangeHeldError extends ApiError {
   constructor(readonly changeRequest: { id: string; summary: string; changeClass: string }) {
     super({
       type: 'https://syntra.dev/problems/change-held',
-      title: 'Sent for approval',
+      title: translateNow()('api.change_held_title'),
       status: 202,
-      detail: `Waiting for a second administrator: ${changeRequest.summary}. Approve it under Settings → Change control.`,
+      detail: translateNow()('api.change_held', { summary: changeRequest.summary }),
     });
     this.name = 'ChangeHeldError';
   }
@@ -158,9 +160,10 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
   });
 
   if (!response.ok) {
+    // The server's own title and detail, when it wrote them, replace these.
     let problem: Problem = {
       type: 'about:blank',
-      title: 'Request failed',
+      title: translateNow()('api.request_failed', { status: response.status }),
       status: response.status,
     };
     try {

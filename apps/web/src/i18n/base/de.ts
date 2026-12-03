@@ -78,6 +78,10 @@ export const de: Catalog = {
   'common.forbidden': 'Sie haben keine Berechtigung, dies anzuzeigen.',
   'common.not_found': 'Diesen Datensatz gibt es nicht mehr.',
 
+  'api.request_failed': 'Anfrage fehlgeschlagen (HTTP {status})',
+  'api.change_held_title': 'Zur Genehmigung gesendet',
+  'api.change_held': 'Wartet auf einen zweiten Administrator: {summary}. Genehmigen Sie es unter Einstellungen → Change control.',
+
   'login.title': 'Anmelden',
   'login.login': 'Benutzername',
   'login.password': 'Passwort',
