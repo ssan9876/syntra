@@ -13,6 +13,7 @@ message, shown on the GitHub release and in Administration → Updates.
 - Directory sync and HR import: a second delivery of a run's job reset a previewed or applied run to `running` and wrote its proposed changes again. A job now starts only a `queued` run.
 - HR import: two applies of one run (a resumed apply beside the one still running, or a redelivered job) both wrote and audited each change, and a failure in one could overwrite the other's `applied`. Each change is now claimed before it is written.
 - HR import: **Skip** on a change that was already applied marked it `skipped`, and no skip was audited. Only a proposed change can be skipped now (409 `change-not-proposed` otherwise), and each skip records `person_import.change_skipped`.
+- Mail, webhooks and back-channel logout: two sender passes running at once (two hosts, or a retried job) sent the same message twice and could lose an attempt count. Each pass now claims its rows for 30 minutes before sending (`claimedUntil`, migration `20261202200000_delivery_claims`, adds columns only).
 
 ## [1.25.0] - 2026-10-10
 

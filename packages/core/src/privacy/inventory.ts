@@ -973,6 +973,7 @@ const RAW = {
     deliveredAt: 'authentication',
     lastStatus: 'authentication',
     lastError: 'authentication',
+    claimedUntil: 'none',
     createdAt: 'operational',
   }, {
     links: {user: ['userId']},
@@ -2165,6 +2166,7 @@ const RAW = {
     lastError: 'operational!literal:erased by a data-subject request',
     sentAt: 'operational',
     digest: 'operational',
+    claimedUntil: 'none',
     createdAt: 'operational',
   }, {
     links: {user: ['userId'], identifier: ['to']},
@@ -2223,6 +2225,7 @@ const RAW = {
     deliveredAt: 'operational',
     lastStatus: 'operational',
     lastError: 'operational',
+    claimedUntil: 'none',
     createdAt: 'operational',
   }),
   NotificationPreference: table('notifications', {

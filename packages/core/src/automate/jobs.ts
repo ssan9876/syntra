@@ -1,6 +1,7 @@
 import { prisma, withTenant } from '@syntra/db';
 import { recordEvent } from '../audit/audit-service.js';
 import { DELIVERY_QUEUE, type Scheduler } from '../jobs/scheduler.js';
+import { claimExpiry, utcTimestamp } from '../notify/delivery-claim.js';
 import {
   renderMessage,
   sendMessage,
@@ -118,17 +119,30 @@ export async function runOutboxJob(
   });
   if (tenant === null) return { sent: 0, failed: 0 };
 
-  const rows = await withTenant(payload.tenantId, (tx) =>
-    tx.notificationOutbox.findMany({
-      where: {
-        sentAt: null,
-        digest: false,
-        attempts: { lt: OUTBOX_MAX_ATTEMPTS },
-      },
+  // Claimed in one statement, so two passes running at once (two hosts, or a
+  // retried job beside the first) each get different rows and nobody gets a
+  // message twice.
+  const claimedAt = options.now ?? new Date();
+  const rows = await withTenant(payload.tenantId, async (tx) => {
+    const claimed = await tx.$queryRaw<{ id: string }[]>`
+      UPDATE "NotificationOutbox" SET "claimedUntil" = ${utcTimestamp(claimExpiry(claimedAt))}
+      WHERE id IN (
+        SELECT id FROM "NotificationOutbox"
+        WHERE "sentAt" IS NULL
+          AND digest = false
+          AND attempts < ${OUTBOX_MAX_ATTEMPTS}
+          AND ("claimedUntil" IS NULL OR "claimedUntil" < ${utcTimestamp(claimedAt)})
+        ORDER BY "createdAt"
+        LIMIT ${batchSize}
+        FOR UPDATE SKIP LOCKED
+      )
+      RETURNING id`;
+    if (claimed.length === 0) return [];
+    return tx.notificationOutbox.findMany({
+      where: { id: { in: claimed.map((row) => row.id) } },
       orderBy: { createdAt: 'asc' },
-      take: batchSize,
-    }),
-  );
+    });
+  });
 
   // Phase 2: the network. No transaction is held.
   const results: { id: string; error: string | null }[] = [];
@@ -156,7 +170,7 @@ export async function runOutboxJob(
       if (result.error === null) {
         await tx.notificationOutbox.update({
           where: { id: result.id },
-          data: { sentAt: now, lastError: null },
+          data: { sentAt: now, lastError: null, claimedUntil: null },
         });
         sent += 1;
       } else {
@@ -165,7 +179,7 @@ export async function runOutboxJob(
         // unanswerable without it.
         await tx.notificationOutbox.update({
           where: { id: result.id },
-          data: { attempts: { increment: 1 }, lastError: result.error },
+          data: { attempts: { increment: 1 }, lastError: result.error, claimedUntil: null },
         });
         failed += 1;
       }

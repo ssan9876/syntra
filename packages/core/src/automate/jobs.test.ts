@@ -189,6 +189,35 @@ describe('runOutboxJob', () => {
     expect(rows[0]?.sentAt).not.toBeNull();
   });
 
+  it('sends a row once when two passes overlap', async () => {
+    // Two hosts, or a retried job beside the first: the second pass starts
+    // while the first is still talking to the mail server.
+    await draft();
+    await draft({ to: 'ann@acme.test' });
+    const sent: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let started!: () => void;
+    const inFlight = new Promise<void>((resolve) => { started = resolve; });
+    const slow = {
+      send: async (message: { to: string }) => {
+        sent.push(message.to);
+        if (sent.length === 1) { started(); await gate; }
+      },
+    };
+
+    const first = runOutboxJob(slow, { tenantId }, { now: NOW });
+    await inFlight;
+    const second = await runOutboxJob(slow, { tenantId }, { now: NOW });
+    release();
+
+    expect(second).toEqual({ sent: 0, failed: 0 });
+    expect(await first).toEqual({ sent: 2, failed: 0 });
+    expect(sent.sort()).toEqual(['ann@acme.test', 'jan@acme.test']);
+    const rows = await withTenant(tenantId, (tx) => tx.notificationOutbox.findMany());
+    expect(rows.every((row) => row.sentAt !== null && row.claimedUntil === null)).toBe(true);
+  });
+
   it('does not send a row twice', async () => {
     await draft();
     const mail = memoryTransport();

@@ -615,7 +615,7 @@ Linked to a data subject by user: `userId`. Erasure: **retain** -- Identifiers o
 | `lastError` | authentication | retained |  |
 | `createdAt` | operational | retained |  |
 
-Not personal data: `tenantId`.
+Not personal data: `tenantId`, `claimedUntil`.
 
 #### `OidcArtifact`
 
@@ -1482,7 +1482,7 @@ Linked to a data subject by user: `userId`; identifier: `to`. Erasure: **pseudon
 | `digest` | operational | retained |  |
 | `createdAt` | operational | retained |  |
 
-Not personal data: `tenantId`.
+Not personal data: `tenantId`, `claimedUntil`.
 
 #### `NotificationPreference`
 
@@ -1512,7 +1512,7 @@ Not personal data: `tenantId`.
 | `lastError` | operational |  |  |
 | `createdAt` | operational |  |  |
 
-Not personal data: `tenantId`.
+Not personal data: `tenantId`, `claimedUntil`.
 
 ### Access governance
 

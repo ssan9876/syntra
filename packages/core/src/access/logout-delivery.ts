@@ -7,6 +7,7 @@ import {
   nextAttemptAt,
 } from '../notify/webhook-retry.js';
 import { httpPoster, WEBHOOK_TIMEOUT_MS, type WebhookPoster } from '../notify/webhook-jobs.js';
+import { claimExpiry, utcTimestamp } from '../notify/delivery-claim.js';
 import { mintLogoutToken } from './logout-token.js';
 import { oidcIssuerFor } from './protocol-base.js';
 
@@ -140,16 +141,27 @@ export async function runLogoutDeliveryJob(
   });
   if (tenant === null) return { delivered: 0, failed: 0 };
 
-  // Phase 1: read out, with the destination.
-  const rows = await withTenant(tenantId, (tx) =>
-    tx.logoutDelivery.findMany({
-      where: {
-        deliveredAt: null,
-        nextAttemptAt: { lte: now },
-        attempts: { lt: WEBHOOK_MAX_ATTEMPTS },
-      },
+  // Phase 1: claim the due rows, then read them out with the destination. The
+  // claim is one statement, so two passes running at once each get different
+  // rows and no relying party is told twice.
+  const rows = await withTenant(tenantId, async (tx) => {
+    const claimed = await tx.$queryRaw<{ id: string }[]>`
+      UPDATE "LogoutDelivery" SET "claimedUntil" = ${utcTimestamp(claimExpiry(now))}
+      WHERE id IN (
+        SELECT id FROM "LogoutDelivery"
+        WHERE "deliveredAt" IS NULL
+          AND "nextAttemptAt" <= ${utcTimestamp(now)}
+          AND attempts < ${WEBHOOK_MAX_ATTEMPTS}
+          AND ("claimedUntil" IS NULL OR "claimedUntil" < ${utcTimestamp(now)})
+        ORDER BY "nextAttemptAt"
+        LIMIT ${batchSize}
+        FOR UPDATE SKIP LOCKED
+      )
+      RETURNING id`;
+    if (claimed.length === 0) return [];
+    return tx.logoutDelivery.findMany({
+      where: { id: { in: claimed.map((row) => row.id) } },
       orderBy: { nextAttemptAt: 'asc' },
-      take: batchSize,
       include: {
         client: {
           select: {
@@ -159,8 +171,8 @@ export async function runLogoutDeliveryJob(
           },
         },
       },
-    }),
-  );
+    });
+  });
   if (rows.length === 0) return { delivered: 0, failed: 0 };
 
   // Minted here rather than at enqueue: this is where the issuer and the
@@ -237,9 +249,10 @@ export async function runLogoutDeliveryJob(
           where: { id },
           data: {
             deliveredAt: now,
-            attempts: row.attempts + 1,
+            attempts: { increment: 1 },
             lastStatus: status,
             lastError: null,
+            claimedUntil: null,
           },
         });
         delivered += 1;
@@ -257,9 +270,11 @@ export async function runLogoutDeliveryJob(
       await tx.logoutDelivery.update({
         where: { id },
         data: {
-          attempts,
+          // Incremented in SQL; a spent delivery sets the cap outright.
+          attempts: spent ? WEBHOOK_MAX_ATTEMPTS : { increment: 1 },
           lastStatus: status,
           lastError: error,
+          claimedUntil: null,
           // A row with no attempts left keeps its last due time rather than
           // gaining a meaningless future one: `attempts` is what stops it
           // being read, and two columns saying the same thing can disagree.
