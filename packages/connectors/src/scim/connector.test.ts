@@ -1,6 +1,8 @@
 import { describe, expect, it, afterEach } from 'vitest';
 import { startFakeScimServer, type FakeScimServer } from '../testing/fake-scim-server.js';
 import { scimTargetConnector } from './connector.js';
+import { scimPaginate } from './client.js';
+import { scim2TargetConfigSchema } from './config.js';
 import { certifyTargetConnector } from '../testing/target-connector-certification.js';
 
 let server: FakeScimServer | undefined;
@@ -135,6 +137,89 @@ describe('scimTargetConnector.read', () => {
     expect(records[0]!.anchor).toBe('u-0');
     expect(records[0]!.objectType).toBe('user');
     expect(records[0]!.attributes.userName).toEqual(['person0']);
+  });
+});
+
+describe('SCIM paging', () => {
+  const users = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ id: `u-${i}`, userName: `person${i}`, externalId: null, active: true }));
+  const read = async (config: Parameters<typeof scimTargetConnector.read>[0]) => {
+    const out = [];
+    for await (const record of scimTargetConnector.read(config)) out.push(record);
+    return out;
+  };
+
+  it('reads every user from a server that returns fewer than count per page', async () => {
+    server = await startFakeScimServer({ bearerToken: 't', users: users(7), maxPageSize: 2 });
+    const records = await read({ baseUrl: server.baseUrl, bearerToken: 't', pageSize: 5, allowPrivateAddresses: true });
+    expect(records.map((r) => r.anchor)).toEqual(users(7).map((u) => u.id));
+  });
+
+  it('reads an empty collection whose list response leaves Resources out', async () => {
+    server = await startFakeScimServer({ bearerToken: 't', omitEmptyResources: true });
+    const config = { baseUrl: server.baseUrl, bearerToken: 't', allowPrivateAddresses: true };
+    expect(await read(config)).toEqual([]);
+    const entitlements = [];
+    for await (const e of scimTargetConnector.listEntitlements(config)) entitlements.push(e);
+    expect(entitlements).toEqual([]);
+  });
+
+  it('creates on a server with no users whose list response leaves Resources out', async () => {
+    server = await startFakeScimServer({ bearerToken: 't', omitEmptyResources: true });
+    const result = await scimTargetConnector.write(
+      { baseUrl: server.baseUrl, bearerToken: 't', allowPrivateAddresses: true },
+      {
+        op: 'create_account',
+        actionId: 'a-1',
+        correlationKey: 'jdoe',
+        attributes: {},
+        enabled: true,
+        initialPassword: 'S3cret!-long',
+      },
+    );
+    expect(result).toMatchObject({ ok: true });
+  });
+
+  it('finds a create collision past the first capped page', async () => {
+    server = await startFakeScimServer({
+      bearerToken: 't',
+      users: [...users(5), { id: 'u-x', userName: 'jdoe', externalId: 'syntra-provision action=a-1', active: true }],
+      maxPageSize: 2,
+    });
+    const result = await scimTargetConnector.write(
+      { baseUrl: server.baseUrl, bearerToken: 't', pageSize: 100, allowPrivateAddresses: true },
+      {
+        op: 'create_account',
+        actionId: 'a-1',
+        correlationKey: 'jdoe',
+        attributes: {},
+        enabled: true,
+        initialPassword: 'S3cret!-long',
+      },
+    );
+    expect(result).toMatchObject({ ok: true, anchor: 'u-x' });
+    expect(server.users.size).toBe(6);
+  });
+});
+
+describe('scimPaginate', () => {
+  it('throws on a list response with no totalResults', async () => {
+    const { createServer } = await import('node:http');
+    const http = createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'application/scim+json' });
+      res.end(JSON.stringify({ Resources: [] }));
+    });
+    await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve));
+    const port = (http.address() as { port: number }).port;
+    try {
+      const config = { ...scim2TargetConfigSchema.parse({ baseUrl: `http://127.0.0.1:${port}`, allowPrivateAddresses: true }), bearerToken: 't' };
+      const pages = scimPaginate(config, '/Users', 'reading');
+      await expect((async () => {
+        for await (const item of pages) void item;
+      })()).rejects.toThrow(/no totalResults/);
+    } finally {
+      await new Promise<void>((resolve) => http.close(() => resolve()));
+    }
   });
 });
 

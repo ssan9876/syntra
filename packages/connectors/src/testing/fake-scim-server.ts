@@ -21,6 +21,10 @@ export interface FakeScimServerOptions {
   bearerToken: string;
   users?: FakeScimUser[];
   groups?: FakeScimGroup[];
+  /** The most resources one page returns, whatever `count` asked for. */
+  maxPageSize?: number;
+  /** Leave `Resources` out of a list response with nothing in it. */
+  omitEmptyResources?: boolean;
 }
 
 export interface FakeScimServer {
@@ -103,7 +107,8 @@ export async function startFakeScimServer(
     if (id === undefined) {
       if (req.method === 'GET') {
         const startIndex = Number(url.searchParams.get('startIndex') ?? '1');
-        const count = Number(url.searchParams.get('count') ?? '100');
+        const asked = Number(url.searchParams.get('count') ?? '100');
+        const count = Math.min(asked, options.maxPageSize ?? asked);
         const all = [...store.values()];
         const page = all.slice(startIndex - 1, startIndex - 1 + count);
         send(res, 200, {
@@ -111,7 +116,7 @@ export async function startFakeScimServer(
           totalResults: all.length,
           startIndex,
           itemsPerPage: page.length,
-          Resources: page,
+          ...(page.length === 0 && options.omitEmptyResources ? {} : { Resources: page }),
         });
         return;
       }

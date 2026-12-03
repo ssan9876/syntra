@@ -9,7 +9,7 @@ import type {
 } from '../types.js';
 import { provenanceActionId, withProvenanceMarker } from '../ad/provenance.js';
 import { scim2TargetConfigSchema, type ResolvedScim2TargetConfig, type Scim2TargetConfig } from './config.js';
-import { scimRequest, ScimMalformedBodyError } from './client.js';
+import { scimPaginate, scimRequest, ScimMalformedBodyError } from './client.js';
 
 /**
  * The stored config plus the credential, under either name.
@@ -95,26 +95,12 @@ async function findCreateCollision(
   config: Resolved,
   correlationKey: string,
 ): Promise<ScimUserResource | undefined> {
-  let startIndex = 1;
-  for (;;) {
-    const result = await scimRequest(
-      config,
-      'GET',
-      `${config.userResourcePath}?startIndex=${startIndex}&count=${config.pageSize}`,
-    );
-    if (result.status >= 400) {
-      throw new Error(`${config.userResourcePath} answered HTTP ${result.status} while checking a create retry`);
-    }
-    const page = result.json as { Resources: ScimUserResource[]; totalResults: number };
-    const found = page.Resources.find(
-      (resource) => resource.userName.toLocaleLowerCase() === correlationKey.toLocaleLowerCase(),
-    );
-    if (found) return found;
-    if (page.Resources.length < config.pageSize || startIndex + page.Resources.length > page.totalResults) {
-      return undefined;
-    }
-    startIndex += page.Resources.length;
+  const wanted = correlationKey.toLocaleLowerCase();
+  for await (const resource of scimPaginate(config, config.userResourcePath, 'checking a create retry')) {
+    const user = resource as ScimUserResource;
+    if (typeof user.userName === 'string' && user.userName.toLocaleLowerCase() === wanted) return user;
   }
+  return undefined;
 }
 
 async function patchUser(
@@ -221,39 +207,24 @@ export const scimTargetConnector: TargetConnector<Config> = {
 
   async *read(rawConfig): AsyncIterable<SourceRecord> {
     const config = normalise(rawConfig);
-    let startIndex = 1;
-    for (;;) {
-      const result = await scimRequest(
-        config,
-        'GET',
-        `${config.userResourcePath}?startIndex=${startIndex}&count=${config.pageSize}`,
-      );
-      if (result.status >= 400) {
-        throw new Error(`${config.userResourcePath} answered HTTP ${result.status} while reading`);
-      }
-      const page = result.json as { Resources: ScimUserResource[]; totalResults: number };
-      for (const resource of page.Resources) {
-        yield {
-          anchor: resource.id,
-          objectType: 'user' as const,
-          // SCIM has no distinguished-name concept; `id` is the address, so it
-          // is the honest value here rather than a placeholder.
-          dn: resource.id,
-          attributes: {
-            userName: [resource.userName],
-            ...(resource.externalId ? { externalId: [resource.externalId] } : {}),
-            active: [String(resource.active ?? true)],
-            ...(resource.name?.givenName ? { 'name.givenName': [resource.name.givenName] } : {}),
-            ...(resource.name?.familyName ? { 'name.familyName': [resource.name.familyName] } : {}),
-            ...(resource.emails?.[0]?.value ? { emails: [resource.emails[0].value] } : {}),
-            ...(resource.title ? { title: [resource.title] } : {}),
-          },
-        };
-      }
-      if (page.Resources.length < config.pageSize || startIndex + page.Resources.length > page.totalResults) {
-        return;
-      }
-      startIndex += page.Resources.length;
+    for await (const item of scimPaginate(config, config.userResourcePath, 'reading')) {
+      const resource = item as ScimUserResource;
+      yield {
+        anchor: resource.id,
+        objectType: 'user' as const,
+        // SCIM has no distinguished-name concept; `id` is the address, so it
+        // is the honest value here rather than a placeholder.
+        dn: resource.id,
+        attributes: {
+          userName: [resource.userName],
+          ...(resource.externalId ? { externalId: [resource.externalId] } : {}),
+          active: [String(resource.active ?? true)],
+          ...(resource.name?.givenName ? { 'name.givenName': [resource.name.givenName] } : {}),
+          ...(resource.name?.familyName ? { 'name.familyName': [resource.name.familyName] } : {}),
+          ...(resource.emails?.[0]?.value ? { emails: [resource.emails[0].value] } : {}),
+          ...(resource.title ? { title: [resource.title] } : {}),
+        },
+      };
     }
   },
 
@@ -360,29 +331,14 @@ export const scimTargetConnector: TargetConnector<Config> = {
 
   async *listEntitlements(rawConfig): AsyncIterable<DiscoveredEntitlement> {
     const config = normalise(rawConfig);
-    let startIndex = 1;
-    for (;;) {
-      const result = await scimRequest(
-        config,
-        'GET',
-        `${config.groupResourcePath}?startIndex=${startIndex}&count=${config.pageSize}`,
-      );
-      if (result.status >= 400) {
-        throw new Error(`${config.groupResourcePath} answered HTTP ${result.status} while listing entitlements`);
-      }
-      const page = result.json as { Resources: ScimGroupResource[]; totalResults: number };
-      for (const resource of page.Resources) {
-        yield {
-          externalId: resource.id,
-          dn: resource.id,
-          type: 'group' as const,
-          displayName: resource.displayName,
-        };
-      }
-      if (page.Resources.length < config.pageSize || startIndex + page.Resources.length > page.totalResults) {
-        return;
-      }
-      startIndex += page.Resources.length;
+    for await (const item of scimPaginate(config, config.groupResourcePath, 'listing entitlements')) {
+      const resource = item as ScimGroupResource;
+      yield {
+        externalId: resource.id,
+        dn: resource.id,
+        type: 'group' as const,
+        displayName: resource.displayName,
+      };
     }
   },
 
