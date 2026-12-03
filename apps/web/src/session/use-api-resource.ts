@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from './api.js';
+import { useT } from '../i18n/LocaleProvider.js';
+import type { MessageKey } from '../i18n/catalog.js';
 
 export interface Resource<T> {
   data: T | null;
@@ -43,14 +45,17 @@ export interface Resource<T> {
  * to the next record's page let a form seed itself from unit A while the URL
  * said unit B, so Save renamed the wrong unit.
  */
-/** What a refusal says when the server did not say anything more specific. */
-const GENERIC: Record<number, string> = {
+/**
+ * What a refusal says when the server did not say anything more specific, as
+ * catalog keys resolved in the reader's language at render.
+ */
+const GENERIC: Record<number, MessageKey> = {
   // Rendered for the instant between the 401 arriving and the router moving
   // the browser to /login. "Something went wrong" was what an expired session
   // used to say, on every panel at once.
-  401: 'Your session has ended. Sign in again to continue.',
-  403: 'You do not have permission to view this.',
-  404: 'That record no longer exists.',
+  401: 'common.session_ended',
+  403: 'common.forbidden',
+  404: 'common.not_found',
 };
 
 interface Loaded<T> {
@@ -61,10 +66,19 @@ interface Loaded<T> {
 
 interface Failed {
   path: string;
-  message: string;
+  /** The server's own sentence, which wins when it wrote one. */
+  detail: string | null;
+  /** Otherwise the sentence for this status, or the generic one. */
+  key: MessageKey;
+}
+
+/** The catalog key for a failed read that carries no detail of its own. */
+export function failureKey(cause: unknown): MessageKey {
+  return (cause instanceof ApiError && GENERIC[cause.problem.status]) || 'common.load_failed';
 }
 
 export function useApiResource<T>(path: string | null): Resource<T> {
+  const t = useT();
   const [loaded, setLoaded] = useState<Loaded<T> | null>(null);
   const [failed, setFailed] = useState<Failed | null>(null);
   const [inFlight, setInFlight] = useState(path !== null);
@@ -90,17 +104,13 @@ export function useApiResource<T>(path: string | null): Resource<T> {
       })
       .catch((cause: unknown) => {
         if (cancelled) return;
-        if (!(cause instanceof ApiError)) {
-          setFailed({ path, message: 'This page did not load. Try again.' });
-          return;
-        }
         // A 500 deliberately carries no detail — the server logs it and tells
         // the client nothing — so it falls through to the generic sentence
         // rather than reporting an empty one.
         setFailed({
           path,
-          message:
-            cause.problem.detail ?? GENERIC[cause.problem.status] ?? 'This page did not load. Try again.',
+          detail: cause instanceof ApiError ? (cause.problem.detail ?? null) : null,
+          key: failureKey(cause),
         });
       })
       .finally(() => {
@@ -115,7 +125,7 @@ export function useApiResource<T>(path: string | null): Resource<T> {
   const reload = useCallback(() => setNonce((n) => n + 1), []);
 
   const current = loaded !== null && loaded.path === path ? loaded : null;
-  const error = failed !== null && failed.path === path ? failed.message : null;
+  const error = failed !== null && failed.path === path ? (failed.detail ?? t(failed.key)) : null;
   // Between a path change and the effect that fetches it there is one render
   // with nothing for the new path: that render is loading, not empty.
   const loading = path !== null && (inFlight || (current === null && error === null));

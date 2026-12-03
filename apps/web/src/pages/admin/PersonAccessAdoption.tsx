@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Alert, Button, Field, useToast } from '@syntra/ui';
-import { ApiError, api } from '../../session/api.js';
+import { api, problemMessage } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
 
 /**
@@ -66,11 +66,7 @@ export function Adoption({
           : 'Adopted. Updated on the next run.',
       );
     } catch (cause) {
-      setProblem(
-        cause instanceof ApiError
-          ? (cause.problem.detail ?? cause.problem.title)
-          : 'That could not be saved.',
-      );
+      setProblem(problemMessage(cause, `Account ${correlationKey} not adopted. Try again.`));
     } finally {
       setBusy(false);
     }

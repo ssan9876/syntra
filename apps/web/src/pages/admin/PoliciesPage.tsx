@@ -14,7 +14,7 @@ import {
   Status,
   useToast,
 } from '@syntra/ui';
-import { ApiError, api } from '../../session/api.js';
+import { ApiError, api, problemMessage } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
 import { formFieldErrors, summaryErrors } from './RecordPanel.js';
 import { PageHeader } from './PageHeader.js';
@@ -244,7 +244,7 @@ export function PoliciesPage() {
       );
       setImpactFor(basis);
     } catch (cause) {
-      refuse(cause, 'That rule could not be checked.');
+      refuse(cause, `Impact of rule "${name.trim() || 'New rule'}" not checked. Try again.`);
     } finally {
       setBusy(false);
     }
@@ -279,7 +279,7 @@ export function PoliciesPage() {
       // domain — the message names exactly that, and it renders right here,
       // inside the same panel as the outcome and factor controls that caused
       // it, not as a page-wide banner divorced from the field in question.
-      refuse(cause, 'That rule could not be saved.');
+      refuse(cause, `Rule "${name.trim() || 'New rule'}" not saved. Try again.`);
     } finally {
       setBusy(false);
     }
@@ -303,9 +303,7 @@ export function PoliciesPage() {
       // happen leaves the administrator believing a different rule is in force
       // than the one that is.
       setActionError(
-        cause instanceof ApiError
-          ? (cause.problem.detail ?? cause.problem.title)
-          : 'That rule could not be moved.',
+        problemMessage(cause, `Rule "${policy.rules[index]?.name ?? ''}" not moved. Try again.`),
       );
     }
   }
@@ -316,11 +314,8 @@ export function PoliciesPage() {
       await api(`/api/admin/policy/rules/${id}`, { method: 'DELETE' });
       reload();
     } catch (cause) {
-      setActionError(
-        cause instanceof ApiError
-          ? (cause.problem.detail ?? cause.problem.title)
-          : 'That rule could not be removed.',
-      );
+      const rule = policy?.rules.find((r) => r.id === id);
+      setActionError(problemMessage(cause, `Rule "${rule?.name ?? id}" not removed. Try again.`));
     }
   }
 

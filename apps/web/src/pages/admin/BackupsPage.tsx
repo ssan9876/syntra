@@ -88,11 +88,7 @@ const POLL_MS = 2_000;
 
 const when = (iso: string) => formatNow().dateTime(iso);
 
-function size(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
-  return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
-}
+const size = (bytes: number) => formatNow().bytes(bytes);
 
 function problemText(cause: unknown, fallback: string): string {
   return cause instanceof ApiError ? (cause.problem.detail ?? cause.problem.title) : fallback;
@@ -749,7 +745,7 @@ function RestoreDialog({
           <li>Background work stays paused until you resume it.</li>
         </ul>
         {backup.key === 'unknown' ? (
-          <Alert tone="warning">Key unknown: stored secrets may not decrypt.</Alert>
+          <Alert tone="warning">{`${backup.name} does not record its encryption key. If the key has changed since, stored secrets will not decrypt after the restore.`}</Alert>
         ) : null}
         <Field label={`Type ${backup.name}`} value={confirm} onChange={setConfirm} autoComplete="off" spellCheck={false} />
         {error ? <Alert tone="danger">{error}</Alert> : null}

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { LocaleProvider } from '../i18n/LocaleProvider.js';
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { Field } from '@syntra/ui';
 import { useApiResource } from './use-api-resource.js';
@@ -45,6 +46,24 @@ describe('useApiResource', () => {
     await waitFor(() => expect(result.current.data).not.toBeNull());
     act(() => result.current.reload());
     expect(result.current.data).toEqual({ name: 'Unit A' });
+  });
+
+  it('says a refusal in the reader’s language, and keeps the server’s own detail', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(((input: RequestInfo | URL) =>
+      Promise.resolve(
+        String(input).endsWith('/plain')
+          ? json({ type: 'about:blank', title: 'Forbidden', status: 403 }, 403)
+          : json({ type: 'about:blank', title: 'Forbidden', status: 403, detail: 'Not linked to a person.' }, 403),
+      )) as typeof fetch);
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <LocaleProvider initial="de">{children}</LocaleProvider>
+    );
+    const plain = renderHook(() => useApiResource('/api/x/plain'), { wrapper });
+    await waitFor(() =>
+      expect(plain.result.current.error).toBe('Sie haben keine Berechtigung, dies anzuzeigen.'),
+    );
+    const detailed = renderHook(() => useApiResource('/api/x/detailed'), { wrapper });
+    await waitFor(() => expect(detailed.result.current.error).toBe('Not linked to a person.'));
   });
 });
 

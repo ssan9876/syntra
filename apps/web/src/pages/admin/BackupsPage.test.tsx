@@ -72,7 +72,7 @@ describe('BackupsPage', () => {
     expect(screen.getByText('48 hourly · 14 daily · 8 weekly')).toBeInTheDocument();
     const rows = within(table).getAllByRole('row').slice(1);
     expect(rows[0]).toHaveTextContent('Scheduled');
-    expect(rows[0]).toHaveTextContent('5.0 MB');
+    expect(rows[0]).toHaveTextContent('5 MB');
     expect(rows[0]).toHaveTextContent('Same');
     expect(rows[1]).toHaveTextContent('Uploaded');
     expect(rows[1]).toHaveTextContent('Different');
@@ -82,7 +82,7 @@ describe('BackupsPage', () => {
     // The phone layout: the same backups as cards, the same rule on Restore.
     const cards = within(screen.getByRole('list', { name: 'Backups' })).getAllByRole('listitem');
     expect(cards).toHaveLength(2);
-    expect(cards[1]).toHaveTextContent('Uploaded · 1.20.0 · 5.0 MB');
+    expect(cards[1]).toHaveTextContent('Uploaded · 1.20.0 · 5 MB');
     expect(within(cards[1]!).getByRole('button', { name: 'Restore' })).toBeDisabled();
   });
 

@@ -12,7 +12,7 @@ import {
   StateBadge,
   useToast,
 } from '@syntra/ui';
-import { ApiError, api } from '../../session/api.js';
+import { ApiError, api, problemMessage } from '../../session/api.js';
 import { PageFacts, PageHeader } from './PageHeader.js';
 import { ActionState, RunState } from './run-states.js';
 import { SAFETY_THRESHOLDS_ANCHOR, isFirstRunHold, thresholdHints } from './threshold-hints.js';
@@ -300,9 +300,15 @@ export function ProvisionRunDetailPage() {
           ),
         );
       })
-      .catch(() => {
+      .catch((cause: unknown) => {
         if (seq !== requestSeq.current) return;
-        setProblem('That run could not be loaded.');
+        // The server's own detail and status: a 404 (run deleted) and a 403
+        // (no permission) need different next steps.
+        setProblem(
+          cause instanceof ApiError
+            ? `Run ${runId?.slice(0, 8) ?? ''} not loaded (${cause.problem.status}): ${cause.problem.detail ?? cause.problem.title}`
+            : `Run ${runId?.slice(0, 8) ?? ''} not loaded. Try again.`,
+        );
       })
       .finally(() => {
         if (seq !== requestSeq.current) return;
@@ -406,8 +412,8 @@ export function ProvisionRunDetailPage() {
       });
       toast({ title: 'Drift finding acknowledged' });
       reload();
-    } catch {
-      setProblem('That finding could not be acknowledged.');
+    } catch (cause) {
+      setProblem(problemMessage(cause, `Drift finding ${findingId.slice(0, 8)} not acknowledged. Try again.`));
     }
   }
 
