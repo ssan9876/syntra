@@ -42,12 +42,31 @@ export function AppShell({
   const navigate = useNavigate();
 
   async function onSignOut() {
-    await logout();
+    try {
+      await logout();
+    } catch (cause) {
+      // The session is cleared either way; a failed logout call is not a
+      // reason to keep the reader on the page.
+      console.warn('Sign-out request failed', cause);
+    }
     navigate('/login', { replace: true });
   }
 
   return (
     <div className="flex min-h-dvh flex-col bg-bg">
+      {/* First in the tab order, visible only while focused (WCAG 2.4.1). */}
+      <a
+        href="#main"
+        onClick={(event) => {
+          // Moves focus as well as scroll; a hash link alone leaves focus in
+          // the header in some browsers.
+          event.preventDefault();
+          document.getElementById('main')?.focus();
+        }}
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-2 focus:z-[var(--z-toast)] focus:rounded-control focus:bg-bg focus:px-3 focus:py-2 focus:font-medium focus:text-ink focus:shadow-overlay"
+      >
+        {t('shell.skip_to_content')}
+      </a>
       <header className="sticky top-0 z-[var(--z-sticky)] border-b border-border-subtle bg-bg/95 backdrop-blur-sm">
         {/* Full-bleed for the console so the header rule meets the rail, and
             the rail meets the edge. The portal keeps its container. */}
@@ -98,7 +117,10 @@ export function AppShell({
             {/* In the header rather than buried in a settings page: the
                 reader who needs it is, by definition, the one who cannot read
                 the settings page's name. */}
-            <LanguagePicker className="hidden sm:inline-flex" />
+            {/* Signed in, it shows at every width: it is how a reader who
+                cannot read the current language gets out of it. Signed out,
+                the sign-in screens carry their own. */}
+            {session ? <LanguagePicker /> : <LanguagePicker className="hidden sm:inline-flex" />}
             <Button size="sm" variant="ghost" onClick={onSignOut}>
               {t('portal.sign_out')}
             </Button>
@@ -109,7 +131,13 @@ export function AppShell({
       {sidebar ? (
         <div className="mx-auto flex w-full max-w-[var(--shell-max)] flex-1 items-stretch max-lg:flex-col">
           {sidebar}
-          <main className="min-w-0 flex-1 px-4 py-5 sm:px-6 sm:py-7 lg:px-8">{children}</main>
+          <main
+            id="main"
+            tabIndex={-1}
+            className="min-w-0 flex-1 px-4 py-5 outline-none sm:px-6 sm:py-7 lg:px-8"
+          >
+            {children}
+          </main>
         </div>
       ) : (
         <>
@@ -118,7 +146,9 @@ export function AppShell({
               somebody who has not authenticated is an invitation to a
               redirect. */}
           {session && <PortalNav />}
-          <div className="flex-1">{children}</div>
+          <main id="main" tabIndex={-1} className="flex-1 outline-none">
+            {children}
+          </main>
         </>
       )}
     </div>

@@ -81,7 +81,8 @@ export function BrandProvider({ children }: { children: ReactNode }) {
   }, [brand.primary, brand.accent]);
 
   useEffect(() => {
-    document.title = brandName(brand);
+    titleParts.brand = brandName(brand);
+    writeTitle();
     // `brand`, not `brand.name`. `brandName` reads only the name today, so
     // the narrower list was correct -- but it was correct because of what a
     // function elsewhere happens to do, which is exactly the dependency a
@@ -90,4 +91,27 @@ export function BrandProvider({ children }: { children: ReactNode }) {
   }, [brand]);
 
   return <BrandContext.Provider value={brand}>{children}</BrandContext.Provider>;
+}
+
+// The tab title is `<page> · <brand>`. Kept outside React state: the page
+// sets its half from deep in the tree, the provider sets the other, and
+// whichever effect runs last must not drop the other half.
+const titleParts: { page: string | null; brand: string } = { page: null, brand: 'Syntra' };
+
+function writeTitle() {
+  document.title = titleParts.page ? `${titleParts.page} · ${titleParts.brand}` : titleParts.brand;
+}
+
+/** Names the browser tab after the page while it is shown. */
+export function useDocumentTitle(title: string | null) {
+  useEffect(() => {
+    titleParts.page = title;
+    writeTitle();
+    return () => {
+      if (titleParts.page === title) {
+        titleParts.page = null;
+        writeTitle();
+      }
+    };
+  }, [title]);
 }

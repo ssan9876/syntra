@@ -95,7 +95,7 @@ export function Elevate() {
 
   return (
     <AppShell>
-      <main className="mx-auto w-full max-w-md px-6 py-16">
+      <div className="mx-auto w-full max-w-md px-6 py-16">
         <h1 className="text-lg font-semibold text-ink">
           Confirm your password
         </h1>
@@ -123,7 +123,7 @@ export function Elevate() {
             </Button>
           </div>
         </form>
-      </main>
+      </div>
     </AppShell>
   );
 }

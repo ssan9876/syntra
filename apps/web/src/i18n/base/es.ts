@@ -150,6 +150,7 @@ export const es: Catalog = {
   'shell.administration': 'Administración',
   'shell.security': 'Seguridad',
   'shell.portal_nav': 'Portal',
+  'shell.skip_to_content': 'Ir al contenido principal',
 
   'nav.applications': 'Aplicaciones',
   'nav.catalog': 'Solicitar acceso',

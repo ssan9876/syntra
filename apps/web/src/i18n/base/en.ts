@@ -112,6 +112,7 @@ export const en = {
   'shell.administration': 'Administration',
   'shell.security': 'Security',
   'shell.portal_nav': 'Portal',
+  'shell.skip_to_content': 'Skip to main content',
 
   'nav.applications': 'Applications',
   'nav.catalog': 'Request access',

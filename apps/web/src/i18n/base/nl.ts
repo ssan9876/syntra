@@ -149,6 +149,7 @@ export const nl: Catalog = {
   'shell.administration': 'Beheer',
   'shell.security': 'Beveiliging',
   'shell.portal_nav': 'Portaal',
+  'shell.skip_to_content': 'Naar de hoofdinhoud',
 
   'nav.applications': 'Applicaties',
   'nav.catalog': 'Toegang aanvragen',

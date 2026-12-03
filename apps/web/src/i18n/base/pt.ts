@@ -155,6 +155,7 @@ export const pt: Catalog = {
   'shell.administration': 'Administração',
   'shell.security': 'Segurança',
   'shell.portal_nav': 'Portal',
+  'shell.skip_to_content': 'Pular para o conteúdo principal',
 
   'nav.applications': 'Aplicativos',
   'nav.catalog': 'Solicitar acesso',
