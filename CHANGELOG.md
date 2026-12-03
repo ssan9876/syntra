@@ -17,6 +17,8 @@ message, shown on the GitHub release and in Administration → Updates.
 - Active Directory: LDAP errors are classified by result code. A grant the account already held, or a revoke it no longer had, on a server whose diagnostic text differs from Samba's, failed permanently instead of counting as done.
 - REST targets whose document sends the credential in the query string (`auth.type: query`) showed it in timeout, redirect and size errors. Outbound errors now show the address without its query.
 - Outbound requests to administrator-supplied addresses now allow only public unicast addresses (documentation, benchmarking, reserved and IPv6 transition ranges were not refused), no longer name the private address a host resolved to, and end after three times their idle timeout even when the server keeps sending.
+- Inbound SCIM: removing a member with `members[value eq "id"]`, as Entra ID and Okta send it, was refused. The member is now removed; other member filters are refused with `invalidFilter`.
+- REST targets: an anchor or other path value of `.` or `..` changed which endpoint a request went to. It is now refused.
 
 ## [1.25.0] - 2026-10-10
 
