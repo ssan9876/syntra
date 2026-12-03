@@ -32,8 +32,11 @@
  *
  * Blocks were allocated per remediation plan.
  *
- * When the real clock passes the floor this check becomes a no-op and can be
- * deleted along with the hand-dated names.
+ * The real clock has passed the floor, so a freshly generated name no longer
+ * trips it. The same hazard remains for a migration written on a branch and
+ * merged after a later-named one shipped: `KNOWN_MIGRATIONS` is append-only
+ * and must stay in name order, so appending a name that sorts before the
+ * current last entry fails `migrationListProblems`.
  */
 
 /**
@@ -43,9 +46,10 @@
 export const MIGRATION_NAME_FLOOR = '20260928000000';
 
 /**
- * The tree as it stands. Everything here predates the rule and is exempt; the
- * test asserts this list still describes the directory, so it cannot quietly
- * stop covering something.
+ * Every migration in the tree, in the order they shipped. Append a new
+ * migration at the END; its name must sort after the entry above it. The test
+ * asserts this list matches the directory and is in name order, so a name
+ * that would replay before migrations already applied fails there.
  */
 export const KNOWN_MIGRATIONS: readonly string[] = [
   '20260814232309_init',
@@ -176,4 +180,23 @@ export function migrationsBelowFloor(names: string[], floor: string): string[] {
     .filter((name) => !known.has(name))
     .filter((name) => name <= floor)
     .sort();
+}
+
+const MIGRATION_NAME = /^\d{14}_[a-z0-9_]+$/;
+
+/**
+ * What is wrong with a migration list as written: a name not in
+ * `<14-digit timestamp>_<snake_case>` form, a duplicate, or a name that does
+ * not sort after the one before it. Empty when the list is valid.
+ */
+export function migrationListProblems(names: readonly string[]): string[] {
+  const problems: string[] = [];
+  names.forEach((name, index) => {
+    if (!MIGRATION_NAME.test(name)) problems.push(`${name}: not <timestamp>_<name>`);
+    const previous = names[index - 1];
+    if (previous === undefined) return;
+    if (name === previous) problems.push(`${name}: listed twice`);
+    else if (name < previous) problems.push(`${name}: sorts before ${previous}, listed above it`);
+  });
+  return problems;
 }
