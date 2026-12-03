@@ -38,6 +38,7 @@
     "samba:wait": "node --input-type=module -e \"import {Client} from 'ldapts';const url=process.env.SAMBA_LDAPS_URL??'ldaps://localhost:1637';const dn=process.env.SAMBA_BIND_DN??'CN=Administrator,CN=Users,DC=syntra,DC=test';const pw=process.env.SAMBA_BIND_PASSWORD??'Syntra!Passw0rd';const deadline=Date.now()+120000;for(;;){const c=new Client({url,tlsOptions:{rejectUnauthorized:false},connectTimeout:5000});try{await c.bind(dn,pw);await c.unbind();console.log('samba bindable');process.exit(0)}catch(e){await c.unbind().catch(()=>{});if(Date.now()>deadline){console.error('samba never became bindable:',e.message);process.exit(1)}await new Promise(r=>setTimeout(r,2000))}}\""
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.63.0",
     "@types/node": "^22.20.4",
