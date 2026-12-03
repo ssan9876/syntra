@@ -105,23 +105,33 @@ Three things follow, and they are the whole design:
    configured systemd install and refuses to run twice. **The old
    tree is left exactly where it is**, so recovery is restoring
    `syntra.service.pre-release-layout` and restarting.
-2. **A release token.** A fine-grained GitHub token, **read-only**, scoped to
-   the one repository, with `Contents: Read` and nothing else, in
-   `/opt/syntra/shared/.env`:
+2. **The release repository**, in `/opt/syntra/shared/.env`:
 
    ```
    RELEASE_REPO=ssan9876/syntra
-   RELEASE_TOKEN=github_pat_…
    RELEASE_ROOT=/opt/syntra
+   # RELEASE_TOKEN=github_pat_…   only for a private repository
    ```
 
-   Not a git credential: the host never gains the ability to read source
-   history, only to download release assets. Revoke it from GitHub without
-   touching the box. The variables (and `PG_CONTAINER`) are listed in
-   [Configuration](configure.md#updating-from-the-console); all are optional,
-   and an install that sets none of them simply has no update button.
-3. **Take the converted tree to its first release**, once, by hand:
-   `SYNTRA_RELEASE_TOKEN=… /opt/syntra/bin/syntra-update --adopt <version>`.
+   `RELEASE_REPO` turns the update button on. A public repository needs no
+   token. For a private one (a fork), add `RELEASE_TOKEN`: a fine-grained
+   GitHub token, **read-only**, scoped to that one repository, with
+   `Contents: Read` and `Attestations: Read` and nothing else. It is not a git
+   credential: the host never gains the ability to read source history, only
+   to download release assets. A token also lifts GitHub's limit of 60
+   unauthenticated API requests an hour per address. The variables (and
+   `PG_CONTAINER`) are listed in
+   [Configuration](configure.md#updating-from-the-console).
+3. **The GitHub CLI**, 2.102.0 or later, which the updater uses to check each
+   release's provenance (see [Verifying a release](#verifying-a-release)).
+   Debian's and Ubuntu's own `gh` packages are older; install it from
+   [GitHub's apt repository](https://github.com/cli/cli/blob/trunk/docs/install_linux.md).
+   It needs no sign-in. To update without it, set
+   `SYNTRA_UPDATE_CHECKSUM_ONLY=1` in `/opt/syntra/shared/.env`; updates are
+   then checked against the `.sha256` from the same release only.
+4. **Take the converted tree to its first release**, once, by hand:
+   `/opt/syntra/bin/syntra-update --adopt <version>` (with
+   `SYNTRA_RELEASE_TOKEN=…` in front for a private repository).
    A working tree reports itself as `dev` and the console will not update it.
 
 **Cutting a release.** Nothing is updatable until something has been released.
@@ -171,6 +181,14 @@ The attestations are listed at
 <https://github.com/ssan9876/syntra/attestations>. Checking them needs the
 [GitHub CLI](https://cli.github.com/), signed in with any GitHub account
 (`gh auth login`).
+
+**The updaters check the tarball for you.** `syntra-update`,
+`syntra-ct-update` and `syntra-lxc.sh` run `gh attestation verify` with
+`--signer-workflow` and `--source-ref` after the checksum and before
+unpacking, and stop when it fails. They fetch the attestation themselves and
+pass it with `--bundle`, so `gh` needs no sign-in on the host. Without `gh`
+2.102.0 or later they refuse to update; set `SYNTRA_UPDATE_CHECKSUM_ONLY=1`
+to accept the checksum alone.
 
 ```bash
 VERSION=1.20.0
@@ -239,7 +257,10 @@ cat /opt/syntra/var/update.status            # what it is doing right now
 
 What an update does, in order:
 
-1. Downloads the release and checks its SHA-256.
+1. Downloads the release, checks its SHA-256, then its provenance
+   attestation (see [Verifying a release](#verifying-a-release)). Nothing is
+   unpacked unless both pass. `SYNTRA_UPDATE_CHECKSUM_ONLY=1` skips the
+   second check.
 2. Unpacks it beside the running one, installs its dependencies, generates the
    client.
 3. **Dumps the database into `/opt/syntra/shared/backups/` — and stops if that
@@ -308,19 +329,21 @@ Things worth knowing before you need them:
 `var/update.status`, which is what the console shows. Anything it refuses
 before an update or rollback has started — a malformed version, a version not
 newer than the running one, `--adopt` on a release (or a working tree without
-it), a missing release token, no `DATABASE_URL`, another update already
+it), no `gh` or a `gh` older than 2.102.0 (without
+`SYNTRA_UPDATE_CHECKSUM_ONLY=1`), no `DATABASE_URL`, another update already
 running, a rollback with no previous release or no pre-migration dump — exits
 non-zero with `REFUSED: …` on stderr and does **not** touch that file, so the
 record of the last successful update survives a typo or a double click. Only a
-failure after work has begun (download, checksum, install, dump, migration,
-restart) writes `failed`.
+failure after work has begun (download, checksum, provenance, install, dump,
+migration, restart) writes `failed`.
 
 The scripts are not tied to one host: `SYNTRA_ROOT` moves the release layout
 away from `/opt/syntra`, `SYNTRA_SERVICE` names a unit other than `syntra`,
 and `SYNTRA_RELEASE_REPO` names the GitHub repository whose releases they
 download, for a fork that cuts its own. `ops/rehearsal/README.md` describes a
 full rehearsal of the updater against a local release server, in its own root,
-unit, port and database.
+unit, port and database. Its releases are unsigned, so a rehearsal runs with
+`SYNTRA_UPDATE_CHECKSUM_ONLY=1`.
 
 ### Running under systemd
 

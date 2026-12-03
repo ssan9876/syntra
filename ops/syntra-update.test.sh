@@ -532,9 +532,9 @@ refused "a working tree without --adopt" \
   "$(SYNTRA_RELEASE_TOKEN=t preflight dev do_update 1.5.0 '')" \
   'this install is a working tree'
 
-refused "no release token" \
-  "$(SYNTRA_RELEASE_TOKEN='' preflight 1.4.2 do_update 1.5.0 '')" \
-  'no release token was provided'
+refused "no gh to check provenance with" \
+  "$(GH=/nonexistent/gh preflight 1.4.2 do_update 1.5.0 '')" \
+  'gh not found, so the provenance of v1.5.0 cannot be checked.*SYNTRA_UPDATE_CHECKSUM_ONLY=1'
 
 refused "no DATABASE_URL" \
   "$(SYNTRA_DATABASE_URL='' preflight 1.4.2 resolve_environment)" \
@@ -561,6 +561,168 @@ DIE_OUT="$(
   cut -f2 "$ROOT/var/update.status"; rm -rf "$ROOT"
 )"
 ok "a failure once work began still records failed" "$DIE_OUT" failed
+
+# --- provenance: gh_version_of, gh_new_enough, checksum_only -----------------
+
+ok "gh's version line is read"        "$(gh_version_of 'gh version 2.106.0 (2026-11-25)')" 2.106.0
+ok "no gh output is no version"       "$(yes_no gh_version_of '')" no
+ok "anything else is no version"      "$(yes_no gh_version_of 'bash: gh: command not found')" no
+
+ok "gh 2.102.0 is new enough"         "$(yes_no gh_new_enough 2.102.0)" yes
+ok "gh 2.106.0 is new enough"         "$(yes_no gh_new_enough 2.106.0)" yes
+ok "gh 10.0.0 is new enough"          "$(yes_no gh_new_enough 10.0.0)" yes
+# Matched --signer-workflow as a prefix: another workflow could pass.
+ok "gh 2.101.9 is not"                "$(yes_no gh_new_enough 2.101.9)" no
+ok "Debian's gh 2.46.0 is not"        "$(yes_no gh_new_enough 2.46.0)" no
+ok "no version is not"                "$(yes_no gh_new_enough '')" no
+
+ok "SYNTRA_UPDATE_CHECKSUM_ONLY=1 opts out"    "$(yes_no checksum_only 1)" yes
+ok "SYNTRA_UPDATE_CHECKSUM_ONLY=true opts out" "$(yes_no checksum_only true)" yes
+ok "unset does not"                            "$(yes_no checksum_only '')" no
+ok "0 does not"                                "$(yes_no checksum_only 0)" no
+ok "false does not"                            "$(yes_no checksum_only false)" no
+
+# --- provenance: attestation_bundles ----------------------------------------
+#
+# The shape GitHub's attestations API returns: each bundle inline, beside a
+# repository_id and a bundle_url this does not use.
+
+ATT_BODY='{"attestations":[
+  {"repository_id":1,"bundle_url":"https://example.invalid/a","bundle":{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json","n":1}},
+  {"repository_id":1,"bundle":{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json","n":2}}
+]}'
+ok "every bundle becomes one line" \
+  "$(printf '%s' "$ATT_BODY" | attestation_bundles | wc -l | tr -d ' ')" 2
+ok "and each line is the bundle itself" \
+  "$(printf '%s' "$ATT_BODY" | attestation_bundles | sed -n 2p)" \
+  '{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json","n":2}'
+ok "no attestations is a failure" \
+  "$(yes_no attestation_bundles <<< '{"attestations":[]}')" no
+ok "a response that is not JSON is a failure" \
+  "$(yes_no attestation_bundles <<< '<html>rate limited</html>')" no
+
+# --- provenance: verify_provenance and do_update ----------------------------
+#
+# gh is a stub script: `--version` answers $STUB_GH_VERSION, anything else
+# writes its arguments and GH_TOKEN to $STUB_GH_LOG and exits $STUB_GH_EXIT.
+
+PV_DIR="$(mktemp -d)"
+cat > "$PV_DIR/gh" <<'SH'
+#!/usr/bin/env bash
+if [ "${1:-}" = --version ]; then
+  echo "gh version ${STUB_GH_VERSION:-2.106.0} (2026-11-25)"
+  exit 0
+fi
+{ printf '%s\n' "$@"; echo "GH_TOKEN=${GH_TOKEN:-unset}"; } > "$STUB_GH_LOG"
+exit "${STUB_GH_EXIT:-0}"
+SH
+chmod +x "$PV_DIR/gh"
+export STUB_GH_LOG="$PV_DIR/gh.log" STUB_GH_VERSION STUB_GH_EXIT
+printf 'release tarball' > "$PV_DIR/syntra-1.5.0.tar.gz"
+
+refused "a gh too old to trust" \
+  "$(GH="$PV_DIR/gh" STUB_GH_VERSION=2.46.0 preflight 1.4.2 do_update 1.5.0 '')" \
+  'gh 2.46.0 is older than 2.102.0'
+
+# The forge, stubbed: the attestations lookup answers $PV_API.
+api() { [ -n "${PV_API:-}" ] || return 22; printf '%s' "$PV_API"; }
+
+pv() {
+  ( GH="$PV_DIR/gh" REPO=ssan9876/syntra GH_TOKEN=leaked SYNTRA_RELEASE_TOKEN=t \
+      verify_provenance 1.5.0 "$PV_DIR/syntra-1.5.0.tar.gz" ) >/dev/null 2>&1 \
+    && echo yes || echo no
+}
+
+rm -f "$STUB_GH_LOG"
+ok "an attested tarball passes" "$(PV_API="$ATT_BODY" STUB_GH_EXIT=0 pv)" yes
+ok "gh is asked for this repository" "$(grep -cx -- '--repo' "$STUB_GH_LOG")$(grep -cx 'ssan9876/syntra' "$STUB_GH_LOG")" 11
+ok "and its release workflow" \
+  "$(grep -A1 -x -- '--signer-workflow' "$STUB_GH_LOG" | tail -1)" ssan9876/syntra/.github/workflows/release.yml
+ok "and the tag being installed" \
+  "$(grep -A1 -x -- '--source-ref' "$STUB_GH_LOG" | tail -1)" refs/tags/v1.5.0
+ok "and refuses self-hosted runners" "$(grep -cx -- '--deny-self-hosted-runners' "$STUB_GH_LOG")" 1
+ok "and is given the bundles, not a login" "$(grep -cx -- '--bundle' "$STUB_GH_LOG")" 1
+ok "and never sees a GH_TOKEN from the environment" "$(grep -x 'GH_TOKEN=.*' "$STUB_GH_LOG")" GH_TOKEN=unset
+
+ok "a tarball gh rejects fails"          "$(PV_API="$ATT_BODY" STUB_GH_EXIT=1 pv)" no
+ok "a failed attestation lookup fails"   "$(PV_API='' pv)" no
+ok "no attestation at all fails"         "$(PV_API='{"attestations":[]}' pv)" no
+
+# do_update itself, as far as the unpack, with the downloads stubbed: it
+# writes the tarball and a matching checksum, with no token in sight.
+download_asset() {
+  case "$2" in
+    *.sha256) ( cd "$(dirname "$3")" && sha256sum "$(basename "${3%.sha256}")" > "$3" ) ;;
+    *)        printf 'release tarball' > "$3" ;;
+  esac
+}
+
+# `<code>|<status>|<detail>|<releases>` for an update to 1.5.0 from 1.4.2.
+pv_update() {
+  local root; root="$(mktemp -d)"
+  mkdir -p "$root/current" "$root/var" "$root/shared"
+  printf '{"version": "1.4.2"}' > "$root/current/RELEASE.json"
+  : > "$root/shared/.env"
+  [ -z "${PV_ENV:-}" ] || printf '%s\n' "$PV_ENV" > "$root/shared/.env"
+  local code
+  (
+    CURRENT="$root/current" VAR="$root/var" STATUS="$root/var/update.status" \
+      RELEASES="$root/releases" SHARED="$root/shared" GH="$PV_DIR/gh" \
+      REPO=ssan9876/syntra SYNTRA_RELEASE_TOKEN=''
+    do_update 1.5.0 ''
+  ) >"$root/out" 2>&1 && code=0 || code=$?
+  local kept=""
+  [ ! -e "$root/var/syntra-1.5.0.tar.gz" ] || kept='|KEPT'
+  printf '%s|%s|%s|%s%s' "$code" "$(cut -f2 "$root/var/update.status")" \
+    "$(cut -f3 "$root/var/update.status")" "$(ls "$root/releases" 2>/dev/null | tr '\n' ' ')" "$kept"
+  rm -rf "$root"
+}
+
+PV_OUT="$(PV_API="$ATT_BODY" STUB_GH_EXIT=1 pv_update)"
+ok "an update whose tarball gh rejects fails" "$(printf '%s' "$PV_OUT" | cut -d'|' -f2)" failed
+ok "and says it was the provenance" \
+  "$(printf '%s' "$PV_OUT" | cut -d'|' -f3 | grep -c '^provenance check failed for v1.5.0: no attestation from ssan9876/syntra/.github/workflows/release.yml')" 1
+ok "and unpacks nothing" "$(printf '%s' "$PV_OUT" | cut -d'|' -f4)" ""
+ok "and deletes the download" "$(printf '%s' "$PV_OUT" | grep -c '|KEPT')" 0
+
+# Past the provenance check, the stub tarball fails to unpack. Reaching
+# that point with no token is what is asserted.
+PV_OUT="$(PV_API="$ATT_BODY" STUB_GH_EXIT=0 pv_update)"
+ok "an attested release with no token reaches the unpack" \
+  "$(printf '%s' "$PV_OUT" | cut -d'|' -f4)" "1.5.0.partial "
+
+PV_OUT="$(PV_API='' STUB_GH_EXIT=1 PV_ENV='SYNTRA_UPDATE_CHECKSUM_ONLY=1' pv_update)"
+ok "SYNTRA_UPDATE_CHECKSUM_ONLY in shared/.env skips the attestation" \
+  "$(printf '%s' "$PV_OUT" | cut -d'|' -f4)" "1.5.0.partial "
+
+unset -f api download_asset
+# shellcheck source=/dev/null
+. "$HERE/syntra-update"
+rm -rf "$PV_DIR"
+
+# --- auth_curl --------------------------------------------------------------
+#
+# curl, stubbed: records its arguments and the --config file it was given.
+
+AC_DIR="$(mktemp -d)"
+curl() {
+  printf '%s\n' "$@" > "$AC_DIR/args"
+  local prev=""
+  for a in "$@"; do
+    [ "$prev" = --config ] && cat "$a" > "$AC_DIR/config"
+    prev="$a"
+  done
+  return 0
+}
+rm -f "$AC_DIR/config"
+SYNTRA_RELEASE_TOKEN='' auth_curl https://api.example.invalid/x
+ok "no token sends no --config" "$(grep -cx -- '--config' "$AC_DIR/args")" 0
+ok "and no Authorization header" "$([ -e "$AC_DIR/config" ] && echo yes || echo no)" no
+SYNTRA_RELEASE_TOKEN='tok' auth_curl https://api.example.invalid/x
+ok "a token is sent from a config file" "$(cat "$AC_DIR/config")" 'header = "Authorization: Bearer tok"'
+ok "never on the command line" "$(grep -c tok "$AC_DIR/args")" 0
+unset -f curl
+rm -rf "$AC_DIR"
 
 # --- downloads_to_prune -----------------------------------------------------
 #
