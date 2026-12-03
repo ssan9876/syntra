@@ -52,6 +52,9 @@ export const nl: Catalog = {
   'ui.table.columns': 'Kolommen',
   'ui.table.visible_columns': 'Zichtbare kolommen',
   'ui.toast.dismiss': 'Sluiten',
+  'ui.error.title': 'Deze pagina is niet geladen',
+  'ui.error.reload_hint': 'Laad de pagina opnieuw om het nog eens te proberen.',
+  'ui.error.reload': 'Opnieuw laden',
 
   'common.back_to_sign_in': 'Terug naar aanmelden',
   'common.cancel': 'Annuleren',

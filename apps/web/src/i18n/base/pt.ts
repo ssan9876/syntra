@@ -56,6 +56,9 @@ export const pt: Catalog = {
   'ui.table.columns': 'Colunas',
   'ui.table.visible_columns': 'Colunas visíveis',
   'ui.toast.dismiss': 'Fechar',
+  'ui.error.title': 'Esta página não carregou',
+  'ui.error.reload_hint': 'Recarregue para tentar de novo.',
+  'ui.error.reload': 'Recarregar',
 
   'common.back_to_sign_in': 'Voltar para o login',
   'common.cancel': 'Cancelar',

@@ -53,6 +53,9 @@ export const de: Catalog = {
   'ui.table.columns': 'Spalten',
   'ui.table.visible_columns': 'Sichtbare Spalten',
   'ui.toast.dismiss': 'Schließen',
+  'ui.error.title': 'Diese Seite wurde nicht geladen',
+  'ui.error.reload_hint': 'Laden Sie die Seite neu, um es erneut zu versuchen.',
+  'ui.error.reload': 'Neu laden',
 
   'common.back_to_sign_in': 'Zurück zur Anmeldung',
   'common.cancel': 'Abbrechen',

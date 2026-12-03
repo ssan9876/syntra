@@ -53,6 +53,9 @@ export const fr: Catalog = {
   'ui.table.columns': 'Colonnes',
   'ui.table.visible_columns': 'Colonnes visibles',
   'ui.toast.dismiss': 'Fermer',
+  'ui.error.title': 'Cette page ne s’est pas chargée',
+  'ui.error.reload_hint': 'Rechargez pour réessayer.',
+  'ui.error.reload': 'Recharger',
 
   'common.back_to_sign_in': 'Retour à la connexion',
   'common.cancel': 'Annuler',

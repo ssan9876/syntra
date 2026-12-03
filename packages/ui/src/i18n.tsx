@@ -54,6 +54,9 @@ export const uiMessages = {
   'ui.table.columns': 'Columns',
   'ui.table.visible_columns': 'Visible columns',
   'ui.toast.dismiss': 'Dismiss',
+  'ui.error.title': 'This page failed to load',
+  'ui.error.reload_hint': 'Reload to try again.',
+  'ui.error.reload': 'Reload',
 } as const;
 
 export type UiKey = keyof typeof uiMessages;

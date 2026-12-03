@@ -226,6 +226,9 @@ and an nginx-fronted web image whose `apps/web/nginx.conf` proxies `/api/`,
 `/saml/`, `/oidc/`, `/federation/`, `/scim/`, `/health` and `/metrics` to it —
 everything the API owns, so that a path it owns never falls through to the
 single-page bundle and answers a machine caller with a 200 and a page of HTML.
+It serves the bundle the same way the API does: files under `/assets/` are
+cached for a year, a missing one is a 404, and `index.html` is revalidated on
+every load.
 The API container applies migrations each time it starts, before it serves,
 and its health check is `/health/ready`, so `web` does not start in front of
 an API that cannot reach its database.

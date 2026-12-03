@@ -6,7 +6,11 @@ import { BrandProvider } from './branding/BrandProvider.js';
 import { LocaleProvider } from './i18n/LocaleProvider.js';
 import { ToastProvider } from '@syntra/ui';
 import { AppRoutes } from './routes.js';
+import { installChunkReload } from './chunk-reload.js';
+import { RouteBoundary } from './components/RouteBoundary.js';
 import './index.css';
+
+installChunkReload();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -20,7 +24,9 @@ createRoot(document.getElementById('root')!).render(
                 just before a navigation has to survive the page it was
                 raised on. */}
             <ToastProvider>
-              <AppRoutes />
+              <RouteBoundary layout="page">
+                <AppRoutes />
+              </RouteBoundary>
             </ToastProvider>
           </SessionProvider>
         </LocaleProvider>

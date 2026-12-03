@@ -7,6 +7,7 @@ import { RestoreHoldBanner } from './RestoreHoldBanner.js';
 import { AttentionBanner } from './AttentionBanner.js';
 import { HeldChangePrompt } from './HeldChangePrompt.js';
 import { useConsoleT } from '../../i18n/console/index.js';
+import { RouteBoundary } from '../../components/RouteBoundary.js';
 
 /**
  * Every console page is its own chunk.
@@ -99,6 +100,9 @@ export function AdminApp() {
           <BreakGlassBanner />
           <AttentionBanner />
           <HeldChangePrompt />
+          {/* Inside the shell, so a page that fails keeps the rail and the
+              header, and a link out of it still works. */}
+          <RouteBoundary>
           <Suspense fallback={<PageLoading />}>
           <Routes>
             <Route index element={<DashboardPage />} />
@@ -223,6 +227,7 @@ export function AdminApp() {
             <Route path="*" element={<Navigate to="/admin" replace />} />
           </Routes>
           </Suspense>
+          </RouteBoundary>
       </div>
     </AppShell>
   );
