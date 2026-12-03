@@ -8,7 +8,7 @@ import {
 } from 'ldapts';
 import type { Filter } from 'ldapts';
 import { normaliseAnchor } from '../ldap/anchor.js';
-import { RANGE_STEP, readRangedAttribute } from '../ldap/range.js';
+import { RANGE_STEP, parseRangeKey, readRangedAttribute } from '../ldap/range.js';
 import {
   readProvenanceActionId,
   withProvenanceMarker,
@@ -968,19 +968,52 @@ async function effectiveRight(
 }
 
 /**
- * The name of any range-truncated attribute in a response, or undefined.
+ * One account as `read` reports it.
  *
- * A user in more groups than the server's `MaxValRange` comes back carrying
- * `memberOf;range=0-1499` instead of `memberOf`, and read naively that is a
- * SHORT membership list presented as a complete one. Reconciliation then sees
- * entitlements the account no longer appears to hold, and under-revocation --
- * access outliving the reason for it -- is the failure mode this programme
- * keeps finding wearing a new hat. `SourceRecord.readFailure` exists for
- * exactly this: the record is still returned, still counted as read, and
- * excluded from the diff.
+ * A ranged attribute (`memberOf;range=0-1499`, a user in more groups than the
+ * server's `MaxValRange`) is walked to its end and reported under its plain
+ * name. Only a walk that fails leaves the record a read failure: still
+ * returned and counted as read, and excluded from the diff.
  */
-function rangedAttributeIn(entry: Record<string, unknown>): string | undefined {
-  return Object.keys(entry).find((key) => /;range=\d+-(\d+|\*)$/i.test(key));
+async function accountRecord(
+  client: Client,
+  config: Resolved,
+  raw: Record<string, unknown>,
+): Promise<SourceRecord> {
+  const dn = String(raw.dn);
+  const attributes: Record<string, string[]> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (key === 'dn' || key === config.anchorAttribute) continue;
+    // `*` and `+` are the REQUEST's wildcards, and ldapts echoes them
+    // back as empty-valued keys. Left in, `attributes['*'] = []` reaches
+    // reconciliation as an attribute the target holds and Provision does
+    // not manage -- a phantom difference on every account, forever.
+    if (key === '*' || key === '+') continue;
+    attributes[key] = toArray(value);
+  }
+
+  let readFailure: string | undefined;
+  for (const key of Object.keys(attributes)) {
+    const ranged = parseRangeKey(key);
+    if (ranged === undefined) continue;
+    try {
+      const values = await readRangedAttribute(client, dn, ranged.attribute, { pageStep: RANGE_STEP });
+      delete attributes[key];
+      attributes[ranged.attribute] = values;
+    } catch (cause) {
+      readFailure =
+        `Incomplete read: the directory returned "${key}" instead of the whole attribute, ` +
+        `and reading the rest failed: ${cause instanceof Error ? cause.message : String(cause)}`;
+    }
+  }
+
+  return {
+    anchor: anchorOf(config, raw),
+    objectType: 'user',
+    dn,
+    attributes,
+    ...(readFailure === undefined ? {} : { readFailure }),
+  };
 }
 
 /** A DN folded for comparison: case and the spaces around `,` and `=`. */
@@ -1208,37 +1241,17 @@ export const adTargetConnector: TargetConnector<Config> = {
     const config = normalise(rawConfig);
     const client = await connect(config);
     try {
-      const { searchEntries } = await client.search(config.baseDn, {
+      // Page by page: a large domain is never held in memory whole.
+      const pages = client.searchPaginated(config.baseDn, {
         scope: 'sub',
         filter: config.accountFilter,
         paged: { pageSize: config.pageSize },
         attributes: ['*', config.anchorAttribute],
       });
-      for (const raw of searchEntries as unknown as Record<string, unknown>[]) {
-        const attributes: Record<string, string[]> = {};
-        for (const [key, value] of Object.entries(raw)) {
-          if (key === 'dn' || key === config.anchorAttribute) continue;
-          // `*` and `+` are the REQUEST's wildcards, and ldapts echoes them
-          // back as empty-valued keys. Left in, `attributes['*'] = []` reaches
-          // reconciliation as an attribute the target holds and Provision does
-          // not manage -- a phantom difference on every account, forever.
-          if (key === '*' || key === '+') continue;
-          attributes[key] = toArray(value);
+      for await (const page of pages) {
+        for (const raw of page.searchEntries as unknown as Record<string, unknown>[]) {
+          yield await accountRecord(client, config, raw);
         }
-        const ranged = rangedAttributeIn(raw);
-        yield {
-          anchor: anchorOf(config, raw),
-          objectType: 'user',
-          dn: String(raw.dn),
-          attributes,
-          ...(ranged === undefined
-            ? {}
-            : {
-                readFailure:
-                  `Incomplete read: the directory returned "${ranged}" instead of the ` +
-                  `whole attribute (over the server's value-range limit).`,
-              }),
-        };
       }
     } finally {
       await client.unbind().catch(() => undefined);

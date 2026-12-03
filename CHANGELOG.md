@@ -24,6 +24,7 @@ message, shown on the GitHub release and in Administration → Updates.
 - Inbound SCIM: removing a member with `members[value eq "id"]`, as Entra ID and Okta send it, was refused. The member is now removed; other member filters are refused with `invalidFilter`.
 - REST targets: an anchor or other path value of `.` or `..` changed which endpoint a request went to. It is now refused.
 - HR feed (SFTP): a server that stopped sending mid-file held the import open with no end. Imports now fail after `timeoutMs` (default 10 minutes), the SSH handshake after `connectTimeoutMs` (default 20 seconds), and keepalives detect a dead connection.
+- Active Directory targets: an account in more groups than the server's value-range limit (1,500 by default) was left out of every plan as a read failure. Its `memberOf` is now read in full. Accounts are read one page at a time instead of all at once. An objectGUID whose bytes are valid UTF-8 (at least one in 65,536) was read as text, on targets and on directory sources, and got an anchor no lookup matched. It is now read as bytes.
 
 ## [1.25.0] - 2026-10-10
 
