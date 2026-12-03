@@ -12,6 +12,8 @@ import { buildTestApp, createFakeScheduler } from '../../test-support.js';
 const forge = vi.hoisted(() => ({
   current: '1.21.0',
   releases: [] as AvailableRelease[],
+  /** The token each fetchReleases and launchUpdater call was given. */
+  tokens: [] as (string | null)[],
 }));
 vi.mock('@syntra/core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@syntra/core')>();
@@ -27,7 +29,14 @@ vi.mock('@syntra/core', async (importOriginal) => {
         updateAvailable: latest !== null && actual.isNewer(latest.version, forge.current),
       };
     },
-    fetchReleases: async () => ({ ok: true, releases: forge.releases }),
+    fetchReleases: async (token: string | null) => {
+      forge.tokens.push(token);
+      return { ok: true, releases: forge.releases };
+    },
+    launchUpdater: (env: { token: string | null }) => {
+      forge.tokens.push(env.token);
+      return { ok: true };
+    },
   };
 });
 
@@ -122,5 +131,52 @@ describe('GET /api/admin/update/preflight', () => {
 
     forge.current = '1.23.0';
     expect((await preflight(owner)).json()).toEqual({ target: null, ready: false, releases: [], checks: [] });
+  });
+});
+
+/**
+ * RELEASE_REPO alone turns updating on. A public repository needs no token,
+ * and the console used to hide the update and refuse to start one without it.
+ */
+describe('updating from a public repository, with no RELEASE_TOKEN', () => {
+  it('runs the preflight and starts the update without a token', async () => {
+    forge.current = '1.22.0';
+    forge.releases = [release('1.23.0', 'No migrations.')];
+    forge.tokens = [];
+    ctx = await buildTestApp({
+      scheduler: () => createFakeScheduler(),
+      env: { RELEASE_REPO: 'acme/syntra', RELEASE_ROOT: mkdtempSync(join(tmpdir(), 'syntra-root-')) },
+    });
+    const owner = await cookieFor('owner', [PERMISSIONS.DEPLOYMENT_MANAGE]);
+
+    expect((await preflight(owner)).json()).toMatchObject({ target: '1.23.0' });
+
+    const started = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/admin/update',
+      headers: { host: ctx.host, cookie: owner },
+      payload: { version: '1.23.0' },
+    });
+    expect(started.statusCode).toBe(202);
+    expect(forge.tokens).toEqual([null, null]);
+  });
+
+  it('refuses to start an update with no RELEASE_REPO', async () => {
+    forge.current = '1.22.0';
+    forge.releases = [release('1.23.0', 'No migrations.')];
+    ctx = await buildTestApp({
+      scheduler: () => createFakeScheduler(),
+      env: { RELEASE_ROOT: mkdtempSync(join(tmpdir(), 'syntra-root-')) },
+    });
+    const owner = await cookieFor('owner', [PERMISSIONS.DEPLOYMENT_MANAGE]);
+
+    const refused = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/admin/update',
+      headers: { host: ctx.host, cookie: owner },
+      payload: { version: '1.23.0' },
+    });
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json()).toMatchObject({ detail: 'No release repository is configured. Set RELEASE_REPO.' });
   });
 });
