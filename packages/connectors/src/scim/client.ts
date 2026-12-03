@@ -4,6 +4,8 @@ import type { ResolvedScim2TargetConfig } from './config.js';
 export interface ScimResponse {
   status: number;
   json: unknown;
+  /** Carried for `Retry-After` on a 429 or 503. */
+  headers: Headers;
 }
 
 /**
@@ -20,10 +22,10 @@ export interface ScimResponse {
 export class ScimMalformedBodyError extends Error {
   readonly status: number;
 
-  constructor(status: number, rawBody: string) {
-    super(
-      `Response was not JSON (HTTP ${status}): ${rawBody.slice(0, 200)}`,
-    );
+  // The body itself is not in the message: it can quote back the request,
+  // and a create carries the initial password.
+  constructor(status: number) {
+    super(`Response was not JSON (HTTP ${status})`);
     this.name = 'ScimMalformedBodyError';
     this.status = status;
   }
@@ -56,12 +58,33 @@ export async function scimRequest(
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   const text = await response.text();
-  if (text === '') return { status: response.status, json: null };
+  const { status, headers } = response;
+  if (text === '') return { status, headers, json: null };
   try {
-    return { status: response.status, json: JSON.parse(text) };
+    return { status, headers, json: JSON.parse(text) };
   } catch {
-    throw new ScimMalformedBodyError(response.status, text);
+    throw new ScimMalformedBodyError(status);
   }
+}
+
+/** A list or read that the server answered with an error status. */
+export class ScimStatusError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'ScimStatusError';
+  }
+}
+
+/**
+ * A value inside a double-quoted SCIM filter string (RFC 7644 3.4.2.2, which
+ * takes JSON string rules): a quote or a backslash in the value would
+ * otherwise end the string or change the filter.
+ */
+export function scimFilterString(value: string): string {
+  return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 }
 
 /** Thrown when a list answer is not an RFC 7644 ListResponse. */
@@ -79,19 +102,24 @@ export class ScimListResponseError extends Error {
  */
 const MAX_PAGES = 10_000;
 
+/** A path without its query, which can hold a filter naming a person. */
+function pathOnly(path: string): string {
+  return path.split('?')[0] ?? path;
+}
+
 /** One page of a ListResponse, checked. `Resources` may be left out at zero. */
 function listPage(json: unknown, path: string): { resources: unknown[]; totalResults: number } {
   if (json === null || typeof json !== 'object' || Array.isArray(json)) {
-    throw new ScimListResponseError(`${path} did not answer with a SCIM list response`);
+    throw new ScimListResponseError(`${pathOnly(path)} did not answer with a SCIM list response`);
   }
   const body = json as { Resources?: unknown; totalResults?: unknown };
   const totalResults = body.totalResults;
   if (typeof totalResults !== 'number' || !Number.isInteger(totalResults) || totalResults < 0) {
-    throw new ScimListResponseError(`${path} answered with no totalResults`);
+    throw new ScimListResponseError(`${pathOnly(path)} answered with no totalResults`);
   }
   if (body.Resources === undefined || body.Resources === null) return { resources: [], totalResults };
   if (!Array.isArray(body.Resources)) {
-    throw new ScimListResponseError(`${path} answered with Resources that is not a list`);
+    throw new ScimListResponseError(`${pathOnly(path)} answered with Resources that is not a list`);
   }
   return { resources: body.Resources as unknown[], totalResults };
 }
@@ -113,7 +141,7 @@ export async function* scimPaginate(
   let startIndex = 1;
   for (let page = 0; ; page += 1) {
     if (page >= MAX_PAGES) {
-      throw new ScimListResponseError(`${path} was still paging after ${MAX_PAGES} pages while ${what}`);
+      throw new ScimListResponseError(`${pathOnly(path)} was still paging after ${MAX_PAGES} pages while ${what}`);
     }
     const result = await scimRequest(
       config,
@@ -121,7 +149,7 @@ export async function* scimPaginate(
       `${path}${separator}startIndex=${startIndex}&count=${config.pageSize}`,
     );
     if (result.status >= 400) {
-      throw new Error(`${path} answered HTTP ${result.status} while ${what}`);
+      throw new ScimStatusError(result.status, `${pathOnly(path)} answered HTTP ${result.status} while ${what}`);
     }
     const { resources, totalResults } = listPage(result.json, path);
     yield* resources;

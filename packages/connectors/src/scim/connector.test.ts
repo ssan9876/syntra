@@ -202,6 +202,110 @@ describe('SCIM paging', () => {
   });
 });
 
+describe('SCIM requests', () => {
+  const create = {
+    op: 'create_account' as const,
+    actionId: 'a-1',
+    correlationKey: 'jdoe',
+    attributes: {},
+    enabled: true,
+    initialPassword: 'Initial-Secret-42',
+  };
+
+  it('checks a create collision with a userName filter', async () => {
+    server = await startFakeScimServer({ bearerToken: 't', users: [] });
+    const config = { baseUrl: server.baseUrl, bearerToken: 't', allowPrivateAddresses: true };
+    expect(await scimTargetConnector.write(config, { ...create, correlationKey: 'j"doe' })).toMatchObject({ ok: true });
+    const lookup = decodeURIComponent(server.requests.find((r) => r.startsWith('GET'))!);
+    expect(lookup).toContain('filter=userName eq "j\\"doe"');
+  });
+
+  it('falls back to a scan when the server refuses filters', async () => {
+    server = await startFakeScimServer({
+      bearerToken: 't',
+      users: [{ id: 'u-1', userName: 'jdoe', externalId: 'syntra-provision action=a-1', active: true }],
+      rejectFilters: true,
+    });
+    const config = { baseUrl: server.baseUrl, bearerToken: 't', allowPrivateAddresses: true };
+    expect(await scimTargetConnector.write(config, create)).toMatchObject({ ok: true, anchor: 'u-1' });
+    expect(server.users.size).toBe(1);
+  });
+
+  it('encodes an anchor as one path segment and escapes it in a member filter', async () => {
+    server = await startFakeScimServer({
+      bearerToken: 't',
+      users: [{ id: 'a/b?c', userName: 'odd', externalId: null, active: true }],
+      groups: [{ id: 'g 1', displayName: 'G', members: [{ value: 'a"b' }] }],
+    });
+    const config = { baseUrl: server.baseUrl, bearerToken: 't', allowPrivateAddresses: true };
+    expect(
+      await scimTargetConnector.write(config, { op: 'disable_account', actionId: 'a-2', anchor: 'a/b?c', reason: 'x' }),
+    ).toMatchObject({ ok: true });
+    expect(server.users.get('a/b?c')?.active).toBe(false);
+    expect(server.requests).toContain('PATCH /Users/a%2Fb%3Fc');
+    expect(
+      await scimTargetConnector.write(config, {
+        op: 'revoke_entitlement',
+        actionId: 'a-3',
+        anchor: 'a"b',
+        entitlementId: 'g 1',
+      }),
+    ).toMatchObject({ ok: true });
+    expect(server.groups.get('g 1')?.members).toEqual([]);
+  });
+});
+
+describe('SCIM failures', () => {
+  const answer = async (status: number, body: unknown, headers: Record<string, string> = {}) => {
+    const { createServer } = await import('node:http');
+    const http = createServer((req, res) => {
+      if (req.method === 'GET') {
+        res.writeHead(200, { 'content-type': 'application/scim+json' });
+        res.end(JSON.stringify({ totalResults: 0, Resources: [] }));
+        return;
+      }
+      res.writeHead(status, { 'content-type': 'application/scim+json', ...headers });
+      res.end(JSON.stringify(body));
+    });
+    await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve));
+    const port = (http.address() as { port: number }).port;
+    server = {
+      baseUrl: `http://127.0.0.1:${port}`,
+      users: new Map(),
+      groups: new Map(),
+      requests: [],
+      close: () => new Promise<void>((resolve) => http.close(() => resolve())),
+    };
+    return { baseUrl: server.baseUrl, bearerToken: 'bearer-token-1', allowPrivateAddresses: true };
+  };
+
+  it('classifies 429 as throttled and carries Retry-After', async () => {
+    const config = await answer(429, { detail: 'slow down' }, { 'retry-after': '7' });
+    const result = await scimTargetConnector.write(config, {
+      op: 'enable_account',
+      actionId: 'a-1',
+      anchor: 'u-1',
+    });
+    expect(result).toMatchObject({ ok: false, failure: 'throttled', retryAfterMs: 7000 });
+  });
+
+  it('removes the initial password and the token from a server message', async () => {
+    const config = await answer(400, { detail: 'password Initial-Secret-42 rejected for bearer-token-1' });
+    const result = await scimTargetConnector.write(config, {
+      op: 'create_account',
+      actionId: 'a-1',
+      correlationKey: 'jdoe',
+      attributes: {},
+      enabled: true,
+      initialPassword: 'Initial-Secret-42',
+    });
+    expect(result).toMatchObject({ ok: false, failure: 'rejected' });
+    expect(result.message).toContain('HTTP 400');
+    expect(result.message).not.toContain('Initial-Secret-42');
+    expect(result.message).not.toContain('bearer-token-1');
+  });
+});
+
 describe('scimPaginate', () => {
   it('throws on a list response with no totalResults', async () => {
     const { createServer } = await import('node:http');

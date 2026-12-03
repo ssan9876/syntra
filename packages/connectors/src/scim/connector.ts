@@ -4,12 +4,22 @@ import type {
   SchemaDescriptor,
   SourceRecord,
   TargetConnector,
+  WriteFailure,
   WriteOperation,
   WriteResult,
 } from '../types.js';
 import { provenanceActionId, withProvenanceMarker } from '../ad/provenance.js';
 import { scim2TargetConfigSchema, type ResolvedScim2TargetConfig, type Scim2TargetConfig } from './config.js';
-import { scimPaginate, scimRequest, ScimMalformedBodyError } from './client.js';
+import {
+  scimFilterString,
+  scimPaginate,
+  scimRequest,
+  ScimMalformedBodyError,
+  ScimStatusError,
+  type ScimResponse,
+} from './client.js';
+import { retryAfterMs } from '../http/client.js';
+import { REDACTED, scrubText } from '../observability/redact.js';
 
 /**
  * The stored config plus the credential, under either name.
@@ -79,26 +89,76 @@ function attributesToPatchOps(
   return Object.entries(scim).map(([path, value]) => ({ op: 'replace' as const, path, value }));
 }
 
-function scimErrorMessage(result: { status: number; json: unknown }): string {
-  const detail = (result.json as { detail?: string } | null)?.detail;
-  return detail ?? `the server answered HTTP ${result.status}`;
+/** The longest server message a failure surfaces, after redaction. */
+const MESSAGE_MAX = 300;
+
+/**
+ * Text from the server or a thrown error, safe to show: the values this
+ * request carried (the bearer token, an initial password) removed by literal
+ * match, then scrubbed by shape. A server's `detail` can quote back the body
+ * it was sent.
+ */
+function scrubbed(text: string, secrets: readonly (string | undefined)[]): string {
+  let out = text;
+  for (const secret of secrets) {
+    // Four characters or more: a shorter "secret" would redact ordinary words.
+    if (secret !== undefined && secret.length >= 4) out = out.split(secret).join(REDACTED);
+  }
+  return scrubText(out, MESSAGE_MAX);
 }
 
-function classifyFailure(status: number): 'unauthorized' | 'conflict' | 'rejected' | 'transient' {
+function classifyFailure(status: number): WriteFailure {
   if (status === 401 || status === 403) return 'unauthorized';
+  if (status === 404) return 'not_found';
   if (status === 409) return 'conflict';
+  if (status === 429) return 'throttled';
   if (status >= 500) return 'transient';
   return 'rejected';
 }
+
+/** An error answer as a `WriteResult`, with `Retry-After` on a throttle. */
+function failed(result: ScimResponse, secrets: readonly (string | undefined)[]): WriteResult {
+  const failure = classifyFailure(result.status);
+  const detail = (result.json as { detail?: unknown } | null)?.detail;
+  const base = `the server answered HTTP ${result.status}`;
+  const after = retryAfterMs(result.headers);
+  return {
+    ok: false,
+    message: typeof detail === 'string' && detail.trim() !== '' ? `${base}: ${scrubbed(detail, secrets)}` : base,
+    failure,
+    ...(failure === 'throttled' && after !== undefined ? { retryAfterMs: after } : {}),
+  };
+}
+
+/** `/Users/{id}`, with the id encoded as one path segment. */
+const resourcePath = (collection: string, id: string): string => `${collection}/${encodeURIComponent(id)}`;
 
 async function findCreateCollision(
   config: Resolved,
   correlationKey: string,
 ): Promise<ScimUserResource | undefined> {
   const wanted = correlationKey.toLocaleLowerCase();
+  const matches = (resource: unknown): resource is ScimUserResource => {
+    const userName = (resource as ScimUserResource | null)?.userName;
+    return typeof userName === 'string' && userName.toLocaleLowerCase() === wanted;
+  };
+  // A filter first: one request instead of the whole collection per create.
+  const filter = encodeURIComponent(`userName eq ${scimFilterString(correlationKey)}`);
+  try {
+    for await (const resource of scimPaginate(
+      config,
+      `${config.userResourcePath}?filter=${filter}`,
+      'checking a create retry',
+    )) {
+      if (matches(resource)) return resource;
+    }
+    return undefined;
+  } catch (cause) {
+    // 400 (RFC 7644 `invalidFilter`) or 501: a server without filter support.
+    if (!(cause instanceof ScimStatusError) || (cause.status !== 400 && cause.status !== 501)) throw cause;
+  }
   for await (const resource of scimPaginate(config, config.userResourcePath, 'checking a create retry')) {
-    const user = resource as ScimUserResource;
-    if (typeof user.userName === 'string' && user.userName.toLocaleLowerCase() === wanted) return user;
+    if (matches(resource)) return resource;
   }
   return undefined;
 }
@@ -111,13 +171,11 @@ async function patchUser(
   const result = await scimRequest(
     config,
     'PATCH',
-    `${config.userResourcePath}/${anchor}`,
+    resourcePath(config.userResourcePath, anchor),
     { schemas: ['urn:ietf:params:scim:api:messages:2.0:PatchOp'], Operations: operations },
   );
   if (result.status === 404) return { ok: false, message: 'no such account', failure: 'not_found' };
-  if (result.status >= 400) {
-    return { ok: false, message: scimErrorMessage(result), failure: classifyFailure(result.status) };
-  }
+  if (result.status >= 400) return failed(result, [config.bearerToken]);
   return { ok: true, message: 'updated' };
 }
 
@@ -130,17 +188,15 @@ async function patchGroupMembers(
   const operation =
     op === 'add'
       ? { op: 'add' as const, path: 'members', value: [{ value: memberId }] }
-      : { op: 'remove' as const, path: `members[value eq "${memberId}"]` };
+      : { op: 'remove' as const, path: `members[value eq ${scimFilterString(memberId)}]` };
   const result = await scimRequest(
     config,
     'PATCH',
-    `${config.groupResourcePath}/${groupId}`,
+    resourcePath(config.groupResourcePath, groupId),
     { schemas: ['urn:ietf:params:scim:api:messages:2.0:PatchOp'], Operations: [operation] },
   );
   if (result.status === 404) return { ok: false, message: 'no such group', failure: 'not_found' };
-  if (result.status >= 400) {
-    return { ok: false, message: scimErrorMessage(result), failure: classifyFailure(result.status) };
-  }
+  if (result.status >= 400) return failed(result, [config.bearerToken]);
   return { ok: true, message: op === 'add' ? 'granted' : 'revoked' };
 }
 
@@ -261,9 +317,7 @@ export const scimTargetConnector: TargetConnector<Config> = {
             ...attributesToScim(op.attributes),
           };
           const result = await scimRequest(config, 'POST', config.userResourcePath, body);
-          if (result.status >= 400) {
-            return { ok: false, message: scimErrorMessage(result), failure: classifyFailure(result.status) };
-          }
+          if (result.status >= 400) return failed(result, [config.bearerToken, op.initialPassword]);
           const created = result.json as { id: string };
           return { ok: true, message: 'created', anchor: created.id };
         }
@@ -321,9 +375,10 @@ export const scimTargetConnector: TargetConnector<Config> = {
       if (cause instanceof ScimMalformedBodyError) {
         return { ok: false, message: cause.message, failure: classifyFailure(cause.status) };
       }
+      const secrets = [config.bearerToken, op.op === 'create_account' ? op.initialPassword : undefined];
       return {
         ok: false,
-        message: cause instanceof Error ? cause.message : String(cause),
+        message: scrubbed(cause instanceof Error ? cause.message : String(cause), secrets),
         failure: 'transient',
       };
     }
@@ -359,11 +414,9 @@ export const scimTargetConnector: TargetConnector<Config> = {
 
   async readEntitlementMembers(rawConfig, entitlementDn): Promise<string[]> {
     const config = normalise(rawConfig);
-    const result = await scimRequest(config, 'GET', `${config.groupResourcePath}/${entitlementDn}`);
+    const result = await scimRequest(config, 'GET', resourcePath(config.groupResourcePath, entitlementDn));
     if (result.status >= 400) {
-      throw new Error(
-        `${config.groupResourcePath}/${entitlementDn} answered HTTP ${result.status} while reading membership`,
-      );
+      throw new Error(`${config.groupResourcePath} answered HTTP ${result.status} while reading membership`);
     }
     const group = result.json as ScimGroupResource;
     return (group.members ?? []).map((m) => m.value);

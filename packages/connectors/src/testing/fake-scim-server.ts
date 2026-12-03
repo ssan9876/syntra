@@ -25,12 +25,16 @@ export interface FakeScimServerOptions {
   maxPageSize?: number;
   /** Leave `Resources` out of a list response with nothing in it. */
   omitEmptyResources?: boolean;
+  /** Answer a `filter` with 400 `invalidFilter`, as a server without filters does. */
+  rejectFilters?: boolean;
 }
 
 export interface FakeScimServer {
   baseUrl: string;
   users: Map<string, FakeScimUser>;
   groups: Map<string, FakeScimGroup>;
+  /** Every request's method and path with its query, in order. */
+  requests: string[];
   close(): Promise<void>;
 }
 
@@ -70,6 +74,7 @@ export async function startFakeScimServer(
     (options.groups ?? []).map((g) => [g.id, g]),
   );
   let nextId = users.size + groups.size + 1;
+  const requests: string[] = [];
 
   const server = createServer((req, res) => {
     void (async () => {
@@ -79,7 +84,8 @@ export async function startFakeScimServer(
         return;
       }
       const url = new URL(req.url ?? '/', 'http://fake-scim.invalid');
-      const segments = url.pathname.split('/').filter(Boolean);
+      requests.push(`${req.method} ${req.url}`);
+      const segments = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
 
       if (segments[0] === 'Users') {
         await handleCollection(req, res, url, segments, users, () => `u-${nextId++}`);
@@ -109,7 +115,21 @@ export async function startFakeScimServer(
         const startIndex = Number(url.searchParams.get('startIndex') ?? '1');
         const asked = Number(url.searchParams.get('count') ?? '100');
         const count = Math.min(asked, options.maxPageSize ?? asked);
-        const all = [...store.values()];
+        const filter = url.searchParams.get('filter');
+        if (filter !== null && options.rejectFilters) {
+          send(res, 400, { scimType: 'invalidFilter', detail: 'filters are not supported' });
+          return;
+        }
+        // `userName eq "..."` only, the one filter the connector sends.
+        const quoted = filter === null ? null : /^userName eq ("(?:[^"\\]|\\.)*")$/.exec(filter)?.[1];
+        if (quoted === undefined) {
+          send(res, 400, { scimType: 'invalidFilter', detail: `unsupported filter: ${filter}` });
+          return;
+        }
+        const wanted = quoted === null ? null : (JSON.parse(quoted) as string).toLowerCase();
+        const all = [...store.values()].filter(
+          (r) => wanted === null || String((r as { userName?: unknown }).userName).toLowerCase() === wanted,
+        );
         const page = all.slice(startIndex - 1, startIndex - 1 + count);
         send(res, 200, {
           schemas: [LIST_RESPONSE_SCHEMA],
@@ -169,6 +189,7 @@ export async function startFakeScimServer(
     baseUrl: `http://127.0.0.1:${address.port}`,
     users,
     groups,
+    requests,
     close: () => new Promise<void>((resolve, reject) => {
       server.close((err) => (err ? reject(err) : resolve()));
     }),
@@ -194,7 +215,7 @@ function applyPatchOperation(
     return { ...record, members: [...current, ...(operation.value as unknown[])] };
   }
   if (operation.op === 'remove' && path.startsWith('members[value eq ')) {
-    const targetId = path.slice('members[value eq "'.length, -2);
+    const targetId = JSON.parse(path.slice('members[value eq '.length, -1)) as string;
     const current = Array.isArray(record.members) ? (record.members as { value: string }[]) : [];
     return { ...record, members: current.filter((m) => m.value !== targetId) };
   }
