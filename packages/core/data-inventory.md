@@ -537,7 +537,7 @@ Not personal data: `tenantId`.
 
 - **Purpose.** Carry one sign-in, federation or single-logout exchange from start to finish.
 - **Source.** The product, during a protocol exchange.
-- **Retention.** Minutes to hours: each row expires or is consumed; removed with the tenant.
+- **Retention.** Minutes to hours: each row expires or is consumed. The lifecycle retention job removes expired and consumed WebAuthn challenges, and back-channel logout deliveries once delivered or given up and older than `notificationRetentionDays`; removed with the tenant.
 - **Legal basis.** PLACEHOLDER -- to be confirmed by the controller. Typically legitimate interests in securing systems (6(1)(f)).
 - **Access.** No administrative screen reads these.
 
@@ -1460,7 +1460,7 @@ Not personal data: `tenantId`.
 
 - **Purpose.** Deliver email and webhook notifications about access and lifecycle events.
 - **Source.** The product.
-- **Retention.** Removed by the lifecycle retention job once sent (`notificationRetentionDays`); removed with the tenant.
+- **Retention.** Email and webhook deliveries are removed by the lifecycle retention job once sent or given up and older than `notificationRetentionDays`; removed with the tenant.
 - **Legal basis.** PLACEHOLDER -- to be confirmed by the controller. Typically legitimate interests (6(1)(f)).
 - **Access.** No administrative screen reads message bodies.
 

@@ -4044,6 +4044,8 @@ model WebhookEndpoint {
  * express that on a single row shared between them.
  * Rows are never deleted by the sender. One that exhausts its attempts is the
  * only evidence there is when somebody says the integration missed something.
+ * The lifecycle retention job removes delivered and given-up rows once older
+ * than `notificationRetentionDays`.
  */
 model WebhookDelivery {
   id         String @id @default(uuid()) @db.Uuid

@@ -1,6 +1,7 @@
 import { withTenant, type TenantClient } from '@syntra/db';
 import { recordEvent } from '../audit/audit-service.js';
 import { OUTBOX_MAX_ATTEMPTS } from '../automate/jobs.js';
+import { WEBHOOK_MAX_ATTEMPTS } from '../notify/webhook-retry.js';
 import { readLifecyclePolicy, type LifecyclePolicy } from './policy.js';
 
 const MS_PER_DAY = 86_400_000;
@@ -14,6 +15,12 @@ export interface RetentionReport {
   simulationsRemoved: number;
   lifecycleOperationsRemoved: number;
   readinessChecksRemoved: number;
+  /** Delivered or given-up webhook deliveries past `notificationRetentionDays`. */
+  webhookDeliveriesRemoved: number;
+  /** Delivered or given-up back-channel logout deliveries past `notificationRetentionDays`. */
+  logoutDeliveriesRemoved: number;
+  /** Expired or consumed WebAuthn challenges, at any age. */
+  webauthnChallengesRemoved: number;
   /**
    * Always zero from this job. Audit events are immutable at the database
    * (`audit_no_delete` is a rule that turns DELETE into a no-op), so the
@@ -44,23 +51,31 @@ function cutoff(now: Date, days: number): Date {
 /**
  * Removes only what has aged past the tenant's policy AND is no longer
  * evidence for open work. The pass writes one audit event naming every
- * count, so a record's absence is itself recorded.
+ * count, so a record's absence is itself recorded. Delivery and challenge
+ * rows go first, in batches (`pruneTransientRows`); the rest in one
+ * transaction with the audit event.
  *
  * Audit events are the special case: the database refuses to delete them
  * from the application role, so this pass only counts what the policy makes
  * eligible. The archive procedure in `docs/operate.md` (Runbooks) removes events at or
- * before the latest verified checkpoint, and `verifyChain` seeds from that
- * checkpoint's hash when the log no longer starts at sequence 1. No
+ * before the latest verified checkpoint, and chain verification seeds from
+ * that checkpoint's hash when the log no longer starts at sequence 1. No
  * checkpoint, nothing is eligible.
  */
 export async function runLifecycleRetention(
   tenantId: string,
   now: Date = new Date(),
-  options: { dryRun?: boolean; actorUserId?: string | null } = {},
+  options: { dryRun?: boolean; actorUserId?: string | null; batchSize?: number } = {},
 ): Promise<RetentionReport> {
+  const dry = options.dryRun === true;
+  const deliveryPolicy = await withTenant(tenantId, (tx) => readLifecyclePolicy(tx));
+  const transient = await pruneTransientRows(tenantId, now, deliveryPolicy.notificationRetentionDays, {
+    dryRun: dry,
+    batchSize: options.batchSize ?? RETENTION_BATCH,
+  });
+
   return withTenant(tenantId, async (tx) => {
     const policy = await readLifecyclePolicy(tx);
-    const dry = options.dryRun === true;
     const activeHolds = await tx.lifecycleLegalHold.findMany({
       where: { releasedAt: null }, select: { subjectType: true, subjectId: true },
     });
@@ -161,6 +176,9 @@ export async function runLifecycleRetention(
       simulationsRemoved: counts.simulations,
       lifecycleOperationsRemoved: counts.operations,
       readinessChecksRemoved: counts.readiness,
+      webhookDeliveriesRemoved: transient.webhookDeliveries,
+      logoutDeliveriesRemoved: transient.logoutDeliveries,
+      webauthnChallengesRemoved: transient.webauthnChallenges,
       auditEventsRemoved: 0,
       auditEventsEligible,
       auditNote,
@@ -186,6 +204,71 @@ export async function runLifecycleRetention(
     }
     return report;
   });
+}
+
+/** Rows per delete statement, each in its own transaction. */
+export const RETENTION_BATCH = 1_000;
+
+/**
+ * Delivery and challenge rows that are finished with: webhook and back-channel
+ * logout deliveries once delivered or given up and older than
+ * `notificationRetentionDays`, and WebAuthn challenges once expired or
+ * consumed. These tables grow with every event and sign-in, so they are
+ * deleted in batches of short transactions rather than in the pass's own
+ * transaction, which would hold every deleted row's lock until the pass ends.
+ */
+async function pruneTransientRows(
+  tenantId: string,
+  now: Date,
+  notificationRetentionDays: number,
+  options: { dryRun: boolean; batchSize: number },
+): Promise<{ webhookDeliveries: number; logoutDeliveries: number; webauthnChallenges: number }> {
+  const finishedDelivery = {
+    createdAt: { lt: cutoff(now, notificationRetentionDays) },
+    OR: [{ deliveredAt: { not: null } }, { attempts: { gte: WEBHOOK_MAX_ATTEMPTS } }],
+  };
+  // A live challenge is unconsumed and unexpired; `consumeChallenge` treats a
+  // missing row and an expired one alike.
+  const deadChallenge = { OR: [{ consumedAt: { not: null } }, { expiresAt: { lte: now } }] };
+
+  if (options.dryRun) {
+    return withTenant(tenantId, async (tx) => ({
+      webhookDeliveries: await tx.webhookDelivery.count({ where: finishedDelivery }),
+      logoutDeliveries: await tx.logoutDelivery.count({ where: finishedDelivery }),
+      webauthnChallenges: await tx.webAuthnChallenge.count({ where: deadChallenge }),
+    }));
+  }
+
+  const take = options.batchSize;
+  const select = { id: true } as const;
+  return {
+    webhookDeliveries: await deleteInBatches(tenantId, take, async (tx) => {
+      const ids = (await tx.webhookDelivery.findMany({ where: finishedDelivery, select, take })).map((r) => r.id);
+      return ids.length === 0 ? 0 : (await tx.webhookDelivery.deleteMany({ where: { id: { in: ids } } })).count;
+    }),
+    logoutDeliveries: await deleteInBatches(tenantId, take, async (tx) => {
+      const ids = (await tx.logoutDelivery.findMany({ where: finishedDelivery, select, take })).map((r) => r.id);
+      return ids.length === 0 ? 0 : (await tx.logoutDelivery.deleteMany({ where: { id: { in: ids } } })).count;
+    }),
+    webauthnChallenges: await deleteInBatches(tenantId, take, async (tx) => {
+      const ids = (await tx.webAuthnChallenge.findMany({ where: deadChallenge, select, take })).map((r) => r.id);
+      return ids.length === 0 ? 0 : (await tx.webAuthnChallenge.deleteMany({ where: { id: { in: ids } } })).count;
+    }),
+  };
+}
+
+/** Runs `deleteBatch` in fresh transactions until a batch removes fewer than `batchSize` rows. */
+async function deleteInBatches(
+  tenantId: string,
+  batchSize: number,
+  deleteBatch: (tx: TenantClient) => Promise<number>,
+): Promise<number> {
+  let removed = 0;
+  for (;;) {
+    const count = await withTenant(tenantId, deleteBatch);
+    removed += count;
+    if (count < batchSize) return removed;
+  }
 }
 
 /** Every readiness check older than the cutoff except the newest per system, which is current evidence. */
