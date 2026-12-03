@@ -1022,12 +1022,45 @@ export async function applyImportRun(
   return { applied, failed, cancelled };
 }
 
-/** A skip is "not now", not "never": the next run proposes it again. */
-export function skipImportChange(tx: TenantClient, changeId: string) {
-  return tx.personImportChange.update({
-    where: { id: changeId },
+/** A skip asked of a change that is no longer `proposed`. */
+export class ImportChangeNotProposedError extends Error {
+  constructor(
+    readonly changeId: string,
+    readonly status: string,
+    externalId: string | null,
+  ) {
+    super(`Change${externalId === null ? '' : ` to employee "${externalId}"`} is already ${status}.`);
+    this.name = 'ImportChangeNotProposedError';
+  }
+}
+
+/**
+ * A skip is "not now", not "never": the next run proposes it again.
+ *
+ * Only from `proposed`: an applied change marked `skipped` would say a write
+ * that committed never happened. Audited in the caller's transaction.
+ */
+export async function skipImportChange(
+  tx: TenantClient,
+  changeId: string,
+  actor: { userId: string | null; sourceIp: string | null },
+) {
+  const { count } = await tx.personImportChange.updateMany({
+    where: { id: changeId, status: 'proposed' },
     data: { status: 'skipped' },
   });
+  const change = await tx.personImportChange.findUniqueOrThrow({ where: { id: changeId } });
+  if (count === 0) throw new ImportChangeNotProposedError(changeId, change.status, change.externalId);
+  await recordEvent(tx, {
+    actorUserId: actor.userId,
+    action: 'person_import.change_skipped',
+    targetType: 'PersonImportChange',
+    targetId: changeId,
+    outcome: 'success',
+    sourceIp: actor.sourceIp,
+    payload: { runId: change.runId, changeType: change.changeType, externalId: change.externalId },
+  });
+  return change;
 }
 
 export function listImportRuns(tx: TenantClient, sourceId?: string) {
