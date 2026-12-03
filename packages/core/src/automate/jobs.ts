@@ -198,7 +198,7 @@ export async function runOutboxJob(
  * writes `digest: false` on every `NEVER_DIGESTED` template whatever the
  * recipient's preference says.
  *
- * Same three-phase shape as `runOutboxJob`: read out, send with no
+ * Same three-phase shape as `runOutboxJob`: claim and read out, send with no
  * transaction held, write the results back.
  */
 export async function runDigestJob(
@@ -213,12 +213,27 @@ export async function runDigestJob(
   });
   if (tenant === null) return { sent: 0 };
 
-  const rows = await withTenant(payload.tenantId, (tx) =>
-    tx.notificationOutbox.findMany({
-      where: { sentAt: null, digest: true, attempts: { lt: OUTBOX_MAX_ATTEMPTS } },
+  // Claimed like the outbox rows. The tenant group stops two digest jobs
+  // being active at once, but not a retry after this queue's 15-minute
+  // expiry: pg-boss does not stop the first handler, so both would send.
+  const rows = await withTenant(payload.tenantId, async (tx) => {
+    const claimed = await tx.$queryRaw<{ id: string }[]>`
+      UPDATE "NotificationOutbox" SET "claimedUntil" = ${utcTimestamp(claimExpiry(now))}
+      WHERE id IN (
+        SELECT id FROM "NotificationOutbox"
+        WHERE "sentAt" IS NULL
+          AND digest = true
+          AND attempts < ${OUTBOX_MAX_ATTEMPTS}
+          AND ("claimedUntil" IS NULL OR "claimedUntil" < ${utcTimestamp(now)})
+        FOR UPDATE SKIP LOCKED
+      )
+      RETURNING id`;
+    if (claimed.length === 0) return [];
+    return tx.notificationOutbox.findMany({
+      where: { id: { in: claimed.map((row) => row.id) } },
       orderBy: { createdAt: 'asc' },
-    }),
-  );
+    });
+  });
   if (rows.length === 0) return { sent: 0 };
 
   const byRecipient = new Map<string, typeof rows>();
@@ -258,13 +273,13 @@ export async function runDigestJob(
     if (delivered.length > 0) {
       await tx.notificationOutbox.updateMany({
         where: { id: { in: delivered } },
-        data: { sentAt: now },
+        data: { sentAt: now, claimedUntil: null },
       });
     }
     for (const failure of failures) {
       await tx.notificationOutbox.update({
         where: { id: failure.id },
-        data: { attempts: { increment: 1 }, lastError: failure.error },
+        data: { attempts: { increment: 1 }, lastError: failure.error, claimedUntil: null },
       });
     }
   });

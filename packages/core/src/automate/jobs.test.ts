@@ -128,6 +128,75 @@ describe('runDigestJob', () => {
     const row = await withTenant(tenantId, (tx) => tx.notificationOutbox.findFirstOrThrow());
     expect(row.sentAt).toBeNull();
   });
+
+  async function digestRow(to: string, over: Record<string, unknown> = {}) {
+    return withTenant(tenantId, (tx) =>
+      tx.notificationOutbox.create({
+        data: {
+          tenantId,
+          template: 'automate-stage-opened',
+          to,
+          vars: { displayName: 'Jan', productName: 'Statistics licence' },
+          digest: true,
+          ...over,
+        },
+      }),
+    );
+  }
+
+  it('sends each digest once when two passes overlap', async () => {
+    // A retry after the queue's expiry runs beside the first handler, which
+    // pg-boss does not stop. The second pass starts while the first is
+    // still sending.
+    await digestRow('jan@acme.test');
+    await digestRow('bo@acme.test');
+    const sent: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let started!: () => void;
+    const inFlight = new Promise<void>((resolve) => { started = resolve; });
+    const slow = {
+      send: async (message: { to: string }) => {
+        sent.push(message.to);
+        if (sent.length === 1) { started(); await gate; }
+      },
+    };
+
+    const first = runDigestJob(slow, { tenantId }, { now: NOW });
+    await inFlight;
+    const second = await runDigestJob(slow, { tenantId }, { now: NOW });
+    release();
+
+    expect(second).toEqual({ sent: 0 });
+    expect(await first).toEqual({ sent: 2 });
+    expect(sent.sort()).toEqual(['bo@acme.test', 'jan@acme.test']);
+    const rows = await withTenant(tenantId, (tx) => tx.notificationOutbox.findMany());
+    expect(rows.every((row) => row.sentAt !== null && row.claimedUntil === null)).toBe(true);
+  });
+
+  it('sends rows whose claim ran out, and skips rows still claimed', async () => {
+    // A pass that died holds its rows only until the lease ends.
+    await digestRow('jan@acme.test', { claimedUntil: new Date(NOW.getTime() - 1000) });
+    await digestRow('bo@acme.test', { claimedUntil: new Date(NOW.getTime() + 60_000) });
+    const mail = memoryTransport();
+    expect(await runDigestJob(mail, { tenantId }, { now: NOW })).toEqual({ sent: 1 });
+    expect(mail.sent.map((m) => m.to)).toEqual(['jan@acme.test']);
+  });
+
+  it('records a failed digest and releases its claim', async () => {
+    await digestRow('jan@acme.test');
+    const failing = {
+      send: async () => {
+        throw new Error('connection refused');
+      },
+    };
+    expect(await runDigestJob(failing, { tenantId }, { now: NOW })).toEqual({ sent: 0 });
+    const row = await withTenant(tenantId, (tx) => tx.notificationOutbox.findFirstOrThrow());
+    expect(row.attempts).toBe(1);
+    expect(row.lastError).toContain('connection refused');
+    expect(row.sentAt).toBeNull();
+    expect(row.claimedUntil).toBeNull();
+  });
 });
 
 describe('applyAutomateSchedules', () => {
