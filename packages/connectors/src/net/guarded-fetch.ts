@@ -1,14 +1,24 @@
 import { lookup } from 'node:dns/promises';
 import { request as httpRequest, type IncomingHttpHeaders } from 'node:http';
 import { request as httpsRequest } from 'node:https';
-import { classifyAddress, shownUrl } from './outbound.js';
+import {
+  classifyAddress,
+  deadlineFor,
+  DEFAULT_MAX_BYTES,
+  DEFAULT_TIMEOUT_MS,
+  privateAddressRefusal,
+  shownUrl,
+} from './outbound.js';
 import { traceFetch } from '../observability/tracing.js';
 
 export interface GuardedFetchOptions {
   /** Lifts the private-address refusal. From `OUTBOUND_ALLOW_PRIVATE`. */
   allowPrivateAddresses?: boolean | undefined;
   maxBytes?: number | undefined;
+  /** How long the socket may sit idle. */
   timeoutMs?: number | undefined;
+  /** How long the whole request may take. Default: three times `timeoutMs`. */
+  deadlineMs?: number | undefined;
 }
 
 /**
@@ -24,8 +34,6 @@ export type GuardedFetch = (
   init?: RequestInit | undefined,
 ) => Promise<Response>;
 
-const DEFAULT_MAX_BYTES = 1_048_576;
-const DEFAULT_TIMEOUT_MS = 10_000;
 
 /** Statuses the `Response` constructor refuses to attach a body to. */
 const NULL_BODY_STATUS = new Set([204, 205, 304]);
@@ -83,6 +91,7 @@ const HOP_BY_HOP = new Set([
 export function guardedFetch(options: GuardedFetchOptions = {}): GuardedFetch {
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const deadlineMs = deadlineFor(options);
 
   // A CLIENT span per request when tracing is on (method, host and status
   // only -- see `traceFetch`); a direct call when it is off.
@@ -90,6 +99,7 @@ export function guardedFetch(options: GuardedFetchOptions = {}): GuardedFetch {
     // Normalising through `Request` means a string body, a `URLSearchParams`,
     // a `Uint8Array` and a stream all arrive here as bytes, and header casing
     // is settled once.
+    const started = Date.now();
     const request = new Request(String(input), init as RequestInit);
     const url = new URL(request.url);
     // Never `url.href` in a message: a target that takes its credential in
@@ -108,12 +118,7 @@ export function guardedFetch(options: GuardedFetchOptions = {}): GuardedFetch {
     }
     if (!options.allowPrivateAddresses) {
       for (const entry of resolved) {
-        if (classifyAddress(entry.address) === 'blocked') {
-          throw new Error(
-            `${url.hostname} resolves to ${entry.address}, which is inside this deployment's own network. ` +
-              'Set OUTBOUND_ALLOW_PRIVATE=true to allow it.',
-          );
-        }
+        if (classifyAddress(entry.address) === 'blocked') throw privateAddressRefusal(url.hostname);
       }
     }
 
@@ -178,6 +183,7 @@ export function guardedFetch(options: GuardedFetchOptions = {}): GuardedFetch {
             chunks.push(chunk);
           });
           res.on('end', () => {
+            clearTimeout(deadline);
             const payload = Buffer.concat(chunks);
             resolve(
               new Response(NULL_BODY_STATUS.has(status) ? null : payload, {
@@ -201,9 +207,13 @@ export function guardedFetch(options: GuardedFetchOptions = {}): GuardedFetch {
         request.signal.addEventListener('abort', abort, { once: true });
       }
 
-      req.on('timeout', () => {
-        req.destroy(new Error(`${shown} did not answer in time`));
-      });
+      // Two clocks: the socket's idle timeout, and a deadline for the whole
+      // request, which a server sending one byte at a time cannot outrun.
+      const late = () =>
+        req.destroy(Object.assign(new Error(`${shown} did not answer in time`), { code: 'ETIMEDOUT' }));
+      const deadline = setTimeout(late, Math.max(0, deadlineMs - (Date.now() - started)));
+      req.on('close', () => clearTimeout(deadline));
+      req.on('timeout', late);
       req.on('error', reject);
       req.end(body);
     });

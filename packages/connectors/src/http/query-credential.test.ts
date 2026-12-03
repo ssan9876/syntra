@@ -52,7 +52,7 @@ describe('a query-string credential', () => {
   it('is not in the error of a read that timed out', async () => {
     const config = await silentTarget();
     const failure = await (async () => {
-      for await (const record of httpTargetConnector.read(config)) void record;
+      for await (const record of httpTargetConnector.read(config as never)) void record;
     })().catch((cause: unknown) => cause);
     expect(failure).toBeInstanceOf(Error);
     expect((failure as Error).message).toMatch(/did not answer in time/);
