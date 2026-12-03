@@ -18,10 +18,12 @@ permissions:
   contents: read
 
 concurrency:
-  # A second push to the same branch cancels the first: a 30-minute suite that
+  # A second push to a pull request cancels the first: a 30-minute suite that
   # queues behind two superseded runs is a suite people stop waiting for.
+  # Pushes to main and release gates are never cancelled; each main commit
+  # keeps its own result, and release.yml's prior-ci looks for exactly that.
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   # Test-only, and generated rather than stored: nothing here protects anything.
