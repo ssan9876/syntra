@@ -8,6 +8,9 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Changed
+- Helm chart: `values.schema.json` checks values on `helm install`, `upgrade`, `template` and `lint`. A misspelled or unknown key (`api.replica`), a wrong type or an unknown `mail.transport` now fails with the key's path instead of being ignored.
+
 ## [1.25.0] - 2026-10-10
 
 ### Added
