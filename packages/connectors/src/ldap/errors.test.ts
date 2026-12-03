@@ -14,7 +14,7 @@ import {
   UnwillingToPerformError,
 } from 'ldapts';
 import { describe, expect, it } from 'vitest';
-import { classifyLdapError } from '../ad/connector.js';
+import { classifyLdapError, isAlreadyInRequestedState } from '../ad/connector.js';
 import { ldapFault } from './errors.js';
 import { classifyWritebackError } from './writeback.js';
 
@@ -62,6 +62,12 @@ describe('the two mappers', () => {
     // `attributeorvalueexists` matched no ldapts class name, so a real
     // TypeOrValueExistsError used to be a permanent `rejected`.
     expect(classifyLdapError(new TypeOrValueExistsError())).toBe('conflict');
+  });
+
+  it('reads a grant or revoke already in place from the class, whatever the server wrote', () => {
+    expect(isAlreadyInRequestedState('grant_entitlement', new TypeOrValueExistsError('00002083: AtrErr: DSID-03151818'))).toBe(true);
+    expect(isAlreadyInRequestedState('revoke_entitlement', new NoSuchAttributeError('00002080: AtrErr: DSID-03151F8A'))).toBe(true);
+    expect(isAlreadyInRequestedState('grant_entitlement', new NoSuchAttributeError('x'))).toBe(false);
   });
 
   it('maps the target failures', () => {

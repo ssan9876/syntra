@@ -854,10 +854,11 @@ export function isAlreadyInRequestedState(
   const name = cause instanceof Error ? cause.name : '';
   const message = cause instanceof Error ? cause.message : String(cause);
   const text = `${name} ${message}`.toLowerCase();
+  const fault = ldapFault(cause);
   if (op === 'grant_entitlement') {
-    return text.includes('attributeorvalueexists') || text.includes('already exists');
+    return fault === 'exists' || text.includes('attributeorvalueexists') || text.includes('already exists');
   }
-  return text.includes('nosuchattribute') || text.includes('no such attribute');
+  return fault === 'no_such_attribute' || text.includes('nosuchattribute') || text.includes('no such attribute');
 }
 
 /** Every member DN of a group, walking range windows when AD truncates. */
