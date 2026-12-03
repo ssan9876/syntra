@@ -17,10 +17,91 @@ import { missingFrom, trackIntents, type ScheduleRef } from './reconcile.js';
 
 export type JobHandler<T> = (data: T) => Promise<void>;
 
+/**
+ * How one queue's jobs are run. Declared where the handler is registered,
+ * because the handler is what knows how long it takes and what it may run
+ * beside.
+ */
+export interface QueuePolicy<T = unknown> {
+  /**
+   * Seconds one attempt may stay active before pg-boss fails it and retries.
+   * The original handler is not stopped when that happens, so this must be
+   * longer than the slowest real run. pg-boss caps it at 24 hours.
+   */
+  expireInSeconds?: number;
+  /**
+   * Seconds without a heartbeat after which pg-boss treats the worker as gone
+   * and retries the job. The worker refreshes it every half interval while
+   * the handler runs, so a crashed process is noticed in minutes rather than
+   * at `expireInSeconds`.
+   */
+  heartbeatSeconds?: number;
+  /** Jobs of this queue one process runs at once. */
+  localConcurrency?: number;
+  /**
+   * Jobs with the same key never run at the same time, across every process
+   * (pg-boss `groupConcurrency: 1`). `null` turns grouping off. The default
+   * is the payload's `tenantId`.
+   */
+  groupBy?: ((data: T) => string | null) | null;
+}
+
+/** The payload's tenant, the default group. */
+export function tenantGroup(data: unknown): string | null {
+  const tenantId = (data as { tenantId?: unknown } | null)?.tenantId;
+  return typeof tenantId === 'string' && tenantId.length > 0 ? tenantId : null;
+}
+
+/** pg-boss's own default, kept for short sweeps. */
+export const DEFAULT_EXPIRE_SECONDS = 15 * 60;
+
+/**
+ * A directory read, an HR import or a provisioning preview and apply. Six
+ * hours is `STALE_RUN_MS`, after which the run row is treated as wreckage
+ * anyway; the heartbeat catches a dead worker long before that.
+ */
+export const LONG_RUNNING_QUEUE = {
+  expireInSeconds: 6 * 60 * 60,
+  heartbeatSeconds: 5 * 60,
+  localConcurrency: 4,
+} as const satisfies QueuePolicy;
+
+/**
+ * Mail, webhook, logout and SIEM senders. Network-bound, so one tenant's slow
+ * endpoint must not hold up every other tenant's deliveries; still one job
+ * per tenant at a time through the default tenant group.
+ */
+export const DELIVERY_QUEUE = {
+  localConcurrency: 4,
+} as const satisfies QueuePolicy;
+
+/** Group key for work scoped to one source or target of one tenant. */
+export function scopeGroup(tenantId: string, scopeId: string): string {
+  return `${tenantId}/${scopeId}`;
+}
+
+interface ResolvedPolicy {
+  expireInSeconds: number;
+  heartbeatSeconds: number | null;
+  localConcurrency: number;
+  groupBy: ((data: unknown) => string | null) | null;
+}
+
+export function resolveQueuePolicy<T>(policy: QueuePolicy<T> = {}): ResolvedPolicy {
+  return {
+    expireInSeconds: policy.expireInSeconds ?? DEFAULT_EXPIRE_SECONDS,
+    heartbeatSeconds: policy.heartbeatSeconds ?? null,
+    localConcurrency: policy.localConcurrency ?? 1,
+    groupBy: policy.groupBy === undefined
+      ? tenantGroup
+      : (policy.groupBy as ((data: unknown) => string | null) | null),
+  };
+}
+
 export interface Scheduler {
   start(): Promise<void>;
   stop(): Promise<void>;
-  register<T>(name: string, handler: JobHandler<T>): void;
+  register<T>(name: string, handler: JobHandler<T>, policy?: QueuePolicy<T>): void;
   enqueue<T>(name: string, data: T, options?: { startAfterSeconds?: number }): Promise<string | null>;
   /**
    * `key` distinguishes several schedules on one queue, and is not optional
@@ -134,8 +215,11 @@ function logJobFailure(name: string, job: { id: string; data: unknown; retryCoun
 
 /**
  * A thin wrapper over pg-boss, which keeps the queue in the same PostgreSQL
- * instance as everything else — no Redis, and a job enqueued in a transaction
- * commits or rolls back with it.
+ * instance as everything else — no Redis.
+ *
+ * `enqueue` sends on pg-boss's own pool, NOT on the caller's transaction: a
+ * job enqueued inside `withTenant` is committed at once and survives that
+ * transaction rolling back. Enqueue after the row it names has committed.
  *
  * Jobs carry their tenant in the payload. A background job has no request and
  * therefore no bound tenant, so a handler opens its own withTenant using what
@@ -150,35 +234,55 @@ export function createScheduler(
   // pg-boss emits these for transient polling failures and keeps retrying.
   boss.on('error', onError);
 
-  const handlers = new Map<string, JobHandler<unknown>>();
+  const handlers = new Map<string, { handler: JobHandler<unknown>; policy: ResolvedPolicy }>();
   // What this process has asked to be scheduled, so startup can check.
   const intents = trackIntents();
   let started = false;
 
-  const assertRegistered = (name: string) => {
-    if (!handlers.has(name)) {
+  const registered = (name: string) => {
+    const entry = handlers.get(name);
+    if (!entry) {
       throw new Error(`no handler registered for job: ${name}`);
     }
+    return entry;
+  };
+
+  /** pg-boss's `group` option for one payload, or nothing. */
+  const groupFor = (name: string, data: unknown): { group?: { id: string } } => {
+    const id = registered(name).policy.groupBy?.(data) ?? null;
+    return id === null ? {} : { group: { id } };
   };
 
   return {
-    register<T>(name: string, handler: JobHandler<T>) {
-      handlers.set(name, handler as JobHandler<unknown>);
+    register<T>(name: string, handler: JobHandler<T>, policy?: QueuePolicy<T>) {
+      handlers.set(name, { handler: handler as JobHandler<unknown>, policy: resolveQueuePolicy(policy) });
     },
 
     async start() {
       if (started) return;
       await boss.start();
 
-      for (const [name, handler] of handlers) {
-        // Retry policy belongs to the queue in pg-boss 12, not to the
-        // client, so it is declared where the queue is created.
-        await boss.createQueue(name, {
-          name,
+      for (const [name, { handler, policy }] of handlers) {
+        // Retry and expiry belong to the queue in pg-boss 12, not to the
+        // client, so they are declared where the queue is created.
+        const queueOptions = {
           retryLimit: 3,
           retryBackoff: true,
+          expireInSeconds: policy.expireInSeconds,
+        };
+        await boss.createQueue(name, {
+          name,
+          ...queueOptions,
+          ...(policy.heartbeatSeconds === null ? {} : { heartbeatSeconds: policy.heartbeatSeconds }),
         } as Parameters<typeof boss.createQueue>[1]);
-        await boss.work(name, async (jobs) => {
+        // createQueue does nothing for a queue that exists, so an upgraded
+        // installation would keep the options it was first created with.
+        await boss.updateQueue(name, { ...queueOptions, heartbeatSeconds: policy.heartbeatSeconds });
+        const workOptions = {
+          localConcurrency: policy.localConcurrency,
+          ...(policy.groupBy === null ? {} : { groupConcurrency: 1 }),
+        };
+        await boss.work(name, workOptions, async (jobs) => {
           for (const job of jobs) {
             // A throw is what tells pg-boss to retry. Never swallow it --
             // with one exception. A job for a tenant that has since been
@@ -207,26 +311,25 @@ export function createScheduler(
     },
 
     async enqueue<T>(name: string, data: T, options?: { startAfterSeconds?: number }) {
-      assertRegistered(name);
-      return boss.send(
-        name,
-        withJobTrace(data) as object,
-        options?.startAfterSeconds === undefined ? {} : { startAfter: options.startAfterSeconds },
-      );
+      const group = groupFor(name, data);
+      return boss.send(name, withJobTrace(data) as object, {
+        ...group,
+        ...(options?.startAfterSeconds === undefined ? {} : { startAfter: options.startAfterSeconds }),
+      });
     },
 
     async schedule(name: string, cron: string, data: unknown = {}, key = '') {
-      assertRegistered(name);
+      const group = groupFor(name, data);
       // Recorded BEFORE the attempt. A call that throws is precisely the one
       // worth reporting, so recording it after a successful return would
       // blind the reconciliation to every failure it exists to catch.
       intents.scheduled(name, key);
-      await boss.schedule(name, cron, data as object, { key });
+      await boss.schedule(name, cron, data as object, { key, ...group });
     },
 
     async unschedule(name: string, key = '') {
       intents.unscheduled(name, key);
-      // Deliberately not gated on `assertRegistered`: removing a schedule has
+      // Deliberately not gated on `registered`: removing a schedule has
       // to work for a queue this process never registered a handler for, or a
       // source deleted before the handler is wired up keeps firing forever.
       await boss.unschedule(name, key);

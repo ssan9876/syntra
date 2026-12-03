@@ -147,6 +147,6 @@ done
 [ "$steady" -ge 5 ] || die "api did not come back healthy"
 api_started_after="$(docker inspect -f '{{.State.StartedAt}}' "$(compose ps -q api)")"
 [ "$api_started_after" != "$api_started_before" ] || die "the api did not restart after the restore"
-compose logs api 2>/dev/null | grep -q "background work held: restored from $name" || die "the api did not report the hold"
+grep -q "background work held: restored from $name" < <(compose logs api 2>/dev/null) || die "the api did not report the hold"
 
 log "restore drill passed"

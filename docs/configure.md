@@ -294,7 +294,11 @@ ever runs on, including the one somebody puts on a network "just to have a look"
 ### Updating from the console
 
 `RELEASE_REPO`, `RELEASE_TOKEN`, `RELEASE_ROOT` (default `/opt/syntra`) and
-`PG_CONTAINER` configure the in-console updater. `PG_CONTAINER` names the
+`PG_CONTAINER` configure the in-console updater. `RELEASE_REPO` turns it on;
+`RELEASE_TOKEN` is needed only when that repository is private.
+`SYNTRA_UPDATE_CHECKSUM_ONLY=1` lets `syntra-update` install a release
+without checking its provenance (see
+[Verifying a release](operate.md#verifying-a-release)). `PG_CONTAINER` names the
 PostgreSQL container the pre-migration dump is taken through; `syntra-update`
 falls back to `infra-postgres-1`, and `syntra-backup` refuses to run without
 it. With `ops/postgres/docker-compose.yml` it is `syntra-postgres` unless that

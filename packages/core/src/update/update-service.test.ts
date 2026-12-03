@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as child from 'node:child_process';
@@ -108,6 +108,22 @@ describe('fetchLatestRelease', () => {
     expect(headers['user-agent']).toBeTruthy();
   });
 
+  it('sends no Authorization header without a token', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(release()));
+    const result = await fetchLatestRelease(null, 'acme/syntra', fetchImpl as never);
+
+    expect(result.ok).toBe(true);
+    const headers = (fetchImpl.mock.calls[0]![1] as RequestInit).headers as Record<string, string>;
+    expect(headers).not.toHaveProperty('authorization');
+    expect(headers['user-agent']).toBeTruthy();
+  });
+
+  it('names RELEASE_TOKEN when a tokenless lookup finds nothing (404)', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse({}, false, 404));
+    const result = await fetchLatestRelease(null, 'acme/syntra', fetchImpl as never);
+    expect(!result.ok && result.reason).toMatch(/private and RELEASE_TOKEN is not set/);
+  });
+
   it('strips the v from the tag', async () => {
     const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(release({ tag_name: 'v2.0.0' })));
     const result = await fetchLatestRelease('t', 'r', fetchImpl as never);
@@ -183,26 +199,52 @@ describe('checkForUpdate', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it('says so when no token is configured', async () => {
-    // On a RELEASE install. In this checkout `buildInfo()` reports `dev`, and
-    // the working-tree refusal above wins before the token is ever looked at —
-    // so the release case has to be arranged, not assumed.
-    const spy = vi.spyOn(version, 'buildInfo').mockReturnValue({
+  // On a RELEASE install. In this checkout `buildInfo()` reports `dev`, and
+  // the working-tree refusal above wins before anything else is looked at —
+  // so the release case has to be arranged, not assumed.
+  const asRelease = () =>
+    vi.spyOn(version, 'buildInfo').mockReturnValue({
       version: '1.4.0',
       isRelease: true,
       commit: null,
       released: null,
       migrations: [],
     });
+
+  it('checks a public repository with no token', async () => {
+    resetUpdateCache();
+    const spy = asRelease();
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(release()));
     try {
       const result = await checkForUpdate({
-        repo: 'r',
+        repo: 'acme/syntra',
         token: null,
         root: '/opt/syntra',
         readyUrl: 'http://127.0.0.1:3000/health/ready',
+        fetchImpl: fetchImpl as never,
+      });
+      expect(result.updatable).toBe(true);
+      expect(result.latest?.version).toBe('1.5.0');
+      expect(result.updateAvailable).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('says so when no repository is configured', async () => {
+    const spy = asRelease();
+    const fetchImpl = vi.fn();
+    try {
+      const result = await checkForUpdate({
+        repo: '',
+        token: null,
+        root: '/opt/syntra',
+        readyUrl: 'http://127.0.0.1:3000/health/ready',
+        fetchImpl: fetchImpl as never,
       });
       expect(result.updatable).toBe(false);
-      expect(result.reason).toContain('token');
+      expect(result.reason).toBe('No release repository is configured. Set RELEASE_REPO.');
+      expect(fetchImpl).not.toHaveBeenCalled();
     } finally {
       spy.mockRestore();
     }
@@ -409,6 +451,24 @@ describe('launchUpdater', () => {
 
     const args = spawn.mock.calls[0]![1] as string[];
     expect(args).toContain('--setenv=SYNTRA_READY_URL=http://127.0.0.1:8443/health/ready');
+    expect(args).toContain('--setenv=SYNTRA_RELEASE_TOKEN=tok');
+  });
+
+  it('starts the updater with no token for a public repository', () => {
+    const spawn = vi.spyOn(child, 'spawn').mockReturnValue({
+      unref: () => {},
+      on: () => {},
+    } as never);
+
+    const launched = launchUpdater(
+      { repo: 'acme/syntra', token: null, root: '/opt/syntra', readyUrl: 'http://127.0.0.1:3000/health/ready' },
+      '1.5.0',
+    );
+
+    expect(launched).toEqual({ ok: true });
+    const args = spawn.mock.calls.at(-1)![1] as string[];
+    expect(args.some((arg) => arg.startsWith('--setenv=SYNTRA_RELEASE_TOKEN'))).toBe(false);
+    expect(args).toContain('--setenv=SYNTRA_RELEASE_REPO=acme/syntra');
   });
 
   /**
@@ -442,5 +502,36 @@ describe('launchUpdater', () => {
     expect(progress?.step).toBe('failed');
     expect(progress?.running).toBe(false);
     expect(progress?.detail).toContain('systemd-run');
+  });
+
+  it('writes a request instead when the install runs as the syntra user', () => {
+    const root = mkdtempSync(join(tmpdir(), 'syntra-request-'));
+    mkdirSync(join(root, 'var', 'request'), { recursive: true });
+    const spawn = vi.spyOn(child, 'spawn');
+    spawn.mockClear();
+
+    const launched = launchUpdater(
+      { repo: 'a/b', token: 'secret', root, readyUrl: 'http://127.0.0.1:3000/health/ready' },
+      '--rollback',
+    );
+
+    expect(launched).toEqual({ ok: true });
+    expect(spawn).not.toHaveBeenCalled();
+    const request = readFileSync(join(root, 'var', 'request', 'update'), 'utf8');
+    expect(request).toBe('--rollback\n');
+    expect(request).not.toContain('secret');
+  });
+
+  it('says so when the request cannot be written', () => {
+    const root = mkdtempSync(join(tmpdir(), 'syntra-request-'));
+    mkdirSync(join(root, 'var', 'request', 'update'), { recursive: true });
+
+    const launched = launchUpdater(
+      { repo: 'a/b', token: null, root, readyUrl: 'http://127.0.0.1:3000/health/ready' },
+      '1.5.0',
+    );
+
+    expect(launched.ok).toBe(false);
+    expect(launched.ok ? '' : launched.reason).toContain('var/request');
   });
 });

@@ -5,7 +5,7 @@ import { auditSearchSql, type AuditEventRow, type AuditSearchFilters } from '../
 import { governAccessCsv } from '../govern/export-service.js';
 import { governReadScope, holdsGovernPermission, type GovernScope } from '../govern/scope.js';
 import { enqueueForRow } from '../jobs/enqueue-for-row.js';
-import type { Scheduler } from '../jobs/scheduler.js';
+import { LONG_RUNNING_QUEUE, type Scheduler } from '../jobs/scheduler.js';
 import { writeSubjectBundle, type BundleParams } from '../privacy/bundle.js';
 import { PERMISSIONS, type Permission } from '../rbac/permissions.js';
 import { hasPermission } from '../rbac/rbac-service.js';
@@ -948,8 +948,15 @@ export interface ExportSweepPayload {
 }
 
 export function registerExportJobs(scheduler: Scheduler, provider: MasterKeyProvider): void {
+  // Not grouped: each export claims its own row, so one tenant's large
+  // export does not hold up its next one.
   scheduler.register<ExportJobPayload>(EXPORT_JOB, async ({ tenantId, exportId }) => {
     await runExportJob(tenantId, exportId, provider);
+  }, {
+    expireInSeconds: 2 * 60 * 60,
+    heartbeatSeconds: LONG_RUNNING_QUEUE.heartbeatSeconds,
+    localConcurrency: 2,
+    groupBy: null,
   });
   scheduler.register<ExportSweepPayload>(EXPORT_SWEEP_JOB, async ({ tenantId }) => {
     await sweepExports(tenantId);

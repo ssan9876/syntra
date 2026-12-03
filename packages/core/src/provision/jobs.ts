@@ -3,7 +3,7 @@ import type { TargetConnector } from '@syntra/connectors';
 import { oplog } from '@syntra/connectors';
 import { recordEvent } from '../audit/audit-service.js';
 import type { Transport } from '../notify/notification-service.js';
-import type { Scheduler } from '../jobs/scheduler.js';
+import { LONG_RUNNING_QUEUE, scopeGroup, type Scheduler } from '../jobs/scheduler.js';
 import type { MasterKeyProvider } from '../vault/master-key.js';
 import { applyProvisionRun } from './apply.js';
 import { ExternalWritesPausedError } from './target-write-stop.js';
@@ -531,14 +531,21 @@ export function registerProvisionJobs(
   transport: Transport,
   seams: Omit<RunProvisionJobOptions, 'transport'> = {},
 ): void {
+  // Not grouped: each receipt claims its own row, and the tenant's
+  // `maxConcurrentTargetOperations` cap is what limits them.
   scheduler.register<PersonProvisionPayload>(PERSON_PROVISION_JOB, payload =>
     runPersonProvision(scheduler, provider, payload, {
       transport,
       ...(seams.publicUrl === undefined ? {} : { publicUrl: seams.publicUrl }),
       ...(seams.connector ? { connector: seams.connector } : {}),
     }),
-  );
+  { ...LONG_RUNNING_QUEUE, groupBy: null });
+  // One job per target at a time. A second delivery while the first is still
+  // previewing would otherwise find its run and record a skip.
   scheduler.register<ProvisionJobPayload>(PROVISION_JOB, (payload) =>
     runProvisionJob(scheduler, provider, payload, { ...seams, transport }),
-  );
+  {
+    ...LONG_RUNNING_QUEUE,
+    groupBy: (payload) => scopeGroup(payload.tenantId, payload.targetSystemId),
+  });
 }

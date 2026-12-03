@@ -8,7 +8,8 @@
 #   bash syntra-lxc.sh --domain idm.example.com --email you@example.com
 #
 # It creates an unprivileged Debian 13 container, installs Docker from
-# Docker's own apt repository, unpacks a release tarball (checksum verified)
+# Docker's own apt repository, unpacks a release tarball (checksum and
+# Sigstore provenance verified, with the GitHub CLI inside the container)
 # into /opt/syntra and runs scripts/quickstart.sh there. The result is the
 # ordinary Compose install from docs/install.md, so everything in that
 # document and in docs/operate.md applies to it unchanged.
@@ -52,6 +53,7 @@ VERSION=${SYNTRA_VERSION:-}
 ORG=${SYNTRA_ORG:-}
 TLS=${SYNTRA_TLS:-proxy}
 ALLOW_FROM=${SYNTRA_ALLOW_FROM:-}
+case "${SYNTRA_UPDATE_CHECKSUM_ONLY:-}" in 1|true|yes) CHECKSUM_ONLY=1 ;; *) CHECKSUM_ONLY=0 ;; esac
 YES=0
 
 usage() {
@@ -73,6 +75,9 @@ Syntra
   --org NAME           Create the organization and first administrator now,
                        with a generated password printed once. Without it,
                        open the first-run link the script prints.
+  --checksum-only      Install without checking the release's provenance
+                       attestation (no GitHub CLI in the container). Same as
+                       SYNTRA_UPDATE_CHECKSUM_ONLY=1.
 
 Container
   --ctid N             Container ID. Default: the next free ID.
@@ -110,6 +115,7 @@ while [ $# -gt 0 ]; do
     --version)          need_value "$1" $#; VERSION=$2; shift 2 ;;
     --smtp-url)         need_value "$1" $#; SMTP_URL=$2; shift 2 ;;
     --org)              need_value "$1" $#; ORG=$2; shift 2 ;;
+    --checksum-only)    CHECKSUM_ONLY=1; shift ;;
     --ctid)             need_value "$1" $#; CTID=$2; shift 2 ;;
     --hostname)         need_value "$1" $#; CT_HOSTNAME=$2; shift 2 ;;
     --cores)            need_value "$1" $#; CORES=$2; shift 2 ;;
@@ -152,10 +158,10 @@ ask() {
 
 DOMAIN=$(printf '%s' "$DOMAIN" | tr '[:upper:]' '[:lower:]')
 [ -n "$DOMAIN" ] || die "--domain is required, e.g. --domain idm.example.com."
-printf '%s' "$DOMAIN" | grep -Eq '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$' \
+grep -Eq '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$' <<<"$DOMAIN" \
   || die "Domain \"$DOMAIN\" is not a hostname. Use a name like idm.example.com, without scheme or port."
 [ -n "$EMAIL" ] || die "--email is required."
-printf '%s' "$EMAIL" | grep -Eq '^[^@[:space:]]+@[^@[:space:]]+$' || die "Email \"$EMAIL\" is not an email address."
+grep -Eq '^[^@[:space:]]+@[^@[:space:]]+$' <<<"$EMAIL" || die "Email \"$EMAIL\" is not an email address."
 
 case "$TLS" in
   proxy|caddy) ;;
@@ -165,18 +171,18 @@ if [ -n "$ALLOW_FROM" ]; then
   [ "$TLS" = proxy ] || die "--allow-from applies to --tls proxy only."
   ALLOW_FROM=$(printf '%s' "$ALLOW_FROM" | tr ',' ' ')
   for c in $ALLOW_FROM; do
-    printf '%s' "$c" | grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}(/[0-9]{1,2})?$' \
+    grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}(/[0-9]{1,2})?$' <<<"$c" \
       || die "--allow-from entry \"$c\" is not an IPv4 address or CIDR."
   done
 fi
 
 for pair in "cores:$CORES" "memory:$MEMORY" "disk:$DISK" "swap:$SWAP"; do
-  printf '%s' "${pair#*:}" | grep -Eq '^[0-9]+$' || die "--${pair%%:*} must be a whole number, not \"${pair#*:}\"."
+  grep -Eq '^[0-9]+$' <<<"${pair#*:}" || die "--${pair%%:*} must be a whole number, not \"${pair#*:}\"."
 done
-[ -z "$VLAN" ] || printf '%s' "$VLAN" | grep -Eq '^[0-9]+$' || die "--vlan must be a number."
+[ -z "$VLAN" ] || grep -Eq '^[0-9]+$' <<<"$VLAN" || die "--vlan must be a number."
 
 if [ "$IP" != dhcp ]; then
-  printf '%s' "$IP" | grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2}$' \
+  grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2}$' <<<"$IP" \
     || die "--ip must be dhcp or an address with prefix, e.g. 192.168.1.50/24."
   [ -n "$GATEWAY" ] || die "--gateway is required with a static --ip."
 fi
@@ -202,7 +208,7 @@ ip link show "$BRIDGE" >/dev/null 2>&1 || die "Bridge $BRIDGE does not exist on 
 if [ -z "$CTID" ]; then
   CTID=$(pvesh get /cluster/nextid)
 else
-  printf '%s' "$CTID" | grep -Eq '^[0-9]+$' || die "--ctid must be a number."
+  grep -Eq '^[0-9]+$' <<<"$CTID" || die "--ctid must be a number."
   pvesh get /cluster/nextid --vmid "$CTID" >/dev/null 2>&1 || die "ID $CTID is already in use. Pick another with --ctid."
 fi
 
@@ -215,7 +221,7 @@ if [ -z "$VERSION" ]; then
   [ -n "$VERSION" ] || die "Latest release of $REPO could not be read from GitHub. Pass --version X.Y.Z."
 fi
 VERSION=${VERSION#v}
-printf '%s' "$VERSION" | grep -Eq '^[0-9]+(\.[0-9]+)*(-[0-9A-Za-z.]+)?$' \
+grep -Eq '^[0-9]+(\.[0-9]+)*(-[0-9A-Za-z.]+)?$' <<<"$VERSION" \
   || die "Version \"$VERSION\" is not a release number, e.g. 1.25.0."
 
 # --- confirm ------------------------------------------------------------------
@@ -334,7 +340,7 @@ step "Waiting for the network" wait_for_network
 in_ct() { pct exec "$CTID" -- bash -s -- "$@"; }
 
 install_docker() {
-  in_ct <<'EOF'
+  in_ct "$CHECKSUM_ONLY" <<'EOF'
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
@@ -349,14 +355,163 @@ chmod a+r /etc/apt/keyrings/docker.asc
 . /etc/os-release
 echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian $VERSION_CODENAME stable" \
   > /etc/apt/sources.list.d/docker.list
+if [ "$1" != 1 ]; then
+  # GitHub CLI from GitHub's own apt repository: Debian's is older than the
+  # 2.102.0 syntra-ct-update needs to check a release's provenance.
+  curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /etc/apt/keyrings/githubcli-archive-keyring.gpg
+  chmod a+r /etc/apt/keyrings/githubcli-archive-keyring.gpg
+  echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
+    > /etc/apt/sources.list.d/github-cli.list
+fi
 apt-get update -q
 apt-get install -y -q docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+[ "$1" = 1 ] || apt-get install -y -q gh jq
 systemctl enable --now docker
 docker info >/dev/null
 docker compose version
 EOF
 }
 step "Installing Docker" install_docker
+
+# Installed before the release is unpacked: its --verify is what checks the
+# release's provenance on the first install too.
+install_updater() {
+  in_ct <<'EOF'
+set -euo pipefail
+cat > /usr/local/sbin/syntra-ct-update <<'SH'
+#!/usr/bin/env bash
+# Update the Syntra Compose install in /opt/syntra to another release.
+#
+#   syntra-ct-update            # the latest release
+#   syntra-ct-update 1.26.0     # a given release
+#   syntra-ct-update --check    # installed and latest versions
+#   syntra-ct-update --verify <tarball> <version>
+#                               # check a release's provenance, change nothing
+#
+# Dumps the database first, keeps the previous files in /opt/syntra.prev-<v>,
+# and keeps .env and docker-compose.override.yml across the update.
+#
+# A release is installed only when its Sigstore attestation names this
+# repository, its release workflow and the release's tag (gh attestation
+# verify, gh 2.102.0 or later). SYNTRA_UPDATE_CHECKSUM_ONLY=1 skips that check
+# and relies on the .sha256 from the same release alone.
+set -euo pipefail
+REPO=ssan9876/syntra
+DIR=/opt/syntra
+DUMPS=/opt/syntra-dumps
+GH_MIN=2.102.0
+die() { echo "syntra-ct-update: $*" >&2; exit 1; }
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+# Fails closed: no gh, an old gh, no attestation or a mismatch all stop here.
+verify_provenance() {
+  local tarball=$1 version=$2 ghv digest work
+  case "${SYNTRA_UPDATE_CHECKSUM_ONLY:-}" in
+    1|true|yes)
+      echo "==> Provenance check skipped: SYNTRA_UPDATE_CHECKSUM_ONLY is set" >&2
+      return 0 ;;
+  esac
+  ghv=$(gh --version 2>/dev/null | sed -n 's/^gh version \([0-9][0-9.]*\).*/\1/p' | head -1) || ghv=""
+  [ -n "$ghv" ] || die "gh not found, so the provenance of $version cannot be checked. Install gh $GH_MIN or later, or run with SYNTRA_UPDATE_CHECKSUM_ONLY=1 to update on the checksum alone."
+  [ "$(printf '%s\n%s\n' "$GH_MIN" "$ghv" | sort -V | head -1)" = "$GH_MIN" ] \
+    || die "gh $ghv is older than $GH_MIN, so the provenance of $version cannot be checked. Upgrade gh, or run with SYNTRA_UPDATE_CHECKSUM_ONLY=1."
+  command -v jq >/dev/null 2>&1 || die "jq not found. Install it: apt-get install jq."
+  echo "==> Checking the provenance of $version"
+  digest=$(sha256sum "$tarball" | cut -d' ' -f1)
+  work="$tmp/provenance"
+  mkdir -p "$work"
+  curl -fsSL -H 'Accept: application/vnd.github+json' -o "$work/attestations.json" \
+    "https://api.github.com/repos/$REPO/attestations/sha256:$digest" \
+    || die "Release $version has no attestation from $REPO. Nothing was changed."
+  jq -c '.attestations[]?.bundle | select(. != null)' "$work/attestations.json" > "$work/bundles.jsonl" \
+    && [ -s "$work/bundles.jsonl" ] \
+    || die "Release $version has no attestation from $REPO. Nothing was changed."
+  # --bundle: gh needs no login, and a scratch config keeps it off root's.
+  env -u GH_TOKEN -u GITHUB_TOKEN GH_CONFIG_DIR="$work/config" XDG_CACHE_HOME="$work/cache" \
+      GH_NO_UPDATE_NOTIFIER=1 GH_PROMPT_DISABLED=1 \
+    gh attestation verify "$tarball" --bundle "$work/bundles.jsonl" --repo "$REPO" \
+      --signer-workflow "$REPO/.github/workflows/release.yml" \
+      --source-ref "refs/tags/v$version" --deny-self-hosted-runners >/dev/null \
+    || die "Provenance check failed for release $version: no attestation from $REPO/.github/workflows/release.yml matches it. Nothing was changed."
+}
+
+if [ "${1:-}" = --verify ]; then
+  [ $# -eq 3 ] || die "Usage: syntra-ct-update --verify <tarball> <version>"
+  verify_provenance "$2" "${3#v}"
+  exit 0
+fi
+
+[ -f "$DIR/RELEASE.json" ] && [ -f "$DIR/.env" ] || die "No Syntra install in $DIR."
+current=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$DIR/RELEASE.json" | head -1)
+latest() {
+  curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" \
+    | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"v\{0,1\}\([^"]*\)".*/\1/p' | head -1
+}
+
+if [ "${1:-}" = --check ]; then
+  echo "installed: $current"
+  echo "latest:    $(latest || echo unknown)"
+  exit 0
+fi
+
+target=${1:-}
+[ -n "$target" ] || target=$(latest) || true
+[ -n "$target" ] || die "Latest release could not be read from GitHub. Pass a version, e.g. syntra-ct-update 1.26.0."
+target=${target#v}
+grep -Eq '^[0-9]+(\.[0-9]+)*(-[0-9A-Za-z.]+)?$' <<<"$target" || die "Version \"$target\" is not a release number."
+[ "$target" != "$current" ] || { echo "Syntra $current is already installed."; exit 0; }
+[ "$(printf '%s\n%s\n' "$current" "$target" | sort -V | tail -1)" = "$target" ] \
+  || die "Downgrade from $current to $target refused. Restore a dump from $DUMPS instead."
+
+base="https://github.com/$REPO/releases/download/v$target"
+echo "==> Downloading Syntra $target"
+curl -fsSL -o "$tmp/syntra-$target.tar.gz" "$base/syntra-$target.tar.gz" || die "Release $target could not be downloaded."
+curl -fsSL -o "$tmp/syntra-$target.tar.gz.sha256" "$base/syntra-$target.tar.gz.sha256" || die "Checksum for $target could not be downloaded."
+(cd "$tmp" && sha256sum -c --quiet "syntra-$target.tar.gz.sha256") || die "Checksum of release $target does not match."
+verify_provenance "$tmp/syntra-$target.tar.gz" "$target"
+mkdir "$tmp/new"
+tar -xzf "$tmp/syntra-$target.tar.gz" --strip-components=1 -C "$tmp/new"
+
+cd "$DIR"
+umask 077
+mkdir -p "$DUMPS" && chmod 0700 "$DUMPS"
+dump="$DUMPS/pre-$target-from-$current-$(date +%Y%m%d-%H%M%S).dump"
+echo "==> Dumping the database to $dump"
+docker compose exec -T postgres pg_dump -U syntra -Fc syntra > "$dump" || die "Database dump failed. Nothing was changed."
+
+echo "==> Replacing the files in $DIR (keeping .env and docker-compose.override.yml)"
+rm -rf "/opt/syntra.prev-$current"
+cp -a "$DIR" "/opt/syntra.prev-$current"
+find "$DIR" -mindepth 1 -maxdepth 1 ! -name .env ! -name docker-compose.override.yml -exec rm -rf {} +
+cp -a "$tmp/new/." "$DIR/"
+if grep -q '^SYNTRA_VERSION=' .env; then
+  sed -i "s/^SYNTRA_VERSION=.*/SYNTRA_VERSION=$target/" .env
+else
+  echo "SYNTRA_VERSION=$target" >> .env
+fi
+
+echo "==> Starting Syntra $target"
+docker compose pull --quiet
+docker compose up -d --wait --wait-timeout 300 \
+  || die "Syntra $target did not become healthy. See: cd $DIR && docker compose logs api. Previous files: /opt/syntra.prev-$current. Database before the update: $dump."
+echo "Updated Syntra $current to $target."
+SH
+chmod 0755 /usr/local/sbin/syntra-ct-update
+EOF
+}
+step "Installing syntra-ct-update" install_updater
+
+verify_release() {
+  pct push "$CTID" "$WORK/syntra-$VERSION.tar.gz" "/root/syntra-$VERSION.tar.gz"
+  pct exec "$CTID" -- /usr/local/sbin/syntra-ct-update --verify "/root/syntra-$VERSION.tar.gz" "$VERSION"
+}
+if [ "$CHECKSUM_ONLY" = 1 ]; then
+  msg "Provenance check skipped (--checksum-only); Syntra $VERSION is checked against its checksum only"
+else
+  step "Checking the provenance of Syntra $VERSION" verify_release
+fi
 
 unpack_release() {
   pct push "$CTID" "$WORK/syntra-$VERSION.tar.gz" "/root/syntra-$VERSION.tar.gz"
@@ -442,86 +597,6 @@ EOF
     step "Installing the port 8080 allow-list (empty)" allow_from
   fi
 fi
-
-install_updater() {
-  in_ct <<'EOF'
-set -euo pipefail
-cat > /usr/local/sbin/syntra-ct-update <<'SH'
-#!/usr/bin/env bash
-# Update the Syntra Compose install in /opt/syntra to another release.
-#
-#   syntra-ct-update            # the latest release
-#   syntra-ct-update 1.26.0     # a given release
-#   syntra-ct-update --check    # installed and latest versions
-#
-# Dumps the database first, keeps the previous files in /opt/syntra.prev-<v>,
-# and keeps .env and docker-compose.override.yml across the update.
-set -euo pipefail
-REPO=ssan9876/syntra
-DIR=/opt/syntra
-DUMPS=/opt/syntra-dumps
-die() { echo "syntra-ct-update: $*" >&2; exit 1; }
-
-[ -f "$DIR/RELEASE.json" ] && [ -f "$DIR/.env" ] || die "No Syntra install in $DIR."
-current=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$DIR/RELEASE.json" | head -1)
-latest() {
-  curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" \
-    | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"v\{0,1\}\([^"]*\)".*/\1/p' | head -1
-}
-
-if [ "${1:-}" = --check ]; then
-  echo "installed: $current"
-  echo "latest:    $(latest || echo unknown)"
-  exit 0
-fi
-
-target=${1:-}
-[ -n "$target" ] || target=$(latest) || true
-[ -n "$target" ] || die "Latest release could not be read from GitHub. Pass a version, e.g. syntra-ct-update 1.26.0."
-target=${target#v}
-printf '%s' "$target" | grep -Eq '^[0-9]+(\.[0-9]+)*(-[0-9A-Za-z.]+)?$' || die "Version \"$target\" is not a release number."
-[ "$target" != "$current" ] || { echo "Syntra $current is already installed."; exit 0; }
-[ "$(printf '%s\n%s\n' "$current" "$target" | sort -V | tail -1)" = "$target" ] \
-  || die "Downgrade from $current to $target refused. Restore a dump from $DUMPS instead."
-
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
-base="https://github.com/$REPO/releases/download/v$target"
-echo "==> Downloading Syntra $target"
-curl -fsSL -o "$tmp/syntra-$target.tar.gz" "$base/syntra-$target.tar.gz" || die "Release $target could not be downloaded."
-curl -fsSL -o "$tmp/syntra-$target.tar.gz.sha256" "$base/syntra-$target.tar.gz.sha256" || die "Checksum for $target could not be downloaded."
-(cd "$tmp" && sha256sum -c --quiet "syntra-$target.tar.gz.sha256") || die "Checksum of release $target does not match."
-mkdir "$tmp/new"
-tar -xzf "$tmp/syntra-$target.tar.gz" --strip-components=1 -C "$tmp/new"
-
-cd "$DIR"
-umask 077
-mkdir -p "$DUMPS" && chmod 0700 "$DUMPS"
-dump="$DUMPS/pre-$target-from-$current-$(date +%Y%m%d-%H%M%S).dump"
-echo "==> Dumping the database to $dump"
-docker compose exec -T postgres pg_dump -U syntra -Fc syntra > "$dump" || die "Database dump failed. Nothing was changed."
-
-echo "==> Replacing the files in $DIR (keeping .env and docker-compose.override.yml)"
-rm -rf "/opt/syntra.prev-$current"
-cp -a "$DIR" "/opt/syntra.prev-$current"
-find "$DIR" -mindepth 1 -maxdepth 1 ! -name .env ! -name docker-compose.override.yml -exec rm -rf {} +
-cp -a "$tmp/new/." "$DIR/"
-if grep -q '^SYNTRA_VERSION=' .env; then
-  sed -i "s/^SYNTRA_VERSION=.*/SYNTRA_VERSION=$target/" .env
-else
-  echo "SYNTRA_VERSION=$target" >> .env
-fi
-
-echo "==> Starting Syntra $target"
-docker compose pull --quiet
-docker compose up -d --wait --wait-timeout 300 \
-  || die "Syntra $target did not become healthy. See: cd $DIR && docker compose logs api. Previous files: /opt/syntra.prev-$current. Database before the update: $dump."
-echo "Updated Syntra $current to $target."
-SH
-chmod 0755 /usr/local/sbin/syntra-ct-update
-EOF
-}
-step "Installing syntra-ct-update" install_updater
 
 # --- quickstart ---------------------------------------------------------------
 

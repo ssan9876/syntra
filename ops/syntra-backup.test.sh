@@ -9,6 +9,9 @@
 #
 #   ./ops/syntra-backup.test.sh
 
+# SC2034: the variables this file assigns are read by the functions it
+# sources, which shellcheck cannot see.
+# shellcheck disable=SC2034
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

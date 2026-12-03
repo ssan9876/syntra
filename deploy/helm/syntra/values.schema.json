@@ -1,0 +1,392 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Syntra Helm chart values",
+  "type": "object",
+  "additionalProperties": false,
+  "definitions": {
+    "stringMap": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "kubernetesObject": {
+      "description": "Passed through to Kubernetes as written.",
+      "type": "object"
+    },
+    "kubernetesList": {
+      "description": "Passed through to Kubernetes as written.",
+      "type": "array"
+    },
+    "nonNegativeInteger": { "type": "integer", "minimum": 0 },
+    "pullPolicy": { "type": "string", "enum": ["Always", "IfNotPresent", "Never"] },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repository": { "type": "string", "minLength": 1 },
+        "tag": { "type": ["string", "number"], "description": "Empty: the chart's appVersion." },
+        "digest": {
+          "type": "string",
+          "pattern": "^(|sha256:[0-9a-f]{64})$",
+          "description": "Takes precedence over tag."
+        },
+        "pullPolicy": { "$ref": "#/definitions/pullPolicy" }
+      }
+    },
+    "percentOrEmpty": {
+      "oneOf": [
+        { "type": "integer", "minimum": 1, "maximum": 100 },
+        { "type": "string", "enum": [""] },
+        { "type": "null" }
+      ]
+    },
+    "autoscaling": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "minReplicas": { "type": "integer", "minimum": 1 },
+        "maxReplicas": { "type": "integer", "minimum": 1 },
+        "targetCPUUtilizationPercentage": { "$ref": "#/definitions/percentOrEmpty" },
+        "targetMemoryUtilizationPercentage": { "$ref": "#/definitions/percentOrEmpty" }
+      }
+    },
+    "pdb": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "maxUnavailable": {
+          "oneOf": [
+            { "type": "integer", "minimum": 0 },
+            { "type": "string", "pattern": "^[0-9]+%$" }
+          ]
+        }
+      }
+    },
+    "selector": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "namespaceSelector": { "$ref": "#/definitions/kubernetesObject" },
+        "podSelector": { "$ref": "#/definitions/kubernetesObject" }
+      }
+    },
+    "cidrRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cidrs", "ports"],
+      "properties": {
+        "cidrs": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "ports": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 1, "maximum": 65535 }
+        }
+      }
+    },
+    "stringOrInteger": {
+      "oneOf": [{ "type": "string" }, { "type": "integer", "minimum": 0 }]
+    }
+  },
+  "properties": {
+    "global": {
+      "description": "Reserved by Helm.",
+      "type": "object"
+    },
+    "nameOverride": { "type": "string" },
+    "fullnameOverride": { "type": "string" },
+    "publicUrl": {
+      "type": "string",
+      "pattern": "^(|https?://\\S+)$",
+      "description": "The origin users type, e.g. https://idm.example.com."
+    },
+    "imagePullSecrets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": { "name": { "type": "string" } }
+      }
+    },
+    "existingSecret": { "type": "string" },
+    "secret": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "create": { "type": "boolean" },
+        "data": { "$ref": "#/definitions/stringMap" }
+      }
+    },
+    "secretKeys": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "databaseUrl": { "type": "string", "minLength": 1 },
+        "sessionSecret": { "type": "string", "minLength": 1 },
+        "masterKey": { "type": "string", "minLength": 1 },
+        "smtpUrl": { "type": "string", "minLength": 1 },
+        "mailGraphClientSecret": { "type": "string", "minLength": 1 },
+        "metricsToken": { "type": "string", "minLength": 1 },
+        "governCheckpointKey": { "type": "string", "minLength": 1 },
+        "publicUrl": { "type": "string" },
+        "migrationDatabaseUrl": { "type": "string" }
+      }
+    },
+    "mail": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "transport": { "type": "string", "enum": ["smtp", "graph"] },
+        "from": { "type": "string" },
+        "graph": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "tenantId": { "type": "string" },
+            "clientId": { "type": "string" },
+            "sender": { "type": "string" }
+          }
+        }
+      }
+    },
+    "api": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "image": { "$ref": "#/definitions/image" },
+        "replicas": { "$ref": "#/definitions/nonNegativeInteger" },
+        "trustProxy": { "type": "string" },
+        "authRateLimitMax": { "$ref": "#/definitions/stringOrInteger" },
+        "authRateLimitTenantMax": { "$ref": "#/definitions/stringOrInteger" },
+        "rateLimitStore": { "type": "string", "enum": ["", "postgres", "memory"] },
+        "logLevel": {
+          "type": "string",
+          "enum": ["fatal", "error", "warn", "info", "debug", "trace", "silent"]
+        },
+        "env": { "$ref": "#/definitions/kubernetesList" },
+        "envFrom": { "$ref": "#/definitions/kubernetesList" },
+        "resources": { "$ref": "#/definitions/kubernetesObject" },
+        "startupProbe": { "$ref": "#/definitions/kubernetesObject" },
+        "livenessProbe": { "$ref": "#/definitions/kubernetesObject" },
+        "readinessProbe": { "$ref": "#/definitions/kubernetesObject" },
+        "terminationGracePeriodSeconds": { "$ref": "#/definitions/nonNegativeInteger" },
+        "podAnnotations": { "$ref": "#/definitions/stringMap" },
+        "podLabels": { "$ref": "#/definitions/stringMap" },
+        "nodeSelector": { "$ref": "#/definitions/stringMap" },
+        "tolerations": { "$ref": "#/definitions/kubernetesList" },
+        "affinity": { "$ref": "#/definitions/kubernetesObject" },
+        "topologySpreadConstraints": { "$ref": "#/definitions/kubernetesList" },
+        "priorityClassName": { "type": "string" },
+        "autoscaling": { "$ref": "#/definitions/autoscaling" },
+        "pdb": { "$ref": "#/definitions/pdb" }
+      }
+    },
+    "web": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "image": { "$ref": "#/definitions/image" },
+        "replicas": { "$ref": "#/definitions/nonNegativeInteger" },
+        "servicePort": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "resources": { "$ref": "#/definitions/kubernetesObject" },
+        "livenessProbe": { "$ref": "#/definitions/kubernetesObject" },
+        "readinessProbe": { "$ref": "#/definitions/kubernetesObject" },
+        "podAnnotations": { "$ref": "#/definitions/stringMap" },
+        "podLabels": { "$ref": "#/definitions/stringMap" },
+        "nodeSelector": { "$ref": "#/definitions/stringMap" },
+        "tolerations": { "$ref": "#/definitions/kubernetesList" },
+        "affinity": { "$ref": "#/definitions/kubernetesObject" },
+        "topologySpreadConstraints": { "$ref": "#/definitions/kubernetesList" },
+        "priorityClassName": { "type": "string" },
+        "autoscaling": { "$ref": "#/definitions/autoscaling" },
+        "pdb": { "$ref": "#/definitions/pdb" }
+      }
+    },
+    "migration": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "backoffLimit": { "$ref": "#/definitions/nonNegativeInteger" },
+        "activeDeadlineSeconds": { "type": "integer", "minimum": 1 },
+        "ttlSecondsAfterFinished": { "$ref": "#/definitions/nonNegativeInteger" },
+        "resources": { "$ref": "#/definitions/kubernetesObject" }
+      }
+    },
+    "serviceAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "create": { "type": "boolean" },
+        "name": { "type": "string" },
+        "annotations": { "$ref": "#/definitions/stringMap" }
+      }
+    },
+    "podSecurityContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "api": { "$ref": "#/definitions/kubernetesObject" },
+        "web": { "$ref": "#/definitions/kubernetesObject" }
+      }
+    },
+    "containerSecurityContext": { "$ref": "#/definitions/kubernetesObject" },
+    "ingress": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "className": { "type": "string" },
+        "annotations": { "$ref": "#/definitions/stringMap" },
+        "hosts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["host", "paths"],
+            "properties": {
+              "host": { "type": "string", "minLength": 1 },
+              "paths": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["path"],
+                  "properties": {
+                    "path": { "type": "string", "minLength": 1 },
+                    "pathType": {
+                      "type": "string",
+                      "enum": ["Prefix", "Exact", "ImplementationSpecific"]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tls": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["hosts"],
+            "properties": {
+              "secretName": { "type": "string" },
+              "hosts": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        }
+      }
+    },
+    "networkPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "ingressFrom": { "$ref": "#/definitions/selector" },
+        "metricsFrom": { "$ref": "#/definitions/selector" },
+        "dns": { "$ref": "#/definitions/selector" },
+        "metadataExcept": { "type": "array", "items": { "type": "string" } },
+        "postgres": { "$ref": "#/definitions/cidrRule" },
+        "smtp": { "$ref": "#/definitions/cidrRule" },
+        "connectorEgress": { "type": "array", "items": { "$ref": "#/definitions/cidrRule" } },
+        "extraApiEgress": { "$ref": "#/definitions/kubernetesList" },
+        "extraBackupEgress": { "$ref": "#/definitions/kubernetesList" }
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "serviceMonitor": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "interval": { "type": "string" },
+            "scrapeTimeout": { "type": "string" },
+            "labels": { "$ref": "#/definitions/stringMap" }
+          }
+        },
+        "prometheusRule": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "labels": { "$ref": "#/definitions/stringMap" }
+          }
+        }
+      }
+    },
+    "backup": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "intervalHours": { "$ref": "#/definitions/nonNegativeInteger" },
+        "retention": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "hourly": { "$ref": "#/definitions/nonNegativeInteger" },
+            "daily": { "$ref": "#/definitions/nonNegativeInteger" },
+            "weekly": { "$ref": "#/definitions/nonNegativeInteger" },
+            "manual": { "$ref": "#/definitions/nonNegativeInteger" }
+          }
+        },
+        "copyCommand": { "type": "string" },
+        "verifyEveryDays": { "$ref": "#/definitions/nonNegativeInteger" },
+        "offsite": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "bucket": { "type": "string" },
+            "region": { "type": "string" },
+            "endpoint": { "type": "string" },
+            "prefix": { "type": "string" },
+            "forcePathStyle": {
+              "oneOf": [{ "type": "boolean" }, { "type": "string", "enum": ["", "true", "false"] }]
+            },
+            "passphraseKey": { "type": "string", "minLength": 1 },
+            "accessKeyIdKey": { "type": "string", "minLength": 1 },
+            "secretAccessKeyKey": { "type": "string", "minLength": 1 }
+          }
+        },
+        "databaseUrlKey": { "type": "string", "minLength": 1 },
+        "persistence": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "existingClaim": { "type": "string" },
+            "size": { "type": "string", "minLength": 1 },
+            "storageClass": { "type": "string" },
+            "accessModes": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": ["ReadWriteOnce", "ReadOnlyMany", "ReadWriteMany", "ReadWriteOncePod"]
+              }
+            }
+          }
+        },
+        "resources": { "$ref": "#/definitions/kubernetesObject" }
+      }
+    },
+    "apiRolloutRestart": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "schedule": { "type": "string", "minLength": 1 },
+        "image": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "repository": { "type": "string", "minLength": 1 },
+            "tag": { "type": ["string", "number"], "minLength": 1 },
+            "pullPolicy": { "$ref": "#/definitions/pullPolicy" }
+          }
+        }
+      }
+    }
+  }
+}

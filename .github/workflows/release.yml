@@ -25,9 +25,14 @@ on:
   workflow_dispatch:
 
 # Read-only by default. Each job that writes names what it writes:
-#   build -- contents (the release), id-token + attestations (provenance)
-#   image -- packages (GHCR), contents (SBOM assets), id-token + attestations
-#   chart -- packages (GHCR), id-token + attestations
+#   build   -- contents (the draft release), id-token + attestations (provenance)
+#   image   -- packages (GHCR), contents (SBOM assets), id-token + attestations
+#   chart   -- packages (GHCR), id-token + attestations
+#   publish -- contents (the draft becomes the release)
+#
+# THE RELEASE IS A DRAFT UNTIL EVERYTHING EXISTS. The installers and the
+# updaters read `releases/latest`, which never names a draft, so nobody is
+# offered a version whose images or chart are not pushed yet.
 # Every registry login uses GITHUB_TOKEN rather than a separate secret -- a
 # token scoped to this run, this repository, and nothing else. `verify` gets
 # only this default, and ci.yml needs no more.
@@ -70,7 +75,7 @@ jobs:
       # CI run ever saw, and the reuse check below would find nothing for it
       # anyway. Refused here, before anything is built, rather than left to
       # the gate to discover.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
@@ -188,14 +193,14 @@ jobs:
       id-token: write      # Sigstore signing certificate for the attestations
       attestations: write  # store the attestations against this repository
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.ref }}
           # The tag's own message is the release notes, and a shallow checkout
           # does not have it.
           fetch-depth: 0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
 
@@ -242,7 +247,7 @@ jobs:
               -- packages/db/prisma/migrations \
               | awk -F/ '/migration.sql$/ {print $(NF-1)}' | sort -u)
           else
-            ADDED=$(ls packages/db/prisma/migrations | grep -v migration_lock || true)
+            ADDED=$(find packages/db/prisma/migrations -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort)
           fi
           echo "previous=$PREV" >> "$GITHUB_OUTPUT"
           {
@@ -273,7 +278,7 @@ jobs:
       # The images need the same file. Without it the API in the container
       # finds no RELEASE.json at /app and reports itself as `dev`.
       - name: Hand RELEASE.json to the image job
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-json
           path: RELEASE.json
@@ -326,17 +331,17 @@ jobs:
           tar -tzf "$NAME.tar.gz" | grep -c "^$NAME/pnpm-lock.yaml$" >/dev/null
           ls -lh "$NAME.tar.gz"
 
-      # SBOM and attestations come BEFORE Publish, and Publish stays last: a
-      # failure anywhere above it leaves no release behind, so the job can be
-      # re-run as it is. A release created first and attested after could not
-      # be -- `gh release create` refuses a tag that already has a release.
+      # SBOM and attestations come BEFORE the draft, and the draft stays
+      # last: a failure anywhere above it leaves no release behind, so the
+      # job can be re-run as it is.
       #
       # Syft unpacks the tarball and catalogues what it holds -- pnpm-lock.yaml
       # above all, since node_modules is not shipped -- so this lists the
       # packages the updater's `pnpm install --frozen-lockfile` installs.
       #
-      # Third-party actions are pinned by commit, as trivy-action is in
-      # security.yml: this job holds a token that can write releases.
+      # Every action in this repository's workflows is pinned by commit, with
+      # the release it was taken from in a comment: this job holds a token
+      # that can write releases. Dependabot bumps the SHA and the comment.
       - name: SBOM for the tarball
         uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
         with:
@@ -350,19 +355,21 @@ jobs:
       # Verified with `gh attestation verify syntra-X.Y.Z.tar.gz --repo
       # ssan9876/syntra`; see docs/operate.md, "Verifying a release".
       - name: Attest the tarball's provenance
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: syntra-${{ steps.meta.outputs.version }}.tar.gz
 
       # actions/attest rather than actions/attest-sbom, which is deprecated in
       # its favour and is now a wrapper around it.
       - name: Attest the tarball's SBOM
-        uses: actions/attest@v4
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: syntra-${{ steps.meta.outputs.version }}.tar.gz
           sbom-path: syntra-${{ steps.meta.outputs.version }}.spdx.json
 
-      - name: Publish
+      # A DRAFT. `publish` at the end of this workflow makes it the release
+      # once the images and the chart exist.
+      - name: Create the draft release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.meta.outputs.tag }}
@@ -370,15 +377,27 @@ jobs:
         run: |
           set -euo pipefail
           NAME="syntra-$VERSION"
+          FILES=("$NAME.tar.gz" "$NAME.tar.gz.sha256" "$NAME.spdx.json")
+          # A re-run of this job finds its own draft from the first attempt
+          # and replaces the files in it. A published release is never
+          # touched: re-cutting one is a new tag.
+          if DRAFT=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null); then
+            if [ "$DRAFT" != true ]; then
+              echo "::error::Release $TAG is already published. Cut a new tag."
+              exit 1
+            fi
+            gh release upload "$TAG" --clobber "${FILES[@]}"
+            exit 0
+          fi
           # The tag's annotation is the notes. An empty one is allowed but
           # unhelpful, and shows as such in the console.
           git tag -l --format='%(contents)' "$TAG" > /tmp/notes.md
           # The updater looks assets up by exact name, so the SBOM beside the
           # tarball changes nothing it downloads.
-          gh release create "$TAG" \
+          gh release create "$TAG" --draft --verify-tag \
             --title "$TAG" \
             --notes-file /tmp/notes.md \
-            "$NAME.tar.gz" "$NAME.tar.gz.sha256" "$NAME.spdx.json"
+            "${FILES[@]}"
 
   # ---------------------------------------------------------------------------
   # Container images, for `docker compose up` adopters -- see docker-compose.yml.
@@ -404,27 +423,27 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
-      contents: write      # attach the image SBOMs to the release `build` created
+      contents: write      # attach the image SBOMs to the draft `build` created
       packages: write      # push to GHCR, and push attestations beside the images
       id-token: write      # Sigstore signing certificate for the attestations
       attestations: write  # store the attestations against this repository
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.ref }}
 
       # Into the build context root, which the api Dockerfile copies to /app:
       # the install root the API reads its version from.
       - name: Fetch RELEASE.json from the build job
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-json
           path: .
 
-      - uses: docker/setup-buildx-action@v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Log in to GHCR
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -474,7 +493,7 @@ jobs:
       # digest before it looks anything up.
       - name: Build and push api
         id: api
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: apps/api/Dockerfile
@@ -491,7 +510,7 @@ jobs:
 
       - name: Build and push web
         id: web
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: apps/web/Dockerfile
@@ -531,21 +550,21 @@ jobs:
       # push-to-registry stores each attestation in GHCR as well, beside the
       # image it describes, so it travels with the image when it is mirrored.
       - name: Attest the api image's provenance
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ghcr.io/ssan9876/syntra-api
           subject-digest: ${{ steps.api.outputs.digest }}
           push-to-registry: true
 
       - name: Attest the web image's provenance
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ghcr.io/ssan9876/syntra-web
           subject-digest: ${{ steps.web.outputs.digest }}
           push-to-registry: true
 
       - name: Attest the api image's SBOM
-        uses: actions/attest@v4
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ghcr.io/ssan9876/syntra-api
           subject-digest: ${{ steps.api.outputs.digest }}
@@ -553,7 +572,7 @@ jobs:
           push-to-registry: true
 
       - name: Attest the web image's SBOM
-        uses: actions/attest@v4
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ghcr.io/ssan9876/syntra-web
           subject-digest: ${{ steps.web.outputs.digest }}
@@ -561,8 +580,10 @@ jobs:
           push-to-registry: true
 
       # `--clobber` so a re-run of this job replaces the files rather than
-      # failing on them.
-      - name: Attach the image SBOMs to the release
+      # failing on them. The release is still a draft here; `gh release
+      # upload` finds a draft by its tag name (cli/cli FetchRelease looks up
+      # drafts as well as published releases).
+      - name: Attach the image SBOMs to the draft release
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -572,6 +593,33 @@ jobs:
           set -euo pipefail
           gh release upload "$TAG" --repo "$REPO" --clobber \
             "syntra-api-$VERSION.spdx.json" "syntra-web-$VERSION.spdx.json"
+
+      # The pushed images, by digest, scanned as CI scans its local builds.
+      # A HIGH or CRITICAL finding with a fix, and not in .trivyignore.yaml
+      # (or past its expiry there), fails this job, so `publish`
+      # does not run and the release stays a draft. The images are already
+      # in GHCR by then; `:latest` has moved for a numeric tag.
+      - name: Scan the pushed api image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: ghcr.io/ssan9876/syntra-api@${{ steps.api.outputs.digest }}
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          trivyignores: .trivyignore.yaml
+
+      - name: Scan the pushed web image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: ghcr.io/ssan9876/syntra-web@${{ steps.web.outputs.digest }}
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          trivyignores: .trivyignore.yaml
 
   # ---------------------------------------------------------------------------
   # The Helm chart, to oci://ghcr.io/ssan9876/charts/syntra, with version AND
@@ -602,12 +650,12 @@ jobs:
       id-token: write      # Sigstore signing certificate for the attestation
       attestations: write  # store the attestation against this repository
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.ref }}
 
       # The same Helm ci.yml lints and renders the chart with.
-      - uses: azure/setup-helm@v5
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: v3.16.2
 
@@ -618,7 +666,7 @@ jobs:
       # For oras, which reads Docker's credential store. Helm keeps its own,
       # so it logs in separately below.
       - name: Log in to GHCR
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -680,7 +728,7 @@ jobs:
       # pushed beside the chart: Helm does not read OCI referrers, and the
       # registry copy is for images that get mirrored.
       - name: Attest the chart's provenance
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ghcr.io/ssan9876/charts/syntra
           subject-digest: ${{ steps.push.outputs.digest }}
@@ -695,3 +743,45 @@ jobs:
           oras push ghcr.io/ssan9876/charts/syntra:artifacthub.io \
             --config /dev/null:application/vnd.cncf.artifacthub.config.v1+yaml \
             artifacthub-repo.yml:application/vnd.cncf.artifacthub.repository-metadata.layer.v1.yaml
+
+  # ---------------------------------------------------------------------------
+  # The draft becomes the release, last, once `build`, `image` and `chart` all
+  # passed. Until this job, `releases/latest` still names the previous
+  # version, so the updaters, syntra-lxc.sh and quickstart never offer a
+  # release whose images or chart are missing.
+  #
+  # `--latest` follows the same rule as `:latest` in `image`: numbers and
+  # dots only. Anything else is published as a pre-release, which
+  # `releases/latest` skips.
+  # ---------------------------------------------------------------------------
+  publish:
+    needs: [guard, prior-ci, verify, build, image, chart]
+    if: >-
+      always()
+      && needs.guard.result == 'success'
+      && needs.prior-ci.result == 'success'
+      && (needs.verify.result == 'success'
+          || (needs.verify.result == 'skipped' && needs.prior-ci.outputs.passed == 'true'))
+      && needs.build.result == 'success'
+      && needs.image.result == 'success'
+      && needs.chart.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write      # gh release edit --draft=false
+    steps:
+      - name: Publish the draft release
+        # Through env, as everywhere else in this file.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if printf '%s' "$TAG" | grep -Eq '^v[0-9]+(\.[0-9]+)*$'; then
+            gh release edit "$TAG" --repo "$REPO" --draft=false --latest
+          else
+            gh release edit "$TAG" --repo "$REPO" --draft=false --prerelease --latest=false
+            echo "::notice::$TAG is published as a pre-release; releases/latest is unchanged"
+          fi
+          echo "Published $TAG" >> "$GITHUB_STEP_SUMMARY"
