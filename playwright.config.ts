@@ -10,7 +10,9 @@ export default defineConfig({
   timeout: 60_000,
   fullyParallel: false,
   workers: 1,
-  reporter: [['list']],
+  // In CI, also the HTML report ci.yml uploads as `playwright-report` on a
+  // failure, and annotations on the run's summary.
+  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }], ['github']] : [['list']],
   use: {
     baseURL: process.env.E2E_BASE_URL ?? 'http://acme.localhost:5173',
     trace: 'retain-on-failure',

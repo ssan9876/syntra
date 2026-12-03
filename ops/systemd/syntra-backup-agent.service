@@ -33,5 +33,12 @@ RestartSec=5
 TimeoutStopSec=300
 NoNewPrivileges=true
 
+# Writes only its restore points. The Docker socket still connects: a
+# read-only mount does not block connect() on a socket.
+ProtectSystem=strict
+ReadWritePaths=-/opt/syntra/restore-points
+ProtectHome=true
+PrivateTmp=true
+
 [Install]
 WantedBy=multi-user.target

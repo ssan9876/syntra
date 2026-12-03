@@ -51,7 +51,8 @@ fixes in the standup script, not in shipped product code.
 - `ops/syntra-update` — the forge base address is `$RELEASE_API`, defaulting
   to `https://api.github.com` and overridable with `SYNTRA_RELEASE_API`. This
   lets the rehearsal point the updater at the stub below instead of the real
-  GitHub API. A second, real fix landed here during the run itself — see
+  GitHub API. The stub's releases carry no provenance attestation, so a
+  rehearsal now also needs `SYNTRA_UPDATE_CHECKSUM_ONLY=1`. A second, real fix landed here during the run itself — see
   "The rollback bug this rehearsal found" below.
 - `ops/rehearsal/release-server.py <dir> <port>` — serves the three GitHub
   release endpoints `syntra-update` actually calls

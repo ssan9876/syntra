@@ -11,6 +11,45 @@ updates:
     groups:
       react:
         patterns: ["react", "react-dom", "@types/react", "@types/react-dom"]
+
+  # Every `uses:` is pinned to a commit with the release in a comment;
+  # Dependabot moves both together.
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # The base images, pinned by tag and digest. A digest bump is how a rebuilt
+  # base (new Alpine fixes) reaches the images; CI's image scan fails without.
+  - package-ecosystem: docker
+    directories: [/apps/api, /apps/web]
+    schedule: { interval: weekly }
+    ignore:
+      # Node 22 is the runtime CI tests on; see apps/api/Dockerfile.
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+    groups:
+      base-images:
+        patterns: ["*"]
+
+  # Images in the compose files. PostgreSQL majors need a dump and restore,
+  # so they are never proposed.
+  - package-ecosystem: docker-compose
+    directories: [/, /infra, /ops/postgres, /deploy/demo]
+    schedule: { interval: weekly }
+    ignore:
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
+    groups:
+      compose-images:
+        patterns: ["*"]
+
+  # mkdocs and its plugins, for the documentation site.
+  - package-ecosystem: pip
+    directory: /docs
+    schedule: { interval: weekly }
+    groups:
+      docs:
+        patterns: ["*"]

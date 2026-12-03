@@ -11,7 +11,10 @@
 # connected to it. Aligning downwards is the cheap direction -- moving CI up
 # to 24 instead would need the whole suite re-validated on it first, and
 # nothing here requires a 24-only feature.
-FROM node:22-alpine AS base
+#
+# By digest as well as tag: the same Dockerfile builds the same base until a
+# reviewed Dependabot pull request moves the digest (.github/dependabot.yml).
+FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS base
 ENV COREPACK_HOME=/opt/corepack
 RUN corepack enable \
   && corepack prepare pnpm@9.12.0 --activate \
@@ -59,7 +62,16 @@ COPY --from=build /app /app
 # The backup agent runs from this image (the `backup` service in
 # docker-compose.yml): it needs the PostgreSQL 16 client tools, and a
 # /backups owned by `node`, so a named volume mounted there starts writable.
-RUN apk add --no-cache postgresql16-client   && mkdir -p /backups   && chown node:node /backups
+#
+# `apk upgrade` takes the Alpine fixes published since the pinned base was
+# built; CI's image scan fails on a fixable HIGH or CRITICAL. npm is removed:
+# nothing here runs it (pnpm comes from corepack), and its bundled packages
+# were most of what that scan found.
+RUN apk upgrade --no-cache \
+  && apk add --no-cache postgresql16-client \
+  && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx \
+  && mkdir -p /backups \
+  && chown node:node /backups
 
 # Not root. Nothing in this container writes to the tree it runs from, and a
 # process that does not need to own its own source should not be able to

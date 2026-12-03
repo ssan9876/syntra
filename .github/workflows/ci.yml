@@ -12,11 +12,18 @@ on:
   # gated on something nobody maintains.
   workflow_call:
 
+# Nothing here writes to the repository. Also the ceiling when release.yml
+# calls this file: a called workflow cannot raise what it is given.
+permissions:
+  contents: read
+
 concurrency:
-  # A second push to the same branch cancels the first: a 30-minute suite that
+  # A second push to a pull request cancels the first: a 30-minute suite that
   # queues behind two superseded runs is a suite people stop waiting for.
+  # Pushes to main and release gates are never cancelled; each main commit
+  # keeps its own result, and release.yml's prior-ci looks for exactly that.
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   # Test-only, and generated rather than stored: nothing here protects anything.
@@ -45,8 +52,8 @@ env:
   # is the demand, and this is it.
   #
   # THE FOUR ABOVE WAS WRONG FOR THIS RUNNER, on the second premise, not the
-  # first: this is a PRIVATE repository, and GitHub gives those standard
-  # Linux runners two vCPUs, not four -- `testWorkerCount()`'s own default
+  # first: this repository was PRIVATE when this was measured, and GitHub
+  # gave those standard Linux runners two vCPUs, not four -- `testWorkerCount()`'s own default
   # would pick ONE here (`cores - 1`), leaving a core free for Postgres and
   # this process exactly as its comment says. Pinning to four forced FOUR
   # workers onto TWO cores, and the suite's own test data survived that fine
@@ -63,11 +70,14 @@ env:
   #
   # THE RPC HALF OF THAT STORY IS OVER: Vitest 5 does not produce the
   # heartbeat timeout, and `vitest.config.ts` no longer suppresses unhandled
-  # errors to hide it. The number below stays at two anyway, because the
-  # FIRST premise still holds -- this runner has two vCPUs and one Postgres
-  # sharing them, and that is what the four-versus-seven measurements above
-  # were about. Left where it was measured rather than raised on the strength
-  # of an upstream fix to a different problem.
+  # errors to hide it.
+  #
+  # AND THE TWO-VCPU PREMISE IS STALE TOO: the repository is public now, and
+  # GitHub's standard Linux runners for public repositories have four vCPUs.
+  # Two has not been re-measured on them, so it stays where it was measured
+  # rather than being raised on an untested guess. Re-measure (several full
+  # runs per value, watching for the hook timeouts and recovery-mode failures
+  # described at the Test step) before changing it.
   SYNTRA_TEST_WORKERS: 2
 
   # A hosted runner is slower than the machine this budget was calibrated on,
@@ -107,7 +117,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: The operational shell tools' own logic
         # bash -n first: a syntax error in the updater is discovered at 2am
@@ -128,12 +138,26 @@ jobs:
         # tool, releases gate on this workflow, and a `create`/`verify`/
         # `restore` nothing exercises is a tool whose first real run is the
         # one taken during an incident.
+        #
+        # Every tracked shell script, not three: the syntax check with the
+        # shell its shebang names, then shellcheck at warning level. A finding
+        # that is intended carries a `# shellcheck disable=` with its reason
+        # beside it. The scripts embedded in deploy/proxmox/syntra-lxc.sh's
+        # heredocs are not reached by either.
         run: |
-          bash -n ops/syntra-update ops/syntra-install ops/syntra-backup
+          mapfile -t scripts < <(git ls-files -- '*.sh' 'ops/syntra-*')
+          for f in "${scripts[@]}"; do
+            case "$(head -1 "$f")" in
+              *bash*) bash -n "$f" ;;
+              *)      sh -n "$f" ;;
+            esac
+          done
+          shellcheck --version | sed -n 2p
+          shellcheck --severity=warning "${scripts[@]}"
           bash ops/syntra-update.test.sh
           bash ops/syntra-backup.test.sh
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
 
@@ -147,7 +171,7 @@ jobs:
         run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
 
       - name: Cache the pnpm store
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
           key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
@@ -178,6 +202,9 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      - name: Mutation suite still matches the code
+        run: pnpm mutants:lint
+
       # THE CONSOLE'S TESTS, which ran in no job at all until this step.
       #
       # The root vitest config matches `*.test.ts` only, so every
@@ -201,6 +228,28 @@ jobs:
       # It takes a couple of seconds.
       - name: Build the console
         run: pnpm --filter @syntra/web build
+
+  # ---------------------------------------------------------------------------
+  # The Windows reaper's own tests (ops/windows), which no Linux job can run.
+  # syntra-reap.Tests.ps1 is a plain script, not a Pester suite: it parses the
+  # functions out of the shipped syntra-reap.ps1 and exits non-zero on a
+  # failure. Run under Windows PowerShell 5.1, which its header names, and
+  # PowerShell 7.
+  # ---------------------------------------------------------------------------
+  windows:
+    name: windows reaper
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Tests, PowerShell 7
+        shell: pwsh
+        run: ./ops/windows/syntra-reap.Tests.ps1
+
+      - name: Tests, Windows PowerShell 5.1
+        shell: powershell
+        run: ./ops/windows/syntra-reap.Tests.ps1
 
   # ---------------------------------------------------------------------------
   # The unit and integration suite: 338 files, ~5,800 tests, against a real
@@ -244,9 +293,9 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
 
@@ -259,7 +308,7 @@ jobs:
         run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
 
       - name: Cache the pnpm store
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
           key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
@@ -350,7 +399,7 @@ jobs:
   # ---------------------------------------------------------------------------
   test:
     name: tests
-    needs: [checks, test-shard]
+    needs: [checks, windows, test-shard]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -358,12 +407,14 @@ jobs:
       - name: Every shard and the checks passed
         env:
           CHECKS: ${{ needs.checks.result }}
+          WINDOWS: ${{ needs.windows.result }}
           SHARDS: ${{ needs.test-shard.result }}
         run: |
           echo "checks: $CHECKS"
+          echo "windows: $WINDOWS"
           echo "shards: $SHARDS"
-          if [ "$CHECKS" != "success" ] || [ "$SHARDS" != "success" ]; then
-            echo "::error::A shard or the checks job did not succeed; see the jobs above."
+          if [ "$CHECKS" != "success" ] || [ "$WINDOWS" != "success" ] || [ "$SHARDS" != "success" ]; then
+            echo "::error::A shard, the checks job or the windows job did not succeed; see the jobs above."
             exit 1
           fi
 
@@ -377,9 +428,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
 
@@ -390,7 +441,7 @@ jobs:
         run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
 
       - name: Cache the pnpm store
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
           key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
@@ -412,7 +463,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Cache Playwright's Chromium download
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: ${{ runner.os }}-playwright-chromium-${{ hashFiles('**/pnpm-lock.yaml') }}
@@ -482,7 +533,7 @@ jobs:
         if: failure()
         run: tail -100 /tmp/dev.log
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: playwright-report
@@ -496,34 +547,69 @@ jobs:
   # image, so a broken Dockerfile -- a stale COPY, a package moved between
   # workspaces -- merged green here and only surfaced in release.yml's image
   # job, on a tag, after the tarball had already been cut. No push: this job
-  # exists to catch a build failure cheaply, not to publish anything.
+  # exists to catch a build failure cheaply, not to publish anything. It also
+  # scans both images with Trivy, which release.yml repeats on the pushed
+  # images.
   # ---------------------------------------------------------------------------
   docker-build:
     name: docker build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: docker/setup-buildx-action@v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
+      # `load: true` so the scans below read the images that were built.
       - name: Build api image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: apps/api/Dockerfile
           push: false
+          load: true
+          tags: syntra-api:ci
           cache-from: type=gha,scope=syntra-api
           cache-to: type=gha,mode=max,scope=syntra-api
 
       - name: Build web image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: apps/web/Dockerfile
           push: false
+          load: true
+          tags: syntra-web:ci
           cache-from: type=gha,scope=syntra-web
           cache-to: type=gha,mode=max,scope=syntra-web
+
+      # WHAT SHIPS, scanned: the api image carries its whole node_modules,
+      # devDependencies included, which security.yml's `pnpm audit --prod`
+      # never looks at, and the base images' OS packages, which the
+      # filesystem scan there cannot see. HIGH and CRITICAL with a fix
+      # available fail the build; nothing else does. .trivyignore.yaml lists
+      # the known findings, each with a reason and an expiry date.
+      - name: Scan api image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: syntra-api:ci
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          trivyignores: .trivyignore.yaml
+
+      - name: Scan web image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: syntra-web:ci
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          trivyignores: .trivyignore.yaml
 
   # ---------------------------------------------------------------------------
   # A real restore, through the Compose stack and the `backup` service: back
@@ -536,12 +622,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: docker/setup-buildx-action@v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Build api image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: apps/api/Dockerfile
@@ -584,12 +670,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Pinned, not `latest`: a Helm minor that tightens template parsing
       # should arrive as a deliberate bump, not as a red build on an
       # unrelated pull request.
-      - uses: azure/setup-helm@v5
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: v3.16.2
 
@@ -620,12 +706,18 @@ jobs:
           fi
           grep -q 'Set existingSecret' "$RUNNER_TEMP/helm/refusal.txt"
 
+      # The CRD catalog is read at a fixed commit, not `main`, and kubeconform
+      # by digest: a schema or validator change upstream should arrive as a
+      # reviewed bump here.
       - name: Validate against the Kubernetes schemas
+        env:
+          CRDS_CATALOG: a156431e79b70bc42c4a280a90abc1d5f1045e69
+          KUBECONFORM: ghcr.io/yannh/kubeconform:v0.6.7-alpine@sha256:824e0c248809e4b2da2a768b16b107cf17ada88a89ec6aa6050e566ba93ebbc6
         run: |
-          docker run --rm -v "$RUNNER_TEMP/helm:/work" ghcr.io/yannh/kubeconform:v0.6.7-alpine \
+          docker run --rm -v "$RUNNER_TEMP/helm:/work" "$KUBECONFORM" \
             -strict -summary -kubernetes-version 1.31.0 \
             -schema-location default \
-            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            -schema-location "https://raw.githubusercontent.com/datreeio/CRDs-catalog/$CRDS_CATALOG/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
             /work/minimal.yaml /work/full.yaml
 
       - name: The backup agent is wired to the API
@@ -678,9 +770,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
 
@@ -693,7 +785,7 @@ jobs:
         run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
 
       - name: Cache the pnpm store
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
           key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}

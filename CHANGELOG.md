@@ -8,6 +8,27 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Security
+- A connection test could send a saved SCIM target's bearer token to another host. The token is now reused only for the same scheme, host and port. (#141)
+- Rendering a correlation key from an attribute with a long run of `.` or `-` took quadratic time (CodeQL `js/polynomial-redos`). (#139)
+- `zod` 4.6.7 (GHSA-mrhx-c7xc-m3w5) and `effect` 3.22.5 (GHSA-7589-6fvf-x4pw). (#146)
+- `pnpm audit` reports no advisories: `fastify` 5.12.8, `nodemailer` 10.6.3, `react-router` 7.18.7, `cross-spawn` 7.1.2, `fast-uri` 4.2.4 and 3.1.9, `ip-address` 10.7.7, and `glob` 14.0.7 through `@fastify/static` 10.1.12. Development only: `vite` 8.4.1, `undici` 8.14.0, `source-map-js` 1.3.0, `minimatch` 11.0.10 through ESLint 10.16 and typescript-eslint 8.74, and `zod` 4 under `eslint-plugin-react-hooks`.
+
+### Added
+- Targets → **Connector service**: a target connector run as your own HTTPS service, over signed JSON requests (protocol v1, `docs/connector-sdk.md`). `@syntra/connector-sdk` has the client, a server helper, a certification runner and an in-memory example. The service URL must be `https`; the shared secret is at least 32 characters. (#143)
+- The console, sign-in pages and portal in French, Spanish and Brazilian Portuguese, for the strings converted so far. The new translations are machine-written and not yet reviewed by native speakers. (#144)
+- `deploy/proxmox/syntra-lxc.sh` installs Syntra in a new LXC container on a Proxmox VE host, and `syntra-ct-update` updates it. (#140)
+- Docs: running Syntra on more than one host (`docs/operate.md`), and two Active Directory guides: preparing a domain for Syntra, and a walkthrough from `read ECONNRESET` to a working target. (#142, #146)
+- Release layout: `ops/systemd/syntra.service` runs the API as the system user `syntra` with a read-only file system and no capabilities. `syntra-install` creates the user and installs it; `SYNTRA_RUN_AS_ROOT=1` keeps the old behaviour. Console updates from such an install go through `syntra-update-request.path`. To move an existing install, see *Running the API as syntra* in `docs/operate.md`.
+
+### Changed
+- Helm chart: `values.schema.json` checks values on `helm install`, `upgrade`, `template` and `lint`. A misspelled or unknown key (`api.replica`), a wrong type or an unknown `mail.transport` now fails with the key's path instead of being ignored.
+- Updates check provenance: `syntra-update` and `syntra-ct-update` install a release only when its tarball's GitHub attestation names this repository, `release.yml` and the release's tag, checked with `gh attestation verify` before anything is unpacked. **The updaters now need GitHub CLI 2.102.0 or later**; without it they refuse, unless `SYNTRA_UPDATE_CHECKSUM_ONLY=1` is set in `shared/.env`.
+- `RELEASE_TOKEN` is needed only for a private release repository. Administration → Updates works from a public one with `RELEASE_REPO` alone.
+- Releases are published only once both images and the Helm chart exist; until then the GitHub release is a draft.
+- Release layout: `syntra-backup`, its verify and the backup agent run with a read-only file system apart from their own backup directory. A different `SYNTRA_BACKUP_DIR`, or a `SYNTRA_BACKUP_COPY_COMMAND` that writes to a local path, needs a `ReadWritePaths=` drop-in.
+- Images: the web image runs nginx 1.30 (stable) instead of 1.27; both images pin their base by digest and take Alpine's security updates at build time. The API image no longer contains npm.
+
 ### Fixed
 - Background jobs: a directory sync, HR import or provisioning job running longer than 15 minutes was retried while it was still running, and the provisioning retry recorded a skipped run on the target. These queues now expire after 6 hours, detect a dead worker by heartbeat within 5 minutes, and run one job per source or target at a time across hosts. Different tenants' sync, import, provisioning, export and delivery jobs now run side by side. See Operating Syntra → Job queues.
 - Directory sync and HR import: a second delivery of a run's job reset a previewed or applied run to `running` and wrote its proposed changes again. A job now starts only a `queued` run.
@@ -15,6 +36,7 @@ message, shown on the GitHub release and in Administration → Updates.
 - HR import: **Skip** on a change that was already applied marked it `skipped`, and no skip was audited. Only a proposed change can be skipped now (409 `change-not-proposed` otherwise), and each skip records `person_import.change_skipped`.
 - Mail, webhooks and back-channel logout: two sender passes running at once (two hosts, or a retried job) sent the same message twice and could lose an attempt count. Each pass now claims its rows for 30 minutes before sending (`claimedUntil`, migration `20261202200000_delivery_claims`, adds columns only).
 - Access request daily summary: a digest job retried after its 15-minute expiry ran beside the first attempt, and each recipient got the summary twice. The digest pass now claims its rows for 30 minutes before sending, like the mail outbox.
+- `/health/ready` and `/metrics` were rate-limited per source address across all nodes, so a load balancer or Prometheus probing several nodes from one address got 429 and healthy nodes left rotation. Both now count per process. (#142)
 
 ## [1.25.0] - 2026-10-10
 
