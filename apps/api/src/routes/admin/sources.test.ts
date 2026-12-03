@@ -805,7 +805,10 @@ describe('reading a run a page at a time', () => {
   it('applies every proposed change except the ones named', async () => {
     const cookie = await adminCookie([PERMISSIONS.SYNC_READ, PERMISSIONS.SYNC_MANAGE]);
     const runId = await seededRun();
-    const held = (await get(`/api/admin/sync-runs/${runId}?pageSize=1`, cookie)).json().changes[0].id;
+    // One seeded change is already skipped, and uuid order puts it anywhere.
+    const held = (await get(`/api/admin/sync-runs/${runId}`, cookie))
+      .json()
+      .changes.find((c: { status: string }) => c.status === 'proposed').id;
 
     const applied = await post(`/api/admin/sync-runs/${runId}/apply`, cookie, { except: [held] });
     expect(applied.statusCode).toBe(200);
