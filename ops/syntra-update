@@ -1028,7 +1028,8 @@ do_update() {
       pnpm --filter @syntra/db exec prisma generate ) \
     || die "the database client could not be generated for v$target"
 
-  local dump="$BACKUPS/pre-$target-$(date -u +%Y%m%dT%H%M%SZ).dump"
+  local dump
+  dump="$BACKUPS/pre-$target-$(date -u +%Y%m%dT%H%M%SZ).dump"
   status "backing-up" "dumping the database"
   dump_database "$dump"
 

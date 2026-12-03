@@ -135,8 +135,22 @@ jobs:
         # tool, releases gate on this workflow, and a `create`/`verify`/
         # `restore` nothing exercises is a tool whose first real run is the
         # one taken during an incident.
+        #
+        # Every tracked shell script, not three: the syntax check with the
+        # shell its shebang names, then shellcheck at warning level. A finding
+        # that is intended carries a `# shellcheck disable=` with its reason
+        # beside it. The scripts embedded in deploy/proxmox/syntra-lxc.sh's
+        # heredocs are not reached by either.
         run: |
-          bash -n ops/syntra-update ops/syntra-install ops/syntra-backup
+          mapfile -t scripts < <(git ls-files -- '*.sh' 'ops/syntra-*')
+          for f in "${scripts[@]}"; do
+            case "$(head -1 "$f")" in
+              *bash*) bash -n "$f" ;;
+              *)      sh -n "$f" ;;
+            esac
+          done
+          shellcheck --version | sed -n 2p
+          shellcheck --severity=warning "${scripts[@]}"
           bash ops/syntra-update.test.sh
           bash ops/syntra-backup.test.sh
 
@@ -185,6 +199,9 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      - name: Mutation suite still matches the code
+        run: pnpm mutants:lint
+
       # THE CONSOLE'S TESTS, which ran in no job at all until this step.
       #
       # The root vitest config matches `*.test.ts` only, so every
@@ -208,6 +225,28 @@ jobs:
       # It takes a couple of seconds.
       - name: Build the console
         run: pnpm --filter @syntra/web build
+
+  # ---------------------------------------------------------------------------
+  # The Windows reaper's own tests (ops/windows), which no Linux job can run.
+  # syntra-reap.Tests.ps1 is a plain script, not a Pester suite: it parses the
+  # functions out of the shipped syntra-reap.ps1 and exits non-zero on a
+  # failure. Run under Windows PowerShell 5.1, which its header names, and
+  # PowerShell 7.
+  # ---------------------------------------------------------------------------
+  windows:
+    name: windows reaper
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Tests, PowerShell 7
+        shell: pwsh
+        run: ./ops/windows/syntra-reap.Tests.ps1
+
+      - name: Tests, Windows PowerShell 5.1
+        shell: powershell
+        run: ./ops/windows/syntra-reap.Tests.ps1
 
   # ---------------------------------------------------------------------------
   # The unit and integration suite: 338 files, ~5,800 tests, against a real
@@ -357,7 +396,7 @@ jobs:
   # ---------------------------------------------------------------------------
   test:
     name: tests
-    needs: [checks, test-shard]
+    needs: [checks, windows, test-shard]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -365,12 +404,14 @@ jobs:
       - name: Every shard and the checks passed
         env:
           CHECKS: ${{ needs.checks.result }}
+          WINDOWS: ${{ needs.windows.result }}
           SHARDS: ${{ needs.test-shard.result }}
         run: |
           echo "checks: $CHECKS"
+          echo "windows: $WINDOWS"
           echo "shards: $SHARDS"
-          if [ "$CHECKS" != "success" ] || [ "$SHARDS" != "success" ]; then
-            echo "::error::A shard or the checks job did not succeed; see the jobs above."
+          if [ "$CHECKS" != "success" ] || [ "$WINDOWS" != "success" ] || [ "$SHARDS" != "success" ]; then
+            echo "::error::A shard, the checks job or the windows job did not succeed; see the jobs above."
             exit 1
           fi
 

@@ -64,7 +64,7 @@ if [ -n "$PREV" ]; then
     -- packages/db/prisma/migrations \
     | awk -F/ '/migration.sql$/ {print $(NF-1)}' | sort -u)
 else
-  ADDED=$(ls packages/db/prisma/migrations | grep -v migration_lock || true)
+  ADDED=$(find packages/db/prisma/migrations -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort)
 fi
 MIGRATIONS=$(printf '%s\n' "$ADDED" | json_string_array)
 

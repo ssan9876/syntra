@@ -266,6 +266,7 @@ PORT_VALUE=$(env_value PORT "$ROOT/shared/.env")
 # ready()/wait_ready() and READY_TIMEOUT came in with the source of
 # syntra-update above -- reused rather than re-written, so this and the
 # updater's own post-switch check are one poll loop, not two that could drift.
+# shellcheck disable=SC2034  # read by wait_ready(), from syntra-update
 READY_URL="http://127.0.0.1:$PORT_VALUE/health/ready"
 if wait_ready; then
   say "ready. Running from $ROOT/current"

@@ -427,6 +427,9 @@ JSON
 
 prune_backups() {
   local doomed
+  # Split on purpose: one argument per entry. Backup names are timestamps,
+  # with no whitespace; backups_to_prune ignores anything else.
+  # shellcheck disable=SC2046
   doomed=$(backups_to_prune "$KEEP" $(ls -1 "$BACKUPS" 2>/dev/null) || true)
   [ -n "$doomed" ] || return 0
   printf '%s\n' "$doomed" | while read -r old; do
@@ -504,7 +507,8 @@ cmd_copy() {
 }
 
 latest_backup() {
-  ls -1 "$BACKUPS" 2>/dev/null | grep -v '\.partial$' | sort -r | head -1
+  find "$BACKUPS" -mindepth 1 -maxdepth 1 ! -name '.*' ! -name '*.partial' -printf '%f\n' 2>/dev/null \
+    | sort -r | head -1
 }
 
 SCRATCH_DB=''
