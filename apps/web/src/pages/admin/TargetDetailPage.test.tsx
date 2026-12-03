@@ -394,6 +394,36 @@ describe('TargetDetailPage', () => {
     expect(screen.getByLabelText(/bind password/i)).toHaveValue('');
   });
 
+  it('keeps unsaved edits when a panel below the form reloads the target', async () => {
+    let reads = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/api/admin/targets/t1') && (init?.method ?? 'GET') === 'GET') {
+        reads += 1;
+        // The second read carries a change made elsewhere, which the form
+        // takes because the reader did not touch that field.
+        return Promise.resolve(json(target(reads > 1 ? { schedule: '0 6 * * *' } : {})));
+      }
+      if (url.endsWith('/api/admin/targets/t1')) return Promise.resolve(json(target()));
+      // Every other panel's read: refused, which each panel reports on its own.
+      return Promise.resolve(
+        new Response(JSON.stringify({ title: 'Not found', status: 404 }), { status: 404 }) as never,
+      );
+    }) as typeof fetch);
+
+    renderExisting();
+    const name = await screen.findByDisplayValue('Samba AD');
+    await userEvent.clear(name);
+    await userEvent.type(name, 'Samba AD (Leeds)');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save maintenance window' }));
+    await waitFor(() => expect(reads).toBe(2));
+    await waitFor(() => expect(screen.getByLabelText('Schedule (cron, UTC)')).toHaveValue('0 6 * * *'));
+
+    expect(screen.getByLabelText(/^name$/i)).toHaveValue('Samba AD (Leeds)');
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+  });
+
   it('shows the SCIM field group instead of the Active Directory fields when scim2 is selected', async () => {
     vi.spyOn(globalThis, 'fetch');
     renderNew();

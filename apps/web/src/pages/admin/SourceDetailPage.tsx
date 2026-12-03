@@ -23,7 +23,7 @@ import {
   type MappingRule,
 } from './MappingEditor.js';
 import { TestReport, type TestResult } from './SourceTestReport.js';
-import { StaleBadge, draftKey, draftStatus, summaryOf } from './DraftState.js';
+import { StaleBadge, draftKey, draftStatus, rebaseDraft, summaryOf } from './DraftState.js';
 import {
   BLANK,
   FLAVOURS,
@@ -132,10 +132,15 @@ export function SourceDetailPage() {
     setNotice(routedNotice ?? null);
   }, [routedNotice]);
 
+  // Read by the effect below: a reload (after a refused delete) keeps what was
+  // typed and not yet saved.
+  const editing = useRef({ form, baseline });
+  editing.current = { form, baseline };
+
   useEffect(() => {
     if (!data) return;
     const loaded = formFrom(data);
-    setForm(loaded);
+    setForm(rebaseDraft(editing.current.form, editing.current.baseline, loaded));
     setBaseline(loaded);
     setExtraConfig(
       Object.fromEntries(

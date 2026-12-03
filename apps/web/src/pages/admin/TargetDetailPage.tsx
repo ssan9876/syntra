@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   Alert,
@@ -30,7 +30,7 @@ import { TargetConflictsPanel } from './TargetConflictsPanel.js';
 import { TargetExclusionsPanel } from './TargetExclusionsPanel.js';
 import { OrgUnitMirrorPreview } from './OrgUnitMirrorPreview.js';
 import { TestReport, type TestResult } from './TargetTestReport.js';
-import { StaleBadge, draftKey, draftStatus, summaryOf } from './DraftState.js';
+import { StaleBadge, draftKey, draftStatus, rebaseDraft, summaryOf } from './DraftState.js';
 import { SAFETY_THRESHOLDS_ANCHOR } from './threshold-hints.js';
 import {
   BLANK,
@@ -355,10 +355,16 @@ export function TargetDetailPage() {
   // The draft the result above was produced from. See `testStale`.
   const [resultFor, setResultFor] = useState<string | null>(null);
 
+  // Read by the effect below, which must see the draft as it is when a reload
+  // lands without re-running on every keystroke.
+  const editing = useRef({ form, baseline });
+  editing.current = { form, baseline };
+
   useEffect(() => {
     if (!data) return;
     const loaded = formFrom(data);
-    setForm(loaded);
+    // A reload from a panel lower down keeps what was typed above it.
+    setForm(rebaseDraft(editing.current.form, editing.current.baseline, loaded));
     setBaseline(loaded);
     setExtraConfig(
       Object.fromEntries(
