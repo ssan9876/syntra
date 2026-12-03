@@ -118,7 +118,7 @@ export async function previewImportRun(
 ) {
   // Phase 1: the run row, so there is something to mark `failed` no matter
   // where the rest of this gives out.
-  const run = await withTenant(tenantId, async (tx) => {
+  const { run, claimed } = await withTenant(tenantId, async (tx) => {
     const source = await tx.personSource.findUnique({ where: { id: sourceId } });
     if (!source) throw new Error(`no such person source: ${sourceId}`);
     const boundTenant = await currentTenant(tx);
@@ -127,17 +127,21 @@ export async function previewImportRun(
       // status is about what is happening to the source, and between the two a
       // job can sit in the queue for as long as the queue is busy.
       //
-      // Conditional: a run cancelled while it sat in the queue stays
-      // cancelled when its job finally arrives.
-      await tx.personImportRun.updateMany({
-        where: { id: existingRunId, status: { not: 'cancelled' } },
+      // Only from `queued`: a run cancelled while it sat in the queue stays
+      // cancelled, and a second delivery of the same job leaves a run that is
+      // already running or finished as it is.
+      const { count } = await tx.personImportRun.updateMany({
+        where: { id: existingRunId, status: 'queued' },
         data: { status: 'running', startedAt: new Date() },
       });
-      return tx.personImportRun.findUniqueOrThrow({ where: { id: existingRunId } });
+      return {
+        run: await tx.personImportRun.findUniqueOrThrow({ where: { id: existingRunId } }),
+        claimed: count === 1,
+      };
     }
-    return tx.personImportRun.create({ data: { tenantId: boundTenant, sourceId } });
+    return { run: await tx.personImportRun.create({ data: { tenantId: boundTenant, sourceId } }), claimed: true };
   });
-  if (run.status === 'cancelled') return run;
+  if (!claimed) return run;
 
   /**
    * A checkpoint: stop here if somebody asked. Throws to the catch below,

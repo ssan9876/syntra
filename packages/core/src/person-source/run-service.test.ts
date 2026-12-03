@@ -65,6 +65,32 @@ const changesOf = (runId: string) =>
   withTenant(tenantId, (tx) => tx.personImportChange.findMany({ where: { runId } }));
 
 describe('previewImportRun', () => {
+  it('leaves a run alone when its job is delivered again', async () => {
+    // A redelivered job finds its run past `queued`. Previewing it again would
+    // reset it to `running` and write its proposed changes a second time.
+    connectorFor.mockReturnValue(new FakePersonSource([row('e1'), row('e2')]));
+    const queued = await withTenant(tenantId, (tx) =>
+      tx.personImportRun.create({ data: { tenantId, sourceId, status: 'queued' } }),
+    );
+
+    const first = await previewImportRun(tenantId, provider, sourceId, queued.id);
+    expect(first.status).toBe('previewed');
+    const proposed = (await changesOf(queued.id)).length;
+    expect(proposed).toBeGreaterThan(0);
+    connectorFor.mockClear();
+
+    expect(await previewImportRun(tenantId, provider, sourceId, queued.id)).toEqual(first);
+    expect((await changesOf(queued.id)).length).toBe(proposed);
+
+    await applyImportRun(tenantId, first.id);
+    const applied = await withTenant(tenantId, (tx) => tx.personImportRun.findUniqueOrThrow({ where: { id: queued.id } }));
+    expect(await previewImportRun(tenantId, provider, sourceId, queued.id)).toEqual(applied);
+
+    await withTenant(tenantId, (tx) => tx.personImportRun.update({ where: { id: queued.id }, data: { status: 'running' } }));
+    expect((await previewImportRun(tenantId, provider, sourceId, queued.id)).status).toBe('running');
+    expect(connectorFor).not.toHaveBeenCalled();
+  });
+
   it('enforces an active department catalog without changing ungoverned fields', async () => {
     await withTenant(tenantId, (tx) => tx.identityReferenceValue.create({
       data: {
