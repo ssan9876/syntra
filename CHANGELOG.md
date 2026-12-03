@@ -8,6 +8,12 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Security
+- A connection test could send a saved SCIM target's bearer token to another host. The token is now reused only for the same scheme, host and port. (#141)
+- Rendering a correlation key from an attribute with a long run of `.` or `-` took quadratic time (CodeQL `js/polynomial-redos`). (#139)
+- `zod` 4.6.7 (GHSA-mrhx-c7xc-m3w5) and `effect` 3.22.5 (GHSA-7589-6fvf-x4pw). (#146)
+- `pnpm audit` reports no advisories: `fastify` 5.12.8, `nodemailer` 10.6.3, `react-router` 7.18.7, `cross-spawn` 7.1.2, `fast-uri` 4.2.4 and 3.1.9, `ip-address` 10.7.7, and `glob` 14.0.7 through `@fastify/static` 10.1.12. Development only: `vite` 8.4.1, `undici` 8.14.0, `source-map-js` 1.3.0, `minimatch` 11.0.10 through ESLint 10.16 and typescript-eslint 8.74, and `zod` 4 under `eslint-plugin-react-hooks`.
+
 ### Added
 - Targets → **Connector service**: a target connector run as your own HTTPS service, over signed JSON requests (protocol v1, `docs/connector-sdk.md`). `@syntra/connector-sdk` has the client, a server helper, a certification runner and an in-memory example. The service URL must be `https`; the shared secret is at least 32 characters. (#143)
 - The console, sign-in pages and portal in French, Spanish and Brazilian Portuguese, for the strings converted so far. The new translations are machine-written and not yet reviewed by native speakers. (#144)
@@ -16,6 +22,7 @@ message, shown on the GitHub release and in Administration → Updates.
 - Release layout: `ops/systemd/syntra.service` runs the API as the system user `syntra` with a read-only file system and no capabilities. `syntra-install` creates the user and installs it; `SYNTRA_RUN_AS_ROOT=1` keeps the old behaviour. Console updates from such an install go through `syntra-update-request.path`. To move an existing install, see *Running the API as syntra* in `docs/operate.md`.
 
 ### Changed
+- Helm chart: `values.schema.json` checks values on `helm install`, `upgrade`, `template` and `lint`. A misspelled or unknown key (`api.replica`), a wrong type or an unknown `mail.transport` now fails with the key's path instead of being ignored.
 - Updates check provenance: `syntra-update` and `syntra-ct-update` install a release only when its tarball's GitHub attestation names this repository, `release.yml` and the release's tag, checked with `gh attestation verify` before anything is unpacked. **The updaters now need GitHub CLI 2.102.0 or later**; without it they refuse, unless `SYNTRA_UPDATE_CHECKSUM_ONLY=1` is set in `shared/.env`.
 - `RELEASE_TOKEN` is needed only for a private release repository. Administration → Updates works from a public one with `RELEASE_REPO` alone.
 - Releases are published only once both images and the Helm chart exist; until then the GitHub release is a draft.
@@ -24,12 +31,6 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ### Fixed
 - `/health/ready` and `/metrics` were rate-limited per source address across all nodes, so a load balancer or Prometheus probing several nodes from one address got 429 and healthy nodes left rotation. Both now count per process. (#142)
-
-### Security
-- A connection test could send a saved SCIM target's bearer token to another host. The token is now reused only for the same scheme, host and port. (#141)
-- Rendering a correlation key from an attribute with a long run of `.` or `-` took quadratic time (CodeQL `js/polynomial-redos`). (#139)
-- `zod` 4.6.7 (GHSA-mrhx-c7xc-m3w5) and `effect` 3.22.5 (GHSA-7589-6fvf-x4pw). (#146)
-- `pnpm audit` reports no advisories: `fastify` 5.12.8, `nodemailer` 10.6.3, `react-router` 7.18.7, `cross-spawn` 7.1.2, `fast-uri` 4.2.4 and 3.1.9, `ip-address` 10.7.7, and `glob` 14.0.7 through `@fastify/static` 10.1.12. Development only: `vite` 8.4.1, `undici` 8.14.0, `source-map-js` 1.3.0, `minimatch` 11.0.10 through ESLint 10.16 and typescript-eslint 8.74, and `zod` 4 under `eslint-plugin-react-hooks`.
 
 ## [1.25.0] - 2026-10-10
 

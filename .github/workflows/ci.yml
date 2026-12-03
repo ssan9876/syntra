@@ -202,6 +202,9 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      - name: Mutation suite still matches the code
+        run: pnpm mutants:lint
+
       # THE CONSOLE'S TESTS, which ran in no job at all until this step.
       #
       # The root vitest config matches `*.test.ts` only, so every

@@ -48,8 +48,8 @@
     "id": "P06",
     "file": "packages/core/src/provision/plan.ts",
     "test": "packages/core/src/provision/plan.test.ts",
-    "find": "          for (const user of syntraUsers) {\n            if (user.status === 'active') continue;\n            push('reactivate_syntra_user', {",
-    "replace": "          for (const user of syntraUsers.slice(-1)) {\n            if (user.status === 'active') continue;\n            push('reactivate_syntra_user', {",
+    "find": "        for (const user of syntraUsers) {\n          if (user.status === 'active') continue;\n          push('reactivate_syntra_user', {",
+    "replace": "        for (const user of syntraUsers.slice(-1)) {\n          if (user.status === 'active') continue;\n          push('reactivate_syntra_user', {",
     "pattern": "gives a returner every one of their logins back",
     "note": "the same defect on the reactivation side: one login stranded inactive forever"
   },
@@ -57,8 +57,8 @@
     "id": "P07",
     "file": "packages/core/src/provision/plan.ts",
     "test": "packages/core/src/provision/plan.test.ts",
-    "find": "            if (user.status === 'active') continue;\n            push('reactivate_syntra_user', {",
-    "replace": "            if (user.status !== 'active') continue;\n            push('reactivate_syntra_user', {",
+    "find": "          if (user.status === 'active') continue;\n          push('reactivate_syntra_user', {",
+    "replace": "          if (user.status !== 'active') continue;\n          push('reactivate_syntra_user', {",
     "pattern": "gives back only the login that is not already active",
     "note": "reactivates the login that is already active and leaves the inactive one"
   },
@@ -66,8 +66,8 @@
     "id": "P08",
     "file": "packages/core/src/provision/plan.ts",
     "test": "packages/core/src/provision/plan.test.ts",
-    "find": "              after: { status: 'active', userId: user.id },",
-    "replace": "              after: { status: 'active', userId: syntraUsers[0]!.id },",
+    "find": "            after: { status: 'active', userId: user.id },",
+    "replace": "            after: { status: 'active', userId: syntraUsers[0]!.id },",
     "pattern": "gives a returner every one of their logins back",
     "note": "both reactivations name the same login"
   },

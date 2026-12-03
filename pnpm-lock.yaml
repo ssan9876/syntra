@@ -209,8 +209,8 @@ importers:
         version: 4.6.7
     devDependencies:
       typescript:
-        specifier: ^5.7.2
-        version: 5.9.3
+        specifier: 6.0.3
+        version: 6.0.3
 
   packages/connectors:
     dependencies:
@@ -221,7 +221,7 @@ importers:
         specifier: workspace:*
         version: link:../connector-sdk
       ipaddr.js:
-        specifier: ^2.2.0
+        specifier: 2.5.0
         version: 2.5.0
       ldapts:
         specifier: ^9.2.0
@@ -236,9 +236,6 @@ importers:
       '@types/ssh2':
         specifier: ^1.15.6
         version: 1.15.6
-      typescript:
-        specifier: ^5.7.2
-        version: 5.9.3
 
   packages/contracts:
     dependencies:
@@ -378,9 +375,6 @@ importers:
       '@types/react':
         specifier: ^19.3.0
         version: 19.3.0
-      typescript:
-        specifier: ^5.7.2
-        version: 5.9.3
 
 packages:
 
@@ -3271,11 +3265,6 @@ packages:
     peerDependencies:
       eslint: ^8.57.0 || ^9.0.0 || ^10.0.0
       typescript: '>=4.8.4 <6.1.0'
-
-  typescript@5.9.3:
-    resolution: {integrity: sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw==}
-    engines: {node: '>=14.17'}
-    hasBin: true
 
   typescript@6.0.3:
     resolution: {integrity: sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw==}
@@ -6511,8 +6500,6 @@ snapshots:
     transitivePeerDependencies:
       - '@typescript/native'
       - supports-color
-
-  typescript@5.9.3: {}
 
   typescript@6.0.3: {}
 
