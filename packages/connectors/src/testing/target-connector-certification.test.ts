@@ -76,6 +76,7 @@ describe('target connector certification runner', () => {
       'idempotent-disable',
       'disable-read-back',
       'missing-object',
+      'write-never-throws',
     ]);
   });
 
@@ -100,6 +101,31 @@ describe('target connector certification runner', () => {
         missingAnchor: 'missing',
       }),
     ).rejects.toThrow(/without returning an anchor/);
+  });
+
+  it('fails a connector whose write throws', async () => {
+    const connector = new FakeTarget();
+    connector.containers.push('OU=Users,DC=acme,DC=test');
+    connector.write = async () => {
+      throw new Error('socket hang up');
+    };
+
+    await expect(
+      certifyTargetConnector({
+        name: 'throwing target',
+        connector,
+        config: { domain: 'acme.test' },
+        create: {
+          op: 'create_account',
+          actionId: 'throwing-create',
+          correlationKey: 'throwing.user',
+          attributes: {},
+          enabled: true,
+          initialPassword: 'not-retained',
+        },
+        missingAnchor: 'missing',
+      }),
+    ).rejects.toThrow(/create threw instead of returning a result: socket hang up/);
   });
 
   it('fails a connector that places accounts in containers but lists none', async () => {

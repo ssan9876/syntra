@@ -1,0 +1,15 @@
+# Runs the update the console asked for, as root. Started by
+# syntra-update-request.path; `syntra-update --request` removes the request
+# before acting on it and accepts only a version or --rollback. The
+# repository and token come from /opt/syntra/shared/.env.
+#
+# Not in syntra.service's cgroup, so the restart at the end of an update does
+# not stop it.
+[Unit]
+Description=Syntra update requested from the console
+After=docker.service
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/opt/syntra/bin/syntra-update --request

@@ -22,6 +22,12 @@
 #   ./syntra-install                  # migrate, keeping the old tree in place
 #   ./syntra-install --dry-run        # say what it would do
 #
+# The API then runs as the unprivileged `syntra` user, from the tree's
+# ops/systemd/syntra.service, which this creates and installs; console
+# updates go through syntra-update-request.path. SYNTRA_RUN_AS_ROOT=1 keeps
+# the existing unit and rewrites its two paths instead, as before, and so
+# does a tree without that file or an install outside /opt/syntra.
+#
 # The old tree is NOT deleted. It is left exactly where it is until you are
 # satisfied, because the recovery from a bad conversion is to point systemd
 # back at it.
@@ -96,10 +102,24 @@ fi
 # placement: by the time that code runs the tree has been copied, .env has
 # been moved and `current` has been created. Dying there leaves a half-built
 # layout to unpick. Dying here leaves the host exactly as it was found.
-grep -q '^WorkingDirectory=' "$UNIT" \
-  || die "$UNIT has no WorkingDirectory= line; this conversion cannot repoint it. Add one naming the current tree's apps/api, or convert the unit by hand."
-grep -q -- '--env-file-if-exists=' "$UNIT" \
-  || die "$UNIT has no --env-file-if-exists= argument; this conversion cannot repoint it at $ROOT/shared/.env. Check that $SERVICE.service is the unit that runs the API."
+#
+# WHICH UNIT RUNS THE API AFTERWARDS. The tree's ops/systemd/syntra.service,
+# as the unprivileged `syntra` user, when it ships one and this is the
+# standard layout (the unit names /opt/syntra and syntra.service). Otherwise,
+# or with SYNTRA_RUN_AS_ROOT=1, the existing unit is rewritten in place and
+# keeps running as it did.
+SHIPPED_UNIT="$SRC/ops/systemd/syntra.service"
+RUN_AS=root
+if [ "${SYNTRA_RUN_AS_ROOT:-}" != 1 ] && [ -f "$SHIPPED_UNIT" ] \
+   && [ "$ROOT" = /opt/syntra ] && [ "$SERVICE" = syntra ]; then
+  RUN_AS=syntra
+fi
+if [ "$RUN_AS" = root ]; then
+  grep -q '^WorkingDirectory=' "$UNIT" \
+    || die "$UNIT has no WorkingDirectory= line; this conversion cannot repoint it. Add one naming the current tree's apps/api, or convert the unit by hand."
+  grep -q -- '--env-file-if-exists=' "$UNIT" \
+    || die "$UNIT has no --env-file-if-exists= argument; this conversion cannot repoint it at $ROOT/shared/.env. Check that $SERVICE.service is the unit that runs the API."
+fi
 
 # The version being converted. An in-place tree has no RELEASE.json, so it is
 # `dev` -- and that is correct and important: the console will refuse to
@@ -235,18 +255,56 @@ case "$PG_COMPOSE" in
     ;;
 esac
 
-say "rewriting $UNIT"
 run cp -a "$UNIT" "$UNIT.pre-release-layout"
-# Both substitutions below are known to have something to match: the checks
-# at the top of this script refused the conversion outright if either line was
-# absent, because a `sed -i` that matches nothing succeeds silently.
-#
-# WorkingDirectory follows the symlink, and systemd resolves it at start --
-# so a restart after a swap picks up the new release with no unit change.
-# $ROOT is configuration (SYNTRA_ROOT), not a literal this script controls,
-# so it goes through the same replacement-side escaping as WEB_ROOT above.
-run sed -i "s#^WorkingDirectory=.*#WorkingDirectory=$(sed_escape_replacement "$ROOT/current/apps/api")#" "$UNIT"
-run sed -i "s#--env-file-if-exists=[^ ]*#--env-file-if-exists=$(sed_escape_replacement "$ROOT/shared/.env")#" "$UNIT"
+# What the operator's unit set beyond the two lines this script knows about.
+unit_settings=$(grep -E '^(Environment|EnvironmentFile|ReadWritePaths)=' "$UNIT" || true)
+if [ "$RUN_AS" = syntra ]; then
+  say "running the API as the syntra user"
+  if ! getent passwd syntra >/dev/null; then
+    run useradd --system --user-group --home-dir /nonexistent --no-create-home \
+      --shell /usr/sbin/nologin syntra
+  fi
+  # Read access to what the API reads, and nothing to write but the request
+  # directory. The pre-migration dumps in shared/backups stay root's.
+  run chown root:syntra "$ROOT/shared" "$ROOT/shared/.env"
+  run chmod 0750 "$ROOT/shared"
+  run chmod 0640 "$ROOT/shared/.env"
+  run chmod 0700 "$ROOT/shared/backups"
+  run chgrp -R syntra "$ROOT/releases/$VERSION"
+  run chmod -R g+rX "$ROOT/releases/$VERSION"
+  run install -d -o root -g syntra -m 0770 "$ROOT/var/request"
+  say "installing $UNIT from ops/systemd/syntra.service"
+  run install -m 0644 "$ROOT/releases/$VERSION/ops/systemd/syntra.service" "$UNIT"
+  for unit in syntra-update-request.service syntra-update-request.path; do
+    run install -m 0644 "$ROOT/releases/$VERSION/ops/systemd/$unit" "/etc/systemd/system/$unit"
+  done
+  run systemctl daemon-reload
+  run systemctl enable --now syntra-update-request.path
+  # ProtectHome=true: the API cannot read /root or /home.
+  # Read from the originals, which exist in a dry run too.
+  home_paths=$(grep -E '^[^#]*=[[:space:]]*["'\'']?/(root|home)/' "$SRC/.env" | sed 's/=.*//' || true)
+  if [ -n "$home_paths" ]; then
+    say "  WARNING: the API cannot read /root or /home as syntra, and .env points there:"
+    printf '      %s\n' $home_paths
+    say "  Move those files, for example to /etc/syntra, and update $ROOT/shared/.env."
+  fi
+  if [ -n "$unit_settings" ]; then
+    say "  The previous unit set these; carry over what still applies with: systemctl edit $SERVICE"
+    printf '%s\n' "$unit_settings" | sed 's/^/      /'
+  fi
+else
+  say "rewriting $UNIT"
+  # Both substitutions below are known to have something to match: the checks
+  # at the top of this script refused the conversion outright if either line
+  # was absent, because a `sed -i` that matches nothing succeeds silently.
+  #
+  # WorkingDirectory follows the symlink, and systemd resolves it at start --
+  # so a restart after a swap picks up the new release with no unit change.
+  # $ROOT is configuration (SYNTRA_ROOT), not a literal this script controls,
+  # so it goes through the same replacement-side escaping as WEB_ROOT above.
+  run sed -i "s#^WorkingDirectory=.*#WorkingDirectory=$(sed_escape_replacement "$ROOT/current/apps/api")#" "$UNIT"
+  run sed -i "s#--env-file-if-exists=[^ ]*#--env-file-if-exists=$(sed_escape_replacement "$ROOT/shared/.env")#" "$UNIT"
+fi
 
 say "restarting $SERVICE"
 run systemctl daemon-reload
@@ -266,6 +324,7 @@ PORT_VALUE=$(env_value PORT "$ROOT/shared/.env")
 # ready()/wait_ready() and READY_TIMEOUT came in with the source of
 # syntra-update above -- reused rather than re-written, so this and the
 # updater's own post-switch check are one poll loop, not two that could drift.
+# shellcheck disable=SC2034  # read by wait_ready(), from syntra-update
 READY_URL="http://127.0.0.1:$PORT_VALUE/health/ready"
 if wait_ready; then
   say "ready. Running from $ROOT/current"
@@ -285,7 +344,9 @@ if wait_ready; then
     echo "from the console -- it would overwrite uncommitted work. To take it to its"
     echo "first release, once, by hand:"
     echo
-    echo "    SYNTRA_RELEASE_TOKEN=… $ROOT/bin/syntra-update --adopt <version>"
+    echo "    $ROOT/bin/syntra-update --adopt <version>"
+    echo
+    echo "(prefix SYNTRA_RELEASE_TOKEN=… for a private repository)"
   fi
   exit 0
 fi

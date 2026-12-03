@@ -8,7 +8,7 @@ import {
 } from 'ldapts';
 import type { Filter } from 'ldapts';
 import { normaliseAnchor } from '../ldap/anchor.js';
-import { RANGE_STEP, readRangedAttribute } from '../ldap/range.js';
+import { RANGE_STEP, parseRangeKey, readRangedAttribute } from '../ldap/range.js';
 import {
   readProvenanceActionId,
   withProvenanceMarker,
@@ -37,6 +37,7 @@ import type {
   WriteResult,
 } from '../types.js';
 import { classifyWritebackError } from '../ldap/writeback.js';
+import { ldapFault, type LdapFault } from '../ldap/errors.js';
 import {
   adTargetConfigSchema,
   type AdTargetConfig,
@@ -117,46 +118,32 @@ async function connect(config: Resolved): Promise<Client> {
   return client;
 }
 
+const AD_FAILURE: Record<LdapFault, WriteFailure> = {
+  exists: 'conflict',
+  no_such_object: 'not_found',
+  no_such_attribute: 'not_found',
+  invalid_credentials: 'unauthorized',
+  access: 'unauthorized',
+  // A schema violation, a refused password complexity, a constraint violation.
+  // None of them become true on the fourth attempt.
+  constraint: 'rejected',
+  unwilling: 'rejected',
+  other_ldap: 'rejected',
+  unknown: 'rejected',
+  busy: 'transient',
+  network: 'transient',
+  admin_limit: 'throttled',
+};
+
 /**
- * Turns an ldapts error into the closed failure set.
+ * Turns an ldapts error into the closed failure set, through `ldapFault`.
  *
  * This classification is the whole reason `failure` is decided by the
  * connector rather than pattern-matched by the run: only here is it known that
  * `busy` is worth another attempt and `entryAlreadyExists` never is.
  */
 export function classifyLdapError(cause: unknown): WriteFailure {
-  const name = cause instanceof Error ? cause.name : '';
-  const message = cause instanceof Error ? cause.message : String(cause);
-  const text = `${name} ${message}`.toLowerCase();
-
-  // ldapts puts the discriminating signal in `cause.name` -- the class name --
-  // and not in the server's diagnostic message, which is why `name` is folded
-  // into `text` above. Matching on the message alone misses every one of
-  // these.
-  if (
-    text.includes('alreadyexists') ||
-    text.includes('attributeorvalueexists') ||
-    text.includes('already in use')
-  ) {
-    return 'conflict';
-  }
-  if (text.includes('nosuchattribute')) return 'not_found';
-  if (text.includes('invalidcredentials') || text.includes('insufficientaccess'))
-    return 'unauthorized';
-  if (text.includes('strongauthrequired')) return 'unauthorized';
-  if (text.includes('nosuchobject')) return 'not_found';
-  if (text.includes('busy') || text.includes('unavailable') || text.includes('timeout'))
-    return 'transient';
-  if (
-    text.includes('econnreset') ||
-    text.includes('econnrefused') ||
-    text.includes('etimedout')
-  )
-    return 'transient';
-  if (text.includes('adminlimitexceeded')) return 'throttled';
-  // A schema violation, a refused password complexity, a constraint violation.
-  // None of them become true on the fourth attempt.
-  return 'rejected';
+  return AD_FAILURE[ldapFault(cause)];
 }
 
 /**
@@ -552,12 +539,10 @@ async function createAccount(
   const existing = await findByCorrelationKey(client, config, op.correlationKey);
   if (existing) {
     if (readProvenanceActionId(existing.entry, config.provenanceAttribute) === op.actionId) {
-      // Our own previous attempt succeeded and we lost the answer.
-      return {
-        ok: true,
-        message: 'adopted the account this action already created',
-        anchor: anchorOf(config, existing.entry),
-      };
+      // Our own previous attempt added the object. It may have stopped after
+      // step 1 or 2, so the password and the enable run again: both are
+      // replaces, and running them twice changes nothing.
+      return finishCreate(client, op, existing.dn, anchorOf(config, existing.entry), 'adopted');
     }
     // Somebody else's account with our chosen name. Never adopted: anybody
     // able to create an object in the target could otherwise choose a name
@@ -626,8 +611,21 @@ async function createAccount(
   }
 
   const found = await findByCorrelationKey(client, config, op.correlationKey);
-  const anchor = found ? anchorOf(config, found.entry) : undefined;
+  return finishCreate(client, op, dn, found ? anchorOf(config, found.entry) : undefined, 'created');
+}
 
+/**
+ * Steps 2 and 3 of a create: the password, then the enable when the account is
+ * meant to start enabled. Run after a fresh add and after adopting this
+ * action's own half-created account alike.
+ */
+async function finishCreate(
+  client: Client,
+  op: Extract<WriteOperation, { op: 'create_account' }>,
+  dn: string,
+  anchor: string | undefined,
+  how: 'created' | 'adopted',
+): Promise<WriteResult> {
   try {
     // Step 2: the password, UTF-16LE and quote-wrapped. This is why the
     // transport must be encrypted.
@@ -677,7 +675,10 @@ async function createAccount(
 
   return {
     ok: true,
-    message: `created ${op.correlationKey}`,
+    message:
+      how === 'created'
+        ? `created ${op.correlationKey}`
+        : 'adopted the account this action already created',
     ...(anchor === undefined ? {} : { anchor }),
   };
 }
@@ -853,10 +854,11 @@ export function isAlreadyInRequestedState(
   const name = cause instanceof Error ? cause.name : '';
   const message = cause instanceof Error ? cause.message : String(cause);
   const text = `${name} ${message}`.toLowerCase();
+  const fault = ldapFault(cause);
   if (op === 'grant_entitlement') {
-    return text.includes('attributeorvalueexists') || text.includes('already exists');
+    return fault === 'exists' || text.includes('attributeorvalueexists') || text.includes('already exists');
   }
-  return text.includes('nosuchattribute') || text.includes('no such attribute');
+  return fault === 'no_such_attribute' || text.includes('nosuchattribute') || text.includes('no such attribute');
 }
 
 /** Every member DN of a group, walking range windows when AD truncates. */
@@ -966,19 +968,52 @@ async function effectiveRight(
 }
 
 /**
- * The name of any range-truncated attribute in a response, or undefined.
+ * One account as `read` reports it.
  *
- * A user in more groups than the server's `MaxValRange` comes back carrying
- * `memberOf;range=0-1499` instead of `memberOf`, and read naively that is a
- * SHORT membership list presented as a complete one. Reconciliation then sees
- * entitlements the account no longer appears to hold, and under-revocation --
- * access outliving the reason for it -- is the failure mode this programme
- * keeps finding wearing a new hat. `SourceRecord.readFailure` exists for
- * exactly this: the record is still returned, still counted as read, and
- * excluded from the diff.
+ * A ranged attribute (`memberOf;range=0-1499`, a user in more groups than the
+ * server's `MaxValRange`) is walked to its end and reported under its plain
+ * name. Only a walk that fails leaves the record a read failure: still
+ * returned and counted as read, and excluded from the diff.
  */
-function rangedAttributeIn(entry: Record<string, unknown>): string | undefined {
-  return Object.keys(entry).find((key) => /;range=\d+-(\d+|\*)$/i.test(key));
+async function accountRecord(
+  client: Client,
+  config: Resolved,
+  raw: Record<string, unknown>,
+): Promise<SourceRecord> {
+  const dn = String(raw.dn);
+  const attributes: Record<string, string[]> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (key === 'dn' || key === config.anchorAttribute) continue;
+    // `*` and `+` are the REQUEST's wildcards, and ldapts echoes them
+    // back as empty-valued keys. Left in, `attributes['*'] = []` reaches
+    // reconciliation as an attribute the target holds and Provision does
+    // not manage -- a phantom difference on every account, forever.
+    if (key === '*' || key === '+') continue;
+    attributes[key] = toArray(value);
+  }
+
+  let readFailure: string | undefined;
+  for (const key of Object.keys(attributes)) {
+    const ranged = parseRangeKey(key);
+    if (ranged === undefined) continue;
+    try {
+      const values = await readRangedAttribute(client, dn, ranged.attribute, { pageStep: RANGE_STEP });
+      delete attributes[key];
+      attributes[ranged.attribute] = values;
+    } catch (cause) {
+      readFailure =
+        `Incomplete read: the directory returned "${key}" instead of the whole attribute, ` +
+        `and reading the rest failed: ${cause instanceof Error ? cause.message : String(cause)}`;
+    }
+  }
+
+  return {
+    anchor: anchorOf(config, raw),
+    objectType: 'user',
+    dn,
+    attributes,
+    ...(readFailure === undefined ? {} : { readFailure }),
+  };
 }
 
 /** A DN folded for comparison: case and the spaces around `,` and `=`. */
@@ -1206,37 +1241,17 @@ export const adTargetConnector: TargetConnector<Config> = {
     const config = normalise(rawConfig);
     const client = await connect(config);
     try {
-      const { searchEntries } = await client.search(config.baseDn, {
+      // Page by page: a large domain is never held in memory whole.
+      const pages = client.searchPaginated(config.baseDn, {
         scope: 'sub',
         filter: config.accountFilter,
         paged: { pageSize: config.pageSize },
         attributes: ['*', config.anchorAttribute],
       });
-      for (const raw of searchEntries as unknown as Record<string, unknown>[]) {
-        const attributes: Record<string, string[]> = {};
-        for (const [key, value] of Object.entries(raw)) {
-          if (key === 'dn' || key === config.anchorAttribute) continue;
-          // `*` and `+` are the REQUEST's wildcards, and ldapts echoes them
-          // back as empty-valued keys. Left in, `attributes['*'] = []` reaches
-          // reconciliation as an attribute the target holds and Provision does
-          // not manage -- a phantom difference on every account, forever.
-          if (key === '*' || key === '+') continue;
-          attributes[key] = toArray(value);
+      for await (const page of pages) {
+        for (const raw of page.searchEntries as unknown as Record<string, unknown>[]) {
+          yield await accountRecord(client, config, raw);
         }
-        const ranged = rangedAttributeIn(raw);
-        yield {
-          anchor: anchorOf(config, raw),
-          objectType: 'user',
-          dn: String(raw.dn),
-          attributes,
-          ...(ranged === undefined
-            ? {}
-            : {
-                readFailure:
-                  `Incomplete read: the directory returned "${ranged}" instead of the ` +
-                  `whole attribute (over the server's value-range limit).`,
-              }),
-        };
       }
     } finally {
       await client.unbind().catch(() => undefined);

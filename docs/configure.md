@@ -74,7 +74,7 @@ supported, working configuration.
 | `SYNTRA_ALLOW_RESET` | unset | Tests only. The exact name of the database `pnpm db:reset` may empty. Refuses anything that is not a scratch `syntra_test_*` database unless this names the database in `DATABASE_URL` exactly — typing the name out is the point, so nobody pastes a truthy flag into the wrong shell. |
 | `SYNTRA_TEST_WORKERS` | cores − 1, capped at 8 | Tests only. How many vitest workers/scratch databases the suite provisions. Force it to 1 to bisect a suspected ordering dependency, or match whatever CI pins it to. |
 | `GOVERN_BUDGET_MS` | `2500` (CI: `4500`) | Tests only. The transaction-budget check's ceiling in milliseconds, for a runner slower than the machine it was calibrated on. Anything under Prisma's 5000ms interactive-transaction ceiling keeps the check meaningful. |
-| `OUTBOUND_ALLOW_PRIVATE` | `false` | Whether outbound fetches to an administrator-supplied address (SAML metadata import, upstream OIDC discovery, the HR feed's SFTP connector) may resolve to loopback, link-local, a private range or a unique-local range. Only the exact value `true` opens it. Off by default as an SSRF guard; the SFTP integration test opens it on purpose because it connects to a container on a private address. Never set outside tests unless self-hosting an on-premises upstream identity provider genuinely needs it. Provisioning targets have their own per-target switch instead (`allowPrivateAddresses`, below). |
+| `OUTBOUND_ALLOW_PRIVATE` | `false` | Whether outbound fetches to an administrator-supplied address (SAML metadata import, upstream OIDC discovery, the HR feed's SFTP connector) may resolve to anything other than ordinary public unicast: loopback, link-local, private, unique-local, carrier-grade NAT, documentation and other reserved ranges. Only the exact value `true` opens it. Off by default as an SSRF guard; the SFTP integration test opens it on purpose because it connects to a container on a private address. Never set outside tests unless self-hosting an on-premises upstream identity provider genuinely needs it. Provisioning targets have their own per-target switch instead (`allowPrivateAddresses`, below). |
 | `NODE_EXTRA_CA_CERTS` | unset | Node's own variable, not Syntra's, and the only way to make Syntra trust a private certificate authority — an Active Directory enterprise CA for LDAPS, or the CA in front of Vault. **Node ignores the system CA store**: `update-ca-certificates` satisfies `openssl` and `curl` and does nothing for Node, so LDAPS fails with *unable to verify the first certificate* while `openssl s_client` against the same host verifies cleanly. Point it at the CA's PEM file. |
 | `SFTP_INTEGRATION` | unset | Tests only. The HR feed's SFTP integration test is skipped unless this is exactly `1`, so `pnpm test` stays hermetic. Bring the fixture up first with `pnpm sftp:up && pnpm sftp:wait`. |
 | `SFTP_PORT` | `2222` | Which port the SFTP integration test connects to, if 2222 is taken. |
@@ -294,7 +294,11 @@ ever runs on, including the one somebody puts on a network "just to have a look"
 ### Updating from the console
 
 `RELEASE_REPO`, `RELEASE_TOKEN`, `RELEASE_ROOT` (default `/opt/syntra`) and
-`PG_CONTAINER` configure the in-console updater. `PG_CONTAINER` names the
+`PG_CONTAINER` configure the in-console updater. `RELEASE_REPO` turns it on;
+`RELEASE_TOKEN` is needed only when that repository is private.
+`SYNTRA_UPDATE_CHECKSUM_ONLY=1` lets `syntra-update` install a release
+without checking its provenance (see
+[Verifying a release](operate.md#verifying-a-release)). `PG_CONTAINER` names the
 PostgreSQL container the pre-migration dump is taken through; `syntra-update`
 falls back to `infra-postgres-1`, and `syntra-backup` refuses to run without
 it. With `ops/postgres/docker-compose.yml` it is `syntra-postgres` unless that
@@ -908,6 +912,27 @@ immediately (the target's `disableGraceDays` is for scheduled departures, not
 for a person pressing a button); then marks the user inactive and revokes every
 session and refresh token; then puts the linked person on the ordinary leaver
 ladder. If AD refuses, nothing changes anywhere. **Reactivate** reverses it.
+
+### HR feed over SFTP
+
+An HR feed (`sftpDelimited`) reads one delimited file over SFTP. The
+console's source editor sets the host, port, user, path and host key; the
+other settings are set through `PATCH /api/admin/person-sources/:id` and kept
+when the console saves.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `delimiter`, `quoteChar` | `,` and `"` | One character each |
+| `encoding` | `utf8` | `utf8` or `latin1` |
+| `hasHeaderRow` | `true` | The first row names the columns |
+| `maxBytes` | `52428800` (50 MiB) | A larger file fails the import |
+| `maxRows` | `200000` | More rows fail the import |
+| `connectTimeoutMs` | `20000` | How long the SSH handshake and login may take; at most 120000 |
+| `timeoutMs` | `600000` (10 minutes) | How long one import may take, connection to last byte; at most 3600000 |
+
+SSH keepalives go every 15 seconds, so a dead connection fails in about a
+minute. An import past `timeoutMs` fails with `SFTP read from <host> did not
+finish within <n> seconds.` and changes nothing.
 
 ## Connectors: provisioning into target systems
 

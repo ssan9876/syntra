@@ -41,6 +41,12 @@ export interface ProgrammedOutcome {
    * marker exists for, and the one a naive retry duplicates.
    */
   loseResponseTimes?: number;
+  /**
+   * `create_account` only: the account is added, disabled, and the write
+   * fails before the password and the enable, as an Active Directory create
+   * interrupted after its first step does.
+   */
+  halfCreateTimes?: number;
 }
 
 interface FakeObject {
@@ -276,6 +282,12 @@ export class FakeTarget implements TargetConnector<FakeTargetConfig> {
       return { ok: false, message: 'connection reset after write', failure: 'transient' };
     }
 
+    if (outcome?.halfCreateTimes && op.op === 'create_account') {
+      outcome.halfCreateTimes -= 1;
+      this.perform({ ...op, enabled: false }, provenanceAttributeOf(config));
+      return { ok: false, message: 'created, but setting its password failed', failure: 'transient' };
+    }
+
     if (outcome?.failTimes && outcome.failTimes > 0) {
       outcome.failTimes -= 1;
       const failure = outcome.failure ?? 'transient';
@@ -372,6 +384,9 @@ export class FakeTarget implements TargetConnector<FakeTargetConfig> {
           // never a substring test -- the same rule the real connector's
           // adopt path follows, through the same function.
           if (provenanceActionId(existing.provenance ?? '') === op.actionId) {
+            // The earlier attempt may have stopped before the enable, so the
+            // adopting retry finishes it, as the real connector does.
+            if (op.enabled) existing.enabled = true;
             return {
               ok: true,
               message: 'adopted the account this action already created',

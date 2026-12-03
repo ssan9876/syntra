@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MISSING, renderBody, renderPath, renderValue, type TemplateVars } from './template.js';
+import { DotSegmentValueError, MISSING, renderBody, renderPath, renderValue, type TemplateVars } from './template.js';
 
 const vars: TemplateVars = {
   anchor: 'abc-123',
@@ -140,6 +140,21 @@ describe('renderPath', () => {
     expect(
       renderPath('/users/{{anchor}}', { ...vars, anchor: 'a/../../admin?x=1' }),
     ).toBe('/users/a%2F..%2F..%2Fadmin%3Fx%3D1');
+  });
+
+  it('refuses a value of . or .., which URL parsing would collapse', () => {
+    // `new URL('https://x/v1/users/../disable')` is `https://x/v1/disable`.
+    expect(new URL(`https://x.test/v1${renderPath('/users/{{anchor}}/disable', { ...vars, anchor: 'u1' })}`).pathname)
+      .toBe('/v1/users/u1/disable');
+    for (const anchor of ['.', '..']) {
+      expect(() => renderPath('/users/{{anchor}}/disable', { ...vars, anchor })).toThrow(DotSegmentValueError);
+    }
+    // A percent-encoded dot arrives as data and is encoded again, so it stays
+    // a literal segment.
+    const encoded = renderPath('/users/{{anchor}}/disable', { ...vars, anchor: '%2e%2E' });
+    expect(new URL(`https://x.test/v1${encoded}`).pathname).toBe('/v1/users/%252e%252E/disable');
+    // A dot inside a longer value is not a dot segment.
+    expect(renderPath('/users/{{anchor}}', { ...vars, anchor: '...' })).toBe('/users/...');
   });
 
   it('refuses a path with a hole in it', () => {

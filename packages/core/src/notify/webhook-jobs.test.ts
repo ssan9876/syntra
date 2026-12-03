@@ -75,6 +75,37 @@ beforeEach(async () => {
 });
 
 describe('runWebhookJob', () => {
+  it('sends a delivery once when two passes overlap', async () => {
+    // Two hosts, or a retried job beside the first: the second pass starts
+    // while the first is still posting.
+    await queueOne();
+    await withTenant(tenantId, (tx) => enqueueOutbox(tx, drafts));
+    expect(await withTenant(tenantId, (tx) => tx.webhookDelivery.count())).toBe(2);
+
+    const posted: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let started!: () => void;
+    const inFlight = new Promise<void>((resolve) => { started = resolve; });
+    const slow: WebhookPoster = async (_url, _body, headers) => {
+      posted.push(headers['x-syntra-delivery']!);
+      if (posted.length === 1) { started(); await gate; }
+      return { status: 200 };
+    };
+
+    const first = runWebhookJob(provider, { tenantId }, { poster: slow });
+    await inFlight;
+    const second = await runWebhookJob(provider, { tenantId }, { poster: slow });
+    release();
+
+    expect(second).toEqual({ delivered: 0, failed: 0, abandoned: 0 });
+    expect(await first).toEqual({ delivered: 2, failed: 0, abandoned: 0 });
+    expect(new Set(posted).size).toBe(2);
+    expect(posted).toHaveLength(2);
+    const rows = await withTenant(tenantId, (tx) => tx.webhookDelivery.findMany());
+    expect(rows.map((row) => [row.attempts, row.claimedUntil])).toEqual([[1, null], [1, null]]);
+  });
+
   it('posts the stored body and marks the row delivered', async () => {
     await queueOne();
     const post = poster({ status: 200 });

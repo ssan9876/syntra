@@ -2,6 +2,23 @@ import { describe, expect, it } from 'vitest';
 import { anchorSearchValue, normaliseAnchor } from './anchor.js';
 
 describe('normaliseAnchor', () => {
+  it('reads an objectGUID that ldapts decoded as UTF-8 text by its bytes', () => {
+    // ldapts keeps a Buffer only for bytes that are not valid UTF-8, decoding
+    // with a fatal TextDecoder. A GUID whose bytes happen to be valid arrives
+    // as the string that decoder produces.
+    const ascii = Buffer.from('0123456789abcdef');
+    const multiByte = Buffer.from([0xc3, 0xa9, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4a, 0xe2, 0x82, 0xac, 0x7a]);
+    for (const bytes of [ascii, multiByte]) {
+      const decoded = new TextDecoder('utf8', { fatal: true }).decode(bytes);
+      expect(normaliseAnchor('objectGUID', decoded)).toBe(normaliseAnchor('objectGUID', bytes));
+    }
+    // Text anchors are untouched.
+    expect(normaliseAnchor('entryUUID', '0123456789abcdef')).toBe('0123456789abcdef');
+    expect(normaliseAnchor('objectGUID', '12345678-9ABC-def0-1122-334455667788')).toBe(
+      '12345678-9abc-def0-1122-334455667788',
+    );
+  });
+
   it('renders an Active Directory objectGUID in canonical form', () => {
     // objectGUID is a raw 16-byte little-endian GUID. Microsoft tooling shows
     // it with the first three groups byte-reversed; matching that means an

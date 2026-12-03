@@ -366,6 +366,7 @@ describe('Snipe-IT through the document-driven connector', () => {
       'idempotent-disable',
       'disable-read-back',
       'missing-object',
+      'write-never-throws',
     ]);
   });
 });

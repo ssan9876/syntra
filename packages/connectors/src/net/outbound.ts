@@ -2,33 +2,22 @@ import { lookup } from 'node:dns/promises';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import ipaddr from 'ipaddr.js';
-
-/** Ranges nothing an administrator types may resolve to, unless allowed. */
-const BLOCKED_RANGES = new Set([
-  'unspecified',
-  'broadcast',
-  'loopback',
-  'linkLocal',
-  'private',
-  'uniqueLocal',
-  'carrierGradeNat',
-  'multicast',
-  'ipv4Mapped',
-  'rfc6145',
-  'rfc6052',
-  '6to4',
-  'teredo',
-]);
+import { scrubUrl } from '../observability/redact.js';
 
 /**
  * Whether an address is one an outbound fetch may connect to.
  *
+ * An allow-list: only what `ipaddr` calls `unicast`, the ordinary public
+ * address space. Loopback, link-local (cloud metadata), private, unique-local,
+ * carrier-grade NAT, multicast, documentation, benchmarking, 6to4, Teredo and
+ * every range `ipaddr` learns about in a later release are refused without
+ * being named here. A deny-list has to know every special range; this does
+ * not.
+ *
  * `ipaddr.process` unwraps an IPv4-mapped IPv6 address to its IPv4 form before
  * classifying. `ipaddr.parse` would answer `ipv4Mapped` for
- * `::ffff:169.254.169.254` and for every other wrapped address alike, so a
- * block-list written against `parse` and naming the ranges an operator thinks
- * of — loopback, linkLocal, private — lets all of them through. `ipv4Mapped`
- * is in the set below as well, so the control holds either way.
+ * `::ffff:169.254.169.254`, which is not `unicast` either, so the control
+ * holds both ways.
  *
  * Anything that will not parse is blocked, not allowed. A classifier that
  * fails open is not a control.
@@ -40,18 +29,104 @@ export function classifyAddress(address: string): 'allowed' | 'blocked' {
   } catch {
     return 'blocked';
   }
-  return BLOCKED_RANGES.has(parsed.range()) ? 'blocked' : 'allowed';
+  return parsed.range() === 'unicast' ? 'allowed' : 'blocked';
+}
+
+/**
+ * The refusal for a name that resolves somewhere it may not go.
+ *
+ * The ADDRESS is deliberately not in it. The message reaches an
+ * administrator's screen, and reporting what a name resolves to inside the
+ * network turns a settings form into the reconnaissance tool this check
+ * exists to prevent.
+ */
+export function privateAddressRefusal(hostname: string): Error {
+  return new Error(
+    `${hostname} resolves to a private network address. Set OUTBOUND_ALLOW_PRIVATE=true to allow it.`,
+  );
+}
+
+/**
+ * A URL as an error message may show it: origin and path, without the query
+ * (which can carry a credential) or any user:password.
+ */
+export function shownUrl(url: URL): string {
+  return `${url.origin}${url.pathname}`;
 }
 
 export interface OutboundOptions {
   /** Lifts the private-address refusal. From `OUTBOUND_ALLOW_PRIVATE`. */
   allowPrivateAddresses?: boolean | undefined;
   maxBytes?: number | undefined;
+  /** How long the socket may sit idle. */
   timeoutMs?: number | undefined;
+  /**
+   * How long the whole request may take, name lookup to last byte. The idle
+   * timeout alone lets a server that sends one byte every few seconds hold a
+   * request open for ever. Default: three times `timeoutMs`.
+   */
+  deadlineMs?: number | undefined;
 }
 
-const DEFAULT_MAX_BYTES = 1_048_576;
-const DEFAULT_TIMEOUT_MS = 10_000;
+export const DEFAULT_MAX_BYTES = 1_048_576;
+export const DEFAULT_TIMEOUT_MS = 10_000;
+
+/** The total deadline for a request with this idle timeout. */
+export function deadlineFor(options: Pick<OutboundOptions, 'timeoutMs' | 'deadlineMs'>): number {
+  return options.deadlineMs ?? (options.timeoutMs ?? DEFAULT_TIMEOUT_MS) * 3;
+}
+
+/**
+ * Refuses a URL an administrator typed, without making a request.
+ *
+ * The same judgements `fetchExternalDocument` and `guardedFetch` make, minus
+ * the fetch — for the case where a URL is being SAVED and the operator should
+ * be told now rather than by a delivery that silently never lands.
+ * `classifyAddress` is shared, so a settings form and the socket cannot
+ * disagree about which addresses are reachable.
+ *
+ * It is not a substitute for the check at request time. A name that resolves
+ * publicly today can be repointed inside the network tomorrow, and only the
+ * check that runs against the connection — the one that pins the socket to the
+ * address it classified — closes that. This is the early, friendly half.
+ */
+export async function assertOutboundUrl(
+  rawUrl: string,
+  options: OutboundOptions & { resolve?: (host: string) => Promise<string[]> },
+): Promise<void> {
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    throw new Error(`not a usable address: ${scrubUrl(rawUrl) ?? ''}`);
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new Error(
+      `only http and https addresses may be used, not ${url.protocol.replace(':', '')}`,
+    );
+  }
+  // A credential in a URL is sent on every request and shown on every settings
+  // screen, and nothing in this system treats it as a secret. Refused at the
+  // door rather than stored and leaked.
+  if (url.username !== '' || url.password !== '') {
+    throw new Error(
+      'put the credential in a header at the receiving end, not in the URL',
+    );
+  }
+
+  if (options.allowPrivateAddresses) return;
+
+  const resolver =
+    options.resolve ??
+    (async (host: string) => (await lookup(host, { all: true })).map((a) => a.address));
+  const addresses = await resolver(url.hostname).catch(() => []);
+  if (addresses.length === 0) {
+    throw new Error(`${url.hostname} resolves to no address this deployment may reach`);
+  }
+  for (const address of addresses) {
+    if (classifyAddress(address) === 'blocked') throw privateAddressRefusal(url.hostname);
+  }
+}
 
 /**
  * Fetches a document from an address an administrator supplied.
@@ -77,15 +152,17 @@ export async function fetchExternalDocument(
   rawUrl: string,
   options: OutboundOptions,
 ): Promise<string> {
+  const started = Date.now();
   let url: URL;
   try {
     url = new URL(rawUrl);
   } catch {
-    throw new Error(`not a usable address: ${rawUrl}`);
+    throw new Error(`not a usable address: ${scrubUrl(rawUrl) ?? ''}`);
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new Error(`only http and https addresses may be fetched, not ${url.protocol}`);
   }
+  const shown = shownUrl(url);
 
   const resolved = await lookup(url.hostname, { all: true });
   if (resolved.length === 0) {
@@ -94,12 +171,7 @@ export async function fetchExternalDocument(
 
   if (!options.allowPrivateAddresses) {
     for (const entry of resolved) {
-      if (classifyAddress(entry.address) === 'blocked') {
-        throw new Error(
-          `${url.hostname} resolves to ${entry.address}, which is inside this deployment's own network. ` +
-            'Set OUTBOUND_ALLOW_PRIVATE=true to allow it.',
-        );
-      }
+      if (classifyAddress(entry.address) === 'blocked') throw privateAddressRefusal(url.hostname);
     }
   }
 
@@ -124,12 +196,12 @@ export async function fetchExternalDocument(
         const status = res.statusCode ?? 0;
         if (status >= 300 && status < 400) {
           res.destroy();
-          reject(new Error(`${url.href} answered with a redirect, which is not followed`));
+          reject(new Error(`${shown} answered with a redirect, which is not followed`));
           return;
         }
         if (status < 200 || status >= 300) {
           res.destroy();
-          reject(new Error(`${url.href} answered ${status}`));
+          reject(new Error(`${shown} answered ${status}`));
           return;
         }
 
@@ -139,18 +211,23 @@ export async function fetchExternalDocument(
           total += chunk.length;
           if (total > maxBytes) {
             res.destroy();
-            reject(new Error(`${url.href} returned a document that is too large`));
+            reject(new Error(`${shown} returned a document that is too large`));
             return;
           }
           chunks.push(chunk);
         });
-        res.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+        res.on('end', () => {
+          clearTimeout(deadline);
+          resolve(Buffer.concat(chunks).toString('utf8'));
+        });
         res.on('error', reject);
       },
     );
-    req.on('timeout', () => {
-      req.destroy(new Error(`${url.href} did not answer in time`));
-    });
+    const late = () =>
+      req.destroy(Object.assign(new Error(`${shown} did not answer in time`), { code: 'ETIMEDOUT' }));
+    const deadline = setTimeout(late, Math.max(0, deadlineFor(options) - (Date.now() - started)));
+    req.on('close', () => clearTimeout(deadline));
+    req.on('timeout', late);
     req.on('error', reject);
     req.end();
   });

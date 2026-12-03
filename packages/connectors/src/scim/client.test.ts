@@ -1,6 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readRetry } from '../net/retry.js';
 import { scim2TargetConfigSchema } from './config.js';
 import { scimRequest, ScimMalformedBodyError } from './client.js';
 import { scimTargetConnector } from './connector.js';
@@ -32,6 +33,11 @@ function startHtmlServer(status: number, body = '<html><body>not scim</body></ht
 }
 
 let server: { baseUrl: string; close: () => Promise<void> } | undefined;
+
+beforeEach(() => {
+  // A 5xx page is read again; nothing here should actually wait.
+  vi.spyOn(readRetry, 'sleep').mockResolvedValue(undefined);
+});
 
 afterEach(async () => {
   await server?.close();

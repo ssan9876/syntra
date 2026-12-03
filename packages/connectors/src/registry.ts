@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 import type { TargetConnector, TargetPasswordReset } from './types.js';
 import { traceConnector } from './observability/tracing.js';
+import { safeWrite } from './safe-write.js';
 import { adPasswordReset, adTargetConnector } from './ad/connector.js';
 import { adTargetConfigSchema } from './ad/config.js';
 import { scimTargetConnector } from './scim/connector.js';
@@ -43,20 +44,23 @@ export class UnknownTargetConnectorTypeError extends Error {
  * to match whichever type it read `TargetSystem.type` as — the same
  * responsibility `targetWithCredential` already carries for the single-
  * connector case this replaces.
+ *
+ * Each is wrapped in `safeWrite`, so a write that throws comes back as a
+ * `transient` failure the run retries rather than a `failed` action it does not.
  */
 const CONNECTORS: Record<TargetConnectorType, TargetConnector<never>> = {
-  activeDirectory: adTargetConnector as unknown as TargetConnector<never>,
-  scim2: scimTargetConnector as unknown as TargetConnector<never>,
+  activeDirectory: safeWrite(adTargetConnector) as unknown as TargetConnector<never>,
+  scim2: safeWrite(scimTargetConnector) as unknown as TargetConnector<never>,
   // One entry, like the others -- but this one covers many targets rather
   // than one. Its config carries the document that describes which.
-  httpJson: httpTargetConnector as unknown as TargetConnector<never>,
+  httpJson: safeWrite(httpTargetConnector) as unknown as TargetConnector<never>,
   // The native Microsoft Graph connector. The shipped `entra-id` document
   // above still works; this one is what the document could not express.
-  entraId: entraTargetConnector as unknown as TargetConnector<never>,
+  entraId: safeWrite(entraTargetConnector) as unknown as TargetConnector<never>,
   // A connector service the operator runs (`@syntra/connector-sdk`). Still
   // one entry: the service's code runs in its own process, never in this one,
   // so this list stays exactly as closed as it was.
-  remote: remoteTargetConnector as unknown as TargetConnector<never>,
+  remote: safeWrite(remoteTargetConnector) as unknown as TargetConnector<never>,
 };
 
 const CONFIG_SCHEMAS: Record<TargetConnectorType, z.ZodTypeAny> = {

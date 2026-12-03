@@ -460,6 +460,42 @@ describe('skipping a change', () => {
     await post(`/api/admin/person-import-runs/${run.id}/apply`, cookie);
     const persons = await withTenant(ctx.tenantId, (tx) => tx.person.findMany());
     expect(persons.map((p) => p.externalId)).toEqual(['2']);
+
+    const events = await withTenant(ctx.tenantId, (tx) =>
+      tx.auditEvent.findMany({ where: { action: 'person_import.change_skipped' } }),
+    );
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ targetId: creates[0]!.id, actorUserId: expect.any(String) });
+    expect(events[0]!.payload).toMatchObject({ runId: run.id, changeType: 'create_person', externalId: '1' });
+  });
+
+  it('refuses to mark an applied change skipped', async () => {
+    // An applied change marked `skipped` would say a write that committed
+    // never happened.
+    const cookie = await adminCookie([PERMISSIONS.SYNC_MANAGE, PERMISSIONS.SYNC_READ]);
+    const source = (await createSource(cookie)).json();
+    await put(`/api/admin/person-sources/${source.id}/mappings`, cookie, {
+      mappings: [correlation, startDateRule],
+    });
+    connectorFor.mockReturnValue(new FakePersonSource([row('1')]));
+    const run = await previewImportRun(ctx.tenantId, testProvider, source.id);
+    await post(`/api/admin/person-import-runs/${run.id}/apply`, cookie);
+    const [change] = await withTenant(ctx.tenantId, (tx) =>
+      tx.personImportChange.findMany({ where: { runId: run.id, changeType: 'create_person' } }),
+    );
+
+    const res = await post(`/api/admin/person-import-runs/${run.id}/changes/${change!.id}/skip`, cookie);
+
+    expect(res.statusCode).toBe(409);
+    expect(res.json().type).toContain('change-not-proposed');
+    expect(res.json().detail).toBe('Change to employee "1" is already applied.');
+    const after = await withTenant(ctx.tenantId, (tx) =>
+      tx.personImportChange.findUniqueOrThrow({ where: { id: change!.id } }),
+    );
+    expect(after.status).toBe('applied');
+    expect(await withTenant(ctx.tenantId, (tx) =>
+      tx.auditEvent.count({ where: { action: 'person_import.change_skipped' } }),
+    )).toBe(0);
   });
 
   it('refuses a caller without sync.manage', async () => {

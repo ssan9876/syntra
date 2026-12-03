@@ -6,8 +6,17 @@
  * coverage: it is whether the tests are CAPABLE of failing when the code is
  * wrong, which is the only question a green suite cannot answer about itself.
  *
+ *   node tools/mutate.mjs lint   [mutants.json ...]
  *   node tools/mutate.mjs verify <mutants.json>
  *   node tools/mutate.mjs run    <mutants.json> [from] [to]
+ *
+ * `lint` runs no tests. It fails when an entry's `find` text is not in its
+ * file exactly once, or its `pattern` names no test in its test file: the
+ * code moved and the entry did not. With no arguments it checks every
+ * `tools/*-mutants.json`.
+ *
+ * `find` and `replace` are written with `\n`. A checkout with CRLF line
+ * endings is matched and mutated as if it had LF, and written back with CRLF.
  *
  * ## The verdict comes from vitest's summary, not from its exit code
  *
@@ -29,11 +38,27 @@
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const [, , mode, listPath, fromArg, toArg] = process.argv;
-const mutants = JSON.parse(fs.readFileSync(listPath, 'utf8'));
-const logPath = listPath.replace(/\.json$/, `.${mode}.log`);
 const TIMEOUT_MS = 180_000;
+
+const toLf = (text) => text.replace(/\r\n/g, '\n');
+
+/** How many times `find` occurs in `source`, line endings ignored. */
+const occurrences = (source, find) => toLf(source).split(toLf(find)).length - 1;
+
+/**
+ * `source` with its one `find` swapped for `replace`, in the file's own line
+ * endings. A function replacer, because a string one reads `$&`, `$'` and
+ * `` $` `` in `replace` as substitution patterns, and template literals in
+ * TypeScript are full of `$`.
+ */
+function mutated(source, find, replace) {
+  const out = toLf(source).replace(toLf(find), () => toLf(replace));
+  return source.includes('\r\n') ? out.replace(/\n/g, '\r\n') : out;
+}
 
 /**
  * Real ANSI sequences: ESC `[` … `m`.
@@ -46,9 +71,18 @@ const TIMEOUT_MS = 180_000;
  */
 const strip = (text) => text.replace(/\[[0-9;]*m/g, '');
 
+const readList = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
+
+let mutants = [];
+let logPath = null;
+if (mode === 'verify' || mode === 'run') {
+  mutants = readList(listPath);
+  logPath = listPath.replace(/\.json$/, `.${mode}.log`);
+}
+
 function say(line) {
   console.log(line);
-  fs.appendFileSync(logPath, `${line}\n`);
+  if (logPath !== null) fs.appendFileSync(logPath, `${line}\n`);
 }
 
 function killTree(pid) {
@@ -77,7 +111,13 @@ function killTree(pid) {
  * Resolving the binary and spawning `node` with a real argv removes the shell
  * from the loop entirely.
  */
-const VITEST_BIN = createRequire(import.meta.url).resolve('vitest/vitest.mjs');
+// Through `package.json`'s `bin`: vitest's `exports` no longer lists
+// `./vitest.mjs`, so resolving that subpath throws.
+const VITEST_PACKAGE = createRequire(import.meta.url).resolve('vitest/package.json');
+const VITEST_BIN = path.join(
+  path.dirname(VITEST_PACKAGE),
+  JSON.parse(fs.readFileSync(VITEST_PACKAGE, 'utf8')).bin.vitest,
+);
 
 function vitest(testFile, pattern) {
   return new Promise((resolve) => {
@@ -134,12 +174,12 @@ async function verify() {
     const key = `${m.test}::${m.pattern}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    const occurrences = fs.readFileSync(m.file, 'utf8').split(m.find).length - 1;
+    const found = occurrences(fs.readFileSync(m.file, 'utf8'), m.find);
     const r = await vitest(m.test, m.pattern);
-    const ok = r.passed > 0 && r.failed === 0 && occurrences === 1;
+    const ok = r.passed > 0 && r.failed === 0 && found === 1;
     if (!ok) bad += 1;
     say(
-      `${ok ? 'ok  ' : 'BAD '}\t${m.id}\t${r.passed}p/${r.failed}f\t${r.reason}\tfind x${occurrences}\t${m.pattern}`,
+      `${ok ? 'ok  ' : 'BAD '}\t${m.id}\t${r.passed}p/${r.failed}f\t${r.reason}\tfind x${found}\t${m.pattern}`,
     );
   }
   say(`\n${bad} selectors or patterns need attention`);
@@ -168,13 +208,13 @@ async function run() {
   for (let i = from; i < to && i < mutants.length; i += 1) {
     const m = mutants[i];
     const original = pristine.get(m.file);
-    const occurrences = original.split(m.find).length - 1;
-    if (occurrences !== 1) {
+    const found = occurrences(original, m.find);
+    if (found !== 1) {
       results.push({ id: m.id, verdict: 'BAD_PATTERN', note: m.note });
-      say(`${m.id}\tBAD_PATTERN\t${occurrences} occurrences`);
+      say(`${m.id}\tBAD_PATTERN\t${found} occurrences`);
       continue;
     }
-    fs.writeFileSync(m.file, original.replace(m.find, m.replace));
+    fs.writeFileSync(m.file, mutated(original, m.find, m.replace));
     const started = Date.now();
     const r = await vitest(m.test, m.pattern);
     fs.writeFileSync(m.file, original);
@@ -209,6 +249,86 @@ async function run() {
   );
 }
 
-if (mode === 'verify') await verify();
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** vitest's `it.each` placeholders and a template literal's `${…}`. */
+const PLACEHOLDER = /%[sdifjoO#]|\$\{[^}]*\}|\$[A-Za-z_][\w.]*/;
+const STRING_LITERAL = /'((?:\\.|[^'\\\n])*)'|"((?:\\.|[^"\\\n])*)"|`((?:\\.|[^`\\])*)`/g;
+
+/**
+ * Whether `pattern` names a test in `source`, read statically: the pattern
+ * appears in the file once `\'` and friends are unescaped, or it is an
+ * instance of a title with `%s`-style placeholders (`it.each`).
+ */
+function namesATest(source, pattern) {
+  if (source.replace(/\\(['"`\\])/g, '$1').includes(pattern)) return true;
+  for (const match of source.matchAll(STRING_LITERAL)) {
+    const title = (match[1] ?? match[2] ?? match[3]).replace(/\\(.)/g, '$1');
+    if (!PLACEHOLDER.test(title)) continue;
+    const shape = title.split(new RegExp(PLACEHOLDER.source, 'g')).map(escapeRegExp).join('.*');
+    if (new RegExp(shape).test(pattern)) return true;
+  }
+  return false;
+}
+
+function lint() {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const lists = process.argv.slice(3);
+  const files =
+    lists.length > 0
+      ? lists
+      : fs
+          .readdirSync(here)
+          .filter((name) => name.endsWith('-mutants.json'))
+          .map((name) => path.join(here, name));
+
+  const read = new Map();
+  const text = (file) => {
+    if (!read.has(file)) read.set(file, fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null);
+    return read.get(file);
+  };
+
+  let problems = 0;
+  let entries = 0;
+  for (const list of files) {
+    const name = path.basename(list);
+    const ids = new Set();
+    for (const m of readList(list)) {
+      entries += 1;
+      const fail = (what) => {
+        problems += 1;
+        console.log(`${name}\t${m.id ?? '?'}\t${what}`);
+      };
+      const missing = ['id', 'file', 'test', 'find', 'replace', 'pattern'].filter(
+        // An empty `replace` is a deletion, and fine.
+        (key) => typeof m[key] !== 'string' || (m[key] === '' && key !== 'replace'),
+      );
+      if (missing.length > 0) {
+        fail(`missing ${missing.join(', ')}`);
+        continue;
+      }
+      if (ids.has(m.id)) fail('duplicate id');
+      ids.add(m.id);
+      if (toLf(m.find) === toLf(m.replace)) fail('replace is the same as find');
+
+      const source = text(m.file);
+      if (source === null) fail(`file not found: ${m.file}`);
+      else {
+        const found = occurrences(source, m.find);
+        if (found !== 1) fail(`find occurs ${found} times in ${m.file}`);
+      }
+
+      const tests = text(m.test);
+      if (tests === null) fail(`test file not found: ${m.test}`);
+      else if (!namesATest(tests, m.pattern)) fail(`no test named "${m.pattern}" in ${m.test}`);
+    }
+  }
+
+  console.log(`${entries} mutants in ${files.length} files, ${problems} problems`);
+  if (problems > 0) process.exitCode = 1;
+}
+
+if (mode === 'lint') lint();
+else if (mode === 'verify') await verify();
 else if (mode === 'run') await run();
 else throw new Error(`unknown mode: ${mode}`);

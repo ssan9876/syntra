@@ -106,5 +106,6 @@ export const personSourcesOpenApi = describeAdminRoutes('HR sources', {
   },
   'POST /person-import-runs/:runId/changes/:id/skip': {
     summary: 'Skip one proposed change of an HR import run',
+    description: 'Only a change still `proposed` can be skipped; anything else answers 409 `change-not-proposed`.',
   },
 });

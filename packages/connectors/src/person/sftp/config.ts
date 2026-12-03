@@ -23,6 +23,10 @@ export const sftpDelimitedConfigSchema = z
     hostKeyFingerprint: z.string().optional(),
     maxBytes: z.number().int().positive().default(52_428_800),
     maxRows: z.number().int().positive().default(200_000),
+    /** How long the SSH handshake and login may take. */
+    connectTimeoutMs: z.number().int().positive().max(120_000).default(20_000),
+    /** How long one import may take, connection to last byte. */
+    timeoutMs: z.number().int().positive().max(3_600_000).default(600_000),
   })
   .strict();
 

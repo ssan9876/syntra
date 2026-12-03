@@ -1,4 +1,4 @@
-import type { Scheduler } from '../jobs/scheduler.js';
+import { DELIVERY_QUEUE, type Scheduler } from '../jobs/scheduler.js';
 import type { MasterKeyProvider } from '../vault/master-key.js';
 import { runLogoutDeliveryJob } from './logout-delivery.js';
 
@@ -29,7 +29,7 @@ export function registerLogoutJobs(
       allowPrivateAddresses: options.allowPrivateAddresses ?? true,
       ...(options.publicUrl === undefined ? {} : { publicUrl: options.publicUrl }),
     });
-  });
+  }, DELIVERY_QUEUE);
 }
 
 /**

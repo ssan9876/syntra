@@ -503,6 +503,30 @@ describe('adTargetConnector — create_account, which is three writes', () => {
     await asUser.unbind();
   });
 
+  it('finishes a create whose password step failed when the retry adopts it', async () => {
+    // Step 2 fails: the domain refuses a password this short. The account is
+    // left disabled with no password, carrying this action's marker.
+    const first = await adTargetConnector.write(config, {
+      ...createOp('pwd-retry-1', 'pal.berg'),
+      initialPassword: 'x',
+    });
+    expect(first.ok).toBe(false);
+    expect(await readUac(`CN=pal.berg,${testOu}`)).toBe(514);
+
+    const retry = await adTargetConnector.write(config, createOp('pwd-retry-1', 'pal.berg'));
+    expect(retry).toMatchObject({ ok: true, anchor: first.anchor });
+    expect(retry.message).toContain('adopted');
+    expect(await readUac(`CN=pal.berg,${testOu}`)).toBe(512);
+
+    const asUser = new Client({
+      url: samba.url,
+      tlsOptions: { rejectUnauthorized: false },
+      connectTimeout: 10_000,
+    });
+    await asUser.bind(`CN=pal.berg,${testOu}`, INITIAL_PASSWORD);
+    await asUser.unbind();
+  });
+
   it('places the account under the base when it is given no distinguished name', async () => {
     const op = createOp('dn-1', 'ned.blok');
     const { distinguishedName: _dropped, ...attributes } = op.attributes;
@@ -1599,37 +1623,76 @@ describe('adTargetConnector — read', () => {
     expect(records[0]!.dn.toLowerCase()).toBe(`CN=ova.smit,${testOu}`.toLowerCase());
   });
 
-  it('marks a range-truncated record a read failure rather than a short one', async () => {
-    // A user in more groups than the server's MaxValRange comes back carrying
-    // `memberOf;range=0-1499`, and read naively that is a SHORT membership
-    // list presented as a complete one -- which makes reconciliation propose
-    // revoking everything it cannot see. Samba never emits one at this size,
-    // so the response is injected at the client boundary, exactly as Task 3
-    // does for its own walk.
-    await adTargetConnector.write(config, createOp('read-4', 'pim.aker'));
-    const original = Client.prototype.search;
-    try {
-      Client.prototype.search = async function patched(
-        this: Client,
-        ...args: Parameters<Client['search']>
-      ) {
-        const result = await original.apply(this, args);
-        for (const entry of result.searchEntries as unknown as Record<string, unknown>[]) {
-          if (entry.sAMAccountName === 'pim.aker') {
-            entry['memberOf;range=0-1499'] = [`CN=Group1,${groupsOu}`];
+  /**
+   * A user in more groups than the server's MaxValRange comes back carrying
+   * `memberOf;range=0-1499`. Samba never emits one at this size, so the main
+   * read's response is changed at the client boundary; the walk for the rest
+   * goes to Samba.
+   */
+  const withRangedMemberOf = async <T>(sam: string, run: () => Promise<T>): Promise<T> => {
+    const original = Client.prototype.searchPaginated;
+    Client.prototype.searchPaginated = async function* patched(
+      this: Client,
+      ...args: Parameters<Client['searchPaginated']>
+    ) {
+      for await (const page of original.apply(this, args)) {
+        for (const entry of page.searchEntries as unknown as Record<string, unknown>[]) {
+          if (entry.sAMAccountName === sam) {
+            delete entry.memberOf;
+            entry['memberOf;range=0-1499'] = ['CN=first-window-only'];
           }
         }
-        return result;
-      } as Client['search'];
+        yield page;
+      }
+    } as Client['searchPaginated'];
+    try {
+      return await run();
+    } finally {
+      Client.prototype.searchPaginated = original;
+    }
+  };
 
+  it('walks a range-truncated memberOf to its end', async () => {
+    await adTargetConnector.write(config, createOp('read-4', 'pim.aker'));
+    const groupDn = await addGroup('RangedReadGroup', 'ranged-read-group');
+    await admin.modify(
+      groupDn,
+      new Change({
+        operation: 'add',
+        modification: new Attribute({ type: 'member', values: [`CN=pim.aker,${testOu}`] }),
+      }),
+    );
+
+    const found = await withRangedMemberOf('pim.aker', async () => {
       const records = [];
       for await (const record of adTargetConnector.read(config)) records.push(record);
-      const found = records.find((r) => r.attributes.sAMAccountName?.[0] === 'pim.aker')!;
-      expect(found.readFailure).toBeDefined();
+      return records.find((r) => r.attributes.sAMAccountName?.[0] === 'pim.aker')!;
+    });
+    expect(found.readFailure).toBeUndefined();
+    expect(found.attributes['memberOf;range=0-1499']).toBeUndefined();
+    expect(found.attributes.memberOf?.map((dn) => dn.toLowerCase())).toEqual([groupDn.toLowerCase()]);
+  });
+
+  it('marks the record a read failure when the rest of a ranged memberOf cannot be read', async () => {
+    // Still returned, and still counted as read. The difference between
+    // "this object is gone" and "we could not read this object" is the
+    // difference between a correct deactivation and a catastrophic one.
+    await adTargetConnector.write(config, createOp('read-5', 'rik.aker'));
+    const original = Client.prototype.search;
+    Client.prototype.search = async function refused(this: Client, ...args: Parameters<Client['search']>) {
+      if (args[1]?.scope === 'base' && String(args[1].attributes?.[0]).startsWith('memberOf')) {
+        throw new Error('walk refused');
+      }
+      return original.apply(this, args);
+    } as Client['search'];
+    try {
+      const found = await withRangedMemberOf('rik.aker', async () => {
+        const records = [];
+        for await (const record of adTargetConnector.read(config)) records.push(record);
+        return records.find((r) => r.attributes.sAMAccountName?.[0] === 'rik.aker')!;
+      });
       expect(found.readFailure).toContain('memberOf;range=0-1499');
-      // Still returned, and still counted as read. The difference between
-      // "this object is gone" and "we could not read this object" is the
-      // difference between a correct deactivation and a catastrophic one.
+      expect(found.readFailure).toContain('walk refused');
       expect(found.anchor).toBeDefined();
     } finally {
       Client.prototype.search = original;

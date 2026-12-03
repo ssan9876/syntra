@@ -30,8 +30,8 @@
     "id": "M04",
     "note": "any type accepted",
     "file": "packages/core/src/provision/target-service.ts",
-    "find": "  type: z.enum(TARGET_TYPES).default('activeDirectory'),",
-    "replace": "  type: z.string().default('activeDirectory'),",
+    "find": "  type: z.enum(TARGET_TYPES),\n  bindPassword: z.string().min(1),",
+    "replace": "  type: z.string(),\n  bindPassword: z.string().min(1),",
     "test": "packages/core/src/provision/target-service.test.ts",
     "pattern": "refuses a type this package cannot read"
   },
@@ -156,8 +156,8 @@
     "id": "M18",
     "note": "config not parsed on create",
     "file": "packages/core/src/provision/target-service.ts",
-    "find": "  const config = adTargetConfigSchema.parse(input.config);\n  const scalars = createScalarsSchema.parse(input);",
-    "replace": "  const config = input.config as z.infer<typeof adTargetConfigSchema>;\n  const scalars = createScalarsSchema.parse(input);",
+    "find": "  const config = targetConfigSchemaFor(scalars.type).parse(input.config) as Record<string, unknown>;",
+    "replace": "  const config = input.config as Record<string, unknown>;",
     "test": "packages/core/src/provision/target-service.test.ts",
     "pattern": "resolves the configuration defaults into the stored column"
   },
@@ -210,8 +210,8 @@
     "id": "M24",
     "note": "creation event drops the transport",
     "file": "packages/core/src/provision/target-service.ts",
-    "find": "        url: config.url,\n        tlsMode: config.tlsMode,",
-    "replace": "        tlsMode: config.tlsMode,",
+    "find": "          ? { url: config.url as string, tlsMode: config.tlsMode as string }",
+    "replace": "          ? { tlsMode: config.tlsMode as string }",
     "test": "packages/core/src/provision/target-service.test.ts",
     "pattern": "records where the target points on the creation event"
   },
@@ -228,7 +228,7 @@
     "id": "M26",
     "note": "update ignores the config",
     "file": "packages/core/src/provision/target-service.ts",
-    "find": "        ...(config === undefined ? {} : { config }),",
+    "find": "        ...(config === undefined ? {} : { config: config as never }),",
     "replace": "        ...(config === undefined ? {} : {}),",
     "test": "packages/core/src/provision/target-service.test.ts",
     "pattern": "replaces the configuration whole on an update"
@@ -237,10 +237,10 @@
     "id": "M27",
     "note": "update config not parsed",
     "file": "packages/core/src/provision/target-service.ts",
-    "find": "    input.config === undefined ? undefined : adTargetConfigSchema.parse(input.config);",
-    "replace": "    input.config === undefined ? undefined : (input.config as never);",
+    "find": "    config = targetConfigSchemaFor(effectiveType).parse(input.config) as Record<string, unknown>;",
+    "replace": "    config = input.config as Record<string, unknown>;",
     "test": "packages/core/src/provision/target-service.test.ts",
-    "pattern": "resolves the defaults again on an update that replaces the config"
+    "pattern": "resolves the configuration defaults into the column on an update"
   },
   {
     "id": "M28",
@@ -309,7 +309,7 @@
     "id": "M35",
     "note": "ladder never asserted on update",
     "file": "packages/core/src/provision/target-service.ts",
-    "find": "    assertLadder(ladder);",
+    "find": "    assertLadder({ ...ladder, type: scalars.type ?? before.type });",
     "replace": "    void ladder;",
     "test": "packages/core/src/provision/target-service.test.ts",
     "pattern": "validates the ladder ordering before writing"
@@ -426,8 +426,8 @@
     "id": "M48",
     "note": "stored config cast rather than parsed",
     "file": "packages/core/src/provision/target-service.ts",
-    "find": "    ...adTargetConfigSchema.parse(target.config),\n    bindPassword,",
-    "replace": "    ...(target.config as unknown as AdTargetConfig),\n    bindPassword,",
+    "find": "    ...(targetConfigSchemaFor(target.type).parse(target.config) as Record<string, unknown>),\n    bindPassword,",
+    "replace": "    ...(target.config as Record<string, unknown>),\n    bindPassword,",
     "test": "packages/core/src/provision/target-service.test.ts",
     "pattern": "resolves defaults a stored row never had"
   },
@@ -453,8 +453,8 @@
     "id": "M51",
     "note": "URL not compared on borrow",
     "file": "packages/core/src/provision/target-service.ts",
-    "find": "        savedConfig.url.trim() !== config.url.trim() ||",
-    "replace": "        false ||",
+    "find": "          savedConfig.url.trim() !== requested.url.trim() ||",
+    "replace": "          false ||",
     "test": "packages/core/src/provision/target-service.test.ts",
     "pattern": "refuses to borrow for a different URL"
   },
@@ -462,8 +462,8 @@
     "id": "M52",
     "note": "certificate setting not compared on borrow",
     "file": "packages/core/src/provision/target-service.ts",
-    "find": "        savedConfig.rejectUnauthorized !== config.rejectUnauthorized",
-    "replace": "        false",
+    "find": "          savedConfig.rejectUnauthorized !== requested.rejectUnauthorized",
+    "replace": "          false",
     "test": "packages/core/src/provision/target-service.test.ts",
     "pattern": "refuses to borrow with the certificate check turned off"
   },
@@ -471,8 +471,8 @@
     "id": "M53",
     "note": "TLS mode not compared on borrow",
     "file": "packages/core/src/provision/target-service.ts",
-    "find": "        savedConfig.tlsMode !== config.tlsMode ||",
-    "replace": "        false ||",
+    "find": "          savedConfig.tlsMode !== requested.tlsMode ||",
+    "replace": "          false ||",
     "test": "packages/core/src/provision/target-service.test.ts",
     "pattern": "refuses to borrow"
   },
@@ -480,8 +480,8 @@
     "id": "M54",
     "note": "borrow refused whenever the transport matches",
     "file": "packages/core/src/provision/target-service.ts",
-    "find": "        savedConfig.url.trim() !== config.url.trim() ||",
-    "replace": "        savedConfig.url.trim() === config.url.trim() ||",
+    "find": "          savedConfig.url.trim() !== requested.url.trim() ||",
+    "replace": "          savedConfig.url.trim() === requested.url.trim() ||",
     "test": "packages/core/src/provision/target-service.test.ts",
     "pattern": "borrows when the transport matches, and gets as far as the socket"
   },
@@ -570,7 +570,7 @@
     "id": "M64",
     "note": "attribute names unvalidated",
     "file": "packages/core/src/provision/target-service.ts",
-    "find": "const LDAP_ATTRIBUTE_NAME = /^[A-Za-z][A-Za-z0-9-]*$/;",
+    "find": "const LDAP_ATTRIBUTE_NAME = /^[A-Za-z][A-Za-z0-9_-]*(\\.[A-Za-z][A-Za-z0-9_-]*)*$/;",
     "replace": "const LDAP_ATTRIBUTE_NAME = /.*/;",
     "test": "packages/core/src/provision/target-service.schemas.test.ts",
     "pattern": "refuses a key that is not an LDAP attribute name"
@@ -579,8 +579,8 @@
     "id": "M65",
     "note": "attribute template values unbounded",
     "file": "packages/core/src/provision/target-service.ts",
-    "find": "    z.string().max(1024),\n  )\n  .superRefine",
-    "replace": "    z.string().max(1024000),\n  )\n  .superRefine",
+    "find": "      .max(1024)\n      .refine((template) => template.trim() !== ''",
+    "replace": "      .max(1024000)\n      .refine((template) => template.trim() !== ''",
     "test": "packages/core/src/provision/target-service.schemas.test.ts",
     "pattern": "bounds the template value length"
   },
@@ -615,8 +615,8 @@
     "id": "M69",
     "note": "password policy not reached from the profile",
     "file": "packages/core/src/provision/target-service.ts",
-    "find": "  initialPasswordPolicy: z.record(z.unknown()).pipe(initialPasswordPolicySchema),",
-    "replace": "  initialPasswordPolicy: z.record(z.unknown()),",
+    "find": "  initialPasswordPolicy: z.record(z.string(), z.unknown()).pipe(initialPasswordPolicySchema),",
+    "replace": "  initialPasswordPolicy: z.record(z.string(), z.unknown()),",
     "test": "packages/core/src/provision/target-service.schemas.test.ts",
     "pattern": "is reached through the profile schema, not only on its own"
   },
@@ -624,8 +624,8 @@
     "id": "M70",
     "note": "attribute templates not reached from the profile",
     "file": "packages/core/src/provision/target-service.ts",
-    "find": "  attributeTemplates: z.record(z.string()).pipe(attributeTemplatesSchema),",
-    "replace": "  attributeTemplates: z.record(z.string()),",
+    "find": "  attributeTemplates: z.record(z.string(), z.string()).pipe(attributeTemplatesSchema),",
+    "replace": "  attributeTemplates: z.record(z.string(), z.string()),",
     "test": "packages/core/src/provision/target-service.schemas.test.ts",
     "pattern": "refuses a template writing userAccountControl"
   },
@@ -678,8 +678,8 @@
     "id": "M76",
     "note": "profile written for a target that is not there",
     "file": "packages/core/src/provision/target-service.ts",
-    "find": "    const target = await tx.targetSystem.findUnique({ where: { id: targetId } });\n    if (!target) throw new TargetNotFoundError(targetId);\n\n    // One statement rather than find-then-branch.",
-    "replace": "    // One statement rather than find-then-branch.",
+    "find": "    if (!target) throw new TargetNotFoundError(targetId);\n    await assertProfileDomainsVerified(tx, target, profile);",
+    "replace": "    await assertProfileDomainsVerified(tx, target, profile);",
     "test": "packages/core/src/provision/target-service.test.ts",
     "pattern": "refuses a profile for a target that is not there"
   },
@@ -687,8 +687,8 @@
     "id": "M77",
     "note": "profile always created, never updated",
     "file": "packages/core/src/provision/target-service.ts",
-    "find": "    await tx.accountProfile.upsert({\n      where: { targetSystemId: targetId },\n      create: { tenantId: bound, targetSystemId: targetId, ...profile },\n      update: profile,\n    });",
-    "replace": "    await tx.accountProfile.create({\n      data: { tenantId: bound, targetSystemId: targetId, ...profile },\n    });",
+    "find": "    await tx.accountProfile.upsert({\n      where: { targetSystemId: targetId },\n      create: {\n        tenantId: bound,\n        targetSystemId: targetId,\n        ...profile,\n        sensitiveApprovalReason: sensitiveMappings.length > 0 ? sensitiveApprovalReason! : null,\n        sensitiveApprovedByUserId: sensitiveMappings.length > 0 ? actorUserId : null,\n        sensitiveApprovedAt: sensitiveMappings.length > 0 ? new Date() : null,\n      },\n      update: {\n        ...profile,\n        sensitiveApprovalReason: sensitiveMappings.length > 0 ? sensitiveApprovalReason! : null,\n        sensitiveApprovedByUserId: sensitiveMappings.length > 0 ? actorUserId : null,\n        sensitiveApprovedAt: sensitiveMappings.length > 0 ? new Date() : null,\n      },\n    });",
+    "replace": "    await tx.accountProfile.create({\n      data: {\n        tenantId: bound,\n        targetSystemId: targetId,\n        ...profile,\n        sensitiveApprovalReason: sensitiveMappings.length > 0 ? sensitiveApprovalReason! : null,\n        sensitiveApprovedByUserId: sensitiveMappings.length > 0 ? actorUserId : null,\n        sensitiveApprovedAt: sensitiveMappings.length > 0 ? new Date() : null,\n      },\n    });",
     "test": "packages/core/src/provision/target-service.test.ts",
     "pattern": "replaces the profile rather than adding a second one"
   },
@@ -696,8 +696,8 @@
     "id": "M78",
     "note": "profile update writes nothing",
     "file": "packages/core/src/provision/target-service.ts",
-    "find": "      update: profile,",
-    "replace": "      update: {},",
+    "find": "      update: {\n        ...profile,\n",
+    "replace": "      update: {\n",
     "test": "packages/core/src/provision/target-service.test.ts",
     "pattern": "replaces the profile rather than adding a second one"
   },
@@ -713,7 +713,7 @@
   {
     "id": "M80",
     "note": "condition depth cap off by one",
-    "file": "packages/core/src/provision/target-service.ts",
+    "file": "packages/contracts/src/provision.ts",
     "find": "    if (depth > MAX_CONDITION_DEPTH) {",
     "replace": "    if (depth >= MAX_CONDITION_DEPTH) {",
     "test": "packages/core/src/provision/target-service.schemas.test.ts",
@@ -722,7 +722,7 @@
   {
     "id": "M81",
     "note": "condition depth cap removed",
-    "file": "packages/core/src/provision/target-service.ts",
+    "file": "packages/contracts/src/provision.ts",
     "find": "    if (depth > MAX_CONDITION_DEPTH) {",
     "replace": "    if (false) {",
     "test": "packages/core/src/provision/target-service.schemas.test.ts",
@@ -731,7 +731,7 @@
   {
     "id": "M82",
     "note": "node cap off by one",
-    "file": "packages/core/src/provision/target-service.ts",
+    "file": "packages/contracts/src/provision.ts",
     "find": "    if (nodes > MAX_CONDITION_NODES) {",
     "replace": "    if (nodes >= MAX_CONDITION_NODES) {",
     "test": "packages/core/src/provision/target-service.schemas.test.ts",
@@ -740,7 +740,7 @@
   {
     "id": "M83",
     "note": "node cap removed",
-    "file": "packages/core/src/provision/target-service.ts",
+    "file": "packages/contracts/src/provision.ts",
     "find": "    if (nodes > MAX_CONDITION_NODES) {",
     "replace": "    if (false) {",
     "test": "packages/core/src/provision/target-service.schemas.test.ts",
@@ -749,7 +749,7 @@
   {
     "id": "M84",
     "note": "depth never increases through all or any",
-    "file": "packages/core/src/provision/target-service.ts",
+    "file": "packages/contracts/src/provision.ts",
     "find": "        for (const child of children) stack.push({ node: child, depth: depth + 1 });",
     "replace": "        for (const child of children) stack.push({ node: child, depth });",
     "test": "packages/core/src/provision/target-service.schemas.test.ts",
@@ -758,7 +758,7 @@
   {
     "id": "M85",
     "note": "any is not traversed",
-    "file": "packages/core/src/provision/target-service.ts",
+    "file": "packages/contracts/src/provision.ts",
     "find": "    for (const key of ['all', 'any'] as const) {",
     "replace": "    for (const key of ['all'] as const) {",
     "test": "packages/core/src/provision/target-service.schemas.test.ts",
@@ -767,7 +767,7 @@
   {
     "id": "M86",
     "note": "not is not traversed",
-    "file": "packages/core/src/provision/target-service.ts",
+    "file": "packages/contracts/src/provision.ts",
     "find": "    if ('not' in record) stack.push({ node: record.not, depth: depth + 1 });",
     "replace": "    if (false) stack.push({ node: record.not, depth: depth + 1 });",
     "test": "packages/core/src/provision/target-service.schemas.test.ts",
@@ -795,8 +795,8 @@
     "id": "M89",
     "note": "condition no longer validated at all",
     "file": "packages/core/src/provision/target-service.ts",
-    "find": "}, conditionSchema) as unknown as z.ZodType<Condition, z.ZodTypeDef, Condition>;",
-    "replace": "}, z.any()) as unknown as z.ZodType<Condition, z.ZodTypeDef, Condition>;",
+    "find": "}, conditionSchema) as unknown as z.ZodType<Condition>;",
+    "replace": "}, z.any()) as unknown as z.ZodType<Condition>;",
     "test": "packages/core/src/provision/target-service.schemas.test.ts",
     "pattern": "still refuses a condition outside the closed field set"
   },
@@ -957,7 +957,7 @@
     "id": "M107",
     "note": "remit unscoped to the target",
     "file": "packages/core/src/provision/entitlement-service.ts",
-    "find": "    where: { rule: { targetSystemId: targetId } },",
+    "find": "    where: { rule: { targetSystemId: targetId, enabled: true } },",
     "replace": "    where: {},",
     "test": "packages/core/src/provision/entitlement-service.test.ts",
     "pattern": "excludes an entitlement only another target"
@@ -975,8 +975,8 @@
     "id": "M109",
     "note": "missing credential not detected before the read",
     "file": "packages/core/src/provision/entitlement-service.ts",
-    "find": "  if (!config) throw new Error('target configuration or credential missing');",
-    "replace": "  if (!config) return { present: 0, missing: 0 };",
+    "find": "  if (!config) throw new Error(`Target ${targetId} has no configuration or credential.`);",
+    "replace": "  if (!config) return { present: 0, missing: 0, unidentifiable: 0 };",
     "test": "packages/core/src/provision/entitlement-service.test.ts",
     "pattern": "refuses a target whose vault entry is gone"
   },
@@ -984,7 +984,7 @@
     "id": "M110",
     "note": "empty read condemns the catalog",
     "file": "packages/core/src/provision/entitlement-service.ts",
-    "find": "      if (known > 0) throw new EmptyEntitlementReadError(known);",
+    "find": "      if (known > 0) throw new EmptyEntitlementReadError(known, unidentifiable);",
     "replace": "      void known;",
     "test": "packages/core/src/provision/entitlement-service.test.ts",
     "pattern": "refuses to condemn a whole catalog on a read that returned nothing"
@@ -993,8 +993,8 @@
     "id": "M111",
     "note": "empty read refused even on a fresh target",
     "file": "packages/core/src/provision/entitlement-service.ts",
-    "find": "      if (known > 0) throw new EmptyEntitlementReadError(known);",
-    "replace": "      if (known >= 0) throw new EmptyEntitlementReadError(known);",
+    "find": "      if (known > 0) throw new EmptyEntitlementReadError(known, unidentifiable);",
+    "replace": "      if (known >= 0) throw new EmptyEntitlementReadError(known, unidentifiable);",
     "test": "packages/core/src/provision/entitlement-service.test.ts",
     "pattern": "accepts an empty read against a target that has no catalog yet"
   },
@@ -1011,8 +1011,8 @@
     "id": "M113",
     "note": "guard fires whether or not the read was empty",
     "file": "packages/core/src/provision/entitlement-service.ts",
-    "find": "    if (discovered.length === 0) {",
-    "replace": "    if (discovered.length >= 0) {",
+    "find": "    if (seen.size === 0) {",
+    "replace": "    if (seen.size >= 0) {",
     "test": "packages/core/src/provision/entitlement-service.test.ts",
     "pattern": "marks a vanished entitlement missing rather than deleting it"
   },
@@ -1029,8 +1029,8 @@
     "id": "M115",
     "note": "DN not persisted on create",
     "file": "packages/core/src/provision/entitlement-service.ts",
-    "find": "          dn: entitlement.dn,\n          type: entitlement.type,\n          displayName: entitlement.displayName,\n          description: entitlement.description ?? null,\n          status: 'present',",
-    "replace": "          dn: null,\n          type: entitlement.type,\n          displayName: entitlement.displayName,\n          description: entitlement.description ?? null,\n          status: 'present',",
+    "find": "          dn: entitlement.dn,\n          type: entitlement.type,\n          displayName: entitlement.displayName,\n          description: entitlement.description ?? null,",
+    "replace": "          dn: null,\n          type: entitlement.type,\n          displayName: entitlement.displayName,\n          description: entitlement.description ?? null,",
     "test": "packages/core/src/provision/entitlement-service.test.ts",
     "pattern": "writes the catalog it read, identity and DN both"
   },
@@ -1146,8 +1146,8 @@
     "id": "M128",
     "note": "refresh event drops its numbers",
     "file": "packages/core/src/provision/entitlement-service.ts",
-    "find": "      payload: { present, missing: missing.count },",
-    "replace": "      payload: { present: 0, missing: 0 },",
+    "find": "      payload: { present, missing: missing.count, unidentifiable },",
+    "replace": "      payload: { present: 0, missing: 0, unidentifiable },",
     "test": "packages/core/src/provision/entitlement-service.test.ts",
     "pattern": "audits the refresh with the numbers it returned"
   },
@@ -1155,8 +1155,8 @@
     "id": "M129",
     "note": "type not persisted on create",
     "file": "packages/core/src/provision/entitlement-service.ts",
-    "find": "          type: entitlement.type,\n          displayName: entitlement.displayName,\n          description: entitlement.description ?? null,\n          status: 'present',",
-    "replace": "          type: 'group',\n          displayName: entitlement.displayName,\n          description: entitlement.description ?? null,\n          status: 'present',",
+    "find": "          type: entitlement.type,\n          displayName: entitlement.displayName,\n          description: entitlement.description ?? null,",
+    "replace": "          type: 'group',\n          displayName: entitlement.displayName,\n          description: entitlement.description ?? null,",
     "test": "packages/core/src/provision/entitlement-service.test.ts",
     "pattern": "records the type the target reported"
   },
@@ -1254,8 +1254,8 @@
     "id": "M140",
     "note": "brief's test: the vault entry is replaced on rotation",
     "file": "packages/core/src/provision/target-service.ts",
-    "find": "    if (scalars.bindPassword !== undefined) {",
-    "replace": "    if (false) {",
+    "find": "    if (scalars.bindPassword !== undefined) {\n      // `before.secretName`, NOT",
+    "replace": "    if (false) {\n      // `before.secretName`, NOT",
     "test": "packages/core/src/provision/target-service.test.ts",
     "pattern": "replaces the vault entry when a new bind password is supplied"
   },
@@ -1263,8 +1263,8 @@
     "id": "M141",
     "note": "brief's test: the credential comes back attached",
     "file": "packages/core/src/provision/target-service.ts",
-    "find": "  return {\n    ...adTargetConfigSchema.parse(target.config),\n    bindPassword,\n  };",
-    "replace": "  return {\n    ...adTargetConfigSchema.parse(target.config),\n    bindPassword: '',\n  };",
+    "find": "    ...(targetConfigSchemaFor(target.type).parse(target.config) as Record<string, unknown>),\n    bindPassword,",
+    "replace": "    ...(targetConfigSchemaFor(target.type).parse(target.config) as Record<string, unknown>),\n    bindPassword: '',",
     "test": "packages/core/src/provision/target-service.test.ts",
     "pattern": "returns the configuration with the credential attached"
   },
@@ -1272,8 +1272,8 @@
     "id": "M142",
     "note": "brief's test: the profile's templates are stored",
     "file": "packages/core/src/provision/target-service.ts",
-    "find": "      create: { tenantId: bound, targetSystemId: targetId, ...profile },",
-    "replace": "      create: {\n        tenantId: bound,\n        targetSystemId: targetId,\n        ...profile,\n        fallbackContainer: 'OU=Wrong,DC=acme,DC=test',\n      },",
+    "find": "        ...profile,\n        sensitiveApprovalReason: sensitiveMappings.length > 0 ? sensitiveApprovalReason! : null,\n        sensitiveApprovedByUserId: sensitiveMappings.length > 0 ? actorUserId : null,\n        sensitiveApprovedAt: sensitiveMappings.length > 0 ? new Date() : null,\n      },\n      update: {",
+    "replace": "        ...profile,\n        fallbackContainer: 'OU=Wrong,DC=acme,DC=test',\n        sensitiveApprovalReason: sensitiveMappings.length > 0 ? sensitiveApprovalReason! : null,\n        sensitiveApprovedByUserId: sensitiveMappings.length > 0 ? actorUserId : null,\n        sensitiveApprovedAt: sensitiveMappings.length > 0 ? new Date() : null,\n      },\n      update: {",
     "test": "packages/core/src/provision/target-service.test.ts",
     "pattern": "stores the templates and audits the change"
   },
@@ -1290,8 +1290,8 @@
     "id": "M146",
     "note": "an update may put the configuration in the clear",
     "file": "packages/core/src/provision/target-service.ts",
-    "find": "    input.config === undefined ? undefined : adTargetConfigSchema.parse(input.config);",
-    "replace": "    input.config === undefined ? undefined : (input.config as never);",
+    "find": "    config = targetConfigSchemaFor(effectiveType).parse(input.config) as Record<string, unknown>;",
+    "replace": "    config = input.config as Record<string, unknown>;",
     "test": "packages/core/src/provision/target-service.test.ts",
     "pattern": "refuses an update that would put the configuration in the clear"
   },
@@ -1326,8 +1326,8 @@
     "id": "M150",
     "note": "attribute template value bound off by one",
     "file": "packages/core/src/provision/target-service.ts",
-    "find": "    z.string().max(1024),\n  )\n  .superRefine",
-    "replace": "    z.string().max(1023),\n  )\n  .superRefine",
+    "find": "      .max(1024)\n      .refine((template) => template.trim() !== ''",
+    "replace": "      .max(1023)\n      .refine((template) => template.trim() !== ''",
     "test": "packages/core/src/provision/target-service.schemas.test.ts",
     "pattern": "accepts an attribute template value at the bound"
   },
@@ -1374,7 +1374,7 @@
     "find": "  'personPopulationDropPercent',\n] as const;",
     "replace": "] as const;",
     "test": "packages/core/src/provision/target-service.schemas.test.ts",
-    "pattern": "names all seven thresholds"
+    "pattern": "names every guard setting: eight percentages and one cap"
   },
   {
     "id": "M156",
@@ -1405,12 +1405,12 @@
   },
   {
     "id": "M159",
-    "note": "the remit is narrowed to enabled rules",
+    "note": "the remit widened to disabled rules",
     "file": "packages/core/src/provision/entitlement-service.ts",
-    "find": "    where: { rule: { targetSystemId: targetId } },",
-    "replace": "    where: { rule: { targetSystemId: targetId, enabled: true } },",
+    "find": "    where: { rule: { targetSystemId: targetId, enabled: true } },",
+    "replace": "    where: { rule: { targetSystemId: targetId } },",
     "test": "packages/core/src/provision/entitlement-service.test.ts",
-    "pattern": "counts a disabled rule"
+    "pattern": "leaves a disabled rule’s entitlements out of remit"
   },
   {
     "id": "M160",
@@ -1434,7 +1434,7 @@
     "id": "M163",
     "note": "a missing credential is not detected, seen across tenants",
     "file": "packages/core/src/provision/entitlement-service.ts",
-    "find": "  if (!config) throw new Error('target configuration or credential missing');",
+    "find": "  if (!config) throw new Error(`Target ${targetId} has no configuration or credential.`);",
     "replace": "  if (!config) throw new Error('nothing to see here');",
     "test": "packages/core/src/provision/entitlement-service.test.ts",
     "pattern": "refuses a target in another tenant"
@@ -1469,7 +1469,7 @@
   {
     "id": "M167",
     "note": "the depth cap is gone, so a deep condition is a RangeError",
-    "file": "packages/core/src/provision/target-service.ts",
+    "file": "packages/contracts/src/provision.ts",
     "find": "    if (depth > MAX_CONDITION_DEPTH) {",
     "replace": "    if (false) {",
     "test": "packages/core/src/provision/target-service.schemas.test.ts",
@@ -1496,7 +1496,7 @@
   {
     "id": "M170",
     "note": "the depth cap is gone, seen at the write boundary itself",
-    "file": "packages/core/src/provision/target-service.ts",
+    "file": "packages/contracts/src/provision.ts",
     "find": "    if (depth > MAX_CONDITION_DEPTH) {",
     "replace": "    if (false) {",
     "test": "packages/core/src/provision/target-service.test.ts",

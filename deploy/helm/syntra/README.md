@@ -310,6 +310,13 @@ unless the pod has an IAM role. Allow the bucket in
 
 ## Validating the chart
 
+`values.schema.json` describes every value in `values.yaml`. Helm checks your
+values against it on `install`, `upgrade`, `template` and `lint`, so an unknown
+key fails with its path, e.g. `api: Additional property replica is not
+allowed`. Free-form Kubernetes fields (`resources`, probes, `affinity`,
+`tolerations`, `env`) are passed through unchecked. Add a new value to the
+schema in the same change as `values.yaml`.
+
 CI runs `helm lint --strict` and `helm template` with both files under `ci/`.
 It also checks that rendering without `existingSecret` fails, and that
 `files/prometheus-alerts.yml` matches `ops/prometheus-alerts.yml`. To run the

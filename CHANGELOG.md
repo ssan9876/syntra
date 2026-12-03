@@ -8,9 +8,19 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
-### Fixed
-- SAML single logout answers the service provider with `Success` when the session index matches no open SSO session, as after the session ended without a SAML logout. It was `Requester`. The browser's session cookie is cleared when it names a session that is already revoked, expired or deleted.
-- `/health/ready` reported a migration as failed for ever after it was recovered with `prisma migrate resolve --rolled-back` and deployed again. Only the latest attempt of each migration now counts.
+### Security
+- A connection test could send a saved SCIM target's bearer token to another host. The token is now reused only for the same scheme, host and port. (#141)
+- Rendering a correlation key from an attribute with a long run of `.` or `-` took quadratic time (CodeQL `js/polynomial-redos`). (#139)
+- `zod` 4.6.7 (GHSA-mrhx-c7xc-m3w5) and `effect` 3.22.5 (GHSA-7589-6fvf-x4pw). (#146)
+- `pnpm audit` reports no advisories: `fastify` 5.12.8, `nodemailer` 10.6.3, `react-router` 7.18.7, `cross-spawn` 7.1.2, `fast-uri` 4.2.4 and 3.1.9, `ip-address` 10.7.7, and `glob` 14.0.7 through `@fastify/static` 10.1.12. Development only: `vite` 8.4.1, `undici` 8.14.0, `source-map-js` 1.3.0, `minimatch` 11.0.10 through ESLint 10.16 and typescript-eslint 8.74, and `zod` 4 under `eslint-plugin-react-hooks`.
+
+### Added
+- Connector SDK: `syntra-connector-certify --url --secret-env --scenario` certifies a connector service from a JSON scenario. Certification now also checks a create of a taken login under another action id answers `conflict`, paging one item at a time, `entitlements.members`, enable, rename and archive when declared, and refuses a timestamp from the future. The package ships its LICENSE and refuses `npm pack`/`npm publish`; `smoke:pack` installs the packed tarball and imports it.
+- Targets → **Connector service**: a target connector run as your own HTTPS service, over signed JSON requests (protocol v1, `docs/connector-sdk.md`). `@syntra/connector-sdk` has the client, a server helper, a certification runner and an in-memory example. The service URL must be `https`; the shared secret is at least 32 characters. (#143)
+- The console, sign-in pages and portal in French, Spanish and Brazilian Portuguese, for the strings converted so far. The new translations are machine-written and not yet reviewed by native speakers. (#144)
+- `deploy/proxmox/syntra-lxc.sh` installs Syntra in a new LXC container on a Proxmox VE host, and `syntra-ct-update` updates it. (#140)
+- Docs: running Syntra on more than one host (`docs/operate.md`), and two Active Directory guides: preparing a domain for Syntra, and a walkthrough from `read ECONNRESET` to a working target. (#142, #146)
+- Release layout: `ops/systemd/syntra.service` runs the API as the system user `syntra` with a read-only file system and no capabilities. `syntra-install` creates the user and installs it; `SYNTRA_RUN_AS_ROOT=1` keeps the old behaviour. Console updates from such an install go through `syntra-update-request.path`. To move an existing install, see *Running the API as syntra* in `docs/operate.md`.
 
 ### Changed
 - Activity → All events: the chain check on each page no longer reads the whole audit log. `chainValid` now comes from the latest stored verification plus a re-check of up to 1,000 events after the last checkpoint.
@@ -19,6 +29,36 @@ message, shown on the GitHub release and in Administration → Updates.
 - Lifecycle retention deletes expired OIDC artifacts (`oidcArtifactsRemoved`). Nothing deleted them before; consumed artifacts stay until they expire.
 - API: `GET /api/admin/sync-runs/:id` returns its changes a page at a time (`page`, `pageSize`, default 50, at most 200) with `changeTotal` and `proposedTotal`; `POST /api/admin/sync-runs/:id/apply` takes `except` to apply all proposed changes but those named. `GET /api/admin/groups/:id/members` and the portal's `/api/portal/automate/requests`, `/grants` and `/approvals` are paged the same way and return `total`. The run, group and portal pages show a pager when there is more than one page.
 - Tenant lookup by hostname is one query and is cached per process for 5 seconds. A removed hostname, or a suspended or deleted tenant, stops resolving on other API replicas within 5 seconds.
+- Helm chart: `values.schema.json` checks values on `helm install`, `upgrade`, `template` and `lint`. A misspelled or unknown key (`api.replica`), a wrong type or an unknown `mail.transport` now fails with the key's path instead of being ignored.
+- Updates check provenance: `syntra-update` and `syntra-ct-update` install a release only when its tarball's GitHub attestation names this repository, `release.yml` and the release's tag, checked with `gh attestation verify` before anything is unpacked. **The updaters now need GitHub CLI 2.102.0 or later**; without it they refuse, unless `SYNTRA_UPDATE_CHECKSUM_ONLY=1` is set in `shared/.env`.
+- `RELEASE_TOKEN` is needed only for a private release repository. Administration → Updates works from a public one with `RELEASE_REPO` alone.
+- Releases are published only once both images and the Helm chart exist; until then the GitHub release is a draft.
+- Release layout: `syntra-backup`, its verify and the backup agent run with a read-only file system apart from their own backup directory. A different `SYNTRA_BACKUP_DIR`, or a `SYNTRA_BACKUP_COPY_COMMAND` that writes to a local path, needs a `ReadWritePaths=` drop-in.
+- Images: the web image runs nginx 1.30 (stable) instead of 1.27; both images pin their base by digest and take Alpine's security updates at build time. The API image no longer contains npm.
+
+### Fixed
+- SAML single logout answers the service provider with `Success` when the session index matches no open SSO session, as after the session ended without a SAML logout. It was `Requester`. The browser's session cookie is cleared when it names a session that is already revoked, expired or deleted.
+- `/health/ready` reported a migration as failed for ever after it was recovered with `prisma migrate resolve --rolled-back` and deployed again. Only the latest attempt of each migration now counts.
+- Provision: a target write that timed out, lost its connection or failed DNS was marked failed and not retried. It is now a transient failure the run retries, and a REST create whose answer was lost is adopted on the retry.
+- Active Directory: a create retried after its password or enable step failed adopted the account and left it disabled with no password. The retry now sets the password and enables it.
+- SCIM targets: a server that returns fewer users per page than asked was read as having only its first page, and an empty list response without `Resources` failed the run. Every page is now read.
+- SCIM targets: HTTP 429 is retried after the server's `Retry-After`; the create check asks for one `userName` instead of reading every user (servers without filters are still scanned); server messages no longer repeat the initial password or the token; anchors and group ids with `/`, `?` or `"` are sent intact.
+- Reads from Entra ID, SCIM and REST targets are asked again (up to 4 times, honouring `Retry-After`) after HTTP 429, a 5xx, a timeout or a dropped connection. A throttled Entra `$batch` no longer marks all 20 users in it as unreadable.
+- Active Directory: LDAP errors are classified by result code. A grant the account already held, or a revoke it no longer had, on a server whose diagnostic text differs from Samba's, failed permanently instead of counting as done.
+- REST targets whose document sends the credential in the query string (`auth.type: query`) showed it in timeout, redirect and size errors. Outbound errors now show the address without its query.
+- Outbound requests to administrator-supplied addresses now allow only public unicast addresses (documentation, benchmarking, reserved and IPv6 transition ranges were not refused), no longer name the private address a host resolved to, and end after three times their idle timeout even when the server keeps sending.
+- Inbound SCIM: removing a member with `members[value eq "id"]`, as Entra ID and Okta send it, was refused. The member is now removed; other member filters are refused with `invalidFilter`.
+- REST targets: an anchor or other path value of `.` or `..` changed which endpoint a request went to. It is now refused.
+- HR feed (SFTP): a server that stopped sending mid-file held the import open with no end. Imports now fail after `timeoutMs` (default 10 minutes), the SSH handshake after `connectTimeoutMs` (default 20 seconds), and keepalives detect a dead connection.
+- Active Directory targets: an account in more groups than the server's value-range limit (1,500 by default) was left out of every plan as a read failure. Its `memberOf` is now read in full. Accounts are read one page at a time instead of all at once. An objectGUID whose bytes are valid UTF-8 (at least one in 65,536) was read as text, on targets and on directory sources, and got an anchor no lookup matched. It is now read as bytes.
+- Saving a connector service, SCIM or REST target with an `http://` URL failed with a 500 from the database constraint. It now answers 400 with "Use an https:// URL." on `config.baseUrl` (`config.document.baseUrl` for REST), shown on the URL field.
+- Background jobs: a directory sync, HR import or provisioning job running longer than 15 minutes was retried while it was still running, and the provisioning retry recorded a skipped run on the target. These queues now expire after 6 hours, detect a dead worker by heartbeat within 5 minutes, and run one job per source or target at a time across hosts. Different tenants' sync, import, provisioning, export and delivery jobs now run side by side. See Operating Syntra → Job queues.
+- Directory sync and HR import: a second delivery of a run's job reset a previewed or applied run to `running` and wrote its proposed changes again. A job now starts only a `queued` run.
+- HR import: two applies of one run (a resumed apply beside the one still running, or a redelivered job) both wrote and audited each change, and a failure in one could overwrite the other's `applied`. Each change is now claimed before it is written.
+- HR import: **Skip** on a change that was already applied marked it `skipped`, and no skip was audited. Only a proposed change can be skipped now (409 `change-not-proposed` otherwise), and each skip records `person_import.change_skipped`.
+- Mail, webhooks and back-channel logout: two sender passes running at once (two hosts, or a retried job) sent the same message twice and could lose an attempt count. Each pass now claims its rows for 30 minutes before sending (`claimedUntil`, migration `20261202200000_delivery_claims`, adds columns only).
+- Access request daily summary: a digest job retried after its 15-minute expiry ran beside the first attempt, and each recipient got the summary twice. The digest pass now claims its rows for 30 minutes before sending, like the mail outbox.
+- `/health/ready` and `/metrics` were rate-limited per source address across all nodes, so a load balancer or Prometheus probing several nodes from one address got 429 and healthy nodes left rotation. Both now count per process. (#142)
 
 ## [1.25.0] - 2026-10-10
 

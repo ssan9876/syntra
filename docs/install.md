@@ -379,10 +379,10 @@ TRUST_PROXY=192.0.2.200                     # the address your proxy connects fr
 NODE_EXTRA_CA_CERTS=/usr/local/share/ca-certificates/example-ca.crt   # if a directory uses a private CA
 ```
 
-A unit for it, `/etc/systemd/system/syntra.service`. `ops/syntra-install`
-(below) expects exactly this shape — a `WorkingDirectory=` naming the tree's
-`apps/api` and an `--env-file-if-exists=` argument — because those are the two
-lines it rewrites:
+A unit to run it from the checkout until you convert it,
+`/etc/systemd/system/syntra.service`. `ops/syntra-install` (below) needs a
+`WorkingDirectory=` naming the tree's `apps/api` and an
+`--env-file-if-exists=` argument:
 
 ```ini
 [Unit]
@@ -396,20 +396,29 @@ WorkingDirectory=/srv/syntra/apps/api
 ExecStart=/usr/bin/env node --env-file-if-exists=/srv/syntra/.env --import tsx src/server.ts
 Restart=always
 RestartSec=5
-# The API drains HTTP, stops the scheduler and disconnects on SIGTERM.
 KillSignal=SIGTERM
 TimeoutStopSec=45
-NoNewPrivileges=true
-ProtectSystem=strict
-ProtectHome=true
-PrivateTmp=true
-# Anywhere the API itself writes: /opt/syntra/var once on the release layout,
-# and GOVERN_ANCHOR_DIR if you set one.
-# ReadWritePaths=/opt/syntra/var
 
 [Install]
 WantedBy=multi-user.target
 ```
+
+`ops/syntra-install` replaces it with
+[`ops/systemd/syntra.service`](https://github.com/ssan9876/syntra/blob/main/ops/systemd/syntra.service):
+the API as the system user `syntra`, which it creates, with a read-only file
+system apart from `/opt/syntra/var/request`, no capabilities, and
+`SystemCallFilter=@system-service`. Two settings depend on the deployment and
+go in a drop-in (`systemctl edit syntra`):
+
+| You set | Add |
+|---|---|
+| `GOVERN_ANCHOR_DIR` | `ReadWritePaths=<that directory>` |
+| `PORT` below 1024 | `AmbientCapabilities=CAP_NET_BIND_SERVICE` and `CapabilityBoundingSet=CAP_NET_BIND_SERVICE` |
+
+Files the API reads must not be under `/root` or `/home` (`ProtectHome=true`),
+and must be readable by `syntra`: `WEB_ROOT`, `NODE_EXTRA_CA_CERTS`, and any
+key or certificate path in `.env`. `SYNTRA_RUN_AS_ROOT=1 ops/syntra-install`
+keeps your own unit and only rewrites its two paths.
 
 ### The database
 
@@ -488,9 +497,12 @@ with a backup and a restore:
 To update such an install from the console, convert it once to the release
 layout with `ops/syntra-install` (`--dry-run` first says what it will do):
 releases under `/opt/syntra/releases`, `current` pointing at the running one,
-and `.env` moved to `/opt/syntra/shared/`. The updater, its variables and the
+and `.env` moved to `/opt/syntra/shared/`, and the API running as `syntra`
+from `ops/systemd/syntra.service` (above). The updater, its variables and the
 backup timers that come with the layout are in
-[Operating Syntra](operate.md#upgrades).
+[Operating Syntra](operate.md#upgrades). An install converted before
+`ops/systemd/syntra.service` existed still runs as root; to move it, see
+[Running the API as syntra](operate.md#running-the-api-as-syntra).
 
 ## Further reading
 

@@ -19675,7 +19675,7 @@
           "HR sources"
         ],
         "summary": "Skip one proposed change of an HR import run",
-        "description": "Requires `sync.manage`.",
+        "description": "Only a change still `proposed` can be skipped; anything else answers 409 `change-not-proposed`.\n\nRequires `sync.manage`.",
         "x-syntra-permission": [
           "sync.manage"
         ],

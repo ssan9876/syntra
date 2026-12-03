@@ -1,6 +1,9 @@
-import { describe, expect, it, afterEach } from 'vitest';
+import { describe, expect, it, afterEach, vi } from 'vitest';
+import { readRetry } from '../net/retry.js';
 import { startFakeScimServer, type FakeScimServer } from '../testing/fake-scim-server.js';
 import { scimTargetConnector } from './connector.js';
+import { scimPaginate } from './client.js';
+import { scim2TargetConfigSchema } from './config.js';
 import { certifyTargetConnector } from '../testing/target-connector-certification.js';
 
 let server: FakeScimServer | undefined;
@@ -135,6 +138,231 @@ describe('scimTargetConnector.read', () => {
     expect(records[0]!.anchor).toBe('u-0');
     expect(records[0]!.objectType).toBe('user');
     expect(records[0]!.attributes.userName).toEqual(['person0']);
+  });
+});
+
+describe('SCIM paging', () => {
+  const users = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ id: `u-${i}`, userName: `person${i}`, externalId: null, active: true }));
+  const read = async (config: Parameters<typeof scimTargetConnector.read>[0]) => {
+    const out = [];
+    for await (const record of scimTargetConnector.read(config)) out.push(record);
+    return out;
+  };
+
+  it('reads every user from a server that returns fewer than count per page', async () => {
+    server = await startFakeScimServer({ bearerToken: 't', users: users(7), maxPageSize: 2 });
+    const records = await read({ baseUrl: server.baseUrl, bearerToken: 't', pageSize: 5, allowPrivateAddresses: true });
+    expect(records.map((r) => r.anchor)).toEqual(users(7).map((u) => u.id));
+  });
+
+  it('reads an empty collection whose list response leaves Resources out', async () => {
+    server = await startFakeScimServer({ bearerToken: 't', omitEmptyResources: true });
+    const config = { baseUrl: server.baseUrl, bearerToken: 't', allowPrivateAddresses: true };
+    expect(await read(config)).toEqual([]);
+    const entitlements = [];
+    for await (const e of scimTargetConnector.listEntitlements(config)) entitlements.push(e);
+    expect(entitlements).toEqual([]);
+  });
+
+  it('creates on a server with no users whose list response leaves Resources out', async () => {
+    server = await startFakeScimServer({ bearerToken: 't', omitEmptyResources: true });
+    const result = await scimTargetConnector.write(
+      { baseUrl: server.baseUrl, bearerToken: 't', allowPrivateAddresses: true },
+      {
+        op: 'create_account',
+        actionId: 'a-1',
+        correlationKey: 'jdoe',
+        attributes: {},
+        enabled: true,
+        initialPassword: 'S3cret!-long',
+      },
+    );
+    expect(result).toMatchObject({ ok: true });
+  });
+
+  it('finds a create collision past the first capped page', async () => {
+    server = await startFakeScimServer({
+      bearerToken: 't',
+      users: [...users(5), { id: 'u-x', userName: 'jdoe', externalId: 'syntra-provision action=a-1', active: true }],
+      maxPageSize: 2,
+    });
+    const result = await scimTargetConnector.write(
+      { baseUrl: server.baseUrl, bearerToken: 't', pageSize: 100, allowPrivateAddresses: true },
+      {
+        op: 'create_account',
+        actionId: 'a-1',
+        correlationKey: 'jdoe',
+        attributes: {},
+        enabled: true,
+        initialPassword: 'S3cret!-long',
+      },
+    );
+    expect(result).toMatchObject({ ok: true, anchor: 'u-x' });
+    expect(server.users.size).toBe(6);
+  });
+});
+
+describe('SCIM requests', () => {
+  const create = {
+    op: 'create_account' as const,
+    actionId: 'a-1',
+    correlationKey: 'jdoe',
+    attributes: {},
+    enabled: true,
+    initialPassword: 'Initial-Secret-42',
+  };
+
+  it('checks a create collision with a userName filter', async () => {
+    server = await startFakeScimServer({ bearerToken: 't', users: [] });
+    const config = { baseUrl: server.baseUrl, bearerToken: 't', allowPrivateAddresses: true };
+    expect(await scimTargetConnector.write(config, { ...create, correlationKey: 'j"doe' })).toMatchObject({ ok: true });
+    const lookup = decodeURIComponent(server.requests.find((r) => r.startsWith('GET'))!);
+    expect(lookup).toContain('filter=userName eq "j\\"doe"');
+  });
+
+  it('falls back to a scan when the server refuses filters', async () => {
+    server = await startFakeScimServer({
+      bearerToken: 't',
+      users: [{ id: 'u-1', userName: 'jdoe', externalId: 'syntra-provision action=a-1', active: true }],
+      rejectFilters: true,
+    });
+    const config = { baseUrl: server.baseUrl, bearerToken: 't', allowPrivateAddresses: true };
+    expect(await scimTargetConnector.write(config, create)).toMatchObject({ ok: true, anchor: 'u-1' });
+    expect(server.users.size).toBe(1);
+  });
+
+  it('encodes an anchor as one path segment and escapes it in a member filter', async () => {
+    server = await startFakeScimServer({
+      bearerToken: 't',
+      users: [{ id: 'a/b?c', userName: 'odd', externalId: null, active: true }],
+      groups: [{ id: 'g 1', displayName: 'G', members: [{ value: 'a"b' }] }],
+    });
+    const config = { baseUrl: server.baseUrl, bearerToken: 't', allowPrivateAddresses: true };
+    expect(
+      await scimTargetConnector.write(config, { op: 'disable_account', actionId: 'a-2', anchor: 'a/b?c', reason: 'x' }),
+    ).toMatchObject({ ok: true });
+    expect(server.users.get('a/b?c')?.active).toBe(false);
+    expect(server.requests).toContain('PATCH /Users/a%2Fb%3Fc');
+    expect(
+      await scimTargetConnector.write(config, {
+        op: 'revoke_entitlement',
+        actionId: 'a-3',
+        anchor: 'a"b',
+        entitlementId: 'g 1',
+      }),
+    ).toMatchObject({ ok: true });
+    expect(server.groups.get('g 1')?.members).toEqual([]);
+  });
+});
+
+describe('SCIM failures', () => {
+  const answer = async (status: number, body: unknown, headers: Record<string, string> = {}) => {
+    const { createServer } = await import('node:http');
+    const http = createServer((req, res) => {
+      if (req.method === 'GET') {
+        res.writeHead(200, { 'content-type': 'application/scim+json' });
+        res.end(JSON.stringify({ totalResults: 0, Resources: [] }));
+        return;
+      }
+      res.writeHead(status, { 'content-type': 'application/scim+json', ...headers });
+      res.end(JSON.stringify(body));
+    });
+    await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve));
+    const port = (http.address() as { port: number }).port;
+    server = {
+      baseUrl: `http://127.0.0.1:${port}`,
+      users: new Map(),
+      groups: new Map(),
+      requests: [],
+      close: () => new Promise<void>((resolve) => http.close(() => resolve())),
+    };
+    return { baseUrl: server.baseUrl, bearerToken: 'bearer-token-1', allowPrivateAddresses: true };
+  };
+
+  it('classifies 429 as throttled and carries Retry-After', async () => {
+    const config = await answer(429, { detail: 'slow down' }, { 'retry-after': '7' });
+    const result = await scimTargetConnector.write(config, {
+      op: 'enable_account',
+      actionId: 'a-1',
+      anchor: 'u-1',
+    });
+    expect(result).toMatchObject({ ok: false, failure: 'throttled', retryAfterMs: 7000 });
+  });
+
+  it('removes the initial password and the token from a server message', async () => {
+    const config = await answer(400, { detail: 'password Initial-Secret-42 rejected for bearer-token-1' });
+    const result = await scimTargetConnector.write(config, {
+      op: 'create_account',
+      actionId: 'a-1',
+      correlationKey: 'jdoe',
+      attributes: {},
+      enabled: true,
+      initialPassword: 'Initial-Secret-42',
+    });
+    expect(result).toMatchObject({ ok: false, failure: 'rejected' });
+    expect(result.message).toContain('HTTP 400');
+    expect(result.message).not.toContain('Initial-Secret-42');
+    expect(result.message).not.toContain('bearer-token-1');
+  });
+});
+
+describe('SCIM read retry', () => {
+  it('asks again for a page the server answered 503 or 429', async () => {
+    const waits: number[] = [];
+    const sleep = vi.spyOn(readRetry, 'sleep').mockImplementation(async (ms) => {
+      waits.push(ms);
+    });
+    const { createServer } = await import('node:http');
+    const answers = [503, 429, 200];
+    const http = createServer((_req, res) => {
+      const status = answers.shift() ?? 200;
+      res.writeHead(status, { 'content-type': 'application/scim+json', ...(status === 429 ? { 'retry-after': '2' } : {}) });
+      res.end(
+        JSON.stringify(
+          status === 200 ? { totalResults: 1, Resources: [{ id: 'u-1', userName: 'jdoe' }] } : { detail: 'busy' },
+        ),
+      );
+    });
+    await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve));
+    const port = (http.address() as { port: number }).port;
+    try {
+      const records = [];
+      for await (const r of scimTargetConnector.read({
+        baseUrl: `http://127.0.0.1:${port}`,
+        bearerToken: 't',
+        allowPrivateAddresses: true,
+      })) {
+        records.push(r);
+      }
+      expect(records.map((r) => r.anchor)).toEqual(['u-1']);
+      expect(waits).toHaveLength(2);
+      expect(waits[1]).toBe(2000);
+    } finally {
+      sleep.mockRestore();
+      await new Promise<void>((resolve) => http.close(() => resolve()));
+    }
+  });
+});
+
+describe('scimPaginate', () => {
+  it('throws on a list response with no totalResults', async () => {
+    const { createServer } = await import('node:http');
+    const http = createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'application/scim+json' });
+      res.end(JSON.stringify({ Resources: [] }));
+    });
+    await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve));
+    const port = (http.address() as { port: number }).port;
+    try {
+      const config = { ...scim2TargetConfigSchema.parse({ baseUrl: `http://127.0.0.1:${port}`, allowPrivateAddresses: true }), bearerToken: 't' };
+      const pages = scimPaginate(config, '/Users', 'reading');
+      await expect((async () => {
+        for await (const item of pages) void item;
+      })()).rejects.toThrow(/no totalResults/);
+    } finally {
+      await new Promise<void>((resolve) => http.close(() => resolve()));
+    }
   });
 });
 

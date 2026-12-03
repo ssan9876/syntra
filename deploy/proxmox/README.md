@@ -32,6 +32,7 @@ or `--email` it asks for them. `--help` lists every option.
 | `--version` | the latest release (1.20.0 or later) |
 | `--tls` | `proxy` |
 | `--org NAME` | none: open the first-run link instead |
+| `--checksum-only` | off: the release's provenance is checked too |
 
 Non-interactive, with a static address and the organization created up front:
 
@@ -82,11 +83,36 @@ pct exec <ctid> -- /usr/local/sbin/syntra-ct-update            # to the latest r
 pct exec <ctid> -- /usr/local/sbin/syntra-ct-update 1.26.0     # to a given release
 ```
 
-It verifies the new release's checksum and dumps the database to
-`/opt/syntra-dumps/`. It keeps the previous files in `/opt/syntra.prev-<version>`
+It verifies the new release's checksum and its Sigstore provenance
+attestation, then dumps the database to `/opt/syntra-dumps/`. It keeps the previous files in `/opt/syntra.prev-<version>`
 and `.env` and `docker-compose.override.yml` as they are. Then it pulls the new
 images and waits for the stack to report healthy. It refuses to downgrade. To
 go back, restore a dump: see [Backups](../../docs/operate.md#backups).
+
+### Provenance
+
+Before unpacking anything, both `syntra-lxc.sh` and `syntra-ct-update` run
+`gh attestation verify` in the container: the tarball must carry an
+attestation from `ssan9876/syntra`'s `release.yml`, built from the tag being
+installed. `syntra-lxc.sh` installs the GitHub CLI (2.102.0 or later, from
+GitHub's apt repository) and `jq` in the container for this. No GitHub sign-in
+is needed. A release that fails the check is not installed:
+
+```
+syntra-ct-update: Provenance check failed for release 1.26.0: no attestation from ssan9876/syntra/.github/workflows/release.yml matches it. Nothing was changed.
+```
+
+To install or update on the checksum alone (no access to `cli.github.com`,
+for example), pass `--checksum-only` to `syntra-lxc.sh`, and run
+`syntra-ct-update` with `SYNTRA_UPDATE_CHECKSUM_ONLY=1`:
+
+```bash
+pct exec <ctid> -- env SYNTRA_UPDATE_CHECKSUM_ONLY=1 /usr/local/sbin/syntra-ct-update
+```
+
+A container created by an older `syntra-lxc.sh` keeps the `syntra-ct-update`
+it was given, which checks the checksum only. Running the current
+`syntra-lxc.sh` creates a new container; the updater is not replaced in place.
 
 ## What is where
 

@@ -123,6 +123,36 @@ describe('scheduler', () => {
     expect(attempts).toBeGreaterThanOrEqual(2);
   }, 90_000);
 
+  it('writes the queue policy onto a queue that already exists, and groups each job', async () => {
+    // createQueue is ON CONFLICT DO NOTHING in pg-boss, so without an update
+    // an upgraded installation keeps the 15-minute expiry it started with.
+    const queue = 'test.policy';
+    const first = createScheduler(DATABASE_URL);
+    first.register(queue, async () => {});
+    await first.start();
+    await first.stop();
+
+    let ran = 0;
+    scheduler.register<{ tenantId: string; sourceId: string }>(queue, async () => { ran++; }, {
+      expireInSeconds: 3 * 60 * 60,
+      heartbeatSeconds: 120,
+      localConcurrency: 2,
+      groupBy: (data) => `${data.tenantId}/${data.sourceId}`,
+    });
+    await scheduler.start();
+    const [row] = await prisma.$queryRaw<{ expire_seconds: number; heartbeat_seconds: number | null }[]>`
+      SELECT expire_seconds, heartbeat_seconds FROM pgboss.queue WHERE name = ${queue}
+    `;
+    expect(row).toEqual({ expire_seconds: 3 * 60 * 60, heartbeat_seconds: 120 });
+
+    const id = await scheduler.enqueue(queue, { tenantId: 't1', sourceId: 's1' });
+    const [job] = await prisma.$queryRaw<{ group_id: string | null }[]>`
+      SELECT group_id FROM pgboss.job WHERE id = ${id}::uuid
+    `;
+    expect(job).toEqual({ group_id: 't1/s1' });
+    await waitFor(() => ran === 1);
+  });
+
   it('refuses to enqueue a job with no registered handler', async () => {
     await scheduler.start();
     await expect(scheduler.enqueue('test.unknown', {})).rejects.toThrow(
