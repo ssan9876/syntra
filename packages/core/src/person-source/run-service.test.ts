@@ -15,6 +15,52 @@ vi.mock('@syntra/connectors', async (importOriginal) => ({
   personSourceConnectorFor: connectorFor,
 }));
 
+/**
+ * Holds each apply, once it has read the run's proposed changes, until
+ * `held` applies have read them. The wait is after that read's transaction
+ * has committed and before the first change's begins, so no transaction or
+ * connection is held while waiting, and both applies hold the same rows as
+ * `proposed` before either writes.
+ */
+const barrier = vi.hoisted(() => ({ held: 0, arrived: 0, release: () => {}, gate: Promise.resolve() }));
+vi.mock('@syntra/db', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@syntra/db')>();
+  /** The result of `applyImportRun`'s read: change rows, all `proposed`. */
+  const isProposedChanges = (value: unknown) =>
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every((row) => typeof row === 'object' && row !== null && 'changeType' in row && 'recordType' in row && row.status === 'proposed');
+  return {
+    ...real,
+    withTenant: async (...args: Parameters<typeof real.withTenant>) => {
+      const result = await real.withTenant(...args);
+      if (barrier.arrived < barrier.held && isProposedChanges(result)) {
+        barrier.arrived += 1;
+        if (barrier.arrived === barrier.held) barrier.release();
+        await barrier.gate;
+      }
+      return result;
+    },
+  };
+});
+const holdApplies = (count: number) => {
+  barrier.held = count;
+  barrier.arrived = 0;
+  barrier.gate = new Promise<void>((resolve) => { barrier.release = resolve; });
+};
+
+/**
+ * Two applies of one run that both read its changes as `proposed`. The second
+ * starts once the first holds the run `applying` and has read its changes, so
+ * it takes the resume path rather than losing the transition.
+ */
+async function raceApplies(runId: string) {
+  holdApplies(2);
+  const first = applyImportRun(tenantId, runId);
+  while (barrier.arrived === 0) await new Promise((resolve) => setTimeout(resolve, 10));
+  return Promise.all([first, applyImportRun(tenantId, runId)]);
+}
+
 const rules = [
   { recordType: 'person' as const, sourceColumn: 'employeeId', targetField: 'externalId', transform: 'trim' as const, isCorrelation: true },
   { recordType: 'person' as const, sourceColumn: 'firstName', targetField: 'givenName', transform: 'trim' as const, isCorrelation: false },
@@ -45,6 +91,7 @@ let sourceId: string;
 beforeEach(async () => {
   await resetDatabase();
   connectorFor.mockReset();
+  barrier.held = 0;
   const tenant = await prisma.tenant.create({ data: { name: 'Acme', slug: 'acme' } });
   tenantId = tenant.id;
   const source = await withTenant(tenantId, async (tx) => {
@@ -65,6 +112,32 @@ const changesOf = (runId: string) =>
   withTenant(tenantId, (tx) => tx.personImportChange.findMany({ where: { runId } }));
 
 describe('previewImportRun', () => {
+  it('leaves a run alone when its job is delivered again', async () => {
+    // A redelivered job finds its run past `queued`. Previewing it again would
+    // reset it to `running` and write its proposed changes a second time.
+    connectorFor.mockReturnValue(new FakePersonSource([row('e1'), row('e2')]));
+    const queued = await withTenant(tenantId, (tx) =>
+      tx.personImportRun.create({ data: { tenantId, sourceId, status: 'queued' } }),
+    );
+
+    const first = await previewImportRun(tenantId, provider, sourceId, queued.id);
+    expect(first.status).toBe('previewed');
+    const proposed = (await changesOf(queued.id)).length;
+    expect(proposed).toBeGreaterThan(0);
+    connectorFor.mockClear();
+
+    expect(await previewImportRun(tenantId, provider, sourceId, queued.id)).toEqual(first);
+    expect((await changesOf(queued.id)).length).toBe(proposed);
+
+    await applyImportRun(tenantId, first.id);
+    const applied = await withTenant(tenantId, (tx) => tx.personImportRun.findUniqueOrThrow({ where: { id: queued.id } }));
+    expect(await previewImportRun(tenantId, provider, sourceId, queued.id)).toEqual(applied);
+
+    await withTenant(tenantId, (tx) => tx.personImportRun.update({ where: { id: queued.id }, data: { status: 'running' } }));
+    expect((await previewImportRun(tenantId, provider, sourceId, queued.id)).status).toBe('running');
+    expect(connectorFor).not.toHaveBeenCalled();
+  });
+
   it('enforces an active department catalog without changing ungoverned fields', async () => {
     await withTenant(tenantId, (tx) => tx.identityReferenceValue.create({
       data: {
@@ -453,6 +526,48 @@ describe('previewImportRun', () => {
 });
 
 describe('applyImportRun', () => {
+  it('applies a change ONCE when two applies hold the same proposed rows', async () => {
+    // An administrator resuming an apply that is still running, or a
+    // redelivered job: both read every change as `proposed` before either
+    // writes.
+    connectorFor.mockReturnValue(new FakePersonSource([row('1'), row('2')]));
+    const run = await previewImportRun(tenantId, provider, sourceId);
+    const proposed = await changesOf(run.id);
+    expect(proposed.length).toBeGreaterThan(1);
+
+    const results = await raceApplies(run.id);
+
+    const after = await changesOf(run.id);
+    expect(after.every((change) => change.status === 'applied')).toBe(true);
+    expect(results.reduce((sum, result) => sum + result.applied, 0)).toBe(proposed.length);
+    expect(results.every((result) => result.failed === 0)).toBe(true);
+    expect(await withTenant(tenantId, (tx) => tx.person.count())).toBe(2);
+    const events = await withTenant(tenantId, (tx) =>
+      tx.auditEvent.findMany({ where: { action: { in: proposed.map((change) => `person_import.${change.changeType}`) } } }),
+    );
+    expect(events).toHaveLength(proposed.length);
+  });
+
+  it('writes and audits an update ONCE when two applies hold it', async () => {
+    // An update succeeds a second time, so without the claim both applies
+    // write it and the audit trail says it happened twice.
+    connectorFor.mockReturnValue(new FakePersonSource([row('1'), row('2')]));
+    await applyImportRun(tenantId, (await previewImportRun(tenantId, provider, sourceId)).id);
+    connectorFor.mockReturnValue(new FakePersonSource([row('1', { firstName: 'Ida' }), row('2', { firstName: 'Ida' })]));
+    const run = await previewImportRun(tenantId, provider, sourceId);
+    const proposed = await changesOf(run.id);
+    expect(proposed.map((change) => change.changeType)).toEqual(['update_person', 'update_person']);
+
+    const results = await raceApplies(run.id);
+
+    expect(results.reduce((sum, result) => sum + result.applied, 0)).toBe(2);
+    expect((await changesOf(run.id)).every((change) => change.status === 'applied')).toBe(true);
+    const events = await withTenant(tenantId, (tx) =>
+      tx.auditEvent.count({ where: { action: 'person_import.update_person' } }),
+    );
+    expect(events).toBe(2);
+  });
+
   it('refuses a blocked run without confirmation and accepts it with one', async () => {
     connectorFor.mockReturnValue(new FakePersonSource([row('1'), row('2')]));
     const first = await previewImportRun(tenantId, provider, sourceId);

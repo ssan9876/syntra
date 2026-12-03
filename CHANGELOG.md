@@ -30,6 +30,12 @@ message, shown on the GitHub release and in Administration → Updates.
 - Images: the web image runs nginx 1.30 (stable) instead of 1.27; both images pin their base by digest and take Alpine's security updates at build time. The API image no longer contains npm.
 
 ### Fixed
+- Background jobs: a directory sync, HR import or provisioning job running longer than 15 minutes was retried while it was still running, and the provisioning retry recorded a skipped run on the target. These queues now expire after 6 hours, detect a dead worker by heartbeat within 5 minutes, and run one job per source or target at a time across hosts. Different tenants' sync, import, provisioning, export and delivery jobs now run side by side. See Operating Syntra → Job queues.
+- Directory sync and HR import: a second delivery of a run's job reset a previewed or applied run to `running` and wrote its proposed changes again. A job now starts only a `queued` run.
+- HR import: two applies of one run (a resumed apply beside the one still running, or a redelivered job) both wrote and audited each change, and a failure in one could overwrite the other's `applied`. Each change is now claimed before it is written.
+- HR import: **Skip** on a change that was already applied marked it `skipped`, and no skip was audited. Only a proposed change can be skipped now (409 `change-not-proposed` otherwise), and each skip records `person_import.change_skipped`.
+- Mail, webhooks and back-channel logout: two sender passes running at once (two hosts, or a retried job) sent the same message twice and could lose an attempt count. Each pass now claims its rows for 30 minutes before sending (`claimedUntil`, migration `20261202200000_delivery_claims`, adds columns only).
+- Access request daily summary: a digest job retried after its 15-minute expiry ran beside the first attempt, and each recipient got the summary twice. The digest pass now claims its rows for 30 minutes before sending, like the mail outbox.
 - `/health/ready` and `/metrics` were rate-limited per source address across all nodes, so a load balancer or Prometheus probing several nodes from one address got 429 and healthy nodes left rotation. Both now count per process. (#142)
 
 ## [1.25.0] - 2026-10-10

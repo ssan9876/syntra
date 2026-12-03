@@ -65,6 +65,36 @@ describe('previewRun', () => {
     expect(users).toEqual([]);
   });
 
+  it('leaves a run alone when its job is delivered again', async () => {
+    // pg-boss redelivers a job whose attempt expired or whose worker died.
+    // The run is no longer `queued` by then: a second preview would reset it
+    // to `running` and write its proposed changes a second time.
+    const queued = await withTenant(tenantId, (tx) =>
+      tx.syncRun.create({ data: { tenantId, sourceId, status: 'queued' } }),
+    );
+    const changes = () =>
+      withTenant(tenantId, (tx) => tx.syncChange.count({ where: { runId: queued.id } }));
+
+    const first = await previewRun(tenantId, provider, sourceId, queued.id);
+    expect(first.status).toBe('previewed');
+    const proposed = await changes();
+    expect(proposed).toBeGreaterThan(0);
+
+    const read = vi.spyOn(ldapConnector, 'read');
+    const again = await previewRun(tenantId, provider, sourceId, queued.id);
+    expect(again).toEqual(first);
+    expect(await changes()).toBe(proposed);
+
+    await applyRun(tenantId, first.id);
+    const applied = await withTenant(tenantId, (tx) => tx.syncRun.findUniqueOrThrow({ where: { id: queued.id } }));
+    expect(await previewRun(tenantId, provider, sourceId, queued.id)).toEqual(applied);
+
+    // A run still being read by the first delivery is not read twice.
+    await withTenant(tenantId, (tx) => tx.syncRun.update({ where: { id: queued.id }, data: { status: 'running' } }));
+    expect((await previewRun(tenantId, provider, sourceId, queued.id)).status).toBe('running');
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it('proposes nothing on a second run over an unchanged directory', async () => {
     const first = await previewRun(tenantId, provider, sourceId);
     await applyRun(tenantId, first.id);

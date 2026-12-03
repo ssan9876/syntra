@@ -118,7 +118,7 @@ export async function previewImportRun(
 ) {
   // Phase 1: the run row, so there is something to mark `failed` no matter
   // where the rest of this gives out.
-  const run = await withTenant(tenantId, async (tx) => {
+  const { run, claimed } = await withTenant(tenantId, async (tx) => {
     const source = await tx.personSource.findUnique({ where: { id: sourceId } });
     if (!source) throw new Error(`no such person source: ${sourceId}`);
     const boundTenant = await currentTenant(tx);
@@ -127,17 +127,21 @@ export async function previewImportRun(
       // status is about what is happening to the source, and between the two a
       // job can sit in the queue for as long as the queue is busy.
       //
-      // Conditional: a run cancelled while it sat in the queue stays
-      // cancelled when its job finally arrives.
-      await tx.personImportRun.updateMany({
-        where: { id: existingRunId, status: { not: 'cancelled' } },
+      // Only from `queued`: a run cancelled while it sat in the queue stays
+      // cancelled, and a second delivery of the same job leaves a run that is
+      // already running or finished as it is.
+      const { count } = await tx.personImportRun.updateMany({
+        where: { id: existingRunId, status: 'queued' },
         data: { status: 'running', startedAt: new Date() },
       });
-      return tx.personImportRun.findUniqueOrThrow({ where: { id: existingRunId } });
+      return {
+        run: await tx.personImportRun.findUniqueOrThrow({ where: { id: existingRunId } }),
+        claimed: count === 1,
+      };
     }
-    return tx.personImportRun.create({ data: { tenantId: boundTenant, sourceId } });
+    return { run: await tx.personImportRun.create({ data: { tenantId: boundTenant, sourceId } }), claimed: true };
   });
-  if (run.status === 'cancelled') return run;
+  if (!claimed) return run;
 
   /**
    * A checkpoint: stop here if somebody asked. Throws to the catch below,
@@ -893,6 +897,15 @@ export async function applyImportRun(
       // row, its status and its audit event — or not at all.
       const outcome = await withTenant(tenantId, async (tx) => {
         if (await cancellationRequested(runs(tx), runId)) return 'cancel' as const;
+        // Claimed first, in the same transaction as the write, as
+        // `sync/apply.ts` does. Two applies of one run both read this change
+        // as `proposed`; the second blocks on the row here until the first
+        // commits, then matches nothing and leaves it alone.
+        const claimed = await tx.personImportChange.updateMany({
+          where: { id: change.id, status: 'proposed' },
+          data: { status: 'proposed' },
+        });
+        if (claimed.count === 0) return 'taken' as const;
         const restrictedBy = await importRestriction(tx, run.sourceId, change);
         if (restrictedBy !== null) {
           // Skipped, not failed: a skip is "not now", and the next run
@@ -935,20 +948,23 @@ export async function applyImportRun(
         cancelled = true;
         break;
       }
+      if (outcome === 'taken') continue;
       if (outcome === 'withheld') {
         withheld += 1;
         continue;
       }
       applied += 1;
     } catch (cause) {
-      failed += 1;
       // Prisma's and the driver's words, on an error path, into a column.
-      await withTenant(tenantId, (tx) =>
-        tx.personImportChange.update({
-          where: { id: change.id },
+      // Only onto a change still `proposed`: another apply may have written
+      // it while this one was failing.
+      const marked = await withTenant(tenantId, (tx) =>
+        tx.personImportChange.updateMany({
+          where: { id: change.id, status: 'proposed' },
           data: { status: 'failed', message: storableCause(cause) },
         }),
       );
+      if (marked.count === 1) failed += 1;
     }
   }
 
@@ -1006,12 +1022,45 @@ export async function applyImportRun(
   return { applied, failed, cancelled };
 }
 
-/** A skip is "not now", not "never": the next run proposes it again. */
-export function skipImportChange(tx: TenantClient, changeId: string) {
-  return tx.personImportChange.update({
-    where: { id: changeId },
+/** A skip asked of a change that is no longer `proposed`. */
+export class ImportChangeNotProposedError extends Error {
+  constructor(
+    readonly changeId: string,
+    readonly status: string,
+    externalId: string | null,
+  ) {
+    super(`Change${externalId === null ? '' : ` to employee "${externalId}"`} is already ${status}.`);
+    this.name = 'ImportChangeNotProposedError';
+  }
+}
+
+/**
+ * A skip is "not now", not "never": the next run proposes it again.
+ *
+ * Only from `proposed`: an applied change marked `skipped` would say a write
+ * that committed never happened. Audited in the caller's transaction.
+ */
+export async function skipImportChange(
+  tx: TenantClient,
+  changeId: string,
+  actor: { userId: string | null; sourceIp: string | null },
+) {
+  const { count } = await tx.personImportChange.updateMany({
+    where: { id: changeId, status: 'proposed' },
     data: { status: 'skipped' },
   });
+  const change = await tx.personImportChange.findUniqueOrThrow({ where: { id: changeId } });
+  if (count === 0) throw new ImportChangeNotProposedError(changeId, change.status, change.externalId);
+  await recordEvent(tx, {
+    actorUserId: actor.userId,
+    action: 'person_import.change_skipped',
+    targetType: 'PersonImportChange',
+    targetId: changeId,
+    outcome: 'success',
+    sourceIp: actor.sourceIp,
+    payload: { runId: change.runId, changeType: change.changeType, externalId: change.externalId },
+  });
+  return change;
 }
 
 export function listImportRuns(tx: TenantClient, sourceId?: string) {

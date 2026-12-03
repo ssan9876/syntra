@@ -41,6 +41,7 @@ import {
   removePersonSourceSchedule,
   setPersonMappings,
   skipImportChange,
+  ImportChangeNotProposedError,
   updatePersonSource,
   listDuplicateReviews,
   resolveDuplicateReview,
@@ -622,7 +623,14 @@ export async function registerAdminPersonSourceRoutes(
         // any run's path -- another tenant's included -- skipped this change.
         const change = await tx.personImportChange.findFirst({ where: { id, runId } });
         if (!change) throw new ProblemError(404, 'not-found', 'Change not found');
-        return skipImportChange(tx, id);
+        try {
+          return await skipImportChange(tx, id, { userId: request.session.userId, sourceIp: request.ip });
+        } catch (cause) {
+          if (cause instanceof ImportChangeNotProposedError) {
+            throw new ProblemError(409, 'change-not-proposed', 'Change cannot be skipped', cause.message);
+          }
+          throw cause;
+        }
       });
     },
   );

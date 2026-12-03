@@ -1,6 +1,7 @@
 import { prisma, withTenant } from '@syntra/db';
 import { recordEvent } from '../audit/audit-service.js';
-import type { Scheduler } from '../jobs/scheduler.js';
+import { DELIVERY_QUEUE, type Scheduler } from '../jobs/scheduler.js';
+import { claimExpiry, utcTimestamp } from '../notify/delivery-claim.js';
 import {
   renderMessage,
   sendMessage,
@@ -118,17 +119,30 @@ export async function runOutboxJob(
   });
   if (tenant === null) return { sent: 0, failed: 0 };
 
-  const rows = await withTenant(payload.tenantId, (tx) =>
-    tx.notificationOutbox.findMany({
-      where: {
-        sentAt: null,
-        digest: false,
-        attempts: { lt: OUTBOX_MAX_ATTEMPTS },
-      },
+  // Claimed in one statement, so two passes running at once (two hosts, or a
+  // retried job beside the first) each get different rows and nobody gets a
+  // message twice.
+  const claimedAt = options.now ?? new Date();
+  const rows = await withTenant(payload.tenantId, async (tx) => {
+    const claimed = await tx.$queryRaw<{ id: string }[]>`
+      UPDATE "NotificationOutbox" SET "claimedUntil" = ${utcTimestamp(claimExpiry(claimedAt))}
+      WHERE id IN (
+        SELECT id FROM "NotificationOutbox"
+        WHERE "sentAt" IS NULL
+          AND digest = false
+          AND attempts < ${OUTBOX_MAX_ATTEMPTS}
+          AND ("claimedUntil" IS NULL OR "claimedUntil" < ${utcTimestamp(claimedAt)})
+        ORDER BY "createdAt"
+        LIMIT ${batchSize}
+        FOR UPDATE SKIP LOCKED
+      )
+      RETURNING id`;
+    if (claimed.length === 0) return [];
+    return tx.notificationOutbox.findMany({
+      where: { id: { in: claimed.map((row) => row.id) } },
       orderBy: { createdAt: 'asc' },
-      take: batchSize,
-    }),
-  );
+    });
+  });
 
   // Phase 2: the network. No transaction is held.
   const results: { id: string; error: string | null }[] = [];
@@ -156,7 +170,7 @@ export async function runOutboxJob(
       if (result.error === null) {
         await tx.notificationOutbox.update({
           where: { id: result.id },
-          data: { sentAt: now, lastError: null },
+          data: { sentAt: now, lastError: null, claimedUntil: null },
         });
         sent += 1;
       } else {
@@ -165,7 +179,7 @@ export async function runOutboxJob(
         // unanswerable without it.
         await tx.notificationOutbox.update({
           where: { id: result.id },
-          data: { attempts: { increment: 1 }, lastError: result.error },
+          data: { attempts: { increment: 1 }, lastError: result.error, claimedUntil: null },
         });
         failed += 1;
       }
@@ -184,7 +198,7 @@ export async function runOutboxJob(
  * writes `digest: false` on every `NEVER_DIGESTED` template whatever the
  * recipient's preference says.
  *
- * Same three-phase shape as `runOutboxJob`: read out, send with no
+ * Same three-phase shape as `runOutboxJob`: claim and read out, send with no
  * transaction held, write the results back.
  */
 export async function runDigestJob(
@@ -199,12 +213,27 @@ export async function runDigestJob(
   });
   if (tenant === null) return { sent: 0 };
 
-  const rows = await withTenant(payload.tenantId, (tx) =>
-    tx.notificationOutbox.findMany({
-      where: { sentAt: null, digest: true, attempts: { lt: OUTBOX_MAX_ATTEMPTS } },
+  // Claimed like the outbox rows. The tenant group stops two digest jobs
+  // being active at once, but not a retry after this queue's 15-minute
+  // expiry: pg-boss does not stop the first handler, so both would send.
+  const rows = await withTenant(payload.tenantId, async (tx) => {
+    const claimed = await tx.$queryRaw<{ id: string }[]>`
+      UPDATE "NotificationOutbox" SET "claimedUntil" = ${utcTimestamp(claimExpiry(now))}
+      WHERE id IN (
+        SELECT id FROM "NotificationOutbox"
+        WHERE "sentAt" IS NULL
+          AND digest = true
+          AND attempts < ${OUTBOX_MAX_ATTEMPTS}
+          AND ("claimedUntil" IS NULL OR "claimedUntil" < ${utcTimestamp(now)})
+        FOR UPDATE SKIP LOCKED
+      )
+      RETURNING id`;
+    if (claimed.length === 0) return [];
+    return tx.notificationOutbox.findMany({
+      where: { id: { in: claimed.map((row) => row.id) } },
       orderBy: { createdAt: 'asc' },
-    }),
-  );
+    });
+  });
   if (rows.length === 0) return { sent: 0 };
 
   const byRecipient = new Map<string, typeof rows>();
@@ -244,13 +273,13 @@ export async function runDigestJob(
     if (delivered.length > 0) {
       await tx.notificationOutbox.updateMany({
         where: { id: { in: delivered } },
-        data: { sentAt: now },
+        data: { sentAt: now, claimedUntil: null },
       });
     }
     for (const failure of failures) {
       await tx.notificationOutbox.update({
         where: { id: failure.id },
-        data: { attempts: { increment: 1 }, lastError: failure.error },
+        data: { attempts: { increment: 1 }, lastError: failure.error, claimedUntil: null },
       });
     }
   });
@@ -786,7 +815,7 @@ export function registerAutomateJobs(
 ): void {
   scheduler.register<AutomateJobPayload>(AUTOMATE_OUTBOX_JOB, async (payload) => {
     await runOutboxJob(transport, payload, { publicUrl: options.publicUrl ?? '' });
-  });
+  }, DELIVERY_QUEUE);
   scheduler.register<AutomateJobPayload>(AUTOMATE_DIGEST_JOB, async (payload) => {
     await runDigestJob(transport, payload, { publicUrl: options.publicUrl ?? '' });
   });
