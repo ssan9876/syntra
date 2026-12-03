@@ -244,7 +244,7 @@ previous_release_of() {
     printf '%s\n' "$candidate"
     return 0
   fi
-  if [ "$now" != "dev" ] && printf '%s\n' "$@" | grep -qx dev; then
+  if [ "$now" != "dev" ] && grep -qx dev < <(printf '%s\n' "$@"); then
     printf 'dev\n'
     return 0
   fi
@@ -714,7 +714,7 @@ dump_database() {
   # A dump that exists and is empty is worse than none, because it looks like
   # a backup. pg_dump's custom format starts with the magic "PGDMP".
   [ -s "$dest" ] || die "the pre-migration dump is empty; nothing was changed"
-  head -c 5 "$dest" | grep -q PGDMP \
+  grep -q PGDMP < <(head -c 5 "$dest") \
     || die "the pre-migration dump is not a PostgreSQL archive; nothing was changed"
   # AND IT CONTAINS ROWS. The two checks above pass on a structurally perfect
   # archive of nothing, which is exactly what an RLS-filtered dump is. This is

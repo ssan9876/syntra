@@ -158,10 +158,10 @@ ask() {
 
 DOMAIN=$(printf '%s' "$DOMAIN" | tr '[:upper:]' '[:lower:]')
 [ -n "$DOMAIN" ] || die "--domain is required, e.g. --domain idm.example.com."
-printf '%s' "$DOMAIN" | grep -Eq '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$' \
+grep -Eq '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$' <<<"$DOMAIN" \
   || die "Domain \"$DOMAIN\" is not a hostname. Use a name like idm.example.com, without scheme or port."
 [ -n "$EMAIL" ] || die "--email is required."
-printf '%s' "$EMAIL" | grep -Eq '^[^@[:space:]]+@[^@[:space:]]+$' || die "Email \"$EMAIL\" is not an email address."
+grep -Eq '^[^@[:space:]]+@[^@[:space:]]+$' <<<"$EMAIL" || die "Email \"$EMAIL\" is not an email address."
 
 case "$TLS" in
   proxy|caddy) ;;
@@ -171,18 +171,18 @@ if [ -n "$ALLOW_FROM" ]; then
   [ "$TLS" = proxy ] || die "--allow-from applies to --tls proxy only."
   ALLOW_FROM=$(printf '%s' "$ALLOW_FROM" | tr ',' ' ')
   for c in $ALLOW_FROM; do
-    printf '%s' "$c" | grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}(/[0-9]{1,2})?$' \
+    grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}(/[0-9]{1,2})?$' <<<"$c" \
       || die "--allow-from entry \"$c\" is not an IPv4 address or CIDR."
   done
 fi
 
 for pair in "cores:$CORES" "memory:$MEMORY" "disk:$DISK" "swap:$SWAP"; do
-  printf '%s' "${pair#*:}" | grep -Eq '^[0-9]+$' || die "--${pair%%:*} must be a whole number, not \"${pair#*:}\"."
+  grep -Eq '^[0-9]+$' <<<"${pair#*:}" || die "--${pair%%:*} must be a whole number, not \"${pair#*:}\"."
 done
-[ -z "$VLAN" ] || printf '%s' "$VLAN" | grep -Eq '^[0-9]+$' || die "--vlan must be a number."
+[ -z "$VLAN" ] || grep -Eq '^[0-9]+$' <<<"$VLAN" || die "--vlan must be a number."
 
 if [ "$IP" != dhcp ]; then
-  printf '%s' "$IP" | grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2}$' \
+  grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2}$' <<<"$IP" \
     || die "--ip must be dhcp or an address with prefix, e.g. 192.168.1.50/24."
   [ -n "$GATEWAY" ] || die "--gateway is required with a static --ip."
 fi
@@ -208,7 +208,7 @@ ip link show "$BRIDGE" >/dev/null 2>&1 || die "Bridge $BRIDGE does not exist on 
 if [ -z "$CTID" ]; then
   CTID=$(pvesh get /cluster/nextid)
 else
-  printf '%s' "$CTID" | grep -Eq '^[0-9]+$' || die "--ctid must be a number."
+  grep -Eq '^[0-9]+$' <<<"$CTID" || die "--ctid must be a number."
   pvesh get /cluster/nextid --vmid "$CTID" >/dev/null 2>&1 || die "ID $CTID is already in use. Pick another with --ctid."
 fi
 
@@ -221,7 +221,7 @@ if [ -z "$VERSION" ]; then
   [ -n "$VERSION" ] || die "Latest release of $REPO could not be read from GitHub. Pass --version X.Y.Z."
 fi
 VERSION=${VERSION#v}
-printf '%s' "$VERSION" | grep -Eq '^[0-9]+(\.[0-9]+)*(-[0-9A-Za-z.]+)?$' \
+grep -Eq '^[0-9]+(\.[0-9]+)*(-[0-9A-Za-z.]+)?$' <<<"$VERSION" \
   || die "Version \"$VERSION\" is not a release number, e.g. 1.25.0."
 
 # --- confirm ------------------------------------------------------------------
@@ -460,7 +460,7 @@ target=${1:-}
 [ -n "$target" ] || target=$(latest) || true
 [ -n "$target" ] || die "Latest release could not be read from GitHub. Pass a version, e.g. syntra-ct-update 1.26.0."
 target=${target#v}
-printf '%s' "$target" | grep -Eq '^[0-9]+(\.[0-9]+)*(-[0-9A-Za-z.]+)?$' || die "Version \"$target\" is not a release number."
+grep -Eq '^[0-9]+(\.[0-9]+)*(-[0-9A-Za-z.]+)?$' <<<"$target" || die "Version \"$target\" is not a release number."
 [ "$target" != "$current" ] || { echo "Syntra $current is already installed."; exit 0; }
 [ "$(printf '%s\n%s\n' "$current" "$target" | sort -V | tail -1)" = "$target" ] \
   || die "Downgrade from $current to $target refused. Restore a dump from $DUMPS instead."

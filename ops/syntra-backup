@@ -391,7 +391,7 @@ dump_database() {
   # A dump that exists and is empty is worse than none, because it looks like a
   # backup. pg_dump's custom format starts with the magic "PGDMP".
   [ -s "$dest" ] || die "the dump is empty"
-  head -c 5 "$dest" | grep -q PGDMP || die "the dump is not a PostgreSQL archive"
+  grep -q PGDMP < <(head -c 5 "$dest") || die "the dump is not a PostgreSQL archive"
 
   # AND IT CONTAINS ROWS. The two checks above pass on a structurally perfect
   # archive of nothing, which is exactly what an RLS-filtered dump is. This is
@@ -637,7 +637,7 @@ cmd_restore() {
 
   # A backup can rot on disk between being taken and being needed, so the same
   # checks run again rather than trusting the manifest written months ago.
-  head -c 5 "$dir/database.dump" | grep -q PGDMP \
+  grep -q PGDMP < <(head -c 5 "$dir/database.dump") \
     || die "$name is not a PostgreSQL archive any more"
   local sections
   sections=$(docker exec -i "$PG_CONTAINER" pg_restore -l < "$dir/database.dump" 2>/dev/null \
