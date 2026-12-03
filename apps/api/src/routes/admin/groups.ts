@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { statusPageQuery } from './list-query.js';
+import { pagingQuery, statusPageQuery } from './list-query.js';
 import {
   createGroupRequest,
   applyGroupRuleRequest,
@@ -20,7 +20,7 @@ import {
   createGroup,
   deactivateGroup,
   listGroups,
-  listMembers,
+  listMembersPage,
   reactivateGroup,
   recordEvent,
   removeMember,
@@ -169,7 +169,9 @@ export async function registerAdminGroupRoutes(
     { preHandler: requirePermission(PERMISSIONS.DIRECTORY_READ) },
     async (request) => {
       const { id } = idParam.parse(request.params);
-      return { users: await request.db((tx) => listMembers(tx, id)) };
+      const { page, pageSize } = pagingQuery.parse(request.query);
+      const result = await request.db((tx) => listMembersPage(tx, id, { page, pageSize }));
+      return { users: result.rows, total: result.total, page: result.page, pageSize: result.pageSize };
     },
   );
 

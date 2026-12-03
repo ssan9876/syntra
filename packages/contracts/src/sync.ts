@@ -159,6 +159,11 @@ export const setMappingsRequest = z.object({
 export const applyRunRequest = z.object({
   only: z.array(z.string().uuid()).optional(),
   /**
+   * Proposed changes to leave out; every other proposed change is applied. For
+   * a caller that shows the run a page at a time and cannot list every id.
+   */
+  except: z.array(z.string().uuid()).optional(),
+  /**
    * Applies a run the guard blocked for exceeding the deactivation threshold.
    * Only that refusal is confirmable: a run that read no records is refused
    * outright, and nothing the caller sends changes that. The scheduler never

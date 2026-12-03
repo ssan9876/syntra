@@ -14799,12 +14799,13 @@
         "tags": [
           "Groups"
         ],
-        "summary": "List the members of a group",
-        "description": "Requires `directory.read`.",
+        "summary": "List the members of a group, a page at a time",
+        "description": "By display name. `page` and `pageSize` (default 50, at most 200); `total` counts every member.\n\nRequires `directory.read`.",
         "x-syntra-permission": [
           "directory.read"
         ],
         "x-syntra-token-allowed": true,
+        "x-syntra-paginated": true,
         "security": [
           {
             "bearerToken": []
@@ -14823,6 +14824,28 @@
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
           }
         ],
         "responses": {
@@ -14830,7 +14853,9 @@
             "description": "Success.",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
               }
             }
           },
@@ -26679,12 +26704,13 @@
         "tags": [
           "Directory sync runs"
         ],
-        "summary": "Read a sync run and its proposed changes",
-        "description": "Requires `sync.read`.",
+        "summary": "Read a sync run and a page of its changes",
+        "description": "Changes are paged with `page` and `pageSize` (default 50, at most 200), ordered by change type. `changeTotal` counts every change of the run and `proposedTotal` those still proposed.\n\nRequires `sync.read`.",
         "x-syntra-permission": [
           "sync.read"
         ],
         "x-syntra-token-allowed": true,
+        "x-syntra-paginated": true,
         "security": [
           {
             "bearerToken": []
@@ -26703,6 +26729,28 @@
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
           }
         ],
         "responses": {
@@ -26710,7 +26758,9 @@
             "description": "Success.",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
               }
             }
           },
@@ -26742,7 +26792,7 @@
           "Directory sync runs"
         ],
         "summary": "Apply the proposed changes of a sync run",
-        "description": "Applies every proposed change, or only those named in `only`. A run whose change volume tripped the safety threshold answers 409 `run-blocked` until it is applied again with `confirm: true`.\n\nRequires `sync.manage`.",
+        "description": "Applies every proposed change, only those named in `only`, or all but those named in `except`. A run whose change volume tripped the safety threshold answers 409 `run-blocked` until it is applied again with `confirm: true`.\n\nRequires `sync.manage`.",
         "x-syntra-permission": [
           "sync.manage"
         ],
@@ -26775,6 +26825,14 @@
                 "type": "object",
                 "properties": {
                   "only": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
+                  "except": {
                     "type": "array",
                     "items": {
                       "type": "string",

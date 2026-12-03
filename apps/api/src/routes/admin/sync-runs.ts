@@ -7,6 +7,7 @@ import {
   RunNotFoundError,
   applyRun,
   listRuns,
+  normalisePaging,
   recordEvent,
   requestCancelSyncRun,
   skipChange,
@@ -14,7 +15,7 @@ import {
 import { ProblemError } from '../../plugins/problem-json.js';
 import { requireSession } from '../../plugins/require-session.js';
 import { requirePermission } from '../../plugins/require-permission.js';
-import { sourceIdQuery } from './list-query.js';
+import { pagingQuery, sourceIdQuery } from './list-query.js';
 
 export async function registerAdminSyncRunRoutes(
   app: FastifyInstance,
@@ -35,14 +36,23 @@ export async function registerAdminSyncRunRoutes(
     { preHandler: requirePermission(PERMISSIONS.SYNC_READ) },
     async (request) => {
       const { id } = idParam.parse(request.params);
+      const { skip, take, page, pageSize } = normalisePaging(pagingQuery.parse(request.query));
       return request.db(async (tx) => {
         const run = await tx.syncRun.findUnique({ where: { id } });
         if (!run) throw new ProblemError(404, 'not-found', 'Run not found');
-        const changes = await tx.syncChange.findMany({
-          where: { runId: id },
-          orderBy: [{ changeType: 'asc' }, { id: 'asc' }],
-        });
-        return { ...run, changes };
+        // A page of the changes, each with its before/after JSON. The counts
+        // cover the whole run, so the page can say what it is not showing.
+        const [changes, changeTotal, proposedTotal] = await Promise.all([
+          tx.syncChange.findMany({
+            where: { runId: id },
+            orderBy: [{ changeType: 'asc' }, { id: 'asc' }],
+            skip,
+            take,
+          }),
+          tx.syncChange.count({ where: { runId: id } }),
+          tx.syncChange.count({ where: { runId: id, status: 'proposed' } }),
+        ]);
+        return { ...run, changes, changeTotal, proposedTotal, page, pageSize };
       });
     },
   );
@@ -70,6 +80,7 @@ export async function registerAdminSyncRunRoutes(
       try {
         run = await applyRun(request.tenantId, id, {
           ...(body.only ? { only: body.only } : {}),
+          ...(body.except ? { except: body.except } : {}),
           ...(body.confirm ? { confirm: true } : {}),
         });
       } catch (cause) {

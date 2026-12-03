@@ -8,9 +8,13 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Fixed
+- `/health/ready` reported a migration as failed for ever after it was recovered with `prisma migrate resolve --rolled-back` and deployed again. Only the latest attempt of each migration now counts.
+
 ### Changed
 - Activity → All events: the chain check on each page no longer reads the whole audit log. `chainValid` now comes from the latest stored verification plus a re-check of up to 1,000 events after the last checkpoint.
 - Lifecycle retention now also removes webhook and back-channel logout deliveries once delivered or given up and older than *Delivered notification records: days*, and expired or consumed WebAuthn challenges. The run's report and its `lifecycle.retention.run` audit event carry `webhookDeliveriesRemoved`, `logoutDeliveriesRemoved` and `webauthnChallengesRemoved`.
+- API: `GET /api/admin/sync-runs/:id` returns its changes a page at a time (`page`, `pageSize`, default 50, at most 200) with `changeTotal` and `proposedTotal`; `POST /api/admin/sync-runs/:id/apply` takes `except` to apply all proposed changes but those named. `GET /api/admin/groups/:id/members` and the portal's `/api/portal/automate/requests`, `/grants` and `/approvals` are paged the same way and return `total`. The run, group and portal pages show a pager when there is more than one page.
 - Tenant lookup by hostname is one query and is cached per process for 5 seconds. A removed hostname, or a suspended or deleted tenant, stops resolving on other API replicas within 5 seconds.
 
 ## [1.25.0] - 2026-10-10

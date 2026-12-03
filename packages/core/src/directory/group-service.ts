@@ -109,12 +109,33 @@ export async function removeMember(
   return count;
 }
 
+/** Every member. For approver resolution; a screen reads `listMembersPage`. */
 export async function listMembers(tx: TenantClient, groupId: string) {
   const rows = await tx.groupMembership.findMany({
     where: { groupId },
     include: { user: true },
   });
   return rows.map((r) => ({ ...r.user, membershipOrigin: r.origin }));
+}
+
+/** One page of members, by display name. */
+export async function listMembersPage(
+  tx: TenantClient,
+  groupId: string,
+  opts: ListOptions,
+) {
+  const { skip, take, page, pageSize } = normalisePaging(opts);
+  const [rows, total] = await Promise.all([
+    tx.groupMembership.findMany({
+      where: { groupId },
+      include: { user: true },
+      orderBy: [{ user: { displayName: 'asc' } }, { userId: 'asc' }],
+      skip,
+      take,
+    }),
+    tx.groupMembership.count({ where: { groupId } }),
+  ]);
+  return { rows: rows.map((r) => ({ ...r.user, membershipOrigin: r.origin })), total, page, pageSize };
 }
 
 /**

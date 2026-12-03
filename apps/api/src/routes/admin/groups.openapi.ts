@@ -1,5 +1,5 @@
 import { applyGroupRuleRequest, createGroupRequest, deactivateGroupRequest, groupMembershipRuleRequest, idParam, membershipParams, patchGroupRequest } from '@syntra/contracts';
-import { statusPageQuery } from './list-query.js';
+import { pagingQuery, statusPageQuery } from './list-query.js';
 import { describeAdminRoutes } from '../../openapi/describe.js';
 
 /** The OpenAPI description of the routes in `groups.ts`. See openapi/describe.ts. */
@@ -14,7 +14,12 @@ export const groupsOpenApi = describeAdminRoutes('Groups', {
   'GET /groups': { summary: 'List groups', query: statusPageQuery },
   'GET /groups/:id': { summary: 'Get a group', params: idParam },
   'POST /groups': { summary: 'Create a group', body: createGroupRequest, status: 201 },
-  'GET /groups/:id/members': { summary: 'List the members of a group', params: idParam },
+  'GET /groups/:id/members': {
+    summary: 'List the members of a group, a page at a time',
+    description: 'By display name. `page` and `pageSize` (default 50, at most 200); `total` counts every member.',
+    params: idParam,
+    query: pagingQuery,
+  },
   'POST /groups/:id/members/:userId': { summary: 'Add a user to a group', params: membershipParams, status: 204 },
   'DELETE /groups/:id/members/:userId': { summary: 'Remove a user from a group', params: membershipParams, status: 204 },
   'PUT /groups/:id/rule': {

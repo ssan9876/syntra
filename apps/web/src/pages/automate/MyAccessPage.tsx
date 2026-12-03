@@ -5,6 +5,7 @@ import {
   Button,
   buttonClasses,
   Empty,
+  Pager,
   Panel,
   SkeletonRows,
   StateBadge,
@@ -30,9 +31,12 @@ interface GrantRow {
 const LIVE = ['scheduled', 'pending', 'active'];
 
 export function MyAccessPage() {
+  const [page, setPage] = useState(1);
   const { data, error, loading, reload } = useApiResource<{
     grants: GrantRow[];
-  }>('/api/portal/automate/grants');
+    total?: number;
+    pageSize?: number;
+  }>(`/api/portal/automate/grants?page=${page}`);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const toast = useToast();
@@ -134,6 +138,9 @@ export function MyAccessPage() {
               </ul>
             )}
           </Panel>
+          {data && (data.total ?? 0) > (data.pageSize ?? Infinity) && (
+            <Pager page={page} pageSize={data.pageSize!} total={data.total!} onPage={setPage} />
+          )}
         </div>
       </div>
     </AppShell>

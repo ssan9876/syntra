@@ -767,6 +767,57 @@ describe('cancelling a run', () => {
   });
 });
 
+describe('reading a run a page at a time', () => {
+  async function seededRun() {
+    return withTenant(ctx.tenantId, async (tx) => {
+      const source = await tx.directorySource.create({
+        data: { tenantId: ctx.tenantId, name: 'Paged', config: {}, secretName: 'source/paged' },
+      });
+      const run = await tx.syncRun.create({
+        data: { tenantId: ctx.tenantId, sourceId: source.id, status: 'previewed' },
+      });
+      await tx.syncChange.createMany({
+        data: Array.from({ length: 5 }, (_, i) => ({
+          tenantId: ctx.tenantId,
+          runId: run.id,
+          changeType: 'create_group',
+          targetType: 'Group',
+          sourceAnchor: `g${i}`,
+          after: { name: `Group ${i}` },
+          status: i === 4 ? 'skipped' : 'proposed',
+        })),
+      });
+      return run.id;
+    });
+  }
+
+  it('pages the changes and counts the whole run', async () => {
+    const cookie = await adminCookie([PERMISSIONS.SYNC_READ]);
+    const runId = await seededRun();
+
+    const first = (await get(`/api/admin/sync-runs/${runId}?pageSize=2`, cookie)).json();
+    expect(first).toMatchObject({ changeTotal: 5, proposedTotal: 4, page: 1, pageSize: 2 });
+    expect(first.changes).toHaveLength(2);
+    const last = (await get(`/api/admin/sync-runs/${runId}?page=3&pageSize=2`, cookie)).json();
+    expect(last.changes).toHaveLength(1);
+  });
+
+  it('applies every proposed change except the ones named', async () => {
+    const cookie = await adminCookie([PERMISSIONS.SYNC_READ, PERMISSIONS.SYNC_MANAGE]);
+    const runId = await seededRun();
+    const held = (await get(`/api/admin/sync-runs/${runId}?pageSize=1`, cookie)).json().changes[0].id;
+
+    const applied = await post(`/api/admin/sync-runs/${runId}/apply`, cookie, { except: [held] });
+    expect(applied.statusCode).toBe(200);
+
+    const changes = await withTenant(ctx.tenantId, (tx) =>
+      tx.syncChange.findMany({ where: { runId }, select: { id: true, status: true } }),
+    );
+    expect(changes.find((c) => c.id === held)!.status).toBe('proposed');
+    expect(changes.filter((c) => c.status === 'proposed')).toHaveLength(1);
+  });
+});
+
 describe('skipping a change', () => {
   async function seededRun(cookie: string) {
     const created = await post('/api/admin/sources', cookie, {
