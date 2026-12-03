@@ -134,7 +134,7 @@ services:
   # (`openbao/openbao`) speaks the same Transit and AppRole API and can be
   # swapped in with the same command and environment, BAO_ for VAULT_.
   vault:
-    image: hashicorp/vault:1.20.4
+    image: hashicorp/vault:2.2.2
     profiles: ['kms']
     command: ['server', '-dev']
     environment:
@@ -151,11 +151,11 @@ services:
       retries: 20
 
   maildev:
-    image: maildev/maildev:2.1.0
+    image: maildev/maildev:3.0.0
     ports: ['1080:1080', '1025:1025']
 
   openldap:
-    image: osixia/openldap:1.5.0
+    image: osixia/openldap:2.6.15
     command: ['--copy-service']
     environment:
       LDAP_ORGANISATION: Acme Care
@@ -182,7 +182,7 @@ services:
     # alternatives -- elswork/samba-dc, svenpetersen1965/samba-ad-dc,
     # phillamon/samba-dc, domainc/samba-ad-dc, athenian/samba-dc -- do not
     # exist in the registry at all. Do not swap this without pulling first.
-    image: nowsci/samba-domain:20260801025201
+    image: nowsci/samba-domain:20261101025201
     # REQUIRED, not optional. Without it the container gets through most of
     # domain provisioning and then dies:
     #   set_nt_acl_no_snum: fset_nt_acl returned NT_STATUS_ACCESS_DENIED.
