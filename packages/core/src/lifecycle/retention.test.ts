@@ -84,6 +84,15 @@ describe('runLifecycleRetention: delivery and challenge rows', () => {
     expect(left.logouts).toEqual([{ attempts: 2 }]);
     expect(left.challenges).toEqual([{ consumedAt: null, expiresAt: new Date(NOW.getTime() + 60_000) }]);
     expect(left.event.payload).toMatchObject({ webhookDeliveriesRemoved: 2, logoutDeliveriesRemoved: 1, webauthnChallengesRemoved: 2 });
+    const prune = await withTenant(tenantId, (tx) =>
+      tx.auditEvent.findMany({ where: { action: 'lifecycle.retention.prune' }, select: { outcome: true, payload: true } }),
+    );
+    expect(prune).toEqual([
+      {
+        outcome: 'success',
+        payload: { webhookDeliveriesRemoved: 2, logoutDeliveriesRemoved: 1, webauthnChallengesRemoved: 2 },
+      },
+    ]);
   });
 
   it('deletes in batches until a short batch', async () => {
