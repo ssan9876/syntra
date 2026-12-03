@@ -929,6 +929,50 @@ ok "and the log says what to run" "$BA_OUT" \
 unset -f systemctl sleep current_version
 rm -rf "$BA_DIR"
 
+# --- console requests (an API running as `syntra`) --------------------------
+#
+# The request file is written by the unprivileged API, so the updater, as
+# root, accepts only a version or --rollback from it and removes it first.
+
+ok "a request for a version is that version"   "$(request_argument $'1.26.0\n')" "1.26.0"
+ok "a request for a rollback is --rollback"     "$(request_argument '--rollback')" "--rollback"
+ok "a CRLF request still reads"                 "$(request_argument $'1.26.0\r\n')" "1.26.0"
+ok "only the first line counts"                 "$(request_argument $'1.26.0\n--adopt')" "1.26.0"
+ok "--adopt is not requestable"                 "$(yes_no request_argument '--adopt')" no
+ok "a traversal is not a version"               "$(yes_no request_argument '../../etc')" no
+ok "an empty request is refused"                "$(yes_no request_argument '')" no
+ok "the request service is Syntra's"            "$(yes_no owned_unit syntra-update-request.service)" yes
+ok "the request path unit is Syntra's"          "$(yes_no owned_unit syntra-update-request.path)" yes
+
+RQ_DIR="$(mktemp -d)"
+mkdir -p "$RQ_DIR/var/request" "$RQ_DIR/shared"
+printf '1.26.0\n' > "$RQ_DIR/var/request/update"
+ok "take_request reads the request" \
+  "$(REQUEST_DIR="$RQ_DIR/var/request"; take_request 2>/dev/null)" "1.26.0"
+ok "and removes it" "$(yes_no test -e "$RQ_DIR/var/request/update")" no
+
+printf 'rm -rf /\n' > "$RQ_DIR/var/request/update"
+RQ_OUT="$( (REQUEST_DIR="$RQ_DIR/var/request"; take_request) 2>&1 >/dev/null || true)"
+ok "a request that is not a version is refused" "$RQ_OUT" \
+  "[syntra-update] REFUSED: update request $RQ_DIR/var/request/update names no version; it was removed"
+ok "and removed" "$(yes_no test -e "$RQ_DIR/var/request/update")" no
+
+ln -s /etc/passwd "$RQ_DIR/var/request/update"
+RQ_OUT="$( (REQUEST_DIR="$RQ_DIR/var/request"; take_request) 2>&1 >/dev/null || true)"
+ok "a symlinked request is refused" "$(printf '%s' "$RQ_OUT" | grep -c 'is not a plain file')" 1
+ok "and the link removed, not its target" \
+  "$(yes_no test -L "$RQ_DIR/var/request/update")/$(yes_no test -f /etc/passwd)" "no/yes"
+
+RQ_OUT="$( (REQUEST_DIR="$RQ_DIR/var/request"; take_request) 2>&1 >/dev/null || true)"
+ok "no request is refused" "$RQ_OUT" "[syntra-update] REFUSED: no update request in $RQ_DIR/var/request"
+
+printf '1.26.0\n' > "$RQ_DIR/var/request/update"
+: > "$RQ_DIR/shared/.env"
+RQ_OUT="$( (unset SYNTRA_RELEASE_REPO; REQUEST_DIR="$RQ_DIR/var/request"; SHARED="$RQ_DIR/shared"; main --request) 2>&1 >/dev/null || true)"
+ok "--request needs RELEASE_REPO in shared/.env" "$RQ_OUT" \
+  "[syntra-update] REFUSED: no RELEASE_REPO in $RQ_DIR/shared/.env"
+rm -rf "$RQ_DIR"
+
 # --- report -----------------------------------------------------------------
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"

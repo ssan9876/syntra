@@ -304,7 +304,8 @@ Things worth knowing before you need them:
 - **The backup units follow the release.** After each successful update the
   updater compares the release's `ops/systemd/syntra-backup*.service` and
   `.timer` files (the backup, the verify and the `syntra-backup-failed@`
-  handler) with `/etc/systemd/system`, installs those that differ or are
+  handler) and `syntra-update-request.{path,service}` with
+  `/etc/systemd/system`, installs those that differ or are
   missing, and runs `systemctl daemon-reload` if it changed any. It never
   touches `syntra.service`, and never enables, disables, starts or stops
   anything. A replaced file is kept in `/opt/syntra/var/replaced-units/`.
@@ -457,6 +458,60 @@ To go back: stop `syntra` and `syntra-postgres`, restore the old values in
 `.env`, start the old stack and then `syntra`. Once you are satisfied, remove
 it with `docker compose -f <old checkout>/infra/docker-compose.yml down -v`,
 which also deletes its data.
+
+### Running the API as syntra
+
+`syntra-install` runs the API as the system user `syntra`, from
+`ops/systemd/syntra.service`. An install converted before that file existed
+still runs `syntra.service` as root, and keeps working: updates never replace
+`syntra.service`. To move it, once, as root:
+
+```bash
+R=/opt/syntra/current
+cp -a /etc/systemd/system/syntra.service /etc/systemd/system/syntra.service.root
+grep -E '^(Environment|EnvironmentFile|ReadWritePaths)=' /etc/systemd/system/syntra.service   # carry these over below
+getent passwd syntra || useradd --system --user-group --home-dir /nonexistent \
+  --no-create-home --shell /usr/sbin/nologin syntra
+chown root:syntra /opt/syntra/shared /opt/syntra/shared/.env
+chmod 0750 /opt/syntra/shared && chmod 0640 /opt/syntra/shared/.env
+chmod 0700 /opt/syntra/shared/backups
+chgrp -R syntra "$(readlink -f $R)" && chmod -R g+rX "$(readlink -f $R)"
+install -d -o root -g syntra -m 0770 /opt/syntra/var/request
+install -m 0644 $R/ops/systemd/syntra.service $R/ops/systemd/syntra-update-request.* /etc/systemd/system/
+systemctl edit syntra                # the settings printed by grep above, if any
+systemctl daemon-reload
+systemctl enable --now syntra-update-request.path
+systemctl restart syntra
+```
+
+The `chgrp` matters only for a release that came from a converted working
+tree; releases the updater unpacks are world-readable already. Then check:
+
+- `systemctl status syntra` is active and `/health/ready` answers.
+- No path in `shared/.env` is under `/root` or `/home`, which the unit hides
+  (`ProtectHome=true`). Move such files, for example to `/etc/syntra`.
+- `GOVERN_ANCHOR_DIR`, if set, is in a `ReadWritePaths=` drop-in, and a
+  `PORT` below 1024 has `AmbientCapabilities=CAP_NET_BIND_SERVICE` and
+  `CapabilityBoundingSet=CAP_NET_BIND_SERVICE`.
+- Updates from the console: the API writes the version to
+  `/opt/syntra/var/request/update`, and `syntra-update-request.path` starts
+  `syntra-update --request` as root, which reads `RELEASE_REPO` and
+  `RELEASE_TOKEN` from `shared/.env`. Its log:
+  `journalctl -u syntra-update-request.service`.
+
+To go back: restore `syntra.service.root` over `syntra.service`, then
+`systemctl daemon-reload && systemctl restart syntra`, and
+`rmdir /opt/syntra/var/request` so the API starts the updater with
+`systemd-run` again.
+
+**The backup units are sandboxed.** `syntra-backup.service` and
+`syntra-backup-verify.service` write only `/opt/syntra/backups`, and
+`syntra-backup-agent.service` only `/opt/syntra/restore-points`
+(`ProtectSystem=strict`). A different `SYNTRA_BACKUP_DIR`, or a
+`SYNTRA_BACKUP_COPY_COMMAND` that writes to a local path such as a mounted
+share, needs that path in a drop-in: `systemctl edit syntra-backup.service`,
+then `[Service]` and `ReadWritePaths=<path>`. Home directories are read-only
+to the backup units, so a copy command can still use root's SSH keys.
 
 ## Backups
 

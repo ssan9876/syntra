@@ -1,0 +1,15 @@
+# Starts syntra-update-request.service when the console asks for an update.
+#
+# For an API running as `syntra` (syntra.service), which cannot start a unit
+# itself: it writes the version, or --rollback, to
+# /opt/syntra/var/request/update. Enabled by syntra-install with
+# syntra.service; an API running as root uses systemd-run and needs neither.
+[Unit]
+Description=Watch for Syntra update requests
+
+[Path]
+PathExists=/opt/syntra/var/request/update
+Unit=syntra-update-request.service
+
+[Install]
+WantedBy=paths.target

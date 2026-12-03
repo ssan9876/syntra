@@ -11,6 +11,10 @@
 #   systemd-run --unit=syntra-update --collect \
 #     [--setenv=SYNTRA_RELEASE_TOKEN=…] /opt/syntra/bin/syntra-update 1.4.0
 #
+# or, when the API runs as the unprivileged `syntra` user and cannot start a
+# unit, by writing the version to var/request/update, which
+# syntra-update-request.path turns into `syntra-update --request` as root.
+#
 # It also runs from bin/, not from a release, so that swapping `current`
 # underneath it does not pull the script out from under itself.
 #
@@ -19,6 +23,7 @@
 #                                    release; by hand, once, not from the console
 #   syntra-update --rollback         go back to the release we came from
 #   syntra-update --check            print current and available, change nothing
+#   syntra-update --request          run what var/request/update asks for
 #
 # Every step writes to var/update.status, which is what the console reads.
 
@@ -36,6 +41,9 @@ LOCK="$VAR/update.lock"
 # sitting in releases/, which is what a failed update's orphaned unpack looks
 # exactly like. See record_previous() and previous_release().
 PREVIOUS_FILE="$VAR/previous-version"
+# The one directory the API may write to when it runs as `syntra`: root-owned,
+# group syntra, 0770. Nothing else under var/ is writable by the API.
+REQUEST_DIR="$VAR/request"
 BACKUPS="$SHARED/backups"
 SERVICE="${SYNTRA_SERVICE:-syntra}"
 # The backup agent runs the release that was `current` when it started, and
@@ -420,11 +428,13 @@ downloads_to_prune() {
 }
 
 # Whether a unit file in a release's ops/systemd is one an update may install:
-# the backup, its verify, their timers and the OnFailure handler. Never
-# syntra.service, which the operator wrote and syntra-install rewrote.
+# the backup, its verify, their timers, the OnFailure handler and the console
+# update request. Never syntra.service, which the operator wrote or
+# syntra-install installed, and which may carry local edits.
 owned_unit() {
   case "$1" in
     syntra-backup*.service|syntra-backup*.timer) return 0 ;;
+    syntra-update-request.service|syntra-update-request.path) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -461,6 +471,19 @@ gh_version_of() {
 gh_new_enough() {
   [ -n "${1:-}" ] || return 1
   [ "$1" = "$GH_MIN_VERSION" ] || version_newer "$1" "$GH_MIN_VERSION"
+}
+
+# The argument a console request ($1, the request file's content) asks for:
+# `--rollback` or a valid version, from the first line. Anything else fails.
+# The file is written by the unprivileged API, so its content is not trusted.
+request_argument() {
+  local line="${1%%$'\n'*}"
+  line="${line%$'\r'}"
+  if [ "$line" = "--rollback" ] || version_valid "$line"; then
+    printf '%s\n' "$line"
+  else
+    return 1
+  fi
 }
 
 # Does $1, the value of SYNTRA_UPDATE_CHECKSUM_ONLY, turn the provenance
@@ -1292,8 +1315,37 @@ do_check() {
   fi
 }
 
+# Reads and removes the console's request, and prints what it asks for.
+# Removed before it is acted on, so a request that fails is not retried by
+# syntra-update-request.path.
+take_request() {
+  local file="$REQUEST_DIR/update" content
+  if [ -L "$file" ] || { [ -e "$file" ] && [ ! -f "$file" ]; }; then
+    rm -rf -- "$file"
+    refuse "update request $file is not a plain file; it was removed"
+  fi
+  [ -f "$file" ] || refuse "no update request in $REQUEST_DIR"
+  content=$(head -c 64 -- "$file")
+  rm -f -- "$file"
+  request_argument "$content" \
+    || refuse "update request $file names no version; it was removed"
+}
+
 main() {
-  local adopt=""
+  local adopt="" requested
+  if [ "${1:-}" = "--request" ]; then
+    requested=$(take_request) || exit 1
+    # The API passes these as unit environment when it starts the updater
+    # itself; from a request they come from the shared/.env it reads.
+    if [ -z "${SYNTRA_RELEASE_REPO:-}" ]; then
+      REPO=$(env_value RELEASE_REPO "$SHARED/.env")
+      [ -n "$REPO" ] || refuse "no RELEASE_REPO in $SHARED/.env"
+    fi
+    if [ -z "${SYNTRA_RELEASE_TOKEN:-}" ]; then
+      SYNTRA_RELEASE_TOKEN=$(env_value RELEASE_TOKEN "$SHARED/.env")
+    fi
+    set -- "$requested"
+  fi
   case "${1:-}" in
     --check)    do_check; return ;;
     --rollback) : ;;

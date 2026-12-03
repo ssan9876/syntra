@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { buildInfo } from '../health/version.js';
 import { guardedFetch } from '../net/guarded-fetch.js';
 
@@ -392,12 +392,32 @@ export function readProgress(root: string): UpdateProgress | null {
  * never written to a file and never on the command line — `--setenv` is read
  * by systemd from this process, while argv is world-readable in /proc for as
  * long as it runs.
+ *
+ * An API running as the unprivileged `syntra` user (ops/systemd/syntra.service)
+ * cannot start a system unit. syntra-install gives that install a
+ * `var/request` directory the API may write to, and
+ * `syntra-update-request.path` starts the updater as root when a request
+ * appears there. The request holds only the version or `--rollback`; the
+ * updater reads the repository and token from shared/.env itself.
  */
 export function launchUpdater(
   env: UpdateEnvironment,
   argument: string,
 ): { ok: true } | { ok: false; reason: string } {
   if (env.repo === '') return { ok: false, reason: 'no release repository is configured' };
+
+  const requests = `${env.root}/var/request`;
+  if (existsSync(requests)) {
+    try {
+      writeFileSync(`${requests}/update`, `${argument}\n`, { mode: 0o640 });
+      return { ok: true };
+    } catch (cause) {
+      return {
+        ok: false,
+        reason: `the update request could not be written to ${requests}: ${(cause as Error).message}`,
+      };
+    }
+  }
 
   const child = spawn(
     'systemd-run',

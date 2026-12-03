@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as child from 'node:child_process';
@@ -502,5 +502,36 @@ describe('launchUpdater', () => {
     expect(progress?.step).toBe('failed');
     expect(progress?.running).toBe(false);
     expect(progress?.detail).toContain('systemd-run');
+  });
+
+  it('writes a request instead when the install runs as the syntra user', () => {
+    const root = mkdtempSync(join(tmpdir(), 'syntra-request-'));
+    mkdirSync(join(root, 'var', 'request'), { recursive: true });
+    const spawn = vi.spyOn(child, 'spawn');
+    spawn.mockClear();
+
+    const launched = launchUpdater(
+      { repo: 'a/b', token: 'secret', root, readyUrl: 'http://127.0.0.1:3000/health/ready' },
+      '--rollback',
+    );
+
+    expect(launched).toEqual({ ok: true });
+    expect(spawn).not.toHaveBeenCalled();
+    const request = readFileSync(join(root, 'var', 'request', 'update'), 'utf8');
+    expect(request).toBe('--rollback\n');
+    expect(request).not.toContain('secret');
+  });
+
+  it('says so when the request cannot be written', () => {
+    const root = mkdtempSync(join(tmpdir(), 'syntra-request-'));
+    mkdirSync(join(root, 'var', 'request', 'update'), { recursive: true });
+
+    const launched = launchUpdater(
+      { repo: 'a/b', token: null, root, readyUrl: 'http://127.0.0.1:3000/health/ready' },
+      '1.5.0',
+    );
+
+    expect(launched.ok).toBe(false);
+    expect(launched.ok ? '' : launched.reason).toContain('var/request');
   });
 });
