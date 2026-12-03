@@ -559,6 +559,23 @@ export async function startFakeGraphServer(
         return;
       }
       if (url.startsWith('/v1.0/$batch') && method === 'POST') {
+        // An injection aimed at the envelope itself (`match` must name
+        // `POST /$batch`); sub-requests are matched one by one below.
+        const envelope = injections.find((i) => i.remaining > 0 && i.match?.test('POST /$batch'));
+        if (envelope) {
+          envelope.remaining -= 1;
+          send(
+            res,
+            envelope.kind === 'throttle'
+              ? {
+                  status: 429,
+                  headers: { 'retry-after': String(envelope.retryAfter ?? 1) },
+                  body: graphError('TooManyRequests', 'Too many requests.'),
+                }
+              : { status: envelope.status, body: graphError('ServiceUnavailable', 'The service is unavailable.') },
+          );
+          return;
+        }
         const items = ((body as { requests?: unknown } | null)?.requests ?? []) as {
           id: string;
           method: string;

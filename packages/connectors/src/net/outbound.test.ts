@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createServer, type RequestListener, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { classifyAddress, fetchExternalDocument } from './outbound.js';
+import { assertOutboundUrl, classifyAddress, fetchExternalDocument } from './outbound.js';
 
 describe('classifyAddress', () => {
   it('refuses loopback, link-local, private, unique-local and unspecified', () => {
@@ -29,8 +29,19 @@ describe('classifyAddress', () => {
   });
 
   it('allows ordinary public addresses', () => {
-    for (const address of ['8.8.8.8', '203.0.113.5', '2606:4700::1111']) {
+    for (const address of ['8.8.8.8', '1.1.1.1', '2606:4700::1111', '::ffff:8.8.8.8']) {
       expect(classifyAddress(address)).toBe('allowed');
+    }
+  });
+
+  it('refuses special ranges a deny-list did not name', () => {
+    // Documentation, benchmarking, reserved and the IPv6 transition ranges:
+    // none is ordinary unicast, and none was on the old list.
+    for (const address of [
+      '192.0.2.1', '198.51.100.7', '203.0.113.5', '198.18.0.1', '240.0.0.1',
+      '2001:db8::1', '2002:a9fe:a9fe::1', '2001::1', '64:ff9b::a9fe:a9fe', '100::1',
+    ]) {
+      expect(classifyAddress(address), address).toBe('blocked');
     }
   });
 
@@ -50,7 +61,7 @@ describe('fetchExternalDocument', () => {
   };
   const stop = () => new Promise<void>((r) => server.close(() => r()));
 
-  it('refuses a loopback host by default, naming the address it refused', async () => {
+  it('refuses a loopback host by default, naming the host', async () => {
     const base = await start((_q, res) => res.end('should never be read'));
     try {
       await expect(fetchExternalDocument(`${base}/metadata`, {})).rejects.toThrow(
@@ -108,5 +119,59 @@ describe('fetchExternalDocument', () => {
   it('refuses a scheme that is not http or https', async () => {
     await expect(fetchExternalDocument('file:///etc/passwd', {})).rejects.toThrow();
     await expect(fetchExternalDocument('gopher://x/', {})).rejects.toThrow();
+  });
+});
+
+describe('assertOutboundUrl', () => {
+  const resolvingTo = (...addresses: string[]) => async () => addresses;
+
+  it('refuses a name that resolves privately, without naming the address', async () => {
+    const refused = assertOutboundUrl('https://hooks.acme.test/x', { resolve: resolvingTo('8.8.8.8', '10.1.2.3') });
+    await expect(refused).rejects.toThrow('hooks.acme.test resolves to a private network address.');
+    await expect(refused).rejects.not.toThrow(/10\.1\.2\.3/);
+  });
+
+  it('allows a private name when the deployment allows it, and a public one always', async () => {
+    await expect(
+      assertOutboundUrl('https://hooks.acme.test/x', { allowPrivateAddresses: true, resolve: resolvingTo('10.1.2.3') }),
+    ).resolves.toBeUndefined();
+    await expect(assertOutboundUrl('https://hooks.acme.test/x', { resolve: resolvingTo('8.8.8.8') })).resolves.toBeUndefined();
+  });
+
+  it('refuses a credential in the URL and a scheme that is not http', async () => {
+    await expect(assertOutboundUrl('https://u:p@hooks.acme.test/', { resolve: resolvingTo('8.8.8.8') })).rejects.toThrow(/credential/);
+    await expect(assertOutboundUrl('ftp://hooks.acme.test/', {})).rejects.toThrow(/only http and https/);
+  });
+});
+
+describe('the total deadline', () => {
+  let server: Server;
+  const stop = () =>
+    new Promise<void>((r) => {
+      server.closeAllConnections();
+      server.close(() => r());
+    });
+
+  it('ends a response that trickles in faster than the idle timeout', async () => {
+    server = createServer((_q, res) => {
+      res.writeHead(200);
+      const drip = setInterval(() => res.write('x'), 20);
+      res.on('close', () => clearInterval(drip));
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      const started = Date.now();
+      await expect(
+        fetchExternalDocument(`${base}/slow?key=secret-value-1`, {
+          allowPrivateAddresses: true,
+          timeoutMs: 200,
+          deadlineMs: 300,
+        }),
+      ).rejects.toThrow(/^http:\/\/127\.0\.0\.1:\d+\/slow did not answer in time$/);
+      expect(Date.now() - started).toBeLessThan(2000);
+    } finally {
+      await stop();
+    }
   });
 });

@@ -594,6 +594,27 @@ describe('groups', () => {
     expect(removed.json().members).toHaveLength(0);
   });
 
+  it('removes one member by a members[value eq] filter', async () => {
+    const ada = await createAda();
+    const group = await scim('POST', '/Groups', token, {
+      displayName: 'Eng',
+      members: [{ value: ada.json().id }],
+    });
+    const id = group.json().id as string;
+
+    const removed = await scim('PATCH', `/Groups/${id}`, token, {
+      Operations: [{ op: 'remove', path: `members[value eq "${ada.json().id as string}"]` }],
+    });
+    expect(removed.statusCode).toBe(200);
+    expect(removed.json().members).toHaveLength(0);
+
+    const refused = await scim('PATCH', `/Groups/${id}`, token, {
+      Operations: [{ op: 'remove', path: 'members[display eq "Ada"]' }],
+    });
+    expect(refused.statusCode).toBe(400);
+    expect(refused.json().scimType).toBe('invalidFilter');
+  });
+
   it('refuses a member id that is not a user here, and changes nothing', async () => {
     // A partially applied membership is a state neither side knows it is in.
     const ada = await createAda();

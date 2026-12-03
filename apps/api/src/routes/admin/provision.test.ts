@@ -143,6 +143,33 @@ describe('POST /api/admin/targets', () => {
     expect(response.statusCode).toBe(400);
   });
 
+  it('refuses an http:// connector service URL with a 400 on the field, on create and on update', async () => {
+    const cookie = await adminCookie([PERMISSIONS.PROVISION_MANAGE]);
+    const remote = (baseUrl: string) => ({
+      name: 'HR system',
+      type: 'remote',
+      config: { baseUrl },
+      bindPassword: 'remote-shared-secret-0123456789abcdef',
+    });
+    const refusal = {
+      type: 'https://syntra.dev/problems/validation-failed',
+      status: 400,
+      errors: [{ path: 'config.baseUrl', message: 'Use an https:// URL.' }],
+    };
+
+    const created = await post('/api/admin/targets', cookie, remote('http://hr.acme.test/syntra'));
+    expect(created.statusCode).toBe(400);
+    expect(created.json()).toEqual(expect.objectContaining(refusal));
+
+    const saved = await post('/api/admin/targets', cookie, remote('https://hr.acme.test/syntra'));
+    expect(saved.statusCode).toBe(201);
+    const updated = await patch(`/api/admin/targets/${saved.json().id}`, cookie, {
+      config: { baseUrl: 'http://hr.acme.test/syntra' },
+    });
+    expect(updated.statusCode).toBe(400);
+    expect(updated.json()).toEqual(expect.objectContaining(refusal));
+  });
+
   it('refuses without provision.manage', async () => {
     // Reading who holds what in the finance system is a reasonable thing to
     // grant an auditor. Changing a threshold is not, and lowering a threshold

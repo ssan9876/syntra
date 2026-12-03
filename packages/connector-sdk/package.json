@@ -37,17 +37,24 @@
         "import": "./dist/example/in-memory.js"
       },
       "./protocol.schema.json": "./protocol.schema.json"
+    },
+    "bin": {
+      "syntra-connector-certify": "./dist/cli.js"
     }
   },
   "files": [
     "dist",
     "!dist/**/*.test.*",
     "protocol.schema.json",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
-    "prepublishOnly": "pnpm run build",
+    "prepack": "node scripts/require-pnpm.mjs && pnpm run build",
+    "prepublishOnly": "node scripts/require-pnpm.mjs",
+    "smoke:pack": "node scripts/smoke-pack.mjs",
+    "certify": "tsx src/cli.ts",
     "schema:generate": "tsx src/generate-schema.ts",
     "schema:check": "tsx src/generate-schema.ts --check"
   },
