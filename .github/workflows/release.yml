@@ -595,7 +595,8 @@ jobs:
             "syntra-api-$VERSION.spdx.json" "syntra-web-$VERSION.spdx.json"
 
       # The pushed images, by digest, scanned as CI scans its local builds.
-      # A HIGH or CRITICAL finding with a fix fails this job, so `publish`
+      # A HIGH or CRITICAL finding with a fix, and not in .trivyignore.yaml
+      # (or past its expiry there), fails this job, so `publish`
       # does not run and the release stays a draft. The images are already
       # in GHCR by then; `:latest` has moved for a numeric tag.
       - name: Scan the pushed api image
@@ -607,6 +608,7 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: '1'
+          trivyignores: .trivyignore.yaml
 
       - name: Scan the pushed web image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -617,6 +619,7 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: '1'
+          trivyignores: .trivyignore.yaml
 
   # ---------------------------------------------------------------------------
   # The Helm chart, to oci://ghcr.io/ssan9876/charts/syntra, with version AND

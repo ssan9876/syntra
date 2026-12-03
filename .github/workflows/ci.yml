@@ -587,7 +587,8 @@ jobs:
       # devDependencies included, which security.yml's `pnpm audit --prod`
       # never looks at, and the base images' OS packages, which the
       # filesystem scan there cannot see. HIGH and CRITICAL with a fix
-      # available fail the build; nothing else does.
+      # available fail the build; nothing else does. .trivyignore.yaml lists
+      # the known findings, each with a reason and an expiry date.
       - name: Scan api image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -597,6 +598,7 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: '1'
+          trivyignores: .trivyignore.yaml
 
       - name: Scan web image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -607,6 +609,7 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: '1'
+          trivyignores: .trivyignore.yaml
 
   # ---------------------------------------------------------------------------
   # A real restore, through the Compose stack and the `backup` service: back

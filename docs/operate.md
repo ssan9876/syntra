@@ -2475,7 +2475,8 @@ workflow calls. Its jobs:
   `playwright-report` artifact.
 - **`docker build`** builds both images (`apps/api/Dockerfile`,
   `apps/web/Dockerfile`) and scans them with Trivy: a HIGH or CRITICAL
-  vulnerability with a fix available fails the job.
+  vulnerability with a fix available fails the job, unless
+  `.trivyignore.yaml` lists it and its `expired_at` has not passed.
 - **`helm chart`** runs `helm lint --strict` and `helm template` over
   `deploy/helm/syntra/ci/*.yaml` and validates the output with kubeconform.
   It also checks that the chart refuses to render without a Secret, that the
