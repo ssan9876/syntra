@@ -503,6 +503,30 @@ describe('adTargetConnector — create_account, which is three writes', () => {
     await asUser.unbind();
   });
 
+  it('finishes a create whose password step failed when the retry adopts it', async () => {
+    // Step 2 fails: the domain refuses a password this short. The account is
+    // left disabled with no password, carrying this action's marker.
+    const first = await adTargetConnector.write(config, {
+      ...createOp('pwd-retry-1', 'pal.berg'),
+      initialPassword: 'x',
+    });
+    expect(first.ok).toBe(false);
+    expect(await readUac(`CN=pal.berg,${testOu}`)).toBe(514);
+
+    const retry = await adTargetConnector.write(config, createOp('pwd-retry-1', 'pal.berg'));
+    expect(retry).toMatchObject({ ok: true, anchor: first.anchor });
+    expect(retry.message).toContain('adopted');
+    expect(await readUac(`CN=pal.berg,${testOu}`)).toBe(512);
+
+    const asUser = new Client({
+      url: samba.url,
+      tlsOptions: { rejectUnauthorized: false },
+      connectTimeout: 10_000,
+    });
+    await asUser.bind(`CN=pal.berg,${testOu}`, INITIAL_PASSWORD);
+    await asUser.unbind();
+  });
+
   it('places the account under the base when it is given no distinguished name', async () => {
     const op = createOp('dn-1', 'ned.blok');
     const { distinguishedName: _dropped, ...attributes } = op.attributes;

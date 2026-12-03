@@ -552,12 +552,10 @@ async function createAccount(
   const existing = await findByCorrelationKey(client, config, op.correlationKey);
   if (existing) {
     if (readProvenanceActionId(existing.entry, config.provenanceAttribute) === op.actionId) {
-      // Our own previous attempt succeeded and we lost the answer.
-      return {
-        ok: true,
-        message: 'adopted the account this action already created',
-        anchor: anchorOf(config, existing.entry),
-      };
+      // Our own previous attempt added the object. It may have stopped after
+      // step 1 or 2, so the password and the enable run again: both are
+      // replaces, and running them twice changes nothing.
+      return finishCreate(client, op, existing.dn, anchorOf(config, existing.entry), 'adopted');
     }
     // Somebody else's account with our chosen name. Never adopted: anybody
     // able to create an object in the target could otherwise choose a name
@@ -626,8 +624,21 @@ async function createAccount(
   }
 
   const found = await findByCorrelationKey(client, config, op.correlationKey);
-  const anchor = found ? anchorOf(config, found.entry) : undefined;
+  return finishCreate(client, op, dn, found ? anchorOf(config, found.entry) : undefined, 'created');
+}
 
+/**
+ * Steps 2 and 3 of a create: the password, then the enable when the account is
+ * meant to start enabled. Run after a fresh add and after adopting this
+ * action's own half-created account alike.
+ */
+async function finishCreate(
+  client: Client,
+  op: Extract<WriteOperation, { op: 'create_account' }>,
+  dn: string,
+  anchor: string | undefined,
+  how: 'created' | 'adopted',
+): Promise<WriteResult> {
   try {
     // Step 2: the password, UTF-16LE and quote-wrapped. This is why the
     // transport must be encrypted.
@@ -677,7 +688,10 @@ async function createAccount(
 
   return {
     ok: true,
-    message: `created ${op.correlationKey}`,
+    message:
+      how === 'created'
+        ? `created ${op.correlationKey}`
+        : 'adopted the account this action already created',
     ...(anchor === undefined ? {} : { anchor }),
   };
 }
