@@ -8,6 +8,10 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Added
+
+- Connector SDK: `syntra-connector-certify --url --secret-env --scenario` certifies a connector service from a JSON scenario. Certification now also checks a create of a taken login under another action id answers `conflict`, paging one item at a time, `entitlements.members`, enable, rename and archive when declared, and refuses a timestamp from the future. The package ships its LICENSE and refuses `npm pack`/`npm publish`; `smoke:pack` installs the packed tarball and imports it.
+
 ### Fixed
 - Provision: a target write that timed out, lost its connection or failed DNS was marked failed and not retried. It is now a transient failure the run retries, and a REST create whose answer was lost is adopted on the retry.
 - Active Directory: a create retried after its password or enable step failed adopted the account and left it disabled with no password. The retry now sets the password and enables it.

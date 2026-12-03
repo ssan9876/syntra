@@ -56,9 +56,12 @@ CONNECTOR_SECRET=$(openssl rand -base64 32) PORT=8080 \
 ```
 
 Then in Syntra: **Target systems → New target**, type **Connector service**,
-the service URL and the same secret, and **Test connection**. Syntra saves
-only `https://` service URLs, so put a TLS proxy in front of the service, or
-mount `createConnectorRequestListener` on `https.createServer`.
+the service URL and the same secret, and **Test connection**. **Test
+connection** accepts an `http://` URL, so a local service can be tried first;
+saving the target needs `https://` (the database refuses anything else, as for
+every target type), because `create_account` carries the initial password in
+the body. Put a TLS proxy in front of the service, or mount
+`createConnectorRequestListener` on `https.createServer`.
 
 ## Calls
 
@@ -244,11 +247,51 @@ redirects are not followed. An answer may be up to 8 MiB.
 ## Certify your service
 
 Point the runner at a running service and a disposable system. It checks the
-protocol first (an unsigned request, a wrong secret, a stale timestamp, a
-replayed nonce, a changed body and a foreign version are all refused), then
-the lifecycle every built-in target passes: create, the retried create returns
-the same anchor, read-back, update twice, grant and revoke, disable twice, and
-`not_found` for a missing account.
+protocol first (an unsigned request, a wrong secret, a timestamp an hour old
+or an hour ahead, a replayed nonce, a changed body and a foreign version are
+all refused), then the lifecycle every built-in target passes: create, the
+retried create returns the same anchor, read-back, update twice, grant and
+revoke, disable twice, and `not_found` for a missing account. Then:
+
+- a create of the same login under another `actionId` answers `conflict`;
+- `accounts.list`, and `entitlements.list` with entitlements, paged one item
+  at a time: no page larger than asked, no id or cursor twice, and the list
+  ends;
+- `entitlements.members` lists the account after a grant and not after a
+  revoke;
+- `enable_account`, `rename_account` and `archive_account`, each only when
+  `describe` declares it: twice, then read back.
+
+### From the command line
+
+```bash
+CONNECTOR_SECRET=… npx syntra-connector-certify \
+  --url http://127.0.0.1:8080 --secret-env CONNECTOR_SECRET --scenario scenario.json
+```
+
+The secret is read from the named variable, never from an argument.
+`scenario.json`:
+
+```json
+{
+  "create": {
+    "correlationKey": "cert.user",
+    "attributes": { "displayName": ["Certification User"] },
+    "initialPassword": "Initial-Passw0rd!"
+  },
+  "update": { "attributes": { "displayName": ["Updated"] } },
+  "disable": {},
+  "entitlement": { "id": "staff" },
+  "renameTo": "cert.user2"
+}
+```
+
+Every `actionId` is optional and defaults to one unique to the run. Exit code
+`0` is certified, `1` a check failed (named in the output), `2` the arguments
+or the scenario are wrong. In this repository: `pnpm --filter
+@syntra/connector-sdk certify -- --url …`.
+
+### From code
 
 ```ts
 import { certifyConnectorService } from '@syntra/connector-sdk';
@@ -271,13 +314,24 @@ const report = await certifyConnectorService({
     grant: (anchor) => ({ op: 'grant_entitlement', actionId: 'cert-grant-1', anchor, entitlementId: 'staff' }),
     revoke: (anchor) => ({ op: 'revoke_entitlement', actionId: 'cert-revoke-1', anchor, entitlementId: 'staff' }),
   },
+  renameTo: 'cert.user2',
   missingAnchor: 'does-not-exist',
 });
 console.log(report.checks);
 ```
 
 It throws at the first check that fails, naming it. Leave out `update`,
-`disable` or `entitlement` and those operations are not certified.
+`disable` or `entitlement` and those operations are not certified. A service
+that declares `rename_account` needs `renameTo`.
+
+## Publishing the package
+
+`@syntra/connector-sdk` is packed and published with pnpm only (`pnpm pack`,
+`pnpm publish`): in the workspace `main` and `exports` point at the
+TypeScript source, and only pnpm swaps in `publishConfig`'s `dist` paths.
+`npm pack` and `npm publish` stop with an error. `pnpm --filter
+@syntra/connector-sdk smoke:pack` packs the tarball, installs it into an empty
+project with npm and imports every entry point and the CLI from it.
 
 ## Target settings
 

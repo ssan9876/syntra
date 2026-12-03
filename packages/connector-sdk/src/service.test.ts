@@ -5,7 +5,13 @@ import { certifyConnectorService } from './certification.js';
 import { ConnectorClient, ConnectorServiceError } from './client.js';
 import { createInMemoryConnector } from './example/in-memory.js';
 import { HEADERS, isRetryable } from './protocol.js';
-import { ConnectorError, createConnectorServer, type ConnectorServerOptions } from './server.js';
+import {
+  ConnectorError,
+  createConnectorRequestListener,
+  createConnectorServer,
+  type ConnectorDefinition,
+  type ConnectorServerOptions,
+} from './server.js';
 import { signRequest } from './signing.js';
 
 const SECRET = 'example-shared-secret-0123456789abcdef';
@@ -56,6 +62,7 @@ describe('certifyConnectorService', () => {
         revoke: (anchor) => ({ op: 'revoke_entitlement', actionId: 'action-revoke-1', anchor, entitlementId: 'staff' }),
       },
       missingAnchor: 'no-such-account',
+      renameTo: 'anna.novak2',
       assertUpdated: (observed) => expect(observed.account?.attributes.displayName).toEqual(['Anna N.']),
     });
     expect(report.name).toBe('In-memory example');
@@ -79,26 +86,109 @@ describe('certifyConnectorService', () => {
       'disable-read-back',
       'missing-object',
       'write-never-throws',
+      'create-conflict',
+      'paging',
+      'entitlement-members',
+      'enable',
+      'enable-read-back',
+      'rename',
+      'rename-read-back',
+      'archive',
+      'archive-read-back',
     ]);
   });
 
-  it('fails a service that does not check signatures', async () => {
-    const baseUrl = await listen(
-      createServer((_req, res) => {
-        res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(
-          JSON.stringify({
-            protocolVersions: [1],
-            connector: { name: 'Lax', version: '0.0.1' },
-            capabilities: { placesAccountsInContainers: false, entitlements: false, operations: [] },
-            schema: { objectClasses: [], attributes: [] },
-          }),
-        );
-      }),
+  /** The example connector with one part replaced. */
+  async function broken(change: (connector: ConnectorDefinition) => void) {
+    const { connector } = createInMemoryConnector({
+      entitlements: [{ id: 'staff', type: 'group', displayName: 'Staff' }],
+    });
+    change(connector);
+    return listen(createConnectorServer({ connector, secrets: SECRET }));
+  }
+
+  const minimal = (baseUrl: string) => ({ baseUrl, secret: SECRET, create, missingAnchor: 'x', renameTo: 'anna.novak2' });
+
+  it('fails a service that adopts a taken login under another actionId', async () => {
+    const baseUrl = await broken((connector) => {
+      const original = connector.write.create_account!;
+      connector.write.create_account = async (op, context) => {
+        const result = await original(op, context);
+        return result.ok ? result : { ok: true, message: 'Adopted.', anchor: 'someone-else' };
+      };
+    });
+    await expect(certifyConnectorService(minimal(baseUrl))).rejects.toThrow(
+      'a create of anna.novak under another actionId was answered ok, expected conflict',
     );
+  });
+
+  it('fails a service whose cursor never moves', async () => {
+    const baseUrl = await broken((connector) => {
+      const original = connector.accounts.list;
+      connector.accounts.list = async (request, context) => ({
+        ...(await original(request, context)),
+        nextCursor: 'same',
+      });
+    });
+    await expect(certifyConnectorService(minimal(baseUrl))).rejects.toThrow(
+      'accounts.list returned the cursor same twice',
+    );
+  });
+
+  it('fails a service that ignores pageSize', async () => {
+    const baseUrl = await broken((connector) => {
+      const original = connector.accounts.list;
+      connector.accounts.list = async (request, context) => {
+        const first = await original({ cursor: null, pageSize: 1000 }, context);
+        return { accounts: [...first.accounts, ...first.accounts], nextCursor: null };
+      };
+    });
+    await expect(certifyConnectorService(minimal(baseUrl))).rejects.toThrow(
+      'accounts.list answered 2 items to a request for 1',
+    );
+  });
+
+  it('fails a service whose member list misses a granted account', async () => {
+    const baseUrl = await broken((connector) => {
+      connector.entitlements!.members = async () => ({ members: [] });
+    });
+    await expect(
+      certifyConnectorService({
+        ...minimal(baseUrl),
+        entitlement: {
+          id: 'staff',
+          grant: (anchor) => ({ op: 'grant_entitlement', actionId: 'g-1', anchor, entitlementId: 'staff' }),
+          revoke: (anchor) => ({ op: 'revoke_entitlement', actionId: 'r-1', anchor, entitlementId: 'staff' }),
+        },
+      }),
+    ).rejects.toThrow(/^entitlements\.members for staff left out .+ after a grant$/);
+  });
+
+  it('asks for renameTo when the service declares rename_account', async () => {
+    const { baseUrl } = await example();
     await expect(
       certifyConnectorService({ baseUrl, secret: SECRET, create, missingAnchor: 'x' }),
-    ).rejects.toThrow('an unsigned request was not refused: the service answered HTTP 200, expected 401');
+    ).rejects.toThrow('the service declares rename_account: give renameTo, a login the account may be renamed to');
+  });
+
+  it('fails a service that accepts a request signed an hour ahead', async () => {
+    // Refuses an old timestamp, and nothing from the future.
+    const { connector } = createInMemoryConnector();
+    const listener = createConnectorRequestListener({ connector, secrets: SECRET, toleranceSeconds: 7200 });
+    const baseUrl = await listen(
+      createServer((req, res) => {
+        const signedAt = Number(req.headers[HEADERS.timestamp]);
+        if (Date.now() / 1000 - signedAt > 300) {
+          res.writeHead(401, { 'content-type': 'application/json' });
+          res.end('{"error":{"code":"unauthenticated","message":"stale"}}');
+          return;
+        }
+        listener(req, res);
+      }),
+    );
+    await expect(certifyConnectorService(minimal(baseUrl))).rejects.toThrow(
+      'a request signed an hour ahead was not refused: the service answered HTTP 200, expected 401',
+    );
   });
 });
 
