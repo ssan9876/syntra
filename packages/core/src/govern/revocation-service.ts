@@ -875,10 +875,23 @@ export async function confirmRevocationBatch(
   return { status, dispatched, requiresChange, failed };
 }
 
+/** Dispatches reflected per transaction: one read per owning subsystem, one write. */
+const REFLECT_BATCH = 200;
+
+function chunked<T>(rows: readonly T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < rows.length; i += size) out.push(rows.slice(i, i + size));
+  return out;
+}
+
+function holdingKey(h: { subjectKey: string; systemId: string; resourceKind: string; resourceId: string }): string {
+  return JSON.stringify([h.subjectKey, h.systemId, h.resourceKind, h.resourceId]);
+}
+
 /**
  * The vocabulary rule, enforced.
  *
- * `confirmed` → the owning subsystem reported the removal applied, and no
+ * `confirmed` →the owning subsystem reported the removal applied, and no
  * snapshot has been built since.
  *
  * `applied` → confirmed AND a subsequent snapshot no longer shows the holding.
@@ -893,9 +906,10 @@ export async function confirmRevocationBatch(
 export async function reflectRevocationOutcomes(
   tenantId: string,
   snapshotId: string,
-  options: { now?: Date } = {},
+  options: { now?: Date; batchSize?: number } = {},
 ): Promise<{ confirmed: number; applied: number; notApplied: number; slaBreaches: number }> {
   const now = options.now ?? new Date();
+  const batchSize = options.batchSize ?? REFLECT_BATCH;
   let confirmed = 0;
   let applied = 0;
   let notApplied = 0;
@@ -923,60 +937,82 @@ export async function reflectRevocationOutcomes(
     }),
   );
 
-  for (const dispatch of dispatched) {
-    const owningSubsystemReportedApplied = await withTenant(tenantId, async (tx) => {
-      if (dispatch.revocationOrderId !== null) {
-        const action = await tx.provisionAction.findFirst({
-          where: { revocationOrderId: dispatch.revocationOrderId, status: 'applied' },
-          select: { id: true },
-        });
-        return action !== null;
-      }
-      if (dispatch.grantId !== null) {
-        const grant = await tx.accessGrant.findUnique({
-          where: { id: dispatch.grantId },
-          select: { status: true },
-        });
-        return grant?.status === 'revoked';
-      }
-      return false;
-    });
-
-    if (owningSubsystemReportedApplied) {
-      await withTenant(tenantId, (tx) =>
-        tx.revocationDispatch.update({
-          where: { id: dispatch.id },
-          data: { status: 'confirmed', confirmedAt: now },
-        }),
+  // One transaction per chunk: the owning subsystems' state for the whole
+  // chunk in two `in` reads, and the confirmations in one updateMany.
+  for (const chunk of chunked(dispatched, batchSize)) {
+    const reportedApplied = await withTenant(tenantId, async (tx) => {
+      const orderIds = chunk.flatMap((d) => (d.revocationOrderId === null ? [] : [d.revocationOrderId]));
+      const grantIds = chunk.flatMap((d) =>
+        d.revocationOrderId === null && d.grantId !== null ? [d.grantId] : [],
       );
-      confirmed += 1;
-      continue;
-    }
+      const appliedOrders = new Set(
+        orderIds.length === 0
+          ? []
+          : (
+              await tx.provisionAction.findMany({
+                where: { revocationOrderId: { in: orderIds }, status: 'applied' },
+                select: { revocationOrderId: true },
+                distinct: ['revocationOrderId'],
+              })
+            ).map((a) => a.revocationOrderId),
+      );
+      const revokedGrants = new Set(
+        grantIds.length === 0
+          ? []
+          : (
+              await tx.accessGrant.findMany({
+                where: { id: { in: grantIds }, status: 'revoked' },
+                select: { id: true },
+              })
+            ).map((g) => g.id),
+      );
+      const ids = new Set(
+        chunk
+          .filter((d) =>
+            d.revocationOrderId !== null
+              ? appliedOrders.has(d.revocationOrderId)
+              : d.grantId !== null && revokedGrants.has(d.grantId),
+          )
+          .map((d) => d.id),
+      );
+      if (ids.size > 0) {
+        await tx.revocationDispatch.updateMany({
+          where: { id: { in: [...ids] } },
+          data: { status: 'confirmed', confirmedAt: now },
+        });
+      }
+      return ids;
+    });
+    confirmed += reportedApplied.size;
 
-    // The clock measures to CONFIRMATION rather than to observation,
-    // deliberately: observation waits on the next snapshot, and an SLA that
-    // fired because a nightly job had not run yet would be an alert that trains
-    // people to ignore alerts.
-    const ageHours =
-      dispatch.dispatchedAt === null
-        ? 0
-        : (now.getTime() - dispatch.dispatchedAt.getTime()) / 3_600_000;
-    if (ageHours > settings.dispatchSlaHours) {
-      slaBreaches += 1;
-      findings.push({
-        kind: 'dispatch_not_applied',
-        severity: 'high',
-        subjectRefType: 'dispatch',
-        subjectRefId: dispatch.id,
-        detail: {
-          ...(dispatch.holdingDescriptor as Record<string, unknown>),
-          dispatchedAt: dispatch.dispatchedAt?.toISOString() ?? null,
-          ageHours: Math.round(ageHours),
-          dispatchSlaHours: settings.dispatchSlaHours,
-          statement:
-            'Revocation sent but not reported applied in time.',
-        },
-      });
+    for (const dispatch of chunk) {
+      if (reportedApplied.has(dispatch.id)) continue;
+
+      // The clock measures to CONFIRMATION rather than to observation,
+      // deliberately: observation waits on the next snapshot, and an SLA that
+      // fired because a nightly job had not run yet would be an alert that trains
+      // people to ignore alerts.
+      const ageHours =
+        dispatch.dispatchedAt === null
+          ? 0
+          : (now.getTime() - dispatch.dispatchedAt.getTime()) / 3_600_000;
+      if (ageHours > settings.dispatchSlaHours) {
+        slaBreaches += 1;
+        findings.push({
+          kind: 'dispatch_not_applied',
+          severity: 'high',
+          subjectRefType: 'dispatch',
+          subjectRefId: dispatch.id,
+          detail: {
+            ...(dispatch.holdingDescriptor as Record<string, unknown>),
+            dispatchedAt: dispatch.dispatchedAt?.toISOString() ?? null,
+            ageHours: Math.round(ageHours),
+            dispatchSlaHours: settings.dispatchSlaHours,
+            statement:
+              'Revocation sent but not reported applied in time.',
+          },
+        });
+      }
     }
   }
 
@@ -988,56 +1024,65 @@ export async function reflectRevocationOutcomes(
     }),
   );
 
-  for (const dispatch of awaitingObservation) {
-    const descriptor = dispatch.holdingDescriptor as {
-      subjectKey?: string;
-      systemId?: string;
-      resourceKind?: string;
-      resourceId?: string;
-    };
-    const stillThere = await withTenant(tenantId, (tx) =>
-      tx.holding.findFirst({
-        where: {
-          snapshotId,
-          subjectKey: descriptor.subjectKey ?? '',
-          systemId: descriptor.systemId ?? '',
-          resourceKind: descriptor.resourceKind ?? '',
-          resourceId: descriptor.resourceId ?? '',
-          state: 'held',
-        },
-        select: { id: true },
-      }),
-    );
-
-    if (stillThere === null) {
-      // TWO CONDITIONS, NOT ONE: confirmed AND observed gone.
-      await withTenant(tenantId, (tx) =>
-        tx.revocationDispatch.update({
-          where: { id: dispatch.id },
-          data: { status: 'applied', appliedAt: now },
-        }),
-      );
-      applied += 1;
-      continue;
-    }
-
-    // It does NOT advance. One of the more valuable rows this subsystem
-    // produces: the owning subsystem says it removed this and the next snapshot
-    // still shows it held.
-    notApplied += 1;
-    findings.push({
-      kind: 'dispatch_not_applied',
-      severity: 'high',
-      subjectRefType: 'dispatch',
-      subjectRefId: dispatch.id,
-      detail: {
-        ...descriptor,
-        confirmedAt: dispatch.confirmedAt?.toISOString() ?? null,
-        observedInSnapshotId: snapshotId,
-        statement:
-          'Reported removed, but the next snapshot still shows the access.',
-      },
+  for (const chunk of chunked(awaitingObservation, batchSize)) {
+    const described = chunk.map((dispatch) => {
+      const descriptor = dispatch.holdingDescriptor as {
+        subjectKey?: string;
+        systemId?: string;
+        resourceKind?: string;
+        resourceId?: string;
+      };
+      const key = {
+        subjectKey: descriptor.subjectKey ?? '',
+        systemId: descriptor.systemId ?? '',
+        resourceKind: descriptor.resourceKind ?? '',
+        resourceId: descriptor.resourceId ?? '',
+      };
+      return { dispatch, descriptor, key, held: holdingKey(key) };
     });
+
+    const goneIds = await withTenant(tenantId, async (tx) => {
+      // With `snapshotId`, each tuple is a full key of Holding's unique index.
+      const stillHeld = new Set(
+        (
+          await tx.holding.findMany({
+            where: { snapshotId, state: 'held', OR: described.map((d) => d.key) },
+            select: { subjectKey: true, systemId: true, resourceKind: true, resourceId: true },
+          })
+        ).map(holdingKey),
+      );
+      const gone = described.filter((d) => !stillHeld.has(d.held)).map((d) => d.dispatch.id);
+      if (gone.length > 0) {
+        // TWO CONDITIONS, NOT ONE: confirmed AND observed gone.
+        await tx.revocationDispatch.updateMany({
+          where: { id: { in: gone } },
+          data: { status: 'applied', appliedAt: now },
+        });
+      }
+      return new Set(gone);
+    });
+    applied += goneIds.size;
+
+    for (const { dispatch, descriptor } of described) {
+      if (goneIds.has(dispatch.id)) continue;
+      // It does NOT advance. One of the more valuable rows this subsystem
+      // produces: the owning subsystem says it removed this and the next snapshot
+      // still shows it held.
+      notApplied += 1;
+      findings.push({
+        kind: 'dispatch_not_applied',
+        severity: 'high',
+        subjectRefType: 'dispatch',
+        subjectRefId: dispatch.id,
+        detail: {
+          ...descriptor,
+          confirmedAt: dispatch.confirmedAt?.toISOString() ?? null,
+          observedInSnapshotId: snapshotId,
+          statement:
+            'Reported removed, but the next snapshot still shows the access.',
+        },
+      });
+    }
   }
 
   if (findings.length > 0) {
@@ -1049,7 +1094,6 @@ export async function reflectRevocationOutcomes(
 
   // ---- roll the outcomes back onto the campaign items ---------------------
   // PAGED, one transaction per page.
-  const REFLECT_BATCH = 200;
   let cursor: string | null = null;
   for (;;) {
     const rows = await withTenant(tenantId, (tx) =>

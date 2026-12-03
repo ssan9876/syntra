@@ -3181,6 +3181,11 @@ model ProvisionAction {
   /// The order's provenance travels into `before` as plain values at plan time,
   /// so this column identifies the order and the audit event names the human --
   /// without Provision ever querying Govern.
+  ///
+  /// Indexed by the partial index `provision_action_revocation_order` (non-null
+  /// rows only), hand-written in migration
+  /// `20261202300000_provision_action_revocation_order_index`: Prisma has no
+  /// syntax for a partial index.
   revocationOrderId    String?      @db.Uuid
   /// The AccessGrant this action is applying or removing, when one caused it.
   /// A bare column and not a relation: Automate's reflection pass reads it,
