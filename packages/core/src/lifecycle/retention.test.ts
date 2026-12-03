@@ -166,6 +166,12 @@ describe('runLifecycleRetention: protocol rows', () => {
       await sso(revoked.id); // removed: session revoked
       await sso(expired.id); // removed: session expired
       await sso(IDS.gone); // removed: session deleted
+
+      const artifact = (over: { expiresAt?: Date; consumedAt?: Date }) =>
+        tx.oidcArtifact.create({ data: { tenantId, model: 'AuthorizationCode', artifactId: `a${n++}`, payload: {}, ...over } });
+      await artifact({ expiresAt: HOUR_AGO }); // removed: expired
+      await artifact({ expiresAt: SOON, consumedAt: RECENT }); // kept: consumed but unexpired, the replay record
+      await artifact({}); // kept: no expiry
       return { keepSso: keep.id };
     });
   }
@@ -178,6 +184,7 @@ describe('runLifecycleRetention: protocol rows', () => {
       samlAuthnRequestsRemoved: 1,
       authorizationDecisionsRemoved: 1,
       samlSsoSessionsRemoved: 4,
+      oidcArtifactsRemoved: 1,
     };
 
     expect(await runLifecycleRetention(tenantId, NOW, { dryRun: true, batchSize: 2 })).toMatchObject(expected);
@@ -190,10 +197,11 @@ describe('runLifecycleRetention: protocol rows', () => {
       secrets: await tx.secret.count({ where: { name: 'federation/verifier/old' } }),
       saml: await tx.samlAuthnRequest.count(),
       decisions: await tx.authorizationDecision.count(),
+      artifacts: await tx.oidcArtifact.count(),
       sso: (await tx.samlSsoSession.findMany({ select: { id: true } })).map((r) => r.id),
       prune: await tx.auditEvent.findFirstOrThrow({ where: { action: 'lifecycle.retention.prune' } }),
     }));
-    expect(left).toMatchObject({ attempts: 2, federation: 1, secrets: 0, saml: 1, decisions: 1, sso: [keepSso] });
+    expect(left).toMatchObject({ attempts: 2, federation: 1, secrets: 0, saml: 1, decisions: 1, artifacts: 2, sso: [keepSso] });
     expect(left.prune.payload).toMatchObject(expected);
   });
 });

@@ -137,7 +137,7 @@ export const INVENTORY_PROFILES = {
     title: 'Protocol state',
     purpose: 'Carry one sign-in, federation or single-logout exchange from start to finish.',
     source: 'The product, during a protocol exchange.',
-    retention: 'Minutes to hours: each row expires or is consumed. The lifecycle retention job removes expired and consumed WebAuthn challenges; step-up attempts, federation requests (with their PKCE verifier secrets), parked SAML AuthnRequests and OIDC authorization decisions once consumed or a day past expiry; SAML SSO sessions once ended or once their Syntra session is revoked, expired or deleted; and back-channel logout deliveries once delivered or given up and older than `notificationRetentionDays`. The rate limiter removes its own expired buckets. OIDC artifacts are removed when the provider consumes or revokes them; expired ones stay until the tenant is removed.',
+    retention: 'Minutes to hours: each row expires or is consumed. The lifecycle retention job removes expired and consumed WebAuthn challenges; step-up attempts, federation requests (with their PKCE verifier secrets), parked SAML AuthnRequests and OIDC authorization decisions once consumed or a day past expiry; SAML SSO sessions once ended or once their Syntra session is revoked, expired or deleted; and back-channel logout deliveries once delivered or given up and older than `notificationRetentionDays`. The job also removes OIDC artifacts once expired; the provider deletes them earlier when it destroys or revokes them. The rate limiter removes its own expired buckets. Everything is removed with the tenant.',
     legalBasis: `${PLACEHOLDER} Typically legitimate interests in securing systems (6(1)(f)).`,
     access: 'No administrative screen reads these.',
   },

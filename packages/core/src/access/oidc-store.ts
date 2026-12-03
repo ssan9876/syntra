@@ -63,8 +63,8 @@ export async function artifactFind(
   return withTenant(tenantId, async (tx) => {
     const row = await tx.oidcArtifact.findFirst({ where: { model, artifactId: id } });
     if (!row) return null;
-    // Expiry is enforced on read as well as by the sweeper, so a token whose
-    // row has not been swept yet is still dead.
+    // Expiry is enforced on read as well as by lifecycle retention, which
+    // deletes expired rows nightly, so a token not yet deleted is still dead.
     if (row.expiresAt && row.expiresAt.getTime() <= Date.now()) return null;
     return { payload: row.payload as Record<string, unknown>, consumedAt: row.consumedAt };
   });
@@ -166,14 +166,4 @@ export async function revokeArtifactsForUser(
 ): Promise<number> {
   const result = await tx.oidcArtifact.deleteMany({ where: { accountId: userId } });
   return result.count;
-}
-
-/** Housekeeping. Called by the scheduler; expiry is enforced on read anyway. */
-export async function sweepExpiredArtifacts(tenantId: string): Promise<number> {
-  return withTenant(tenantId, async (tx) => {
-    const result = await tx.oidcArtifact.deleteMany({
-      where: { expiresAt: { lt: new Date() } },
-    });
-    return result.count;
-  });
 }

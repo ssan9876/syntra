@@ -65,8 +65,9 @@ describe('runLifecycleRetention when a transaction fails', () => {
   it('keeps the record of the batched deletes when the main transaction fails', async () => {
     // 1: policy, 2-4: webhook batches, 5: logout, 6: challenges, 7-10: attempts,
     // federation, SAML requests, decisions, 11-12: SSO sessions ended and
-    // orphaned, 13: prune event, 14: the main transaction, which fails.
-    arm(14);
+    // orphaned, 13: OIDC artifacts, 14: prune event, 15: the main transaction,
+    // which fails.
+    arm(15);
     await expect(runLifecycleRetention(tenantId, NOW, { batchSize: 2 })).rejects.toThrow('connection lost');
 
     expect(await withTenant(tenantId, (tx) => tx.webhookDelivery.count())).toBe(0);

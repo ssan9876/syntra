@@ -31,6 +31,8 @@ export interface RetentionReport {
   authorizationDecisionsRemoved: number;
   /** SAML SSO sessions that were ended, or whose Syntra session is revoked, expired or gone. */
   samlSsoSessionsRemoved: number;
+  /** OIDC artifacts (codes, tokens, grants, interactions) past their expiry. */
+  oidcArtifactsRemoved: number;
   /**
    * Always zero from this job. Audit events are immutable at the database
    * (`audit_no_delete` is a rule that turns DELETE into a no-op), so the
@@ -206,6 +208,7 @@ export async function runLifecycleRetention(
       samlAuthnRequestsRemoved: transient.samlAuthnRequests,
       authorizationDecisionsRemoved: transient.authorizationDecisions,
       samlSsoSessionsRemoved: transient.samlSsoSessions,
+      oidcArtifactsRemoved: transient.oidcArtifacts,
       auditEventsRemoved: 0,
       auditEventsEligible,
       auditNote,
@@ -254,6 +257,7 @@ interface TransientCounts {
   samlAuthnRequests: number;
   authorizationDecisions: number;
   samlSsoSessions: number;
+  oidcArtifacts: number;
 }
 
 function emptyTransientCounts(): TransientCounts {
@@ -266,6 +270,7 @@ function emptyTransientCounts(): TransientCounts {
     samlAuthnRequests: 0,
     authorizationDecisions: 0,
     samlSsoSessions: 0,
+    oidcArtifacts: 0,
   };
 }
 
@@ -302,7 +307,8 @@ async function recordPrune(
  * `notificationRetentionDays`; WebAuthn challenges once expired or consumed;
  * step-up attempts, federation requests, parked SAML requests and OIDC
  * authorization decisions once consumed or a day past expiry; and SAML SSO
- * sessions once ended or once their Syntra session is dead. These tables grow with every event and sign-in, so they are
+ * sessions once ended or once their Syntra session is dead; and OIDC
+ * artifacts once expired. These tables grow with every event and sign-in, so they are
  * deleted in batches of short transactions rather than in the pass's own
  * transaction, which would hold every deleted row's lock until the pass ends.
  */
@@ -329,6 +335,9 @@ async function pruneTransientRows(
     ],
   };
   const endedSso = { endedAt: { not: null } };
+  // `artifactFind` already treats an expired artifact as absent. A consumed,
+  // unexpired one stays: oidc-provider reads `consumed` to detect code replay.
+  const expiredArtifact = { expiresAt: { lt: now } };
 
   if (options.dryRun) {
     await withTenant(tenantId, async (tx) => {
@@ -340,6 +349,7 @@ async function pruneTransientRows(
       counts.samlAuthnRequests = await tx.samlAuthnRequest.count({ where: spent });
       counts.authorizationDecisions = await tx.authorizationDecision.count({ where: spent });
       counts.samlSsoSessions = await tx.samlSsoSession.count({ where: endedSso });
+      counts.oidcArtifacts = await tx.oidcArtifact.count({ where: expiredArtifact });
     });
     await pruneOrphanedSsoSessions(tenantId, now, counts, options);
     return;
@@ -385,6 +395,10 @@ async function pruneTransientRows(
     return ids.length === 0 ? 0 : (await tx.samlSsoSession.deleteMany({ where: { id: { in: ids } } })).count;
   });
   await pruneOrphanedSsoSessions(tenantId, now, counts, options);
+  await deleteInBatches(tenantId, take, counts, 'oidcArtifacts', async (tx) => {
+    const ids = (await tx.oidcArtifact.findMany({ where: expiredArtifact, select, take })).map((r) => r.id);
+    return ids.length === 0 ? 0 : (await tx.oidcArtifact.deleteMany({ where: { id: { in: ids } } })).count;
+  });
 }
 
 /**
