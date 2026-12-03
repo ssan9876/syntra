@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Button, Empty, SkeletonRows, Status } from '@syntra/ui';
 import { ApiError, api } from '../../session/api.js';
+import { counted } from '../../i18n/english-plural.js';
 
 export interface MirrorPreviewUnit {
   id: string;
@@ -183,7 +184,7 @@ function HandTypedWarning({
   return (
     <div className="space-y-2">
       {outcome}
-      <Alert tone="warning" title={`${count} org unit${count === 1 ? ' uses' : 's use'} a typed DN`}>
+      <Alert tone="warning" title={`${counted(count, 'org unit uses', 'org units use')} a typed DN`}>
         <div data-testid="hand-typed-warning" className="space-y-2">
           <p className="text-sm">
             A typed DN overrides the mirror. After switching, the next run proposes each move and waits for review.
@@ -241,12 +242,12 @@ function HandTypedWarning({
 function switchedTitle(result: SwitchAllResponse): string {
   const n = result.switched.length;
   if (n === 0) return 'No unit was switched';
-  return `Switched ${n} org unit${n === 1 ? '' : 's'} to mirrored`;
+  return `Switched ${counted(n, 'org unit', 'org units')} to mirrored`;
 }
 
 function movesText(result: SwitchAllResponse): string {
   const n = result.switched.filter((s) => s.pendingMoveFrom !== null).length;
-  return n === 1 ? '1 OU' : `${n} OUs`;
+  return counted(n, 'OU', 'OUs');
 }
 
 /**

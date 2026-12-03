@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Alert, Button, Field, FormActions, StateBadge, Status, Table, useToast, type ComboOption } from '@syntra/ui';
+import { Alert, Button, Field, FormActions, StateBadge, Status, Table, useToast, useUiLocale, type ComboOption } from '@syntra/ui';
 import { api, ApiError } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
 import { PersonPicker } from './PickerNote.js';
@@ -97,6 +97,7 @@ export function EmployeeMover({
     const label = `${current.data.givenName} ${current.data.familyName}`;
     setManager((existing) => (existing && existing.value === contract.managerPersonId ? { ...existing, label } : existing));
   }, [current.data, contract.managerPersonId]);
+  const { format } = useUiLocale();
   const [preview, setPreview] = useState<MoverPreview | null>(null);
   /** The draft was edited after the preview on screen was computed. */
   const [stale, setStale] = useState(false);
@@ -200,7 +201,7 @@ export function EmployeeMover({
         {preview && preview.changes.length > 0 && (
           <section aria-label="Employment changes" className="space-y-2 text-sm">
             <h3 className="font-medium text-ink">Employment changes</h3>
-            {preview.contract ? <p className="text-muted">Contract {preview.contractSequence}{preview.contract.isPrimary ? ' (primary)' : ''}: {new Date(preview.contract.startDate).toLocaleDateString()} – {preview.contract.endDate ? new Date(preview.contract.endDate).toLocaleDateString() : 'open-ended'}</p> : null}
+            {preview.contract ? <p className="text-muted">Contract {preview.contractSequence}{preview.contract.isPrimary ? ' (primary)' : ''}: {format.day(preview.contract.startDate)} – {preview.contract.endDate ? format.day(preview.contract.endDate) : 'open-ended'}</p> : null}
             <ul className="space-y-1">
               {preview.changes.map((item) => (
                 <li key={item.field}>

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Alert, Button, Field, Select, StateBadge, useToast } from '@syntra/ui';
-import { ApiError, api } from '../../session/api.js';
+import { api, problemMessage } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
 
 interface Placement {
@@ -64,11 +64,7 @@ export function Placement({
       if (result.moved) toast({ tone: 'success', title: `Moved in ${targetName}` });
       reload();
     } catch (cause) {
-      setProblem(
-        cause instanceof ApiError
-          ? (cause.problem.detail ?? cause.problem.title)
-          : 'That could not be saved.',
-      );
+      setProblem(problemMessage(cause, `Placement in ${targetName} not saved. Try again.`));
     } finally {
       setBusy(false);
     }
@@ -84,11 +80,7 @@ export function Placement({
       setNote(`${targetName} moves it back on its next run.`);
       reload();
     } catch (cause) {
-      setProblem(
-        cause instanceof ApiError
-          ? (cause.problem.detail ?? cause.problem.title)
-          : 'That could not be saved.',
-      );
+      setProblem(problemMessage(cause, `Placement in ${targetName} not reset. Try again.`));
     } finally {
       setBusy(false);
     }

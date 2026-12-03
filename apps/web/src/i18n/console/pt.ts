@@ -91,6 +91,10 @@ export const catalog: ConsoleCatalog = {
   'console.held.reason': 'Motivo para quem aprova',
   'console.held.too_short': 'Pelo menos {count} caracteres',
   'console.held.send': 'Enviar para aprovação',
+  'console.unsaved.title': 'Sair sem salvar?',
+  'console.unsaved.body': 'As alterações desta página não foram salvas.',
+  'console.unsaved.stay': 'Continuar editando',
+  'console.unsaved.leave': 'Descartar alterações',
 
   'writeStop.tenant_title': 'Gravações externas de todo o tenant',
   'writeStop.tenant_stopped': 'Gravações de provisionamento interrompidas em todos os sistemas de destino',

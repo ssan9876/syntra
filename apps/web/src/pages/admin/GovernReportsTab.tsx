@@ -13,6 +13,7 @@ import {
 import { ApiError, api } from '../../session/api.js';
 import { useCan } from '../../session/SessionProvider.js';
 import { useApiResource } from './hooks.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 /**
  * Asks for this report as a CSV. Asynchronous (backlog #48): the request
@@ -127,7 +128,7 @@ const BUCKET_LABEL: Record<string, string> = {
  */
 const renderCount = (count: Tri) =>
   count.known ? (
-    <strong className="text-ink">{(count.value ?? 0).toLocaleString()}</strong>
+    <strong className="text-ink">{formatNow().number(count.value ?? 0)}</strong>
   ) : (
     <span className="text-warning" title={count.reason}>
       unknown — {count.reason}
@@ -200,7 +201,7 @@ export function GovernReportsTab() {
               { value: '', label: 'Latest complete snapshot' },
               ...(snapshotList?.snapshots ?? []).map((s) => ({
                 value: s.id,
-                label: `${new Date(s.asOf).toLocaleString()} — ${s.status}`,
+                label: `${formatNow().dateTime(s.asOf)} — ${s.status}`,
               })),
             ]}
           />
@@ -214,7 +215,7 @@ export function GovernReportsTab() {
         <Panel title="Sources">
           <dl className="grid grid-cols-2 gap-2 p-4">
             <dt className="text-muted">Assembled</dt>
-            <dd className="text-ink">{new Date(header.asOf).toLocaleString()}</dd>
+            <dd className="text-ink">{formatNow().dateTime(header.asOf)}</dd>
             <dt className="text-muted">Unexplained holdings</dt>
             <dd className="text-ink">{header.unattributableCount}</dd>
             <dt className="text-muted">Coverage gaps</dt>
@@ -228,7 +229,7 @@ export function GovernReportsTab() {
                 {s.sourceName}: last read{' '}
                 {s.lastSuccessfulReadAt === null
                   ? 'never'
-                  : new Date(s.lastSuccessfulReadAt).toLocaleString()}
+                  : formatNow().dateTime(s.lastSuccessfulReadAt)}
                 , {s.completeness}, {s.staleness}
               </li>
             ))}
@@ -273,7 +274,7 @@ export function GovernReportsTab() {
                           <li key={`${resource.resourceName}:${resource.observedAt}`}>
                             {resource.resourceName} — {resource.provenance}
                             {'; last confirmed '}
-                            {new Date(resource.observedAt).toLocaleDateString()}
+                            {formatNow().date(resource.observedAt)}
                           </li>
                         ))}
                       </ul>

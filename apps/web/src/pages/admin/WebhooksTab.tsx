@@ -19,6 +19,7 @@ import { DeleteButton } from './DeleteButton.js';
 import { useApiResource } from './hooks.js';
 import { formFieldErrors, summaryErrors } from './RecordPanel.js';
 import { ApiError, api } from '../../session/api.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 /**
  * The six things an endpoint can subscribe to.
@@ -118,7 +119,7 @@ interface Delivery {
   state: 'delivered' | 'queued' | 'failed';
 }
 
-const when = (iso: string) => new Date(iso).toLocaleString();
+const when = (iso: string) => formatNow().dateTime(iso);
 
 export function WebhooksTab() {
   const { data, error, loading, reload } = useApiResource<{ endpoints: Endpoint[] }>(

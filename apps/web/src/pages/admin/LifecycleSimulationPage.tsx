@@ -4,6 +4,8 @@ import { Alert, Button, ErrorSummary, Field, Panel, Select, StateBadge, Table } 
 import { api, ApiError } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
 import { PageHeader } from './PageHeader.js';
+import { formatNow } from '../../i18n/format-now.js';
+import { counted } from '../../i18n/english-plural.js';
 
 interface Named { entitlementId: string; displayName: string; privileged: boolean }
 interface SimulatedTarget {
@@ -96,9 +98,9 @@ export function LifecycleSimulationPage() {
       </div> : null}
       <Button type="submit" loading={busy} disabled={scope === 'person' ? !personId.trim() : !department.trim()}>{stale ? 'Simulate again' : 'Simulate without writes'}</Button>
     </form></Panel>
-    {outcome ? <Panel title={`Expected effects — ${outcome.kind} (${outcome.people.length} ${outcome.people.length === 1 ? 'person' : 'people'})`} actions={stale ? <StateBadge state="attention">Out of date</StateBadge> : null}><div className="space-y-3 p-4" aria-live="polite">
+    {outcome ? <Panel title={`Expected effects — ${outcome.kind} (${counted(outcome.people.length, 'person', 'people')})`} actions={stale ? <StateBadge state="attention">Out of date</StateBadge> : null}><div className="space-y-3 p-4" aria-live="polite">
       <dl className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
-        <div className="flex gap-2"><dt className="text-muted">Computed</dt><dd className="text-ink">{new Date(outcome.computedAt).toLocaleString()}</dd></div>
+        <div className="flex gap-2"><dt className="text-muted">Computed</dt><dd className="text-ink">{formatNow().dateTime(outcome.computedAt)}</dd></div>
         <div className="flex gap-2"><dt className="text-muted">External writes</dt><dd><StateBadge state="healthy">None</StateBadge></dd></div>
       </dl>
       {outcome.unsupported.length ? <Alert tone="warning" title="Unsupported capabilities">{outcome.unsupported.join('; ')}</Alert> : null}
@@ -110,7 +112,7 @@ export function LifecycleSimulationPage() {
           : person.targets.map((target, index) => <tr key={`${person.personId}:${target.targetSystemId}`}>
             <td>{index === 0 ? <Link className="link" to={`/admin/people/${person.personId}`}>{person.personName}</Link> : null}</td>
             <td>{target.targetName}{target.unverified ? <> <StateBadge state="attention">Unverified</StateBadge></> : null}</td>
-            <td>{ACCOUNT_LABEL[target.account]}{target.departure ? <p className="text-muted">disable {new Date(target.departure.disableAt).toLocaleDateString()} · revoke {new Date(target.departure.revokeEntitlementsAt).toLocaleDateString()}{target.departure.archiveAt ? ` · archive ${new Date(target.departure.archiveAt).toLocaleDateString()}` : ''}{target.departure.deleteAt ? ` · delete ${new Date(target.departure.deleteAt).toLocaleDateString()}` : ''}</p> : null}</td>
+            <td>{ACCOUNT_LABEL[target.account]}{target.departure ? <p className="text-muted">disable {formatNow().date(target.departure.disableAt)} · revoke {formatNow().date(target.departure.revokeEntitlementsAt)}{target.departure.archiveAt ? ` · archive ${formatNow().date(target.departure.archiveAt)}` : ''}{target.departure.deleteAt ? ` · delete ${formatNow().date(target.departure.deleteAt)}` : ''}</p> : null}</td>
             <td>{target.add.map((item) => item.displayName).join(', ') || '—'}</td>
             <td>{target.remove.map((item) => item.displayName).join(', ') || '—'}</td>
             <td>{target.verificationCoverage}</td>
@@ -120,7 +122,7 @@ export function LifecycleSimulationPage() {
     </div></Panel> : null}
     <Panel title="Previous simulations"><div className="p-4">
       {history.data?.simulations.length ? <Table tight><thead><tr><th scope="col">When</th><th scope="col">Scenario</th><th scope="col">Scope</th><th scope="col">People</th><th scope="col">Expires</th><th scope="col"></th></tr></thead><tbody>
-        {history.data.simulations.map((simulation) => <tr key={simulation.id}><td>{new Date(simulation.createdAt).toLocaleString()}</td><td>{simulation.kind}</td><td>{simulation.department ?? simulation.personId ?? simulation.scope}</td><td>{simulation.peopleCount}</td><td>{simulation.expiresAt ? new Date(simulation.expiresAt).toLocaleDateString() : '—'}</td><td><Button size="sm" variant="ghost" onClick={() => void load(simulation.id)}>Open</Button></td></tr>)}
+        {history.data.simulations.map((simulation) => <tr key={simulation.id}><td>{formatNow().dateTime(simulation.createdAt)}</td><td>{simulation.kind}</td><td>{simulation.department ?? simulation.personId ?? simulation.scope}</td><td>{simulation.peopleCount}</td><td>{simulation.expiresAt ? formatNow().date(simulation.expiresAt) : '—'}</td><td><Button size="sm" variant="ghost" onClick={() => void load(simulation.id)}>Open</Button></td></tr>)}
       </tbody></Table> : <p className="text-sm text-muted">No simulations yet</p>}
     </div></Panel>
   </>;

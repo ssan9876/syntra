@@ -4,6 +4,8 @@ export * from './Button.js';
 export * from './Check.js';
 export * from './Dialog.js';
 export * from './Empty.js';
+export * from './ErrorBoundary.js';
+export * from './ReasonDialog.js';
 export * from './Field.js';
 export * from './Filters.js';
 export * from './Form.js';

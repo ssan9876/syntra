@@ -5,6 +5,7 @@ import type { VerdictResult } from './lifecycle-verdict.js';
 import { canRetry, runPath } from './PersonProvisionReceipts.js';
 import type { PersonProvisionReceipt } from './provision-on-create.js';
 import type { PersonReceipts } from './use-person-receipts.js';
+import { counted } from '../../i18n/english-plural.js';
 
 /**
  * The verdict's working: how many targets stand at each stage, and the one
@@ -83,7 +84,7 @@ export function PersonLifecycleSummary({
           <NextAction>
             {notApplied > 0 ? (
               <StateBadge state="running">
-                Wait for {notApplied} target{notApplied === 1 ? '' : 's'} to apply
+                Wait for {counted(notApplied, 'target', 'targets')} to apply
               </StateBadge>
             ) : (
               <StateBadge state="pending">Wait for directory read-back</StateBadge>

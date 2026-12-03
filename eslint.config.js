@@ -230,6 +230,29 @@ export default tseslint.config(
   },
 
   {
+    // Dates and numbers in the console follow the reader's chosen language,
+    // not the browser's. Replaces the SQL rule above for these files, which
+    // run no SQL.
+    files: ['apps/web/src/**/*.{ts,tsx}', 'packages/ui/src/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'CallExpression[callee.property.name=/^toLocale(Date|Time)?String$/][arguments.length=0]',
+          message: 'Use format.dateTime/date/day/number from useLocale() (or formatNow() outside a component).',
+        },
+        {
+          // `n === 1 ? 'action' : 'actions'`: a plural built by hand.
+          selector:
+            "ConditionalExpression[test.operator=/^[!=]==$/][test.right.value=1]:matches([consequent.type='Literal'], [consequent.type='TemplateLiteral'])",
+          message: 'Use t.plural(key, n) on a translated page, or plural()/counted() from i18n/english-plural.ts.',
+        },
+      ],
+    },
+  },
+
+  {
     // Plain JavaScript: the mutation runner and this file. No type
     // information is available for them, so the type-aware rules must not be
     // asked for it.

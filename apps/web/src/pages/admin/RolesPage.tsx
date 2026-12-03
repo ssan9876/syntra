@@ -20,6 +20,7 @@ import { DeleteButton } from './DeleteButton.js';
 import { formFieldErrors, summaryErrors } from './RecordPanel.js';
 import { PageHeader } from './PageHeader.js';
 import { StatCard, StatGrid } from '../../components/StatCards.js';
+import { counted } from '../../i18n/english-plural.js';
 
 interface Holder {
   userId: string;
@@ -400,8 +401,8 @@ export function RolesPage() {
                         {role.builtIn && <Status tone="neutral">built in</Status>}
                       </span>
                       <span className="mt-1 block text-sm tabular-nums text-muted">
-                        {role.assignmentCount} holder{role.assignmentCount === 1 ? '' : 's'} ·{' '}
-                        {role.permissions.length} permission{role.permissions.length === 1 ? '' : 's'}
+                        {counted(role.assignmentCount, 'holder', 'holders')} ·{' '}
+                        {counted(role.permissions.length, 'permission', 'permissions')}
                       </span>
                       <span className="mt-2 block">
                         <Meter
@@ -531,7 +532,7 @@ export function RolesPage() {
                       warning={
                         selected.assignmentCount === 0
                           ? 'No one holds this role.'
-                          : `${selected.assignmentCount} ${selected.assignmentCount === 1 ? 'person loses' : 'people lose'} its permissions.`
+                          : `${counted(selected.assignmentCount, 'person loses', 'people lose')} its permissions.`
                       }
                       onDeleted={() => {
                         toast({ tone: 'success', title: `${selected.name} deleted` });

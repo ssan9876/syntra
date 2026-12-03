@@ -99,6 +99,13 @@ export function AsyncCombobox({
     };
   }, [query]);
 
+  // Keep the highlighted option in view as the arrows move it past the edge of
+  // the scrolling list.
+  useEffect(() => {
+    if (!open || active < 0) return;
+    document.getElementById(`${id}-opt-${active}`)?.scrollIntoView?.({ block: 'nearest' });
+  }, [active, open, id, options]);
+
   function openWith(next: string) {
     setOpen(true);
     setQuery(next);

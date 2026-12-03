@@ -9,6 +9,7 @@ import { PageHeader } from './PageHeader.js';
 import type { JobHealthBody, TenantStatusBody } from './OperationsPage.js';
 import { SignInSecurityChecks } from './SignInSecurityChecks.js';
 import { SIGN_IN_SECURITY_URL, type SignInSecurity } from './sign-in-security.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 interface Summary {
   people: { total: number; active: number; withoutAccount: number };
@@ -269,7 +270,7 @@ export function DashboardPage() {
                           item.state === 'blocked' ? 'text-danger' : 'text-warning',
                         ].join(' ')}
                       >
-                        {item.count.toLocaleString()}
+                        {formatNow().number(item.count)}
                       </span>
                     )}
                     <span className="min-w-0 flex-1">
@@ -380,7 +381,7 @@ export function DashboardPage() {
                     </span>
                     <time
                       dateTime={event.occurredAt}
-                      title={new Date(event.occurredAt).toLocaleString()}
+                      title={formatNow().dateTime(event.occurredAt)}
                       className="shrink-0 text-sm tabular-nums text-muted"
                     >
                       {ago(event.occurredAt)}

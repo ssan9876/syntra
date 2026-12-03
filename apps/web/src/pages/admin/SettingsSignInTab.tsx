@@ -15,6 +15,7 @@ import {
 import { ApiError, api } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
 import { formFieldErrors, summaryErrors } from './RecordPanel.js';
+import { counted } from '../../i18n/english-plural.js';
 
 interface TenantView {
   name: string;
@@ -617,7 +618,7 @@ export function SettingsSignInTab() {
           // one that was refused.
           <Alert tone="warning" title="Security keys will stop working">
             <p>
-              {atRisk} {atRisk === 1 ? 'key is' : 'keys are'} registered to{' '}
+              {counted(atRisk, 'key is', 'keys are')} registered to{' '}
               <code>{data.primaryDomain ?? 'no domain'}</code>. Their owners must register again.
             </p>
             <Button
@@ -627,8 +628,7 @@ export function SettingsSignInTab() {
               onClick={(event) => void submit(event as unknown as FormEvent, true)}
               className="mt-3"
             >
-              Change the domain and invalidate {atRisk}{' '}
-              {atRisk === 1 ? 'key' : 'keys'}
+              Change the domain and invalidate {counted(atRisk, 'key', 'keys')}
             </Button>
           </Alert>
         )}

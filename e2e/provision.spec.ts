@@ -286,7 +286,9 @@ test('configure a target, write a rule, review a run, apply part of it', async (
     .fill('%person.givenName%.%person.familyName%');
   await page.getByLabel('Container template').fill(OU_DN);
   await page.getByLabel('Fallback container').fill(OU_DN);
-  await page.getByLabel('Person').selectOption({ label: PERSON_NAME });
+  // A search picker: type part of the name, then choose the person it finds.
+  await page.getByRole('combobox', { name: 'Person' }).fill(FAMILY_NAME);
+  await page.getByRole('option', { name: new RegExp(PERSON_NAME) }).click();
   await page.getByRole('button', { name: 'Preview' }).click();
   // The name the run would actually create, before anything is written.
   await expect(page.getByText(ACCOUNT_NAME)).toBeVisible();
@@ -392,7 +394,8 @@ test('configure a target, write a rule, review a run, apply part of it', async (
     }
     await expect(blocked).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 60_000 });
-  await expect(page.getByText(/never had a run applied/)).toBeVisible();
+  // Anchored: the attention banner can list the same held run with this reason.
+  await expect(page.getByText(/^this target has never had a run applied/)).toBeVisible();
 
   // Apply part of it: untick the grant, apply the create.
   const grant = page.getByRole('checkbox', {

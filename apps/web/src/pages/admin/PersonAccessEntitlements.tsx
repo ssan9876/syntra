@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Field, FilterBar, FilterChips, Segmented, Status, Table, type ActiveFilter } from '@syntra/ui';
 import type { PersonExclusion } from './PersonAccessExclusion.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 /**
  * One rule that asks for a holding **today**, with the contract of this person
@@ -201,7 +202,7 @@ export function HeldByNow({ holding }: { holding: Holding }) {
         )}
         {holding.grantEndsAt === null
           ? ', with no end date.'
-          : `, until ${new Date(holding.grantEndsAt).toLocaleDateString()}.`}
+          : `, until ${formatNow().date(holding.grantEndsAt)}.`}
       </span>
     );
   }

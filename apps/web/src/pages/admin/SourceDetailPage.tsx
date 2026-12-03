@@ -23,7 +23,8 @@ import {
   type MappingRule,
 } from './MappingEditor.js';
 import { TestReport, type TestResult } from './SourceTestReport.js';
-import { StaleBadge, draftKey, draftStatus, summaryOf } from './DraftState.js';
+import { StaleBadge, draftKey, draftStatus, rebaseDraft, summaryOf } from './DraftState.js';
+import { useUnsavedGuard } from './useUnsavedGuard.js';
 import {
   BLANK,
   FLAVOURS,
@@ -36,6 +37,7 @@ import {
   type SourceDetail,
   type TlsMode,
 } from './source-form.js';
+import { counted } from '../../i18n/english-plural.js';
 
 /** On-screen names for the fields the API reports problems against. */
 const LABELS: Record<string, string> = {
@@ -132,10 +134,15 @@ export function SourceDetailPage() {
     setNotice(routedNotice ?? null);
   }, [routedNotice]);
 
+  // Read by the effect below: a reload (after a refused delete) keeps what was
+  // typed and not yet saved.
+  const editing = useRef({ form, baseline });
+  editing.current = { form, baseline };
+
   useEffect(() => {
     if (!data) return;
     const loaded = formFrom(data);
-    setForm(loaded);
+    setForm(rebaseDraft(editing.current.form, editing.current.baseline, loaded));
     setBaseline(loaded);
     setExtraConfig(
       Object.fromEntries(
@@ -272,10 +279,12 @@ export function SourceDetailPage() {
             method: 'PUT',
             body: JSON.stringify({ rules }),
           });
+          unsaved.allowNextNavigation();
           navigate(`/admin/sources/${created.id}`, {
             state: { notice: 'Source and attribute mappings saved.' },
           });
         } catch (cause) {
+          unsaved.allowNextNavigation();
           navigate(`/admin/sources/${created.id}`, {
             state: {
               notice:
@@ -368,6 +377,8 @@ export function SourceDetailPage() {
       await api(`/api/admin/sources/${id}?${acknowledged}`, {
         method: 'DELETE',
       });
+      // Deleted: there is nothing left to save.
+      unsaved.allowNextNavigation();
       navigate('/admin/sources');
     } catch (cause) {
       if (cause instanceof ApiError && cause.kind === 'source-counts-changed') {
@@ -384,6 +395,9 @@ export function SourceDetailPage() {
     }
   }
 
+  const dirty = draftKey(form) !== draftKey(baseline) || rulesTouched;
+  const unsaved = useUnsavedGuard(dirty);
+
   if (error) return <Alert tone="danger">{error}</Alert>;
   if (!isNew && loading && !data) {
     return (
@@ -398,13 +412,12 @@ export function SourceDetailPage() {
     owned.users > 0 || owned.groups > 0 || owned.orgUnits > 0;
 
   const testStale = result !== null && resultFor !== testedDraft(form, extraConfig);
-  const dirty = draftKey(form) !== draftKey(baseline) || rulesTouched;
 
   /** How many of a stage's fields were refused, as that stage's state. */
   const refusedIn = (fields: string[]) => {
     const count = fields.filter((field) => invalid[field]).length;
     return count > 0 ? (
-      <StateBadge state="blocked">{count === 1 ? '1 to fix' : `${count} to fix`}</StateBadge>
+      <StateBadge state="blocked">{count} to fix</StateBadge>
     ) : null;
   };
 
@@ -424,6 +437,7 @@ export function SourceDetailPage() {
 
   return (
     <>
+      {unsaved.prompt}
       <PageHeader
         title={isNew ? 'New directory source' : form.name || 'Directory source'}
         actions={
@@ -714,9 +728,9 @@ export function SourceDetailPage() {
                 <Alert
                   tone="warning"
                   title={
-                    `This source owns ${owned.users} ${owned.users === 1 ? 'user' : 'users'}, ` +
-                    `${owned.groups} ${owned.groups === 1 ? 'group' : 'groups'} and ` +
-                    `${owned.orgUnits} ${owned.orgUnits === 1 ? 'organizational unit' : 'organizational units'}`
+                    `This source owns ${counted(owned.users, 'user', 'users')}, ` +
+                    `${counted(owned.groups, 'group', 'groups')} and ` +
+                    `${counted(owned.orgUnits, 'organizational unit', 'organizational units')}`
                   }
                 >
                   <ul className="list-disc space-y-0.5 pl-5">
@@ -739,11 +753,9 @@ export function SourceDetailPage() {
                   // acknowledges all of what happens rather than the two
                   // thirds of it that deactivates.
                   label={
-                    `Deactivate ${owned.users} ` +
-                    `${owned.users === 1 ? 'user' : 'users'} and ` +
-                    `${owned.groups} ${owned.groups === 1 ? 'group' : 'groups'}, ` +
-                    `and detach ${owned.orgUnits} ` +
-                    `${owned.orgUnits === 1 ? 'unit' : 'units'}`
+                    `Deactivate ${counted(owned.users, 'user', 'users')} and ` +
+                    `${counted(owned.groups, 'group', 'groups')}, ` +
+                    `and detach ${counted(owned.orgUnits, 'unit', 'units')}`
                   }
                 />
               )}

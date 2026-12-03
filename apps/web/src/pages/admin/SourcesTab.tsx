@@ -10,6 +10,7 @@ import {
   buttonClasses,
 } from '@syntra/ui';
 import { useApiResource } from './hooks.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 interface SourceRow {
   id: string;
@@ -27,7 +28,7 @@ interface SourceRow {
 }
 
 const when = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString() : 'Never run';
+  iso ? formatNow().dateTime(iso) : 'Never run';
 
 /**
  * How the bind password and everything after it travel. Named plainly, per

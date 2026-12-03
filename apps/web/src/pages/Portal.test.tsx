@@ -51,6 +51,10 @@ const mockTiles = (applications: unknown[]) =>
     ),
   );
 
+/** A tab as `window.open('', '_blank')` returns it, before it is pointed anywhere. */
+const fakeTab = () =>
+  ({ opener: window, closed: false, close: vi.fn(), location: { href: 'about:blank' } }) as unknown as Window;
+
 const headings = async () =>
   (await screen.findAllByRole('heading', { level: 2 })).map((h) => h.textContent);
 
@@ -218,7 +222,7 @@ describe('Pinned and recently used', () => {
   });
 
   it('lists what was just opened under Recently used', async () => {
-    vi.spyOn(window, 'open').mockReturnValue(null);
+    vi.spyOn(window, 'open').mockReturnValue(fakeTab());
     mockTiles([tile(), tile({ id: 't2', name: 'Expenses' })]);
     renderPortal();
 
@@ -304,5 +308,44 @@ describe('Portal help', () => {
     renderPortal();
     await screen.findByText('Payroll');
     expect(screen.queryByRole('link')).toBeNull();
+  });
+});
+
+describe('launching an application', () => {
+  it('opens the tab inside the click and points it at the application, cut off from this tab', async () => {
+    const tab = fakeTab();
+    const open = vi.spyOn(window, 'open').mockReturnValue(tab);
+    mockTiles([tile()]);
+    renderPortal();
+    await userEvent.click(await screen.findByRole('button', { name: /^Payroll/ }));
+    expect(open).toHaveBeenCalledWith('', '_blank');
+    await waitFor(() => expect(tab.location.href).toBe('https://app.example.test/'));
+    expect(tab.opener).toBeNull();
+  });
+
+  it('offers a link when the browser blocks the tab, and records nothing until it is used', async () => {
+    vi.spyOn(window, 'open').mockReturnValue(null);
+    mockTiles([tile()]);
+    renderPortal();
+    await userEvent.click(await screen.findByRole('button', { name: /^Payroll/ }));
+    const link = await screen.findByRole('link', { name: 'Open Payroll' });
+    expect(link).toHaveAttribute('href', 'https://app.example.test/');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(localStorage.getItem('syntra.portal.recent.u1')).toBeNull();
+  });
+
+  it('after a step-up, asks for a click instead of opening a tab on its own', async () => {
+    window.history.replaceState({}, '', '/?launch=t1');
+    const open = vi.spyOn(window, 'open').mockReturnValue(fakeTab());
+    mockTiles([tile()]);
+    renderPortal();
+    const button = await screen.findByRole('button', { name: 'Open Payroll' });
+    expect(screen.getByText('Payroll is ready to open.')).toBeInTheDocument();
+    expect(open).not.toHaveBeenCalled();
+    expect(window.location.search).toBe('');
+
+    await userEvent.click(button);
+    expect(open).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.queryByText('Payroll is ready to open.')).toBeNull());
   });
 });

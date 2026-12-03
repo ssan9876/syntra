@@ -12,6 +12,7 @@ import { useT } from '../i18n/LocaleProvider.js';
 import type { MfaStatusResponse } from '@syntra/contracts';
 import { PasswordPanel } from './security/PasswordPanel.js';
 import { DevicesPanel } from './security/DevicesPanel.js';
+import { formatNow } from '../i18n/format-now.js';
 
 
 interface Enrolment {
@@ -115,11 +116,7 @@ export function Security() {
         { method: 'DELETE' },
       );
       if (result.recoveryCodesRevoked > 0) {
-        setNotice(
-          `Key removed. ${result.recoveryCodesRevoked} unused recovery code${
-            result.recoveryCodesRevoked === 1 ? '' : 's'
-          } stopped working.`,
-        );
+        setNotice(t.plural('security.key_removed_codes', result.recoveryCodesRevoked));
       }
       await load();
     } catch (cause) {
@@ -155,11 +152,7 @@ export function Security() {
         { method: 'DELETE' },
       );
       if (result.recoveryCodesRevoked > 0) {
-        setNotice(
-          `Authenticator app removed. ${result.recoveryCodesRevoked} unused recovery code${
-            result.recoveryCodesRevoked === 1 ? '' : 's'
-          } stopped working.`,
-        );
+        setNotice(t.plural('security.totp_removed_codes', result.recoveryCodesRevoked));
       } else {
         setNotice('Authenticator app removed.');
       }
@@ -268,9 +261,9 @@ export function Security() {
                     <span>
                       <span className="block font-medium text-ink">{credential.label}</span>
                       <span className="block text-sm text-muted">
-                        Added {new Date(credential.createdAt).toLocaleDateString()}
+                        Added {formatNow().date(credential.createdAt)}
                         {credential.lastUsedAt
-                          ? ` · last used ${new Date(credential.lastUsedAt).toLocaleDateString()}`
+                          ? ` · last used ${formatNow().date(credential.lastUsedAt)}`
                           : ' · never used'}
                       </span>
                     </span>
@@ -312,8 +305,7 @@ export function Security() {
         >
           <div className="space-y-3 p-4">
             <p className="text-muted">
-              {status?.recoveryCodes.remaining ?? 0} unused code
-              {status?.recoveryCodes.remaining === 1 ? '' : 's'} remaining.
+              {t.plural('security.codes_remaining', status?.recoveryCodes.remaining ?? 0)}
             </p>
             {codes && (
               <>

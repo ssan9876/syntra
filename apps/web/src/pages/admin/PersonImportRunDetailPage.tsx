@@ -11,6 +11,7 @@ import {
   isCancellable,
   type CancelState,
 } from './RunCancellation.js';
+import { counted } from '../../i18n/english-plural.js';
 
 interface ImportRun {
   id: string;
@@ -155,7 +156,7 @@ export function PersonImportRunDetailPage() {
 
       <Panel title="What this run read">
         <p>
-          {run.recordsRead} record{run.recordsRead === 1 ? '' : 's'} read.
+          {counted(run.recordsRead, 'record', 'records')} read.
         </p>
 
         {run.error && <Alert tone="danger">{run.error}</Alert>}
@@ -171,7 +172,7 @@ export function PersonImportRunDetailPage() {
         {run.mappingFailures > 0 && (
           <Alert
             tone="warning"
-            title={`${run.mappingFailures} row${run.mappingFailures === 1 ? '' : 's'} could not be mapped`}
+            title={`${counted(run.mappingFailures, 'row', 'rows')} could not be mapped`}
           >
             <p>Not treated as leavers.</p>
             <ul>

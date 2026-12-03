@@ -72,3 +72,20 @@ export function summaryOf(
  * typed and then undone does not change the answer.
  */
 export const draftKey = (value: unknown) => JSON.stringify(value);
+
+/**
+ * A fresh read of a record, laid under a draft that is being edited.
+ *
+ * A panel on the same page (write stop, maintenance window) reloads the
+ * record after its own change. Re-seeding the form from that read threw away
+ * whatever the reader had typed and not saved. Instead, a field the reader
+ * has changed from `baseline` keeps the reader's value, and every other field
+ * takes the server's. The caller makes `loaded` the new baseline.
+ */
+export function rebaseDraft<T extends object>(draft: T, baseline: T, loaded: T): T {
+  const next = { ...loaded };
+  for (const key of Object.keys(draft) as (keyof T)[]) {
+    if (draftKey(draft[key]) !== draftKey(baseline[key])) next[key] = draft[key];
+  }
+  return next;
+}

@@ -295,3 +295,70 @@ describe('a double-click', () => {
     await waitFor(() => expect(sent.decisions).toHaveLength(1));
   });
 });
+
+describe('the reason for a removal', () => {
+  function mockDecide(answers: Response[]) {
+    const bodies: unknown[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: unknown, init?: { body?: string }) => {
+        if (String(input).includes('/decide')) {
+          bodies.push(JSON.parse(String(init!.body)));
+          return answers.shift()!;
+        }
+        return new Response(JSON.stringify({ items: [items[1]] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }),
+    );
+    return bodies;
+  }
+
+  const refusal = () =>
+    new Response(
+      JSON.stringify({ type: 'about:blank', title: 'Conflict', status: 409, detail: 'Campaign is closed.' }),
+      { status: 409, headers: { 'content-type': 'application/problem+json' } },
+    );
+  const ok = () =>
+    new Response(JSON.stringify({ ok: true }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+
+  it('is asked in the page, and kept when the server refuses', async () => {
+    const bodies = mockDecide([refusal(), ok()]);
+    renderPage();
+    await screen.findByText('Ben Baker');
+    await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+
+    const dialog = screen.getByRole('dialog');
+    const box = within(dialog).getByLabelText('Reason for removal');
+    // Nothing is sent without a reason.
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+    expect(within(dialog).getByText('Required.')).toBeInTheDocument();
+    expect(bodies).toHaveLength(0);
+
+    await userEvent.type(box, 'Left the finance team');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+    expect(await within(dialog).findByText('Campaign is closed.')).toBeInTheDocument();
+    expect(box).toHaveValue('Left the finance team');
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(bodies).toEqual([
+      { decision: 'revoke', comment: 'Left the finance team' },
+      { decision: 'revoke', comment: 'Left the finance team' },
+    ]);
+  });
+
+  it('sends nothing when cancelled', async () => {
+    const bodies = mockDecide([]);
+    renderPage();
+    await screen.findByText('Ben Baker');
+    await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(bodies).toHaveLength(0);
+  });
+});

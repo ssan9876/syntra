@@ -1,4 +1,5 @@
 import { Panel, Status } from '@syntra/ui';
+import { counted, plural } from '../../i18n/english-plural.js';
 
 interface StructureAction {
   id: string;
@@ -49,7 +50,7 @@ export function StructureChanges({ actions }: { actions: readonly StructureActio
         {creates.length > 0 && (
           <section>
             <h3 className="font-medium text-ink">
-              {creates.length} OU{creates.length === 1 ? '' : 's'} to create, parent first
+              {counted(creates.length, 'OU', 'OUs')} to create, parent first
             </h3>
             <ul className="mt-1 space-y-1">
               {creates.map((action) => (
@@ -66,8 +67,8 @@ export function StructureChanges({ actions }: { actions: readonly StructureActio
         {moves.length > 0 && (
           <section>
             <h3 className="font-medium text-ink">
-              {moves.length} OU{moves.length === 1 ? '' : 's'} to move, with everything in{' '}
-              {moves.length === 1 ? 'it' : 'them'}
+              {counted(moves.length, 'OU', 'OUs')} to move, with everything in{' '}
+              {plural(moves.length, 'it', 'them')}
             </h3>
             <ul className="mt-1 space-y-2">
               {moves.map((action) => {
@@ -84,7 +85,7 @@ export function StructureChanges({ actions }: { actions: readonly StructureActio
                     <p className="text-sm text-muted">
                       {accounts.length === 0
                         ? 'No accounts inside it.'
-                        : `${accounts.length} account${accounts.length === 1 ? '' : 's'} move with it: ${accounts.join(', ')}.`}
+                        : `${counted(accounts.length, 'account moves', 'accounts move')} with it: ${accounts.join(', ')}.`}
                     </p>
                   </li>
                 );

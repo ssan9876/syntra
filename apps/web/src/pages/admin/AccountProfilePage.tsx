@@ -15,13 +15,17 @@ import {
   Status,
   Table,
   useToast,
+  type ComboOption,
   type SummaryError,
 } from '@syntra/ui';
 import { ApiError, api } from '../../session/api.js';
 import { fieldErrors, useApiResource } from './hooks.js';
-import { PickerNote } from './PickerNote.js';
+import { PersonPicker } from './PickerNote.js';
 import { PageHeader } from './PageHeader.js';
 import { StaleBadge, draftKey, draftStatus } from './DraftState.js';
+import { useUnsavedGuard } from './useUnsavedGuard.js';
+import { formatNow } from '../../i18n/format-now.js';
+import { counted } from '../../i18n/english-plural.js';
 
 interface Preview {
   correlationKey: string | null;
@@ -236,15 +240,6 @@ const sensitiveAttributeMappings = (templates: Record<string, string>) =>
     .filter(([, template]) => /%person\.personalEmail(?:\.[^%]+)?%/i.test(template))
     .map(([targetAttribute]) => targetAttribute);
 
-interface PersonRow {
-  id: string;
-  givenName: string | null;
-  familyName: string | null;
-}
-
-const nameOf = (person: PersonRow) =>
-  `${person.givenName ?? ''} ${person.familyName ?? ''}`.trim() || person.id;
-
 export function AccountProfilePage() {
   const { id } = useParams<{ id: string }>();
   return <AccountProfileEditor key={id} />;
@@ -259,6 +254,7 @@ function AccountProfileEditor() {
   const [baseline, setBaseline] = useState<Draft>(EMPTY);
   const [policyExtras, setPolicyExtras] = useState<Record<string, unknown>>({});
   const [personId, setPersonId] = useState('');
+  const [person, setPerson] = useState<ComboOption | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   /**
    * A preview was on screen, or on its way, when the draft changed.
@@ -289,9 +285,6 @@ function AccountProfileEditor() {
     setBusy((current) => current === 'preview' ? null : current);
   }
 
-  const { data: persons } = useApiResource<{ persons: PersonRow[]; total: number }>(
-    '/api/admin/persons?pageSize=200',
-  );
   // Whether "require a new password at first sign-in" means anything on this
   // target. Anything but the two known answers hides the control: offering a
   // setting the connector ignores is a promise the target will not keep.
@@ -447,6 +440,9 @@ function AccountProfileEditor() {
     }
   }
 
+  const dirty = draftKey(profile) !== draftKey(baseline);
+  const unsaved = useUnsavedGuard(dirty);
+
   const header = <PageHeader title="Account profile" />;
 
   const back = (
@@ -498,10 +494,9 @@ function AccountProfileEditor() {
       : { message: `${field}: ${message}` };
   });
 
-  const dirty = draftKey(profile) !== draftKey(baseline);
-
   return (
     <>
+      {unsaved.prompt}
       {header}
 
       <div className="space-y-6">
@@ -619,7 +614,7 @@ function AccountProfileEditor() {
               {sensitiveAttributes.length > 0 && (
                 <div className="space-y-3" aria-live="polite">
                   <Alert tone="warning" title="Sensitive data needs approval">
-                    Personal email will be sent to {sensitiveAttributes.length} target attribute{sensitiveAttributes.length === 1 ? '' : 's'}.
+                    Personal email will be sent to {counted(sensitiveAttributes.length, 'target attribute', 'target attributes')}.
                   </Alert>
                   <Table tight>
                     <thead><tr><th scope="col">Target attribute</th><th scope="col">Source field</th><th scope="col">Classification</th></tr></thead>
@@ -649,7 +644,7 @@ function AccountProfileEditor() {
                       </div>
                       <div>
                         <dt className="text-muted">Recorded at</dt>
-                        <dd className="tabular-nums text-ink">{new Date(profile.sensitiveApprovedAt).toLocaleString()}</dd>
+                        <dd className="tabular-nums text-ink">{formatNow().dateTime(profile.sensitiveApprovedAt)}</dd>
                       </div>
                     </dl>
                   )}
@@ -716,24 +711,15 @@ function AccountProfileEditor() {
           >
             <div className="space-y-4 sm:col-span-2">
               <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
-                <Select
+                <PersonPicker
                   label="Person"
                   name="personId"
-                  value={personId}
-                  onChange={(value) => { invalidatePreview(); setPersonId(value); }}
-                  options={[
-                    { value: '', label: 'Pick a person…' },
-                    ...(persons?.persons ?? []).map((person) => ({
-                      value: person.id,
-                      label: nameOf(person),
-                    })),
-                  ]}
-                />
-                <PickerNote
-                  shown={persons?.persons?.length ?? 0}
-                  total={persons?.total ?? 0}
-                  to="/admin/users?tab=people"
-                  label="People"
+                  value={person}
+                  onChange={(option) => {
+                    invalidatePreview();
+                    setPerson(option);
+                    setPersonId(option?.value ?? '');
+                  }}
                 />
                 <Button
                   type="button"

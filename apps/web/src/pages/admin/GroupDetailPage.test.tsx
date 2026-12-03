@@ -112,23 +112,24 @@ describe('GroupDetailPage', () => {
    * whether or not anybody opened it.
    */
   describe('members', () => {
-    it('says so when the picker is not showing every account', async () => {
-      // The accounts list pages now. A picker that renders one page and says
-      // nothing is quietly missing whoever is not on it, and the reader
-      // concludes the account does not exist.
+    it('asks the server for the account that was typed, not a first page', async () => {
+      // A picker filled from the first 200 accounts stated, on a directory of
+      // 900, that most of them did not exist.
+      const searched: string[] = [];
       mockApi(GROUP, {
-        '/api/admin/users': () =>
-          json({ users: ACCOUNTS, total: 900, page: 1, pageSize: 200 }),
+        '/api/admin/users': (url) => {
+          searched.push(url);
+          return json({ users: ACCOUNTS, total: 900, page: 1, pageSize: 20 });
+        },
       });
       renderPage();
 
-      // 899, not 900: both figures count the same thing the picker holds --
-      // accounts that are not already members -- and one of the 900 is in this
-      // group. The note used to compare the raw fetched page against the whole
-      // table, so it described a set the select was not showing.
-      expect(
-        await screen.findByText(/Showing the first 1 of 899/),
-      ).toBeVisible();
+      await screen.findByRole('heading', { name: 'Ward Nurses' });
+      await userEvent.type(screen.getByRole('combobox', { name: 'Add a member' }), 'doe');
+      expect(await screen.findByRole('option', { name: /J Doe/ })).toBeInTheDocument();
+      // Maya is already a member, so she is not offered.
+      expect(screen.queryByRole('option', { name: /Maya Okafor/ })).toBeNull();
+      expect(searched).toContain('/api/admin/users?q=doe&pageSize=20');
     });
     it('pages a membership larger than one page', async () => {
       const fetchSpy = mockApi(GROUP, {
@@ -159,7 +160,8 @@ describe('GroupDetailPage', () => {
       renderPage();
 
       await screen.findByRole('heading', { name: 'Ward Nurses' });
-      await userEvent.selectOptions(screen.getByLabelText(/add a member/i), 'u2');
+      await userEvent.type(screen.getByRole('combobox', { name: 'Add a member' }), 'doe');
+      await userEvent.click(await screen.findByRole('option', { name: /J Doe/ }));
       await userEvent.click(screen.getByRole('button', { name: /^add$/i }));
 
       await waitFor(() => expect(added).toHaveBeenCalled());

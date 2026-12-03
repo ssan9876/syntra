@@ -4,6 +4,7 @@ import { Alert, Button, Check, Field, Metric, MetricRow, Panel, Select } from '@
 import { ApiError, api } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
 import { PageHeader } from './PageHeader.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 const RESOURCE_KINDS = [
   'targetEntitlement',
@@ -192,7 +193,7 @@ export function GovernCampaignNewPage() {
     { value: '', label: 'Latest complete snapshot' },
     ...(snapshotList?.snapshots ?? []).map((s) => ({
       value: s.id,
-      label: `${new Date(s.asOf).toLocaleString()} — ${s.status}`,
+      label: `${formatNow().dateTime(s.asOf)} — ${s.status}`,
     })),
   ];
 
@@ -249,10 +250,10 @@ export function GovernCampaignNewPage() {
               <MetricRow>
                 <Metric
                   label="Holdings"
-                  value={scopePreview.holdings.toLocaleString()}
+                  value={formatNow().number(scopePreview.holdings)}
                   tone={scopePreview.holdings === 0 ? 'warning' : 'neutral'}
                 />
-                <Metric label="Persons" value={scopePreview.persons.toLocaleString()} />
+                <Metric label="Persons" value={formatNow().number(scopePreview.persons)} />
                 <Metric label="Systems" value={scopePreview.systems} />
               </MetricRow>
               {scopePreview.sample.length > 0 && (
@@ -295,14 +296,14 @@ export function GovernCampaignNewPage() {
             {reviewerPreview && (
               <div className="space-y-3">
                 <MetricRow>
-                  <Metric label="Resolved" value={reviewerPreview.resolved.toLocaleString()} />
+                  <Metric label="Resolved" value={formatNow().number(reviewerPreview.resolved)} />
                   <Metric
                     label="Via fallback"
-                    value={reviewerPreview.viaFallback.toLocaleString()}
+                    value={formatNow().number(reviewerPreview.viaFallback)}
                   />
                   <Metric
                     label="No reviewer"
-                    value={reviewerPreview.blocked.toLocaleString()}
+                    value={formatNow().number(reviewerPreview.blocked)}
                     tone="warning"
                     quietWhenZero
                   />

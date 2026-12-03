@@ -15,6 +15,7 @@ import {
   type Format,
   type Translate,
 } from '@syntra/ui';
+import { setActiveFormat, setActiveTranslate } from './format-now.js';
 import { CATALOGS, LOCALES, en, isLocale, type Locale, type MessageKey } from './catalog.js';
 
 /**
@@ -150,6 +151,10 @@ export function LocaleProvider({
     () => ({ locale, setLocale, ...baseValue(locale) }),
     [locale, setLocale],
   );
+  // For helpers outside React; see `formatNow`. Set during render so the
+  // children rendered below already read the new language.
+  setActiveFormat(value.format);
+  setActiveTranslate(value.t);
 
   return (
     <LocaleContext.Provider value={value}>

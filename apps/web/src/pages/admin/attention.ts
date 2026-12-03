@@ -1,3 +1,5 @@
+import { counted } from '../../i18n/english-plural.js';
+
 /**
  * The shape of `GET /api/admin/attention/summary`, and the sentences the
  * banner and the Attention tab build from it.
@@ -65,11 +67,9 @@ export interface AttentionSummary {
 export const ATTENTION_URL = '/api/admin/attention/summary';
 export const ATTENTION_TAB = '/admin/activity?tab=attention';
 
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
 /** "2 items need your attention" */
 export function attentionHeadline(total: number): string {
-  return `${count(total, 'item needs', 'items need')} attention`;
+  return `${counted(total, 'item needs', 'items need')} attention`;
 }
 
 /**
@@ -102,21 +102,21 @@ const HELD_NOUNS: Record<string, [string, string]> = {
 export function heldActionsSentence(item: AttentionHeldActionsItem): string {
   const only = item.actionTypes.length === 1 ? HELD_NOUNS[item.actionTypes[0]!] : undefined;
   const [one, many] = only ?? ['held change', 'held changes'];
-  return `${item.targetName}: ${count(item.count, one, many)} waiting for approval`;
+  return `${item.targetName}: ${counted(item.count, one, many)} waiting for approval`;
 }
 
 /** "1 lifecycle operation failed", "2 onboardings wait for read-back verification". */
 export function lifecycleSentences(section: NonNullable<AttentionSummary['lifecycle']>): string[] {
   const lines: string[] = [];
-  if (section.failed > 0) lines.push(`${count(section.failed, 'lifecycle operation', 'lifecycle operations')} failed`);
+  if (section.failed > 0) lines.push(`${counted(section.failed, 'lifecycle operation', 'lifecycle operations')} failed`);
   if (section.awaitingVerification > 0) {
-    lines.push(`${count(section.awaitingVerification, 'lifecycle operation', 'lifecycle operations')} waiting for account verification`);
+    lines.push(`${counted(section.awaitingVerification, 'lifecycle operation', 'lifecycle operations')} waiting for account verification`);
   }
   return lines;
 }
 
 export function changeRequestSentence(n: number): string {
-  return `${count(n, 'privileged change', 'privileged changes')} waiting for a second approver`;
+  return `${counted(n, 'privileged change', 'privileged changes')} waiting for a second approver`;
 }
 
 /**

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Alert, Button, Field, Panel, Select, SkeletonRows, StateBadge, useToast } from '@syntra/ui';
 import { useApiResource } from './hooks.js';
 import { ApiError, api } from '../../session/api.js';
+import { counted } from '../../i18n/english-plural.js';
 
 interface StagePreview {
   sequence: number;
@@ -131,7 +132,7 @@ export function WorkflowsTab() {
                     )}
                   </span>
                   <span className="ml-2 text-muted">
-                    {workflow.productCount} product{workflow.productCount === 1 ? '' : 's'}
+                    {counted(workflow.productCount, 'product', 'products')}
                   </span>
                 </p>
                 {workflow.stages.length === 0 ? (

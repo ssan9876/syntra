@@ -10,6 +10,7 @@ import {
   buttonClasses,
 } from '@syntra/ui';
 import { useApiResource } from './hooks.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 interface PersonSourceRow {
   id: string;
@@ -23,7 +24,7 @@ interface PersonSourceRow {
   config?: { host?: string; remotePath?: string; hostKeyFingerprint?: string } | null;
 }
 
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : 'Never run');
+const when = (iso: string | null) => (iso ? formatNow().dateTime(iso) : 'Never run');
 
 /**
  * What the file contains, in the words the choice was made in.

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Alert, Button, Field, StateBadge, Status, useToast } from '@syntra/ui';
 import { ApiError, api } from '../../session/api.js';
 import { ago } from './DashboardPage.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 export interface IncidentItem {
   label: string;
@@ -94,7 +95,7 @@ export function IncidentCard({ incident, onChanged }: { incident: Incident; onCh
             {incident.lastAt && (
               <>
                 {' · '}
-                <time dateTime={incident.lastAt} title={new Date(incident.lastAt).toLocaleString()}>
+                <time dateTime={incident.lastAt} title={formatNow().dateTime(incident.lastAt)}>
                   last {ago(incident.lastAt)}
                 </time>
               </>
@@ -170,7 +171,7 @@ export function IncidentCard({ incident, onChanged }: { incident: Incident; onCh
               {item.at && (
                 <time
                   dateTime={item.at}
-                  title={new Date(item.at).toLocaleString()}
+                  title={formatNow().dateTime(item.at)}
                   className="text-xs tabular-nums text-muted sm:text-right"
                 >
                   {ago(item.at)}

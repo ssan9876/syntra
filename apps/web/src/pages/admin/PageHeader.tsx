@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react';
-import { useInRouterContext } from 'react-router-dom';
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { useInRouterContext, useLocation } from 'react-router-dom';
+import { useDocumentTitle } from '../../branding/BrandProvider.js';
 import { Breadcrumbs, useRememberTitle } from './Breadcrumbs.js';
 
 /**
@@ -38,12 +39,20 @@ export function PageHeader({
   // Outside a router -- a component test rendering a page bare -- there is no
   // location to derive a trail from, and the page should still render.
   const routed = useInRouterContext();
+  const heading = useRef<HTMLHeadingElement>(null);
+  useDocumentTitle(title);
   return (
     <header className="mb-5">
-      {routed && <RoutedTrail title={title} />}
+      {routed && <RoutedTrail title={title} heading={heading} />}
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <h1 className="min-w-0 text-xl font-semibold text-ink">{title}</h1>
+          <h1
+            ref={heading}
+            tabIndex={-1}
+            className="min-w-0 text-xl font-semibold text-ink outline-none"
+          >
+            {title}
+          </h1>
           {status}
         </div>
         {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
@@ -52,8 +61,31 @@ export function PageHeader({
   );
 }
 
-function RoutedTrail({ title }: { title: string }) {
+// The pathname the last page header was shown for. Module-level because each
+// page mounts its own header.
+let shownFor: string | null = null;
+
+function RoutedTrail({
+  title,
+  heading,
+}: {
+  title: string;
+  heading: RefObject<HTMLHeadingElement | null>;
+}) {
   useRememberTitle(title);
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const previous = shownFor;
+    shownFor = pathname;
+    // After a navigation, not on the first load and not on a tab change
+    // (same path, new query). Focus moves to the heading so a screen reader
+    // announces the new page, unless the page has already put it in a field.
+    if (previous === null || previous === pathname) return;
+    const active = document.activeElement;
+    const main = document.getElementById('main');
+    if (active && active !== document.body && main?.contains(active)) return;
+    heading.current?.focus({ preventScroll: true });
+  }, [pathname, heading]);
   return <Breadcrumbs />;
 }
 

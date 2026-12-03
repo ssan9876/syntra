@@ -18,6 +18,8 @@ import {
   runSentence,
   type AttentionSummary,
 } from './attention.js';
+import { formatNow } from '../../i18n/format-now.js';
+import { plural } from '../../i18n/english-plural.js';
 
 
 /**
@@ -74,7 +76,7 @@ export function IncidentsTab() {
                       <p className="mt-1 max-w-[68ch] text-muted">The plan would {run.planned.replace(/^would /, '')}.</p>
                     )}
                     <p className="mt-0.5 text-sm text-muted">
-                      Planned {new Date(run.startedAt).toLocaleString()}
+                      Planned {formatNow().dateTime(run.startedAt)}
                       {run.status === 'blocked' && run.requiresConfirmation && (
                         <span className="text-warning"> · Blocks this target&rsquo;s runs</span>
                       )}
@@ -88,7 +90,7 @@ export function IncidentsTab() {
             ))}
             {moreRuns > 0 && (
               <li className="p-4 text-muted">
-                {moreRuns} more provisioning {moreRuns === 1 ? 'run' : 'runs'} waiting
+                {moreRuns} more provisioning {plural(moreRuns, 'run', 'runs')} waiting
               </li>
             )}
             {held.map((item) => (

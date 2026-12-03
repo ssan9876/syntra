@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Alert, Button, Field } from '@syntra/ui';
 import { isRateLimited } from '../session/api.js';
 import { useSession } from '../session/SessionProvider.js';
@@ -30,9 +30,8 @@ export function Login() {
    * abandoned with nothing on screen to say so. Run through `safeReturnTo`,
    * because this value came off a URL somebody else may have composed.
    */
-  const returnTo = safeReturnTo(
-    new URLSearchParams(window.location.search).get('next'),
-  );
+  const { search } = useLocation();
+  const returnTo = safeReturnTo(new URLSearchParams(search).get('next'));
 
   const [loginName, setLoginName] = useState('');
   const [password, setPassword] = useState('');

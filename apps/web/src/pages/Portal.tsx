@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Alert, Button, Empty, SkeletonRows } from '@syntra/ui';
+import { Alert, Button, Empty, SkeletonRows, buttonClasses } from '@syntra/ui';
 import { AppShell } from '../components/AppShell.js';
 import { AppLogo } from '../components/AppLogo.js';
 import { SupportLink } from '../branding/SupportLink.js';
@@ -203,6 +203,9 @@ export function Portal() {
 
   const [busy, setBusy] = useState<string | null>(null);
   const [launchError, setLaunchError] = useState<string | null>(null);
+  // An application waiting for a click to open: after a step-up (no click to
+  // open a tab from), or when the browser blocked the tab (with its URL).
+  const [ready, setReady] = useState<{ tile: ApplicationTile; url?: string } | null>(null);
   const [query, setQuery] = useState('');
   const { pinned, recent, togglePin, recordLaunch } = usePortalPrefs(session?.userId);
 
@@ -235,19 +238,19 @@ export function Portal() {
   const shortcuts = !needle && (pinnedTiles.length > 0 || recentTiles.length > 0);
 
   /**
-   * Finishes a launch that was interrupted by a step-up.
+   * Offers to finish a launch that was interrupted by a step-up.
    *
    * The tile the user clicked is carried through the challenge in the query
-   * string, and retried once the new session exists. Guarded so a reload does
-   * not open the application again.
+   * string. Opened from a button, not from here: a tab opened without a click
+   * is a pop-up the browser blocks. Guarded so a reload does not offer it again.
    */
   useEffect(() => {
     const wanted = new URLSearchParams(window.location.search).get('launch');
     if (!wanted || !data) return;
     const tile = data.applications.find((row) => row.id === wanted);
     window.history.replaceState({}, '', '/');
-    if (tile) void launch(tile).then((opened) => opened && recordLaunch(tile.id));
-  }, [data, recordLaunch]);
+    if (tile) setReady({ tile });
+  }, [data]);
 
   /**
    * Resolves true when the application was opened, so the caller can record it
@@ -255,19 +258,27 @@ export function Portal() {
    * this function free of anything the step-up effect above would then have
    * to list as a dependency.
    */
-  async function launch(tile: ApplicationTile): Promise<boolean> {
+  async function launch(tile: ApplicationTile, tab: Window | null): Promise<boolean> {
     setBusy(tile.id);
     setLaunchError(null);
+    setReady(null);
     try {
       const result = await api<LaunchResponse>(
         `/api/portal/applications/${tile.id}/launch`,
         { method: 'POST' },
       );
       if (result.status === 'launch') {
-        // noopener so the opened application cannot reach back into this tab.
-        window.open(result.url, '_blank', 'noopener,noreferrer');
-        return true;
+        if (tab && !tab.closed) {
+          // Cut the link back to this tab before the application loads in it.
+          tab.opener = null;
+          tab.location.href = result.url;
+          return true;
+        }
+        // The browser blocked the tab: offer a link, which opens on click.
+        setReady({ tile, url: result.url });
+        return false;
       } else {
+        tab?.close();
         const kind = result.status === 'enrol' ? 'enrol' : 'verify';
         storeChallenge({
           kind,
@@ -286,6 +297,7 @@ export function Portal() {
         window.location.assign(routeFor(kind));
       }
     } catch (cause) {
+      tab?.close();
       setLaunchError(
         cause instanceof ApiError && cause.problem.status === 403
           ? `${tile.name} is not available to you right now.`
@@ -297,13 +309,23 @@ export function Portal() {
     return false;
   }
 
+  /**
+   * Opens the tab synchronously, inside the click, and points it at the
+   * application once the launch request answers. `window.open` after an
+   * `await` is no longer part of the click and is blocked as a pop-up.
+   */
+  function open(tile: ApplicationTile) {
+    const tab = window.open('', '_blank');
+    void launch(tile, tab).then((opened) => opened && recordLaunch(tile.id));
+  }
+
   const renderTile = (tile: ApplicationTile) => (
     <Tile
       key={tile.id}
       tile={tile}
       busy={busy === tile.id}
       pinned={pinned.includes(tile.id)}
-      onLaunch={() => void launch(tile).then((opened) => opened && recordLaunch(tile.id))}
+      onLaunch={() => open(tile)}
       onTogglePin={() => togglePin(tile.id)}
     />
   );
@@ -341,6 +363,31 @@ export function Portal() {
         <div className="mt-8 space-y-8">
           {error && <Alert tone="danger">{error}</Alert>}
           {launchError && <Alert tone="danger">{launchError}</Alert>}
+          {ready && (
+            <Alert tone="info">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span>{t('portal.ready', { name: ready.tile.name })}</span>
+                {ready.url ? (
+                  <a
+                    href={ready.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={buttonClasses('primary', 'sm')}
+                    onClick={() => {
+                      recordLaunch(ready.tile.id);
+                      setReady(null);
+                    }}
+                  >
+                    {t('portal.open_app', { name: ready.tile.name })}
+                  </a>
+                ) : (
+                  <Button variant="primary" size="sm" onClick={() => open(ready.tile)}>
+                    {t('portal.open_app', { name: ready.tile.name })}
+                  </Button>
+                )}
+              </div>
+            </Alert>
+          )}
 
           {!data && loading && <SkeletonRows rows={3} cols={2} />}
 

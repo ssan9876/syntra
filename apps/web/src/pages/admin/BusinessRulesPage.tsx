@@ -21,6 +21,8 @@ import { fieldErrors, useApiResource } from './hooks.js';
 import { PageHeader } from './PageHeader.js';
 import { ConditionGroupEditor } from './ConditionGroupEditor.js';
 import { StaleBadge, draftKey, draftStatus, summaryOf } from './DraftState.js';
+import { useUnsavedGuard } from './useUnsavedGuard.js';
+import { counted } from '../../i18n/english-plural.js';
 
 interface Entitlement {
   id: string;
@@ -531,7 +533,7 @@ function BusinessRulesEditor() {
         { method: 'POST' },
       );
       setNotice(
-        `Read ${result.present} entitlement${result.present === 1 ? '' : 's'}; ` +
+        `Read ${counted(result.present, 'entitlement', 'entitlements')}; ` +
           `${result.missing} no longer on the target.`,
       );
       reload();
@@ -607,9 +609,11 @@ function BusinessRulesEditor() {
   // access away, so its impact is seen before it is saved.
   const previewRequired = draft.id !== undefined || authoritative || !target;
   const dirty = draftKey(draft) !== draftKey(editingFrom);
+  const unsaved = useUnsavedGuard(dirty);
 
   return (
     <>
+      {unsaved.prompt}
       <PageHeader
         title="Business rules"
         actions={
@@ -650,9 +654,7 @@ function BusinessRulesEditor() {
                 // One string rather than numbers wrapped in `<strong>`: it
                 // must be findable as one line.
                 <li className="font-semibold">
-                  {`${pending.impact.wouldRevoke} holding${
-                    pending.impact.wouldRevoke === 1 ? '' : 's'
-                  } would be removed (${pending.impact.matchedPersons} of ${
+                  {`${counted(pending.impact.wouldRevoke, 'holding', 'holdings')} would be removed (${pending.impact.matchedPersons} of ${
                     pending.impact.totalPersons
                   } people matched)`}
                 </li>
@@ -703,8 +705,7 @@ function BusinessRulesEditor() {
                       {rule.grantsAccount
                         ? 'grants an account'
                         : 'grants no account'}
-                      , {rule.entitlements.length} entitlement
-                      {rule.entitlements.length === 1 ? '' : 's'}
+                      , {counted(rule.entitlements.length, 'entitlement', 'entitlements')}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -913,9 +914,7 @@ function BusinessRulesEditor() {
                   {impact.wouldRevoke > 0 && (
                     <div className="mt-3">
                       <Alert tone="warning">
-                        {`${impact.wouldRevoke} holding${
-                          impact.wouldRevoke === 1 ? '' : 's'
-                        } would be removed`}
+                        {`${counted(impact.wouldRevoke, 'holding', 'holdings')} would be removed`}
                       </Alert>
                     </div>
                   )}

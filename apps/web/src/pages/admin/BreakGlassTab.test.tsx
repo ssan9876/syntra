@@ -40,14 +40,16 @@ describe('BreakGlassTab', () => {
   it('designates an account and shows the sealed credential once', async () => {
     serve({
       '/api/admin/break-glass': () => json(state({ accounts: [] })),
-      '/api/admin/users?pageSize=200': () => json({ users: [{ id: 'glass', login: 'glass', displayName: 'Emergency' }, { id: 'admin', login: 'admin', displayName: 'Me' }] }),
+      '/api/admin/users?q=e&pageSize=20': () => json({ users: [{ id: 'glass', login: 'glass', displayName: 'Emergency' }, { id: 'admin', login: 'admin', displayName: 'Me' }] }),
       '/api/admin/break-glass/accounts': () => json({ userId: 'glass', credential: 'syntra_bg_sealed' }, 201),
     });
     render(<BreakGlassTab />);
-    const select = await screen.findByLabelText('Designate an account');
+    // Searches every account, not the first 200.
+    await userEvent.type(await screen.findByRole('combobox', { name: 'Designate an account' }), 'e');
+    const option = await screen.findByRole('option', { name: /Emergency/ });
     // Never yourself.
-    expect(screen.queryByRole('option', { name: 'Me (admin)' })).toBeNull();
-    await userEvent.selectOptions(select, 'glass');
+    expect(screen.queryByRole('option', { name: /Me/ })).toBeNull();
+    await userEvent.click(option);
     await userEvent.click(screen.getByRole('button', { name: 'Designate' }));
     expect(await screen.findByText('syntra_bg_sealed')).toBeVisible();
   });
@@ -55,7 +57,6 @@ describe('BreakGlassTab', () => {
   it('offers early approval only to somebody other than the emergency account', async () => {
     serve({
       '/api/admin/break-glass': () => json(state({ viewerUserId: 'glass', activations: [activation()] })),
-      '/api/admin/users?pageSize=200': () => json({ users: [] }),
     });
     render(<BreakGlassTab />);
     expect(await screen.findByRole('button', { name: 'Cancel' })).toBeEnabled();
@@ -65,7 +66,6 @@ describe('BreakGlassTab', () => {
   it('holds the review until the findings are substantive', async () => {
     const fetch = serve({
       '/api/admin/break-glass': () => json(state({ activations: [activation({ status: 'ended', reviewStatus: 'pending', activatedAt: '2026-11-01T11:00:00Z', endedAt: '2026-11-01T11:30:00Z' })] })),
-      '/api/admin/users?pageSize=200': () => json({ users: [] }),
       '/activations/act-1/review': () => json({ activation: activation({ status: 'ended', reviewStatus: 'completed' }) }),
     });
     render(<BreakGlassTab />);

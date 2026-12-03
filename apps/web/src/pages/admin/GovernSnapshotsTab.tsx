@@ -4,6 +4,7 @@ import { Alert, Button, Empty, Panel, SkeletonRows, Table, useToast } from '@syn
 import { api, ApiError } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
 import { RunState } from './run-states.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 interface SnapshotRow {
   id: string;
@@ -95,7 +96,7 @@ export function GovernSnapshotsTab() {
                 <tr key={s.id}>
                   <td>
                     <Link className="link" to={`/admin/govern/snapshots/${s.id}`}>
-                      {new Date(s.asOf).toLocaleString()}
+                      {formatNow().dateTime(s.asOf)}
                     </Link>
                   </td>
                   <td>
@@ -105,7 +106,7 @@ export function GovernSnapshotsTab() {
                     {/* A `building` or `failed` snapshot is invisible to every
                         report, so its counts are shown as pending rather than
                         as a zero somebody could read as an empty organization. */}
-                    {s.status === 'complete' ? s.holdingCount.toLocaleString() : '—'}
+                    {s.status === 'complete' ? formatNow().number(s.holdingCount) : '—'}
                   </td>
                   <td>
                     {s.status === 'complete' ? s.unattributableCount : '—'}

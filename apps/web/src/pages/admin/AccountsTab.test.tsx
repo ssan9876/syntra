@@ -375,27 +375,36 @@ describe('AccountsTab person picker', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'New user' }));
   };
 
+  /** Empties the person box, which lists the two fixed answers and the people. */
+  const openPeople = async () => {
+    const box = await screen.findByRole('combobox', { name: 'Person' });
+    await userEvent.clear(box);
+    return box;
+  };
+
+  const choosePerson = async (name: RegExp) => {
+    await openPeople();
+    await userEvent.click(await screen.findByRole('option', { name }));
+  };
+
   it('offers service account as an explicit choice, not a blank default', async () => {
     mockForm();
     await openForm();
 
-    const picker = await screen.findByLabelText('Person');
+    await openPeople();
     expect(
-      within(picker).getByRole('option', { name: /service account/i }),
+      await screen.findByRole('option', { name: /service account/i }),
     ).toBeInTheDocument();
-    expect(
-      within(picker).getByRole('option', { name: /Maya Okafor/ }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /Maya Okafor/ })).toBeInTheDocument();
   });
 
   it('does not offer somebody who has left', async () => {
     mockForm();
     await openForm();
 
-    const picker = await screen.findByLabelText('Person');
-    expect(
-      within(picker).queryByRole('option', { name: /Gone Away/ }),
-    ).not.toBeInTheDocument();
+    await openPeople();
+    await screen.findByRole('option', { name: /Maya Okafor/ });
+    expect(screen.queryByRole('option', { name: /Gone Away/ })).not.toBeInTheDocument();
   });
 
   it('sends the person that was chosen', async () => {
@@ -404,7 +413,7 @@ describe('AccountsTab person picker', () => {
 
     await userEvent.type(screen.getByLabelText('Login'), 'mokafor');
     await userEvent.type(screen.getByLabelText('Email'), 'm@acme.test');
-    await userEvent.selectOptions(await screen.findByLabelText('Person'), 'p1');
+    await choosePerson(/Maya Okafor/);
     await userEvent.click(screen.getByRole('button', { name: 'New user' }));
 
     await waitFor(() => expect(writes).toHaveLength(1));
@@ -417,7 +426,7 @@ describe('AccountsTab person picker', () => {
 
     await userEvent.type(screen.getByLabelText('Login'), 'svc');
     await userEvent.type(screen.getByLabelText('Email'), 's@acme.test');
-    await userEvent.selectOptions(await screen.findByLabelText('Person'), 'none');
+    await choosePerson(/service account/i);
     await userEvent.click(screen.getByRole('button', { name: 'New user' }));
 
     await waitFor(() => expect(writes).toHaveLength(1));
@@ -444,7 +453,7 @@ describe('AccountsTab person picker', () => {
     mockForm();
     await openForm();
 
-    await userEvent.selectOptions(await screen.findByLabelText('Person'), 'p2');
+    await choosePerson(/Kaycen Tyre/);
 
     // Their own unit outranks this one and is not overwritten from here, so a
     // unit picked on this form would silently not apply to placement.
@@ -471,7 +480,7 @@ describe('AccountsTab person picker', () => {
 
     await userEvent.type(screen.getByLabelText('Login'), 'ktyre-admin');
     await userEvent.type(screen.getByLabelText('Email'), 'k2@acme.test');
-    await userEvent.selectOptions(await screen.findByLabelText('Person'), 'p2');
+    await choosePerson(/Kaycen Tyre/);
     await userEvent.click(screen.getByRole('button', { name: 'New user' }));
 
     expect(await screen.findByText(/already signs in as ktyre/)).toBeInTheDocument();

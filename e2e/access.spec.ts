@@ -57,6 +57,15 @@ test('an administrator signs in, elevates, and reaches the directory', async ({
   await expect(page.getByRole('table')).toContainText('admin');
 });
 
+test('a deep link opened while signed out returns there after sign-in', async ({ page }) => {
+  await page.goto('/access?from=ticket');
+  await expect(page).toHaveURL(/\/login\?next=%2Faccess%3Ffrom%3Dticket$/);
+  await page.getByLabel('Login').fill('jdoe');
+  await page.getByLabel('Password').fill(USER!);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\/access\?from=ticket$/);
+});
+
 test('a wrong password and an unknown login look identical', async ({ page }) => {
   await signIn(page, 'admin', 'definitely-not-the-password');
   const wrong = await page.getByRole('alert').textContent();

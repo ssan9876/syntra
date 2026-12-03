@@ -735,7 +735,7 @@ describe('deleting a source', () => {
     renderEdit();
     await screen.findByText(/this source owns/i);
     const acknowledge = () =>
-      screen.getByRole('checkbox', { name: /^deactivate \d+ users/i });
+      screen.getByRole('checkbox', { name: /^deactivate [\d,]+ users/i });
     await userEvent.click(acknowledge());
     await userEvent.click(screen.getByRole('button', { name: 'Delete source' }));
 
@@ -745,7 +745,7 @@ describe('deleting a source', () => {
     expect(acknowledge()).not.toBeChecked();
     await waitFor(() =>
       expect(screen.getByText(/this source owns/i)).toHaveTextContent(
-        '1200 users',
+        '1,200 users',
       ),
     );
     expect(screen.getByRole('button', { name: 'Delete source' })).toBeDisabled();

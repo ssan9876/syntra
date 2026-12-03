@@ -23,6 +23,8 @@ import { StatusToggle } from './StatusToggle.js';
 import { SubjectLog } from './SubjectLog.js';
 import { PageFacts, PageHeader } from './PageHeader.js';
 import { orgUnitLabel, type EffectiveOrgUnit } from './org-unit-label.js';
+import { formatNow } from '../../i18n/format-now.js';
+import { counted } from '../../i18n/english-plural.js';
 
 interface AccountDetail {
   id: string;
@@ -304,9 +306,7 @@ export function AccountDetailPage() {
         // owner that the page in their drawer has stopped working.
         setFactorNotice(
           result.recoveryCodesRevoked > 0
-            ? `Removed from ${data.login}. ${result.recoveryCodesRevoked} unused recovery code${
-                result.recoveryCodesRevoked === 1 ? '' : 's'
-              } revoked.`
+            ? `Removed from ${data.login}. ${counted(result.recoveryCodesRevoked, 'unused recovery code', 'unused recovery codes')} revoked.`
             : `Removed from ${data.login}.`,
         );
       } catch (cause) {
@@ -612,7 +612,7 @@ export function AccountDetailPage() {
                   <div className="flex gap-2">
                     <dt className="text-muted">Expires</dt>
                     <dd className="text-ink">
-                      {new Date(setupLink.expiresAt).toLocaleString()}
+                      {formatNow().dateTime(setupLink.expiresAt)}
                     </dd>
                   </div>
                   <div className="flex gap-2">
@@ -697,9 +697,7 @@ export function AccountDetailPage() {
                             },
                           );
                           setPasswordDone(
-                            `Password set. ${result.sessionsRevoked} session${
-                              result.sessionsRevoked === 1 ? '' : 's'
-                            } revoked.${
+                            `Password set. ${counted(result.sessionsRevoked, 'session', 'sessions')} revoked.${
                               // What the server recorded, not what this
                               // screen assumed: absent reads as must-change.
                               result.mustChange === false

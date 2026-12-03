@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Alert, Button, Check, Dialog, Empty, Field, Panel, Select, SkeletonRows, Status, Table } from '@syntra/ui';
 import { ApiError, api } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 type Transport = 'https' | 'syslog';
 type Format = 'json' | 'splunk-hec' | 'cef';
@@ -35,7 +36,7 @@ const FORMATS: Record<Transport, Format[]> = { https: ['json', 'splunk-hec'], sy
 
 const OUTCOME_LABEL: Record<Outcome, string> = { success: 'Successes only', failure: 'Failures only' };
 
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : 'Never');
+const when = (iso: string | null) => (iso ? formatNow().dateTime(iso) : 'Never');
 const destination = (s: AuditStream) =>
   s.transport === 'https' ? (s.url ?? '') : `${s.host}:${s.port}${s.tls ? ' (TLS)' : ''}`;
 /** "auth., user. · Failures only"; empty for a stream that sends everything. */
@@ -232,7 +233,7 @@ function StreamStatus({ stream }: { stream: AuditStream }) {
         </div>
       );
     case 'behind':
-      return <Status tone="warning" glyph="clock">{`Behind by ${stream.behind.toLocaleString()}`}</Status>;
+      return <Status tone="warning" glyph="clock">{`Behind by ${formatNow().number(stream.behind)}`}</Status>;
     default:
       return <Status tone="active" glyph="check">Delivering</Status>;
   }
@@ -449,7 +450,7 @@ const sent = (d: Delivery) =>
     ? 'Test event'
     : d.firstSequence === d.lastSequence
       ? `#${d.firstSequence}`
-      : `#${d.firstSequence?.toLocaleString()}–${d.lastSequence?.toLocaleString()} (${d.count.toLocaleString()})`;
+      : `#${formatNow().number(d.firstSequence ?? 0)}–${formatNow().number(d.lastSequence ?? 0)} (${formatNow().number(d.count)})`;
 
 /** A stream's deliveries, newest first, and Resend: move where delivery continues from. */
 function HistoryDialog({ stream, onClose, onMoved }: { stream: AuditStream; onClose(): void; onMoved(stream: AuditStream): void }) {
@@ -519,7 +520,7 @@ function HistoryDialog({ stream, onClose, onMoved }: { stream: AuditStream; onCl
     >
       <div className="space-y-3">
         <p className="text-sm text-muted">
-          {`Sent up to event #${stream.cursor.toLocaleString()}. ${stream.behind.toLocaleString()} waiting.`}
+          {`Sent up to event #${formatNow().number(stream.cursor)}. ${formatNow().number(stream.behind)} waiting.`}
         </p>
         {resending ? (
           <>
@@ -568,7 +569,7 @@ function HistoryDialog({ stream, onClose, onMoved }: { stream: AuditStream; onCl
                         ) : (
                           <Status tone="danger" glyph="blocked">Refused</Status>
                         )}
-                        <span className="whitespace-nowrap text-sm text-muted">{`${delivery.durationMs.toLocaleString()} ms`}</span>
+                        <span className="whitespace-nowrap text-sm text-muted">{`${formatNow().number(delivery.durationMs)} ms`}</span>
                       </div>
                       {delivery.error ? <p className="break-words text-sm text-danger">{delivery.error}</p> : null}
                     </div>

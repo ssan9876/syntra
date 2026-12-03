@@ -330,7 +330,8 @@ describe('group membership', () => {
 
     expect(await screen.findByText(/Nobody is in this group/)).toBeInTheDocument();
 
-    await userEvent.selectOptions(screen.getByLabelText('Add a member'), 'u1');
+    await userEvent.type(screen.getByRole('combobox', { name: 'Add a member' }), 'maya');
+    await userEvent.click(await screen.findByRole('option', { name: /Maya Okafor/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Add' }));
 
     await waitFor(() => expect(posts).toHaveLength(1));

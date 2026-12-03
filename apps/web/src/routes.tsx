@@ -33,7 +33,7 @@ const AdminApp = lazy(() =>
   import('./pages/admin/AdminApp.js').then((m) => ({ default: m.AdminApp })),
 );
 
-function RequireSession({
+export function RequireSession({
   scope,
   children,
 }: {
@@ -44,13 +44,23 @@ function RequireSession({
   const location = useLocation();
 
   if (loading) return <BootScreen />;
-  if (!session) return <Navigate to="/login" replace state={{ from: location }} />;
+  // In the URL, as `next`, because that is what the sign-in page reads: a
+  // deep link from a ticket or an email, and a session that expired on a
+  // console page, both return to where they were after signing in. It also
+  // survives the second-factor and password-renewal steps, which carry
+  // `next` and drop router state.
+  if (!session) return <Navigate to={signInPath(location.pathname + location.search)} replace />;
   if (scope === 'admin' && session.scope !== 'admin') {
     // Carry where they were headed, so elevating from a deep link returns
     // them there rather than dumping them on the console's first page.
     return <Navigate to="/elevate" replace state={{ from: location }} />;
   }
   return children;
+}
+
+/** `/login`, carrying `path` as `next` unless it is the portal itself. */
+export function signInPath(path: string): string {
+  return path === '/' || path === '' ? '/login' : `/login?next=${encodeURIComponent(path)}`;
 }
 
 /** Shown only while the session probe is in flight, so it stays quiet. */

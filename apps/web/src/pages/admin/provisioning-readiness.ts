@@ -1,4 +1,5 @@
 import type { State } from '@syntra/ui';
+import { formatNow } from '../../i18n/format-now.js';
 
 /**
  * Where provisioning setup stands, derived from saved and TESTED evidence.
@@ -132,7 +133,7 @@ export interface SetupStep {
   action: string;
 }
 
-const when = (iso: string | undefined | null) => (iso ? new Date(iso).toLocaleString() : '—');
+const when = (iso: string | undefined | null) => (iso ? formatNow().dateTime(iso) : '—');
 const yesNo = (value: boolean) => (value ? 'Yes' : 'No');
 
 /** A readiness record, read as a state. Shared with the per-target table. */

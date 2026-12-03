@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   Alert,
@@ -30,8 +30,9 @@ import { TargetConflictsPanel } from './TargetConflictsPanel.js';
 import { TargetExclusionsPanel } from './TargetExclusionsPanel.js';
 import { OrgUnitMirrorPreview } from './OrgUnitMirrorPreview.js';
 import { TestReport, type TestResult } from './TargetTestReport.js';
-import { StaleBadge, draftKey, draftStatus, summaryOf } from './DraftState.js';
+import { StaleBadge, draftKey, draftStatus, rebaseDraft, summaryOf } from './DraftState.js';
 import { SAFETY_THRESHOLDS_ANCHOR } from './threshold-hints.js';
+import { useUnsavedGuard } from './useUnsavedGuard.js';
 import {
   BLANK,
   ORG_UNITS_ANCHOR,
@@ -50,6 +51,7 @@ import {
   type TargetType,
   type TlsMode,
 } from './target-form.js';
+import { counted } from '../../i18n/english-plural.js';
 
 /**
  * What each field is called on screen, keyed by the name the API reports a
@@ -355,10 +357,16 @@ export function TargetDetailPage() {
   // The draft the result above was produced from. See `testStale`.
   const [resultFor, setResultFor] = useState<string | null>(null);
 
+  // Read by the effect below, which must see the draft as it is when a reload
+  // lands without re-running on every keystroke.
+  const editing = useRef({ form, baseline });
+  editing.current = { form, baseline };
+
   useEffect(() => {
     if (!data) return;
     const loaded = formFrom(data);
-    setForm(loaded);
+    // A reload from a panel lower down keeps what was typed above it.
+    setForm(rebaseDraft(editing.current.form, editing.current.baseline, loaded));
     setBaseline(loaded);
     setExtraConfig(
       Object.fromEntries(
@@ -397,6 +405,7 @@ export function TargetDetailPage() {
    */
   const testStale = result !== null && resultFor !== testedDraft(form, extraConfig);
   const dirty = draftKey(form) !== draftKey(baseline);
+  const unsaved = useUnsavedGuard(dirty);
 
   function fail(cause: unknown, fallback: string) {
     // A path inside the connector document names a line of the document, not
@@ -506,6 +515,7 @@ export function TargetDetailPage() {
             }),
           });
           toast({ tone: 'success', title: 'Target created' });
+          unsaved.allowNextNavigation();
           navigate(`/admin/targets/${created.id}`, { replace: true });
         } catch (cause) {
           // No navigate. Said whether or not the refusal named fields: "the
@@ -561,6 +571,7 @@ export function TargetDetailPage() {
       // page deliberately stayed on `/new` so a refetch could not overwrite
       // what had not been stored yet.
       if (id === undefined && createdId !== null) {
+        unsaved.allowNextNavigation();
         navigate(`/admin/targets/${createdId}`, { replace: true });
         return;
       }
@@ -608,7 +619,7 @@ export function TargetDetailPage() {
   const refusedIn = (fields: Set<string>) => {
     const count = Object.keys(invalid).filter((key) => fields.has(key)).length;
     return count > 0 ? (
-      <StateBadge state="blocked">{count === 1 ? '1 to fix' : `${count} to fix`}</StateBadge>
+      <StateBadge state="blocked">{count} to fix</StateBadge>
     ) : null;
   };
 
@@ -628,6 +639,7 @@ export function TargetDetailPage() {
 
   return (
     <>
+      {unsaved.prompt}
       <PageHeader
         title={isNew ? 'New target' : form.name || 'Target system'}
         actions={
@@ -668,9 +680,7 @@ export function TargetDetailPage() {
         {data && data.consecutiveSkippedRuns > 0 && (
           <Alert
             tone="danger"
-            title={`${data.consecutiveSkippedRuns} scheduled run${
-              data.consecutiveSkippedRuns === 1 ? '' : 's'
-            } did not start`}
+            title={`${counted(data.consecutiveSkippedRuns, 'scheduled run', 'scheduled runs')} did not start`}
           >
             <p>{data.lastSkipReason}</p>
             <p className="mt-2">{skipAdvice(data.lastSkipReason)}</p>

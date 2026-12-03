@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Alert, Button, Field, Panel, Table, useToast } from '@syntra/ui';
 import { ApiError, api } from '../../session/api.js';
+import { counted } from '../../i18n/english-plural.js';
 
 interface Candidate {
   anchor: string;
@@ -151,7 +152,7 @@ export function TargetConflictsPanel({ targetId }: { targetId: string }) {
                   loading={busy === 'adopt'}
                   disabled={busy !== null || reason.trim() === ''}
                 >
-                  Adopt {adoptable.length} {adoptable.length === 1 ? 'account' : 'accounts'}
+                  Adopt {counted(adoptable.length, 'account', 'accounts')}
                 </Button>
               </>
             )}

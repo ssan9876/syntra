@@ -8,7 +8,8 @@ import {
   useToast,
   type SummaryError,
 } from '@syntra/ui';
-import { ApiError, api, type Problem } from '../../session/api.js';
+import { ApiError, api, problemMessage, type Problem } from '../../session/api.js';
+import { useT } from '../../i18n/LocaleProvider.js';
 
 /**
  * `fieldErrors`, keyed by the name of the CONTROL rather than the last path
@@ -164,6 +165,7 @@ export function RecordPanel({
   savedTitle?: string | undefined;
 }) {
   const toast = useToast();
+  const t = useT();
   const controlled = onCancel !== undefined;
   const [open, setOpen] = useState(false);
   const [values, setValues] = useState<Record<string, string>>(initial ?? {});
@@ -175,6 +177,18 @@ export function RecordPanel({
     message: ReactNode;
     retryWith: Record<string, unknown>;
   } | null>(null);
+
+  // The values belong to the record they were typed for. A panel left open
+  // while the page moves to another record (same component, new `path`) would
+  // otherwise PATCH the first record's text onto the second.
+  const [valuesFor, setValuesFor] = useState(path);
+  if (valuesFor !== path) {
+    setValuesFor(path);
+    setValues(initial ?? {});
+    setErrors({});
+    setProblem(null);
+    setPending(null);
+  }
 
   const set = (key: string, value: string) =>
     setValues((current) => ({ ...current, [key]: value }));
@@ -237,7 +251,7 @@ export function RecordPanel({
       // disappearing is a save the reader cannot tell from a Cancel.
       toast({
         tone: 'success',
-        title: savedTitle ?? (method === 'PATCH' ? 'Changes saved' : 'Created'),
+        title: savedTitle ?? (method === 'PATCH' ? t('common.changes_saved') : t('common.created')),
       });
       // The list reloads rather than optimistically appending. What the server
       // stored is the truth — a name it trimmed, a default it filled in — and
@@ -258,13 +272,9 @@ export function RecordPanel({
       setErrors(marked);
       // A field-level message is shown against its field. The banner is for
       // everything else, and saying both would say it twice.
-      if (Object.keys(marked).length > 0) {
-        setProblem(null);
-      } else if (cause instanceof ApiError) {
-        setProblem(cause.problem.detail ?? cause.problem.title);
-      } else {
-        setProblem('Not saved. Try again.');
-      }
+      setProblem(
+        Object.keys(marked).length > 0 ? null : problemMessage(cause, t('common.not_saved_retry')),
+      );
     } finally {
       setBusy(false);
     }
@@ -315,11 +325,11 @@ export function RecordPanel({
             that is guaranteed to be where the reader is looking. */}
         <ErrorSummary
           errors={summary}
-          {...(Object.keys(errors).length === 0 ? { title: 'Not saved' } : {})}
+          {...(Object.keys(errors).length === 0 ? { title: t('common.not_saved') } : {})}
         />
 
         {pending && (
-          <Alert tone="warning" title="Check this first">
+          <Alert tone="warning" title={t('common.check_first')}>
             <div className="space-y-3">
               <div>{pending.message}</div>
               <div className="flex gap-2">
@@ -328,7 +338,7 @@ export function RecordPanel({
                   loading={busy}
                   onClick={() => void submit(pending.retryWith)}
                 >
-                  Continue
+                  {t('common.continue')}
                 </Button>
               </div>
             </div>
@@ -337,12 +347,12 @@ export function RecordPanel({
 
         <div className="grid gap-4 sm:grid-cols-2">{fields(values, set, errors)}</div>
 
-        <FormActions status={dirty ? <span className="text-muted">Unsaved changes</span> : null}>
+        <FormActions status={dirty ? <span className="text-muted">{t('common.unsaved_changes')}</span> : null}>
           <Button variant="primary" onClick={() => void submit()} loading={busy} disabled={busy}>
             {submitLabel}
           </Button>
           <Button variant="secondary" onClick={close} disabled={busy}>
-            Cancel
+            {t('common.cancel')}
           </Button>
         </FormActions>
       </div>

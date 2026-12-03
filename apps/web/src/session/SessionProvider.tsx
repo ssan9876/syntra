@@ -127,9 +127,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return result;
   }, []);
 
+  // Signed out here whatever the server answers. After the session has
+  // expired, `/api/auth/logout` fails, and the reader still asked to leave.
   const logout = useCallback(async () => {
-    await api('/api/auth/logout', { method: 'POST' });
-    setSession(null);
+    try {
+      await api('/api/auth/logout', { method: 'POST' });
+    } finally {
+      setSession(null);
+    }
   }, []);
 
   const refresh = useCallback(async () => {

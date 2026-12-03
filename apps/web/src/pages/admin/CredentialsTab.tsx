@@ -1,8 +1,11 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Alert, Button, Empty, Field, Panel, Select, SkeletonRows, Status, Table } from '@syntra/ui';
+import { Alert, Button, Empty, Field, Panel, SkeletonRows, Status, Table, type ComboOption } from '@syntra/ui';
 import { ApiError, api } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
+import { UserPicker } from './PickerNote.js';
+import { formatNow } from '../../i18n/format-now.js';
+import { counted } from '../../i18n/english-plural.js';
 
 type CredentialStatus = 'expired' | 'expiring' | 'ok' | 'no_expiry' | 'unknown';
 
@@ -56,7 +59,17 @@ const SOURCE_LABEL: Record<CredentialItem['expirySource'], string> = {
 const problem = (cause: unknown, fallback: string) =>
   cause instanceof ApiError ? (cause.problem.detail ?? cause.problem.title) : fallback;
 
-const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString() : '—');
+const when = (iso: string | null) => (iso ? formatNow().date(iso) : '—');
+
+/**
+ * The expiry's date. A declared expiry is the calendar day an administrator
+ * typed, stored as midnight UTC, so it is read in UTC; every other source is
+ * an instant and is shown in the reader's time zone.
+ */
+export function expiryDate(item: Pick<CredentialItem, 'expiresAt' | 'expirySource'>): string {
+  if (!item.expiresAt) return '';
+  return item.expirySource === 'declared' ? formatNow().day(item.expiresAt) : formatNow().date(item.expiresAt);
+}
 
 /** The badge beside every entry: how long, or that it has gone, or that nobody knows. */
 export function ExpiryBadge({ item }: { item: Pick<CredentialItem, 'status' | 'daysRemaining'> }) {
@@ -66,7 +79,7 @@ export function ExpiryBadge({ item }: { item: Pick<CredentialItem, 'status' | 'd
     case 'expiring':
       return (
         <Status tone="warning">
-          {item.daysRemaining === 0 ? 'Expires today' : `${item.daysRemaining} ${item.daysRemaining === 1 ? 'day' : 'days'} left`}
+          {item.daysRemaining === 0 ? 'Expires today' : `${counted(item.daysRemaining ?? 0, 'day', 'days')} left`}
         </Status>
       );
     case 'ok':
@@ -108,7 +121,7 @@ export function CredentialsTab() {
       });
       setNotice({
         tone: 'success',
-        text: `Scan complete: ${result.alertsRaised} ${result.alertsRaised === 1 ? 'alert' : 'alerts'} raised, ${result.discovered} ${result.discovered === 1 ? 'expiry' : 'expiries'} discovered.`,
+        text: `Scan complete: ${counted(result.alertsRaised, 'alert', 'alerts')} raised, ${counted(result.discovered, 'expiry', 'expiries')} discovered.`,
       });
       reload();
     } catch (cause) {
@@ -218,7 +231,7 @@ function CredentialRow({
           <div className="flex flex-wrap items-center gap-2">
             <ExpiryBadge item={item} />
             <span className="text-sm text-muted">
-              {item.expiresAt ? day(item.expiresAt) : ''} {SOURCE_LABEL[item.expirySource]}
+              {expiryDate(item)} {SOURCE_LABEL[item.expirySource]}
             </span>
           </div>
           {item.openRotation && (
@@ -227,7 +240,7 @@ function CredentialRow({
             </div>
           )}
         </td>
-        <td className="text-sm">{day(item.lastRotatedAt)}</td>
+        <td className="text-sm">{when(item.lastRotatedAt)}</td>
         <td className="text-sm">{item.ownerName ?? <span className="text-muted">Unassigned</span>}</td>
         <td>
           <div className="row-actions">
@@ -261,23 +274,15 @@ function CredentialRow({
 }
 
 function MetadataForm({ item, onSaved, onCancel }: { item: CredentialItem; onSaved(): void; onCancel(): void }) {
-  const users = useApiResource<{ users?: { id: string; displayName: string; login: string }[] }>(
-    '/api/admin/users?pageSize=200',
+  // Empty is unassigned.
+  const [owner, setOwner] = useState<ComboOption | null>(
+    item.ownerUserId ? { value: item.ownerUserId, label: item.ownerName ?? item.ownerUserId } : null,
   );
-  const [owner, setOwner] = useState(item.ownerUserId ?? '');
   const [declared, setDeclared] = useState(item.declaredExpiresAt ? item.declaredExpiresAt.slice(0, 10) : '');
   const [note, setNote] = useState(item.note ?? '');
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const declarable = DECLARABLE.has(item.kind);
-
-  const options = [
-    { value: '', label: 'Unassigned' },
-    ...(users.data?.users ?? []).map((u) => ({ value: u.id, label: `${u.displayName} (${u.login})` })),
-  ];
-  if (item.ownerUserId && !options.some((o) => o.value === item.ownerUserId)) {
-    options.push({ value: item.ownerUserId, label: item.ownerName ?? item.ownerUserId });
-  }
 
   async function save() {
     setBusy(true);
@@ -286,7 +291,7 @@ function MetadataForm({ item, onSaved, onCancel }: { item: CredentialItem; onSav
       await api(`/api/admin/credentials/${item.key}`, {
         method: 'PATCH',
         body: JSON.stringify({
-          ownerUserId: owner === '' ? null : owner,
+          ownerUserId: owner?.value ?? null,
           ...(declarable ? { declaredExpiresAt: declared ? new Date(`${declared}T00:00:00Z`).toISOString() : null } : {}),
           note: note.trim() === '' ? null : note.trim(),
         }),
@@ -301,7 +306,7 @@ function MetadataForm({ item, onSaved, onCancel }: { item: CredentialItem; onSav
 
   return (
     <div className="grid gap-3 p-2 sm:grid-cols-3">
-      <Select label="Owner" value={owner} onChange={setOwner} options={options} />
+      <UserPicker label="Owner" value={owner} onChange={setOwner} />
       {declarable && (
         <Field
           label="Expires on (declared)"
@@ -413,7 +418,7 @@ function RotationPanel({ item, onChanged }: { item: CredentialItem; onChanged(te
             {rotation.evidence.map((entry, index) => (
               <li key={index}>
                 {STEP_LABEL[entry.step] ?? entry.step}
-                {entry.ok === undefined ? '' : entry.ok ? ': passed' : ': failed'} · {new Date(entry.at).toLocaleString()}
+                {entry.ok === undefined ? '' : entry.ok ? ': passed' : ': failed'} · {formatNow().dateTime(entry.at)}
               </li>
             ))}
           </ol>

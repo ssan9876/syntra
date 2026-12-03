@@ -14,11 +14,12 @@ import {
   type State,
   type SummaryError,
 } from '@syntra/ui';
-import { ApiError, api } from '../../session/api.js';
+import { ApiError, api, problemMessage } from '../../session/api.js';
 import { fieldErrors, useApiResource } from './hooks.js';
 import { provisionForPerson, type PersonProvisionReceipt } from './provision-on-create.js';
 import { useContainerHints } from './use-container-hint.js';
 import { PageHeader } from './PageHeader.js';
+import { localDay } from '../../local-day.js';
 import { usePersonReceipts } from './use-person-receipts.js';
 import {
   OnboardingReceipt,
@@ -78,7 +79,7 @@ export function OnboardPersonPage() {
   const [v, setV] = useState<Record<string, string>>({
     // Today, because the overwhelmingly common case is somebody starting now,
     // and an empty required date is a form that refuses on first submit.
-    startDate: new Date().toISOString().slice(0, 10),
+    startDate: localDay(new Date()),
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   // A person's login uses their business email when they have one.
@@ -134,10 +135,10 @@ export function OnboardPersonPage() {
   const set = (key: string, value: string) =>
     setV((current) => ({ ...current, [key]: value }));
 
-  const describe = (cause: unknown) =>
-    cause instanceof ApiError
-      ? (cause.problem.detail ?? cause.problem.title)
-      : 'That could not be saved.';
+  const describe = (cause: unknown) => {
+    const name = `${v.givenName ?? ''} ${v.familyName ?? ''}`.trim();
+    return problemMessage(cause, `${name || 'Person'} not saved. Try again.`);
+  };
 
   /**
    * @param allowDuplicate confirms a person who looks like somebody already

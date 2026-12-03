@@ -152,6 +152,26 @@ describe('AsyncCombobox', () => {
     await user.type(screen.getByRole('combobox', { name: 'Person' }), 'zz');
     expect(await screen.findByText('No matches', { selector: 'li' })).toBeVisible();
   });
+
+  it('scrolls the highlighted option into view as the arrows move it', async () => {
+    // jsdom has no scrollIntoView; record what it is called on.
+    const scrolled: string[] = [];
+    const original = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      scrolled.push(this.textContent ?? '');
+    };
+    try {
+      const user = userEvent.setup();
+      const rows = Array.from({ length: 12 }, (_, i) => ({ value: `p${i}`, label: `Person ${i}` }));
+      render(<Harness load={async () => rows} />);
+      await user.type(screen.getByRole('combobox', { name: 'Person' }), 'p');
+      await screen.findByRole('option', { name: 'Person 0' });
+      await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}');
+      expect(scrolled.at(-1)).toBe('Person 3');
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original;
+    }
+  });
 });
 
 describe('Toast', () => {

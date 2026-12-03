@@ -3,6 +3,7 @@ import { createTranslate, type Format, type Translate } from '@syntra/ui';
 import { CATALOGS, en, type Locale, type MessageKey } from '../catalog.js';
 import { useLocale } from '../LocaleProvider.js';
 import { consoleEn, type ConsoleCatalog, type ConsoleKey } from './en.js';
+import { isChunkLoadError, reloadOnce } from '../../chunk-reload.js';
 
 export { consoleEn, type ConsoleCatalog, type ConsoleKey };
 
@@ -37,14 +38,20 @@ const promises = new Map<Locale, Tracked>([['en', settled({})]]);
  *
  * A chunk that fails to arrive resolves to an empty catalog, which renders
  * the console in English for this visit. A console that cannot fetch its
- * French strings is still a console; one that throws is not.
+ * French strings is still a console; one that throws is not. When the chunk
+ * is missing because the server was updated since this tab loaded, the page
+ * reloads once to pick up the new chunk names.
  */
 export function loadConsoleCatalog(locale: Locale): Tracked {
   let promise = promises.get(locale);
   if (!promise) {
     const loading: Tracked = LOADERS[locale as Exclude<Locale, 'en'>]()
       .then((module) => module.catalog)
-      .catch((): ConsoleCatalog => ({}))
+      .catch((cause: unknown): ConsoleCatalog => {
+        console.warn(`Console strings for "${locale}" failed to load; showing English.`, cause);
+        if (isChunkLoadError(cause)) reloadOnce();
+        return {};
+      })
       .then((catalog) => {
         void Object.assign(loading, { status: 'fulfilled', value: catalog });
         return catalog;

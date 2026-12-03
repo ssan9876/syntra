@@ -7,16 +7,16 @@ import {
   Field,
   Pager,
   Panel,
-  Select,
   SkeletonRows,
   StateBadge,
   Status,
   Table,
   useToast,
+  type ComboOption,
 } from '@syntra/ui';
 import { ApiError, api } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
-import { PickerNote } from './PickerNote.js';
+import { UserPicker } from './PickerNote.js';
 import { RecordPanel } from './RecordPanel.js';
 import { GroupMembershipRule } from './GroupMembershipRule.js';
 import { StatusToggle } from './StatusToggle.js';
@@ -81,7 +81,8 @@ export function GroupDetailPage() {
   }>(`/api/admin/groups/${id}/members?page=${memberPage}&pageSize=${MEMBER_PAGE_SIZE}`);
 
   /**
-   * The accounts that can be added.
+   * Whether the accounts can be searched at all. The picker itself asks the
+   * server per keystroke; this one-row read only finds out whether it may.
    *
    * Its failure is READ rather than ignored. `directory.read` gates this list
    * and a caller can administer groups without holding it, so swallowing the
@@ -90,13 +91,10 @@ export function GroupDetailPage() {
    * reader does not hold. The roles screen names the same refusal the same
    * way, on purpose.
    */
-  const { data: accountData, error: accountsError } = useApiResource<{
-    users: { id: string; login: string; displayName: string }[];
-    total: number;
-  }>('/api/admin/users?pageSize=200');
+  const { error: accountsError } = useApiResource<unknown>('/api/admin/users?pageSize=1');
 
   const [editing, setEditing] = useState(false);
-  const [addUserId, setAddUserId] = useState('');
+  const [addUser, setAddUser] = useState<ComboOption | null>(null);
   const [memberProblem, setMemberProblem] = useState<string | null>(null);
 
   const toast = useToast();
@@ -108,7 +106,7 @@ export function GroupDetailPage() {
       toast({
         title: `${method === 'POST' ? 'Added to' : 'Removed from'} ${data?.name ?? 'group'}`,
       });
-      setAddUserId('');
+      setAddUser(null);
       reloadMembers();
     } catch (cause) {
       // Surfaced rather than swallowed: a membership change that quietly did
@@ -139,7 +137,6 @@ export function GroupDetailPage() {
   const memberTotal = memberData?.total ?? members.length;
   // This page's members only. Adding someone who is already a member is a no-op.
   const memberIds = new Set(members.map((m) => m.id));
-  const candidates = (accountData?.users ?? []).filter((u) => !memberIds.has(u.id));
 
   return (
     <>
@@ -318,32 +315,17 @@ export function GroupDetailPage() {
                 <p className="text-sm text-muted">Adding members needs directory.read</p>
               ) : (
                 <>
-                  <Select
+                  <UserPicker
                     label="Add a member"
-                    value={addUserId}
-                    onChange={setAddUserId}
-                    options={[
-                      { value: '', label: 'Choose an account…' },
-                      ...candidates.map((candidate) => ({
-                        value: candidate.id,
-                        label: `${candidate.displayName} — ${candidate.login}`,
-                      })),
-                    ]}
-                  />
-                  {/* Both figures count the same thing the picker holds:
-                      accounts that are not already members. `users.length`
-                      was the raw fetched page, so the note read "the first
-                      200 of 5,000" over a select holding forty-three. */}
-                  <PickerNote
-                    shown={candidates.length}
-                    total={Math.max(0, (accountData?.total ?? 0) - memberTotal)}
-                    to="/admin/users?tab=accounts"
-                    label="Accounts"
+                    value={addUser}
+                    onChange={setAddUser}
+                    exclude={memberIds}
+                    className="max-w-md"
                   />
                   <Button
                     variant="primary"
-                    disabled={addUserId === ''}
-                    onClick={() => void changeMembership(addUserId, 'POST')}
+                    disabled={addUser === null}
+                    onClick={() => addUser && void changeMembership(addUser.value, 'POST')}
                   >
                     Add
                   </Button>

@@ -14,10 +14,11 @@ import {
   Status,
   useToast,
 } from '@syntra/ui';
-import { ApiError, api } from '../../session/api.js';
+import { ApiError, api, problemMessage } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
 import { formFieldErrors, summaryErrors } from './RecordPanel.js';
 import { PageHeader } from './PageHeader.js';
+import { useUnsavedGuard } from './useUnsavedGuard.js';
 import { CountryPicker, DEVICE_OPTIONS, DevicePicker, countryName } from './policy-conditions.js';
 // The CONTRACT, not a local restatement. The API builds this response by hand
 // and this file described it independently, so the two could drift with
@@ -26,6 +27,7 @@ import { CountryPicker, DEVICE_OPTIONS, DevicePicker, countryName } from './poli
 // legitimately started sending.
 import type { RuleImpactResponse } from '@syntra/contracts';
 import { StatCard, StatGrid } from '../../components/StatCards.js';
+import { counted } from '../../i18n/english-plural.js';
 
 interface Rule {
   id: string;
@@ -214,6 +216,7 @@ export function PoliciesPage() {
     contractField !== '' ||
     contractValues !== '';
   const conditionTotal = conditionCount(ipRanges, devicePlatforms, countries, contractField);
+  const unsaved = useUnsavedGuard(adding && dirty);
 
   /** One refusal, split into what belongs against a field and what does not. */
   function refuse(cause: unknown, fallback: string) {
@@ -242,7 +245,7 @@ export function PoliciesPage() {
       );
       setImpactFor(basis);
     } catch (cause) {
-      refuse(cause, 'That rule could not be checked.');
+      refuse(cause, `Impact of rule "${name.trim() || 'New rule'}" not checked. Try again.`);
     } finally {
       setBusy(false);
     }
@@ -277,7 +280,7 @@ export function PoliciesPage() {
       // domain — the message names exactly that, and it renders right here,
       // inside the same panel as the outcome and factor controls that caused
       // it, not as a page-wide banner divorced from the field in question.
-      refuse(cause, 'That rule could not be saved.');
+      refuse(cause, `Rule "${name.trim() || 'New rule'}" not saved. Try again.`);
     } finally {
       setBusy(false);
     }
@@ -301,9 +304,7 @@ export function PoliciesPage() {
       // happen leaves the administrator believing a different rule is in force
       // than the one that is.
       setActionError(
-        cause instanceof ApiError
-          ? (cause.problem.detail ?? cause.problem.title)
-          : 'That rule could not be moved.',
+        problemMessage(cause, `Rule "${policy.rules[index]?.name ?? ''}" not moved. Try again.`),
       );
     }
   }
@@ -314,16 +315,14 @@ export function PoliciesPage() {
       await api(`/api/admin/policy/rules/${id}`, { method: 'DELETE' });
       reload();
     } catch (cause) {
-      setActionError(
-        cause instanceof ApiError
-          ? (cause.problem.detail ?? cause.problem.title)
-          : 'That rule could not be removed.',
-      );
+      const rule = policy?.rules.find((r) => r.id === id);
+      setActionError(problemMessage(cause, `Rule "${rule?.name ?? id}" not removed. Try again.`));
     }
   }
 
   return (
     <>
+      {unsaved.prompt}
       <PageHeader
         title="Authentication policy"
         actions={
@@ -425,7 +424,7 @@ export function PoliciesPage() {
                 <span className="text-muted">
                   {conditionTotal === 0
                     ? 'Every sign-in'
-                    : `${conditionTotal} condition${conditionTotal === 1 ? '' : 's'}`}
+                    : counted(conditionTotal, 'condition', 'conditions')}
                 </span>
               }
             >

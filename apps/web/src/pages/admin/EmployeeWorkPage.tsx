@@ -29,6 +29,8 @@ import { useApiResource } from './hooks.js';
 import { api, ApiError } from '../../session/api.js';
 import { useOptionalSession } from '../../session/SessionProvider.js';
 import { PageHeader } from './PageHeader.js';
+import { formatNow } from '../../i18n/format-now.js';
+import { counted } from '../../i18n/english-plural.js';
 
 type Lane = 'action' | 'waiting' | 'blocked' | 'overdue';
 type Kind = 'onboarding' | 'offboarding' | 'failed';
@@ -271,7 +273,7 @@ export function EmployeeWorkPage() {
             </>,
           );
           if (succeeded > 0) {
-            toast({ tone: failed > 0 ? 'warning' : 'success', title: `${succeeded} operation${succeeded === 1 ? '' : 's'} ${verb}` });
+            toast({ tone: failed > 0 ? 'warning' : 'success', title: `${counted(succeeded, 'operation', 'operations')} ${verb}` });
           }
         }
         setSelected(new Set());
@@ -398,7 +400,7 @@ export function EmployeeWorkPage() {
                     count ? (option.state === 'blocked' ? 'text-danger' : option.state === 'attention' ? 'text-warning' : 'text-accent') : 'text-muted',
                   ].join(' ')}
                 >
-                  {count === undefined ? '—' : count.toLocaleString()}
+                  {count === undefined ? '—' : formatNow().number(count)}
                 </span>
                 <StateBadge state={count ? option.state : 'healthy'}>
                   {count ? option.badge : 'Clear'}
@@ -532,7 +534,7 @@ export function EmployeeWorkPage() {
             selected={
               selected.size === 0
                 ? 'No lifecycle operations selected'
-                : `${selected.size.toLocaleString()} lifecycle operation${selected.size === 1 ? '' : 's'} selected`
+                : `${counted(selected.size, 'lifecycle operation', 'lifecycle operations')} selected`
             }
             onClear={() => setSelected(new Set())}
             result={bulkOutcome}
@@ -661,7 +663,7 @@ export function EmployeeWorkPage() {
                       )}
                     </td>
                     <td className="whitespace-nowrap text-muted">
-                      <time dateTime={item.updatedAt} title={new Date(item.updatedAt).toLocaleString()}>
+                      <time dateTime={item.updatedAt} title={formatNow().dateTime(item.updatedAt)}>
                         {relativeTime(new Date(item.updatedAt))}
                       </time>
                     </td>

@@ -5,6 +5,7 @@ import { ApiError, api } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
 import { PageFacts, PageHeader } from './PageHeader.js';
 import { REQUEST_TYPE_LABEL, VERIFICATION_METHODS } from './PrivacyPage.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 /**
  * One data-subject request: what was asked, what the tenant holds about the
@@ -94,7 +95,7 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : 'The request failed.';
 }
 
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : '—');
+const when = (iso: string | null) => (iso ? formatNow().dateTime(iso) : '—');
 
 /** What a timeline entry adds beyond its label: fields, counts, the refusal. */
 function detailOf(event: TimelineEvent): string {

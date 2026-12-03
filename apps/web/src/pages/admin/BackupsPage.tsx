@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Dialog, Empty, Field, Panel, Select, SkeletonRows, Status, Table } from '@syntra/ui';
 import { ApiError, api } from '../../session/api.js';
 import { PageFacts, PageHeader } from './PageHeader.js';
+import { formatNow, translateNow } from '../../i18n/format-now.js';
 
 type Kind = 'scheduled' | 'manual' | 'uploaded' | 'pre-restore';
 
@@ -85,13 +86,9 @@ const JOB_TITLE: Record<BackupJob['kind'], (name: string | null) => string> = {
 };
 const POLL_MS = 2_000;
 
-const when = (iso: string) => new Date(iso).toLocaleString();
+const when = (iso: string) => formatNow().dateTime(iso);
 
-function size(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
-  return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
-}
+const size = (bytes: number) => formatNow().bytes(bytes);
 
 function problemText(cause: unknown, fallback: string): string {
   return cause instanceof ApiError ? (cause.problem.detail ?? cause.problem.title) : fallback;
@@ -101,7 +98,7 @@ function problemText(cause: unknown, fallback: string): string {
 async function raw(path: string, init: RequestInit): Promise<Response> {
   const response = await fetch(path, { ...init, credentials: 'include' });
   if (response.ok) return response;
-  let problem = { type: 'about:blank', title: 'Request failed', status: response.status };
+  let problem = { type: 'about:blank', title: translateNow()('api.request_failed', { status: response.status }), status: response.status };
   try {
     problem = { ...problem, ...(await response.json()) };
   } catch {
@@ -748,7 +745,7 @@ function RestoreDialog({
           <li>Background work stays paused until you resume it.</li>
         </ul>
         {backup.key === 'unknown' ? (
-          <Alert tone="warning">Key unknown: stored secrets may not decrypt.</Alert>
+          <Alert tone="warning">{`${backup.name} does not record its encryption key. If the key has changed since, stored secrets will not decrypt after the restore.`}</Alert>
         ) : null}
         <Field label={`Type ${backup.name}`} value={confirm} onChange={setConfirm} autoComplete="off" spellCheck={false} />
         {error ? <Alert tone="danger">{error}</Alert> : null}

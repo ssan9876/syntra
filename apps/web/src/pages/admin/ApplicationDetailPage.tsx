@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Alert, Button, Empty, Panel, Select, SkeletonRows } from '@syntra/ui';
+import { Alert, Button, Empty, Panel, Select, SkeletonRows, type ComboOption } from '@syntra/ui';
 import { ApiError, api } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
-import { PickerNote } from './PickerNote.js';
+import { GroupPicker, UserPicker } from './PickerNote.js';
 import { SaveAsCatalogEntry } from './SaveAsCatalogEntry.js';
 import { PageHeader } from './PageHeader.js';
 import { ApplicationSso } from './ApplicationSso.js';
@@ -19,6 +19,8 @@ interface Assignment {
   userId: string | null;
   groupId: string | null;
   orgUnitId: string | null;
+  /** Who it covers, by name; null once that record is gone. */
+  name?: string | null;
 }
 
 interface Named {
@@ -43,13 +45,6 @@ export function ApplicationDetailPage() {
   } = useApiResource<{ assignments: Assignment[] }>(
     id ? `/api/admin/applications/${id}/assignments` : null,
   );
-  const { data: usersData } = useApiResource<{
-    users: { id: string; displayName: string }[];
-    total: number;
-  }>('/api/admin/users?pageSize=200');
-  const { data: groupsData } = useApiResource<{ groups: Named[]; total: number }>(
-    '/api/admin/groups?pageSize=200',
-  );
   const { data: orgUnitsData } = useApiResource<{ orgUnits: Named[] }>('/api/admin/org-units');
   // The application itself, for its name and logo. There is no single-record
   // read; the list carries both, and a catalog is tens of rows, not
@@ -68,30 +63,29 @@ export function ApplicationDetailPage() {
   const [savedIcon, setSavedIcon] = useState<ApplicationIconView | undefined>(undefined);
   const [savingToCatalog, setSavingToCatalog] = useState(false);
 
-  const users: Named[] = (usersData?.users ?? []).map((row) => ({
-    id: row.id,
-    name: row.displayName,
-  }));
-  const groups = groupsData?.groups ?? [];
   const orgUnits = orgUnitsData?.orgUnits ?? [];
   const assignments = assignmentsData?.assignments ?? null;
 
   const [problem, setProblem] = useState<string | null>(null);
-  const [chosen, setChosen] = useState<Record<SubjectType, string>>({
-    user: '',
-    group: '',
-    orgUnit: '',
+  const [chosen, setChosen] = useState<Record<SubjectType, ComboOption | null>>({
+    user: null,
+    group: null,
+    orgUnit: null,
   });
+  const choose = (type: SubjectType) => (option: ComboOption | null) =>
+    setChosen((current) => ({ ...current, [type]: option }));
 
-  const nameOf = (assignment: Assignment): string => {
-    if (assignment.subjectType === 'user') {
-      return users.find((row) => row.id === assignment.userId)?.name ?? 'Unknown user';
-    }
-    if (assignment.subjectType === 'group') {
-      return groups.find((row) => row.id === assignment.groupId)?.name ?? 'Unknown group';
-    }
-    return orgUnits.find((row) => row.id === assignment.orgUnitId)?.name ?? 'Unknown org unit';
-  };
+  // Named by the server. A record deleted since it was assigned has no name.
+  const nameOf = (assignment: Assignment): string =>
+    assignment.name ??
+    (assignment.subjectType === 'user'
+      ? 'Deleted user'
+      : assignment.subjectType === 'group'
+        ? 'Deleted group'
+        : 'Deleted org unit');
+
+  const assigned = (key: 'userId' | 'groupId') =>
+    new Set((assignments ?? []).map((row) => row[key]).filter((v): v is string => v !== null));
 
   /**
    * The refusal, rendered.
@@ -110,7 +104,7 @@ export function ApplicationDetailPage() {
     );
 
   async function assign(type: SubjectType) {
-    const subjectId = chosen[type];
+    const subjectId = chosen[type]?.value;
     if (!subjectId) return;
     setProblem(null);
     try {
@@ -118,7 +112,7 @@ export function ApplicationDetailPage() {
         method: 'POST',
         body: JSON.stringify({ type, id: subjectId }),
       });
-      setChosen((current) => ({ ...current, [type]: '' }));
+      setChosen((current) => ({ ...current, [type]: null }));
       reload();
     } catch (cause) {
       report(cause);
@@ -137,19 +131,44 @@ export function ApplicationDetailPage() {
     }
   }
 
-  const picker = (type: SubjectType, options: Named[]) => (
+  const picker = (type: SubjectType) => (
     <div className="flex flex-wrap items-end gap-2">
-      <Select
-        name={`pick-${type}`}
-        label={LABELS[type]}
-        value={chosen[type]}
-        onChange={(value) => setChosen((c) => ({ ...c, [type]: value }))}
-        options={[
-          { value: '', label: 'Choose one…' },
-          ...options.map((row) => ({ value: row.id, label: row.name })),
-        ]}
-        className="min-w-56 flex-1"
-      />
+      {type === 'user' ? (
+        <UserPicker
+          name="pick-user"
+          label={LABELS.user}
+          value={chosen.user}
+          onChange={choose('user')}
+          exclude={assigned('userId')}
+          className="min-w-56 flex-1"
+        />
+      ) : type === 'group' ? (
+        <GroupPicker
+          name="pick-group"
+          label={LABELS.group}
+          value={chosen.group}
+          onChange={choose('group')}
+          exclude={assigned('groupId')}
+          className="min-w-56 flex-1"
+        />
+      ) : (
+        // The org unit list is the whole tree, not a page.
+        <Select
+          name="pick-orgUnit"
+          label={LABELS.orgUnit}
+          value={chosen.orgUnit?.value ?? ''}
+          onChange={(value) =>
+            choose('orgUnit')(
+              value === '' ? null : { value, label: orgUnits.find((u) => u.id === value)?.name ?? value },
+            )
+          }
+          options={[
+            { value: '', label: 'Choose one…' },
+            ...orgUnits.map((row) => ({ value: row.id, label: row.name })),
+          ]}
+          className="min-w-56 flex-1"
+        />
+      )}
       <Button onClick={() => assign(type)} disabled={!chosen[type]}>
         Assign
       </Button>
@@ -227,21 +246,9 @@ export function ApplicationDetailPage() {
             )}
 
             <div className="space-y-3 border-t border-border-subtle pt-4">
-              {picker('user', users)}
-              <PickerNote
-                shown={usersData?.users?.length ?? 0}
-                total={usersData?.total ?? 0}
-                to="/admin/users?tab=accounts"
-                label="Accounts"
-              />
-              {picker('group', groups)}
-              <PickerNote
-                shown={groupsData?.groups?.length ?? 0}
-                total={groupsData?.total ?? 0}
-                to="/admin/groups"
-                label="Groups"
-              />
-              {picker('orgUnit', orgUnits)}
+              {picker('user')}
+              {picker('group')}
+              {picker('orgUnit')}
             </div>
           </div>
         </Panel>

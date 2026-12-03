@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { GovernCampaignDetailPage } from './GovernCampaignDetailPage.js';
@@ -144,5 +144,27 @@ describe('re-basing a campaign', () => {
       expect(call?.body).toEqual({ snapshotId: 's-1' });
     });
     expect(await screen.findByText(/3 item\(s\) re-opened, 9 kept/)).toBeInTheDocument();
+  });
+});
+
+describe('extending the due date', () => {
+  it('asks for the date in the page and sends it', async () => {
+    const sent = mockApi({ status: 'open' });
+    const prompt = vi.spyOn(window, 'prompt');
+    renderPage();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Extend due date' }));
+    const dialog = screen.getByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Extend' }));
+    // No date, nothing sent.
+    expect(within(dialog).getByText('Required.')).toBeInTheDocument();
+    await userEvent.type(within(dialog).getByLabelText('New due date'), '2026-10-31');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Extend' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(sent.filter((s) => s.url.endsWith('/c-1/extend'))).toEqual([
+      { url: '/api/admin/govern/campaigns/c-1/extend', body: { dueAt: '2026-10-31' } },
+    ]);
+    expect(prompt).not.toHaveBeenCalled();
   });
 });

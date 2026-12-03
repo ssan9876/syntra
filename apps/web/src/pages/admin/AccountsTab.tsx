@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   Alert,
@@ -19,9 +19,12 @@ import {
   useDensity,
   useHiddenColumns,
   type ColumnDef,
+  AsyncCombobox,
+  type ComboOption,
 } from '@syntra/ui';
+import { api } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
-import { PickerNote } from './PickerNote.js';
+import { PERSON_SEARCH_PAGE } from './PickerNote.js';
 import { RecordPanel } from './RecordPanel.js';
 import { orgUnitLabel, type EffectiveOrgUnit } from './org-unit-label.js';
 
@@ -63,7 +66,15 @@ interface PersonRow {
    * told that reads the picker as having applied.
    */
   orgUnitId: string | null;
+  businessEmail?: string | null;
 }
+
+// The two answers that are not a person. Offered above the people while
+// nothing has been typed; the blank is "work it out", not "nobody". An account
+// whose address matches exactly one person's work email is linked; anything
+// less certain is left alone and offered on the account's own screen.
+const MATCH_BY_EMAIL: ComboOption = { value: '', label: 'Match by email' };
+const SERVICE_ACCOUNT: ComboOption = { value: 'none', label: 'No person — service account' };
 
 /**
  * The account table's columns. The name is the way into the record and the
@@ -162,17 +173,36 @@ export function AccountsTab() {
   const { data: sourcesData } = useApiResource<{ sources: SourceRow[] }>(
     '/api/admin/sources',
   );
-  // For the person picker. Its error state is tolerated like the sources read
-  // above: a caller who may create accounts but not read people gets a picker
-  // holding only "service account", and a form that still works.
-  // `status=active` is the SERVER's filter rather than a narrowing of the page
-  // it sends back, so `total` counts the same set the picker is built from.
-  // Filtering a fetched page here left the note beside it saying "the first 200
-  // of 5,000" over a picker holding whatever fraction of those 200 was active.
-  const { data: personsData } = useApiResource<{ persons: PersonRow[]; total: number }>(
-    '/api/admin/persons?status=active&pageSize=200',
-  );
-  const people = personsData?.persons ?? [];
+  // The person picker asks the server for what was typed (active people only),
+  // rather than offering the first 200. A refused search leaves the two
+  // answers that are not a person, and a form that still works.
+  const [personChoice, setPersonChoice] = useState<ComboOption>(MATCH_BY_EMAIL);
+  // Each found person's own unit, for the placement warning below.
+  const personUnits = useRef(new Map<string, string | null>());
+  const loadPeople = useCallback(async (query: string, signal: AbortSignal) => {
+    const fixed = query.trim() === '' ? [MATCH_BY_EMAIL, SERVICE_ACCOUNT] : [];
+    const params = new URLSearchParams({
+      q: query.trim(),
+      status: 'active',
+      pageSize: String(PERSON_SEARCH_PAGE),
+    });
+    let persons: PersonRow[] = [];
+    try {
+      persons = (await api<{ persons: PersonRow[] }>(`/api/admin/persons?${params.toString()}`, { signal }))
+        .persons;
+    } catch (cause) {
+      if (fixed.length === 0) throw cause;
+    }
+    for (const person of persons) personUnits.current.set(person.id, person.orgUnitId);
+    return [
+      ...fixed,
+      ...persons.map((person) => ({
+        value: person.id,
+        label: `${person.givenName} ${person.familyName}`.trim(),
+        detail: person.businessEmail ?? undefined,
+      })),
+    ];
+  }, []);
   const sourceNames = new Map(
     (sourcesData?.sources ?? []).map((source) => [source.id, source.name]),
   );
@@ -265,40 +295,35 @@ export function AccountsTab() {
               error={errs.displayName}
               placeholder="Maya Okafor"
             />
-            <Select
+            <AsyncCombobox
               label="Person"
-              value={v.personId ?? ''}
               name="personId"
-              onChange={(x) => set('personId', x)}
+              value={
+                v.personId === 'none'
+                  ? SERVICE_ACCOUNT
+                  : !v.personId
+                    ? MATCH_BY_EMAIL
+                    : personChoice
+              }
+              onChange={(option) => {
+                const next = option ?? MATCH_BY_EMAIL;
+                setPersonChoice(next);
+                set('personId', next.value);
+              }}
+              load={loadPeople}
               error={errs.personId}
-              options={[
-                // The blank is "work it out", not "nobody". An account whose
-                // address matches exactly one person's work email is linked;
-                // anything less certain is left alone and offered on the
-                // account's own screen afterwards.
-                { value: '', label: 'Match by email' },
-                { value: 'none', label: 'No person — service account' },
-                ...people.map((p) => ({
-                  value: p.id,
-                  label: `${p.givenName} ${p.familyName}`,
-                })),
-              ]}
-            />
-            <PickerNote
-              shown={people.length}
-              total={personsData?.total ?? people.length}
-              to="/admin/users?tab=people"
-              label="People"
+              placeholder="Search name or email"
             />
             {(() => {
               // Said only when it changes the answer. The account always takes
               // the unit picked here — that is access resolution — but
               // PLACEMENT follows the person's own unit, and this form does not
               // overwrite one they already have.
-              const chosen = people.find((p) => p.id === v.personId);
-              const placedIn = chosen?.orgUnitId
-                ? ((unitsData?.orgUnits ?? []).find((u) => u.id === chosen.orgUnitId)?.name ??
-                  'another unit')
+              const personId = v.personId && v.personId !== 'none' ? v.personId : null;
+              const unitId = personId ? personUnits.current.get(personId) : null;
+              const chosen = personId ? personChoice.label : null;
+              const placedIn = unitId
+                ? ((unitsData?.orgUnits ?? []).find((u) => u.id === unitId)?.name ?? 'another unit')
                 : null;
               return (
                 <Select
@@ -309,7 +334,7 @@ export function AccountsTab() {
                   error={errs.orgUnitId}
                   warning={
                     chosen && placedIn
-                      ? `${chosen.givenName} ${chosen.familyName} stays placed in ${placedIn}. This unit sets access only.`
+                      ? `${chosen} stays placed in ${placedIn}. This unit sets access only.`
                       : undefined
                   }
                   options={[

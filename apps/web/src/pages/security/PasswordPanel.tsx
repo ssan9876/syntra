@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Alert, Button, Field, Panel } from '@syntra/ui';
 import { ApiError, api } from '../../session/api.js';
 import { passwordSyncProblems, type PasswordSyncTarget } from './password-sync.js';
+import { counted } from '../../i18n/english-plural.js';
 
 interface ChangeResult {
   ok: true;
@@ -63,9 +64,7 @@ export function PasswordPanel() {
       setConfirm('');
       setDone(
         result.otherSessionsRevoked > 0
-          ? `Password changed. ${result.otherSessionsRevoked} other ${
-              result.otherSessionsRevoked === 1 ? 'session was' : 'sessions were'
-            } signed out.`
+          ? `Password changed. ${counted(result.otherSessionsRevoked, 'other session was', 'other sessions were')} signed out.`
           : 'Password changed.',
       );
       setSyncProblems(passwordSyncProblems(result.targets));

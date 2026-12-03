@@ -1,3 +1,4 @@
+import { formatNow } from '../../i18n/format-now.js';
 /**
  * The target editor's form shape and the pure functions that move data
  * between it and the API.
@@ -262,7 +263,7 @@ export function skipAdvice(reason: string | null): string {
     const started = iso === undefined ? NaN : Date.parse(iso);
     return Number.isNaN(started)
       ? 'Skipped: a run is waiting for review. Apply or cancel it.'
-      : `Skipped: the run from ${new Date(started).toLocaleString()} is waiting for review. Apply or cancel it.`;
+      : `Skipped: the run from ${formatNow().dateTime(new Date(started))} is waiting for review. Apply or cancel it.`;
   }
   if (reason !== null && reason.includes('already in progress')) {
     return 'Skipped: another run started at the same time. Nothing to do.';

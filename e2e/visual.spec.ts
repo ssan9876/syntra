@@ -1,9 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 
 /**
- * A small visual regression and keyboard suite over the screens the console
+ * A small visual regression suite over the screens the console
  * is judged by: sign-in, the portal, a list, a record, the work queue, and a
  * failure state — each at a desktop, a narrow laptop and a phone width.
+ *
+ * The keyboard checks live in `a11y.spec.ts`, which CI runs.
  *
  * Opt-in with `E2E_VISUAL=1`, because screenshots are only comparable on the
  * machine that made the baselines: fonts are the system's own (DESIGN.md: no
@@ -128,44 +130,3 @@ for (const viewport of VIEWPORTS) {
   });
 }
 
-test.describe('keyboard', () => {
-  test.use({ viewport: { width: 1440, height: 900 } });
-
-  test('every focus stop in the console shell is visible and the rail is reachable', async ({ page }) => {
-    test.skip(!ADMIN, 'SEED_ADMIN_PASSWORD is required');
-    await signIn(page, 'admin', ADMIN!);
-    await elevateTo(page, '/admin/employee-work', ADMIN!);
-    await settle(page);
-
-    const seen: string[] = [];
-    for (let i = 0; i < 40; i += 1) {
-      await page.keyboard.press('Tab');
-      const stop = await page.evaluate(() => {
-        const el = document.activeElement as HTMLElement | null;
-        if (!el || el === document.body) return null;
-        const style = getComputedStyle(el);
-        return {
-          name: (el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 40),
-          // DESIGN.md: focus is never removed, only shaped.
-          visible: style.outlineStyle !== 'none' && style.outlineWidth !== '0px',
-        };
-      });
-      if (!stop) continue;
-      expect(stop.visible, `focus ring on "${stop.name}"`).toBe(true);
-      seen.push(stop.name);
-    }
-    expect(seen.some((name) => /Employee work/.test(name))).toBe(true);
-  });
-
-  test('a lane is operable from the keyboard and says it is selected', async ({ page }) => {
-    test.skip(!ADMIN, 'SEED_ADMIN_PASSWORD is required');
-    await signIn(page, 'admin', ADMIN!);
-    await elevateTo(page, '/admin/employee-work', ADMIN!);
-    await settle(page);
-    const lane = page.getByRole('navigation', { name: 'Work lanes' }).getByRole('link', { name: /Blocked/ });
-    await lane.focus();
-    await page.keyboard.press('Enter');
-    await expect(page).toHaveURL(/lane=blocked/);
-    await expect(lane).toHaveAttribute('aria-current', 'true');
-  });
-});

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Alert, Button, Check, ErrorSummary, Field, Panel, Select } from '@syntra/ui';
 import { ApiError, api } from '../../session/api.js';
+import { counted } from '../../i18n/english-plural.js';
 
 type Scope = 'all' | 'admin';
 
@@ -184,7 +185,7 @@ export function SettingsSessionsTab() {
         */}
         <p role="status" aria-live="polite" className="text-sm text-ink">
           {result &&
-            `${result.sessionsRevoked} ${result.sessionsRevoked === 1 ? 'session' : 'sessions'} revoked for ${result.usersAffected} ${result.usersAffected === 1 ? 'person' : 'people'}; ${result.logoutsEnqueued} application sign-outs queued.`}
+            `${counted(result.sessionsRevoked, 'session', 'sessions')} revoked for ${counted(result.usersAffected, 'person', 'people')}; ${counted(result.logoutsEnqueued, 'application sign-out', 'application sign-outs')} queued.`}
         </p>
       </Panel>
     </form>

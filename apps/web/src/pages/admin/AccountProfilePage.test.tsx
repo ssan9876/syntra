@@ -88,13 +88,21 @@ const renderPage = () =>
 
 beforeEach(() => vi.restoreAllMocks());
 
+/** The person box searches the server; type part of the name and pick the match. */
+async function pickPerson(name: string) {
+  const box = screen.getByRole('combobox', { name: 'Person' });
+  await userEvent.clear(box);
+  await userEvent.type(box, name.split(' ')[0]!);
+  await userEvent.click(await screen.findByRole('option', { name: new RegExp(name) }));
+}
+
 describe('AccountProfilePage', () => {
   it('discards a delayed preview when moving to another target', async () => {
     let finish!: (response: Response) => void;
     mockFetch({ previewResponse: () => new Promise((resolve) => { finish = resolve; }) });
     renderPage();
     await screen.findByLabelText('Account name template');
-    await userEvent.selectOptions(screen.getByLabelText('Person'), 'p1');
+    await pickPerson('Anna Novak');
     await userEvent.click(screen.getByRole('button', { name: 'Preview' }));
     await userEvent.click(screen.getByRole('link', { name: 'Other target' }));
     await screen.findByLabelText('Account name template');
@@ -121,7 +129,7 @@ describe('AccountProfilePage', () => {
     });
     renderPage();
     await screen.findByLabelText('Account name template');
-    await userEvent.selectOptions(screen.getByLabelText('Person'), 'p1');
+    await pickPerson('Anna Novak');
     await userEvent.click(screen.getByRole('button', { name: 'Preview' }));
     expect(await screen.findByText('anna.novak@contoso.com')).toBeVisible();
     expect(screen.getByText('Not used')).toBeVisible();
@@ -132,9 +140,9 @@ describe('AccountProfilePage', () => {
     mockFetch({ previewResponse: () => new Promise((resolve) => { finish.push(resolve); }) });
     renderPage();
     await screen.findByLabelText('Account name template');
-    await userEvent.selectOptions(screen.getByLabelText('Person'), 'p1');
+    await pickPerson('Anna Novak');
     await userEvent.click(screen.getByRole('button', { name: 'Preview' }));
-    await userEvent.selectOptions(screen.getByLabelText('Person'), 'p2');
+    await pickPerson('Ben Smith');
     await userEvent.click(screen.getByRole('button', { name: 'Preview' }));
     await act(async () => finish[1]!(json({ correlationKey: 'ben.smith', container: '', attributes: {}, problems: [] })));
     expect(await screen.findByText('ben.smith')).toBeVisible();
@@ -147,10 +155,10 @@ describe('AccountProfilePage', () => {
     mockFetch();
     renderPage();
     await screen.findByLabelText('Account name template');
-    await userEvent.selectOptions(screen.getByLabelText('Person'), 'p1');
+    await pickPerson('Anna Novak');
     await userEvent.click(screen.getByRole('button', { name: 'Preview' }));
     expect(await screen.findByText('anna.novak')).toBeVisible();
-    if (label === 'Person') await userEvent.selectOptions(screen.getByLabelText(label), 'p2');
+    if (label === 'Person') await pickPerson('Ben Smith');
     else await userEvent.type(screen.getByLabelText(label), 'x');
     expect(screen.queryByText('anna.novak')).toBeNull();
   });
@@ -160,7 +168,7 @@ describe('AccountProfilePage', () => {
     mockFetch({ previewResponse: () => new Promise((resolve) => { finish = resolve; }) });
     renderPage();
     await screen.findByLabelText('Account name template');
-    await userEvent.selectOptions(screen.getByLabelText('Person'), 'p1');
+    await pickPerson('Anna Novak');
     await userEvent.click(screen.getByRole('button', { name: 'Preview' }));
     await userEvent.type(screen.getByLabelText('Container template'), 'x');
     await act(async () => finish(fails
@@ -419,7 +427,7 @@ describe('AccountProfilePage', () => {
     mockFetch();
     renderPage();
     await screen.findByLabelText('Account name template');
-    await userEvent.selectOptions(screen.getByLabelText('Person'), 'p1');
+    await pickPerson('Anna Novak');
     await userEvent.click(screen.getByRole('button', { name: 'Preview' }));
     expect(await screen.findByText('Matches this draft')).toBeVisible();
     expect(screen.queryByText('Preview is out of date')).toBeNull();

@@ -4,6 +4,8 @@ import { Alert, Button, Check, Field, Panel, Select, StateBadge, Status, Table, 
 import { api, ApiError } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
 import { PageFacts, PageHeader } from './PageHeader.js';
+import { formatNow } from '../../i18n/format-now.js';
+import { counted } from '../../i18n/english-plural.js';
 
 interface TargetState { accountPresent: boolean; enabled: boolean; entitlements: string[] }
 interface Observation {
@@ -57,7 +59,7 @@ const CATEGORY_LABEL: Record<string, string> = {
 };
 
 function when(value: string | null | undefined) {
-  return value ? new Date(value).toLocaleString() : '—';
+  return value ? formatNow().dateTime(value) : '—';
 }
 
 function stateSummary(state: TargetState | null) {
@@ -317,7 +319,7 @@ export function LifecycleOperationPage() {
         const attempts = step.attempts ?? [];
         return <li key={step.id} className="space-y-1">
           <div className="flex flex-wrap items-center gap-2"><strong>{step.title}</strong> <OperationStatus status={step.status} />{step.responseCategory ? <span className="text-sm text-muted">· {CATEGORY_LABEL[step.responseCategory] ?? step.responseCategory}</span> : null}</div>
-          <p className="text-sm text-muted">Started {when(step.startedAt)} · finished {when(step.completedAt)} · {attempts.length} attempt{attempts.length === 1 ? '' : 's'}</p>
+          <p className="text-sm text-muted">Started {when(step.startedAt)} · finished {when(step.completedAt)} · {counted(attempts.length, 'attempt', 'attempts')}</p>
           {step.message ? <p className="text-sm">{step.message}</p> : null}
           {observation ? <div className="mt-2 border-t border-border-subtle pt-2 text-sm space-y-1">
             <p><strong>{observation.matches ? 'Verified' : observation.completeness === 'incomplete' ? 'Manual verification required' : 'Observed drift'}</strong> · {when(observation.observedAt)}</p>

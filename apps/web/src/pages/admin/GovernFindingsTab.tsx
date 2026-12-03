@@ -6,14 +6,17 @@ import {
   buttonClasses,
   Empty,
   Panel,
+  ReasonDialog,
   Segmented,
   SkeletonRows,
   Status,
   Table,
   useToast,
 } from '@syntra/ui';
-import { api, ApiError } from '../../session/api.js';
+import { api, problemMessage } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
+import { localDay } from '../../local-day.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 interface Finding {
   id: string;
@@ -109,7 +112,7 @@ export function GovernFindingsTab() {
   const { data, error, loading, reload } = useApiResource<{ findings: Finding[] }>(
     `/api/admin/govern/findings?status=${status}`,
   );
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [accepting, setAccepting] = useState<Finding | null>(null);
   const toast = useToast();
 
   const sorted = [...(data?.findings ?? [])].sort((a, b) => {
@@ -137,7 +140,29 @@ export function GovernFindingsTab() {
       </div>
 
       {error && <Alert tone="danger">{error}</Alert>}
-      {actionError && <Alert tone="danger">{actionError}</Alert>}
+
+      <ReasonDialog
+        open={accepting !== null}
+        onClose={() => setAccepting(null)}
+        title="Accept finding"
+        subject={
+          accepting &&
+          `${HEADLINE[accepting.kind] ?? accepting.kind}: ${describeFinding(accepting)}`
+        }
+        label="Reason for accepting"
+        date={{ label: 'Accept until', required: true, min: localDay(new Date(), 1) }}
+        confirmLabel="Accept"
+        errorText={(cause) => problemMessage(cause, 'Finding not accepted.')}
+        onSubmit={async ({ reason, date }) => {
+          if (!accepting) return;
+          await api(`/api/admin/govern/findings/${accepting.id}/accept`, {
+            method: 'POST',
+            body: JSON.stringify({ reason, until: date }),
+          });
+          toast({ title: 'Finding accepted', body: `Until ${date}` });
+          reload();
+        }}
+      />
 
       {!error && (
         <Panel>
@@ -196,37 +221,14 @@ export function GovernFindingsTab() {
                       <Status tone={SEVERITY_TONE[finding.severity]}>{finding.severity}</Status>
                     </td>
                     <td>
-                      {new Date(finding.firstSeenAt).toLocaleDateString()}
+                      {formatNow().date(finding.firstSeenAt)}
                     </td>
                     <td className="text-right">
                       {finding.status === 'open' && (
                         <Button
                           size="sm"
                           variant="secondary"
-                          onClick={() => {
-                            const reason = window.prompt(
-                              'Reason for accepting',
-                            );
-                            if (reason === null || reason.trim() === '') return;
-                            const until = window.prompt('Accept until (YYYY-MM-DD)');
-                            if (until === null || until.trim() === '') return;
-                            void api(`/api/admin/govern/findings/${finding.id}/accept`, {
-                              method: 'POST',
-                              body: JSON.stringify({ reason, until }),
-                            })
-                              .then(() => {
-                                setActionError(null);
-                                toast({ title: 'Finding accepted', body: `Until ${until}` });
-                                reload();
-                              })
-                              .catch((cause: unknown) =>
-                                setActionError(
-                                  cause instanceof ApiError
-                                    ? (cause.problem.detail ?? cause.problem.title)
-                                    : 'Finding could not be accepted.',
-                                ),
-                              );
-                          }}
+                          onClick={() => setAccepting(finding)}
                         >
                           Accept
                         </Button>

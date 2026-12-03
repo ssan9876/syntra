@@ -33,6 +33,7 @@ import {
   type TargetLike,
   type Unknown,
 } from './provisioning-readiness.js';
+import { formatNow } from '../../i18n/format-now.js';
 
 interface Source extends SourceLike { name: string }
 interface Target extends TargetLike { name: string }
@@ -97,7 +98,7 @@ function TargetReadinessRow({ target, selected, onSelect }: { target: Target; se
     <td><Link className="link" to={`/admin/targets/${target.id}`}>{target.name}</Link></td>
     <td>{target.enabled ? 'Yes' : 'No'}</td>
     <td>{readiness.error ? <StateBadge state="attention">Evidence unavailable</StateBadge> : reading ? <StateBadge state={reading.state}>{reading.label}</StateBadge> : '…'}</td>
-    <td className="tabular-nums">{readiness.data?.checkedAt ? new Date(readiness.data.checkedAt).toLocaleString() : '—'}</td>
+    <td className="tabular-nums">{readiness.data?.checkedAt ? formatNow().dateTime(readiness.data.checkedAt) : '—'}</td>
     <td>{target.schedule ? <code className="font-mono text-sm">{target.schedule}</code> : 'None'}</td>
     <td className="text-right">{selected ? <span className="text-sm text-muted">In checklist</span> : <button type="button" className="link text-sm" onClick={onSelect}>Check setup</button>}</td>
   </tr>;

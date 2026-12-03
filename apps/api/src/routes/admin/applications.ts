@@ -537,7 +537,36 @@ export async function registerAdminApplicationRoutes(
     { preHandler: requirePermission(PERMISSIONS.ACCESS_READ) },
     async (request) => {
       const { id } = idParam.parse(request.params);
-      return { assignments: await request.db((tx) => listAssignments(tx, id)) };
+      // Each row carries the name of who it covers. The console used to look
+      // names up in the first 200 accounts and groups, so an assignment to
+      // anybody past them read "Unknown user".
+      const assignments = await request.db(async (tx) => {
+        const rows = await listAssignments(tx, id);
+        const ids = (pick: (row: (typeof rows)[number]) => string | null) =>
+          rows.map(pick).filter((value): value is string => value !== null);
+        const users = await tx.user.findMany({
+          where: { id: { in: ids((row) => row.userId) } },
+          select: { id: true, displayName: true, login: true },
+        });
+        const groups = await tx.group.findMany({
+          where: { id: { in: ids((row) => row.groupId) } },
+          select: { id: true, name: true },
+        });
+        const units = await tx.orgUnit.findMany({
+          where: { id: { in: ids((row) => row.orgUnitId) } },
+          select: { id: true, name: true },
+        });
+        const names = new Map<string, string>([
+          ...users.map((user) => [user.id, user.displayName || user.login] as const),
+          ...groups.map((group) => [group.id, group.name] as const),
+          ...units.map((unit) => [unit.id, unit.name] as const),
+        ]);
+        return rows.map((row) => ({
+          ...row,
+          name: names.get(row.userId ?? row.groupId ?? row.orgUnitId ?? '') ?? null,
+        }));
+      });
+      return { assignments };
     },
   );
 
