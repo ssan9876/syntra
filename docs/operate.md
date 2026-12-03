@@ -2404,23 +2404,29 @@ workflow calls. Its jobs:
   containers and scratch databases, running `pnpm test -- --shard=N/4`. One
   red shard does not cancel the other three. Locally, `pnpm test` with no
   argument is still the whole suite, unsharded.
-- **`typecheck, lint and console`** — the operational shell tools' own tests
-  (`bash -n` over `ops/syntra-update`, `ops/syntra-install` and
-  `ops/syntra-backup`, then `ops/syntra-update.test.sh` and
-  `ops/syntra-backup.test.sh`), `tsc -b`, `pnpm lint`, the console's
-  component tests and its production build. Run once, beside the shards,
-  since none of it needs a database.
-- **`tests`** — needs the shards and the checks job and is green only when
-  every one of them is, so there is still one `tests` status to require.
+- **`typecheck, lint and console`** — the shell scripts (`bash -n` or
+  `sh -n` and `shellcheck --severity=warning` over every tracked `*.sh` and
+  `ops/syntra-*`, then `ops/syntra-update.test.sh` and
+  `ops/syntra-backup.test.sh`), `tsc -b`, `pnpm lint`, `pnpm mutants:lint`,
+  the console's component tests and its production build. Run once, beside
+  the shards, since none of it needs a database.
+- **`windows reaper`** — `ops/windows/syntra-reap.Tests.ps1` on
+  `windows-latest`, under PowerShell 7 and Windows PowerShell 5.1.
+- **`tests`** — needs the shards, the checks job and the Windows job and is
+  green only when every one of them is, so there is still one `tests` status
+  to require.
 - **`browser`** — the Playwright suite (`pnpm e2e`) against a running, seeded
-  stack; the report is uploaded as an artifact.
+  stack; on failure the HTML report and traces are uploaded as the
+  `playwright-report` artifact.
 - **`docker build`** builds both images (`apps/api/Dockerfile`,
-  `apps/web/Dockerfile`).
+  `apps/web/Dockerfile`) and scans them with Trivy: a HIGH or CRITICAL
+  vulnerability with a fix available fails the job.
 - **`helm chart`** runs `helm lint --strict` and `helm template` over
   `deploy/helm/syntra/ci/*.yaml` and validates the output with kubeconform.
   It also checks that the chart refuses to render without a Secret, that the
-  backup CronJob's script parses, and that the chart's copy of the alert
-  rules matches `ops/prometheus-alerts.yml`.
+  backup agent's Service, the API's `BACKUP_AGENT_URL` and both network
+  policies agree on port 3100, and that the chart's copy of the alert rules
+  matches `ops/prometheus-alerts.yml`.
 - **`openapi document`** regenerates `apps/api/openapi.json` with
   `pnpm openapi:generate` and fails when the committed copy differs; the fix
   it prints is to run the generator and commit the result
@@ -2443,10 +2449,12 @@ out at 30 seconds and take their files with them — `testWorkerCount()`'s old
 oversubscribed the server badly enough to crash a backend roughly one run in
 two. The fix is fewer workers, forced through `SYNTRA_TEST_WORKERS`: four on
 an eight-core machine (0 crashes, 0 hook timeouts across three measured runs),
-two in this job specifically, because GitHub's standard runner is two vCPUs
-and four workers there trips a separate, hardcoded 60-second vitest RPC
-heartbeat timeout, unrelated to `hookTimeout`. Two workers is per runner, so
-it holds unchanged in each shard.
+two in this job. Two was set while the repository was private and its
+standard runners had two vCPUs, where four workers tripped vitest's
+60-second RPC heartbeat (which Vitest 5 no longer produces). The repository
+is public now, and GitHub's standard Linux runners for public repositories
+have four vCPUs; two has not been re-measured there and stays until it is.
+Two workers is per runner, so it holds unchanged in each shard.
 
 **Releases reuse a green run.** `.github/workflows/release.yml` refuses a tag
 whose commit is not reachable from `main`, then looks for a `ci.yml` run in

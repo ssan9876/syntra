@@ -52,8 +52,8 @@ env:
   # is the demand, and this is it.
   #
   # THE FOUR ABOVE WAS WRONG FOR THIS RUNNER, on the second premise, not the
-  # first: this is a PRIVATE repository, and GitHub gives those standard
-  # Linux runners two vCPUs, not four -- `testWorkerCount()`'s own default
+  # first: this repository was PRIVATE when this was measured, and GitHub
+  # gave those standard Linux runners two vCPUs, not four -- `testWorkerCount()`'s own default
   # would pick ONE here (`cores - 1`), leaving a core free for Postgres and
   # this process exactly as its comment says. Pinning to four forced FOUR
   # workers onto TWO cores, and the suite's own test data survived that fine
@@ -70,11 +70,14 @@ env:
   #
   # THE RPC HALF OF THAT STORY IS OVER: Vitest 5 does not produce the
   # heartbeat timeout, and `vitest.config.ts` no longer suppresses unhandled
-  # errors to hide it. The number below stays at two anyway, because the
-  # FIRST premise still holds -- this runner has two vCPUs and one Postgres
-  # sharing them, and that is what the four-versus-seven measurements above
-  # were about. Left where it was measured rather than raised on the strength
-  # of an upstream fix to a different problem.
+  # errors to hide it.
+  #
+  # AND THE TWO-VCPU PREMISE IS STALE TOO: the repository is public now, and
+  # GitHub's standard Linux runners for public repositories have four vCPUs.
+  # Two has not been re-measured on them, so it stays where it was measured
+  # rather than being raised on an untested guess. Re-measure (several full
+  # runs per value, watching for the hook timeouts and recovery-mode failures
+  # described at the Test step) before changing it.
   SYNTRA_TEST_WORKERS: 2
 
   # A hosted runner is slower than the machine this budget was calibrated on,
