@@ -9,6 +9,7 @@ import {
   createApplication,
   createUser,
   hashPassword,
+  runLifecycleRetention,
   saveSamlConfig,
   setPasswordHash,
   upsertSamlConfig,
@@ -234,6 +235,42 @@ describe('SAML single logout', () => {
     const posted = await logout(nextIndex);
     expect(posted.statusCode).toBe(200);
     expect(posted.body).toContain('name="SAMLResponse"');
+  });
+
+  it('answers Success and clears the cookie for a session whose SSO row retention removed', async () => {
+    await get(redirectUrl(authnRequest()));
+    const { sessionIndex, sessionId } = await withTenant(ctx.tenantId, (tx) =>
+      tx.samlSsoSession.findFirstOrThrow(),
+    );
+    await withTenant(ctx.tenantId, async (tx) => {
+      await upsertSamlConfig(tx, applicationId, {
+        spEntityId: SP, acsUrls: [ACS], defaultAcsUrl: ACS, acsBinding: 'HTTP-POST',
+        nameIdFormat: 'urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress',
+        nameIdClaim: null, spCertificates: [], wantAuthnRequestsSigned: false,
+        encryptAssertions: false, encryptionCertificate: null,
+        sloUrl: 'https://sp.example.test/slo', sloBinding: 'HTTP-Redirect',
+        allowIdpInitiated: false, assertionLifetimeMs: 300_000,
+      });
+      // Signed out of Syntra some other way than SAML logout.
+      await tx.session.update({ where: { id: sessionId }, data: { revokedAt: new Date() } });
+    });
+    const report = await runLifecycleRetention(ctx.tenantId);
+    expect(report.samlSsoSessionsRemoved).toBe(1);
+
+    const logoutXml = `<samlp:LogoutRequest xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_lr1" Version="2.0" IssueInstant="${new Date().toISOString()}"><saml:Issuer>${SP}</saml:Issuer><saml:NameID>j@acme.test</saml:NameID><samlp:SessionIndex>${sessionIndex}</samlp:SessionIndex></samlp:LogoutRequest>`;
+    const res = await get(
+      `/saml/slo?SAMLRequest=${encodeURIComponent(deflateRawSync(Buffer.from(logoutXml)).toString('base64'))}`,
+    );
+
+    expect(res.statusCode).toBe(302);
+    const location = new URL(res.headers.location as string);
+    expect(location.origin + location.pathname).toBe('https://sp.example.test/slo');
+    const message = inflateRawSync(
+      Buffer.from(location.searchParams.get('SAMLResponse')!, 'base64'),
+    ).toString('utf8');
+    expect(message).toContain('InResponseTo="_lr1"');
+    expect(message).toContain('urn:oasis:names:tc:SAML:2.0:status:Success');
+    expect(res.cookies.find((c) => c.name === 'syntra_session')?.value).toBe('');
   });
 
   it('does not end a session when the session index does not match', async () => {

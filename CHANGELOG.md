@@ -9,6 +9,7 @@ message, shown on the GitHub release and in Administration → Updates.
 ## [Unreleased]
 
 ### Fixed
+- SAML single logout answers the service provider with `Success` when the session index matches no open SSO session, as after the session ended without a SAML logout. It was `Requester`. The browser's session cookie is cleared when it names a session that is already revoked, expired or deleted.
 - `/health/ready` reported a migration as failed for ever after it was recovered with `prisma migrate resolve --rolled-back` and deployed again. Only the latest attempt of each migration now counts.
 
 ### Changed
