@@ -79,7 +79,7 @@ describe('registry', () => {
   });
 
   it('scrubs a thrown write message and classifies it transient', async () => {
-    const throwing = {
+    const throwing: typeof httpTargetConnector = {
       ...httpTargetConnector,
       write: async () => {
         throw new Error('https://api.example.com/users?api_key=hunter2hunter2 did not answer in time');

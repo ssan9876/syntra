@@ -37,7 +37,6 @@ const wrapped = new WeakMap<object, object>();
  *
  * Every other member is the connector's own, unchanged.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function safeWrite<T extends TargetConnector<any>>(connector: T): T {
   const cached = wrapped.get(connector);
   if (cached) return cached as T;
