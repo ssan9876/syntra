@@ -16,6 +16,7 @@
 
 - [ ] `docs/` updated, or no behaviour, configuration or label changed
 - [ ] `pnpm openapi:generate` run, or no API route changed
+- [ ] `CHANGELOG.md` has an `[Unreleased]` entry, or nothing a user or operator sees changed
 
 ## Migrations
 
