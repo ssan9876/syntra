@@ -37,6 +37,7 @@ import type {
   WriteResult,
 } from '../types.js';
 import { classifyWritebackError } from '../ldap/writeback.js';
+import { ldapFault, type LdapFault } from '../ldap/errors.js';
 import {
   adTargetConfigSchema,
   type AdTargetConfig,
@@ -117,46 +118,32 @@ async function connect(config: Resolved): Promise<Client> {
   return client;
 }
 
+const AD_FAILURE: Record<LdapFault, WriteFailure> = {
+  exists: 'conflict',
+  no_such_object: 'not_found',
+  no_such_attribute: 'not_found',
+  invalid_credentials: 'unauthorized',
+  access: 'unauthorized',
+  // A schema violation, a refused password complexity, a constraint violation.
+  // None of them become true on the fourth attempt.
+  constraint: 'rejected',
+  unwilling: 'rejected',
+  other_ldap: 'rejected',
+  unknown: 'rejected',
+  busy: 'transient',
+  network: 'transient',
+  admin_limit: 'throttled',
+};
+
 /**
- * Turns an ldapts error into the closed failure set.
+ * Turns an ldapts error into the closed failure set, through `ldapFault`.
  *
  * This classification is the whole reason `failure` is decided by the
  * connector rather than pattern-matched by the run: only here is it known that
  * `busy` is worth another attempt and `entryAlreadyExists` never is.
  */
 export function classifyLdapError(cause: unknown): WriteFailure {
-  const name = cause instanceof Error ? cause.name : '';
-  const message = cause instanceof Error ? cause.message : String(cause);
-  const text = `${name} ${message}`.toLowerCase();
-
-  // ldapts puts the discriminating signal in `cause.name` -- the class name --
-  // and not in the server's diagnostic message, which is why `name` is folded
-  // into `text` above. Matching on the message alone misses every one of
-  // these.
-  if (
-    text.includes('alreadyexists') ||
-    text.includes('attributeorvalueexists') ||
-    text.includes('already in use')
-  ) {
-    return 'conflict';
-  }
-  if (text.includes('nosuchattribute')) return 'not_found';
-  if (text.includes('invalidcredentials') || text.includes('insufficientaccess'))
-    return 'unauthorized';
-  if (text.includes('strongauthrequired')) return 'unauthorized';
-  if (text.includes('nosuchobject')) return 'not_found';
-  if (text.includes('busy') || text.includes('unavailable') || text.includes('timeout'))
-    return 'transient';
-  if (
-    text.includes('econnreset') ||
-    text.includes('econnrefused') ||
-    text.includes('etimedout')
-  )
-    return 'transient';
-  if (text.includes('adminlimitexceeded')) return 'throttled';
-  // A schema violation, a refused password complexity, a constraint violation.
-  // None of them become true on the fourth attempt.
-  return 'rejected';
+  return AD_FAILURE[ldapFault(cause)];
 }
 
 /**

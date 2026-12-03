@@ -10,6 +10,7 @@ import type {
 import { isEnabled, withDisableBit, withoutDisableBit } from '../ad/uac.js';
 import { withProvenanceNote } from '../ad/provenance.js';
 import { anchorSearchValue } from './anchor.js';
+import { ldapFault } from './errors.js';
 import { ldapConfigSchema, type LdapConfig } from './config.js';
 import { isEncrypted, openBound, type ResolvedLdapConfig } from './connection.js';
 
@@ -60,63 +61,29 @@ function encodeUnicodePwd(password: string): Buffer {
  * eventually reads is written here, in English, from that classification.
  */
 export function classifyWritebackError(cause: unknown): WritebackFailure {
-  const name = cause instanceof Error ? cause.name : '';
-  const message = cause instanceof Error ? cause.message : String(cause);
-  const text = `${name} ${message}`.toLowerCase();
-
-  if (text.includes('invalidcredentials')) return 'wrong_password';
-  // 0000052D is AD's "password does not meet policy / history / minimum age".
-  // It arrives as a constraint violation, which is otherwise a schema problem,
-  // so the code is what tells the two apart.
-  if (text.includes('0000052d') || text.includes('constraintviolation')) {
-    return 'policy';
+  switch (ldapFault(cause)) {
+    case 'invalid_credentials':
+      return 'wrong_password';
+    // 0000052D is AD's "password does not meet policy / history / minimum
+    // age". It arrives as a constraint violation, which `ldapFault` reads
+    // from the code or the message.
+    case 'constraint':
+    case 'unwilling':
+      return 'policy';
+    case 'access':
+      return 'unauthorized';
+    case 'no_such_object':
+      return 'not_found';
+    default:
+      // THE DEFAULT IS `transient`, NOT `policy`. `policy` is a positive
+      // claim: the directory examined this password and rejected it on its
+      // merits, and nothing unmatched is evidence of that. DNS and TLS
+      // failures used to fall through to `policy`, so a user iterating on
+      // ever-stronger passwords against an outage was told each one had been
+      // refused. `password-change.ts` maps this to `directory_unavailable`,
+      // whose message invites a retry.
+      return 'transient';
   }
-  if (text.includes('unwillingtoperform')) return 'policy';
-  if (text.includes('insufficientaccess') || text.includes('strongauthrequired')) {
-    return 'unauthorized';
-  }
-  if (text.includes('nosuchobject')) return 'not_found';
-
-  // NAMED, because they used to fall through. DNS resolution and TLS
-  // verification fail before the directory has read anything, and the list
-  // below is what those failures actually look like on Node.
-  if (
-    text.includes('busy') ||
-    text.includes('unavailable') ||
-    text.includes('timeout') ||
-    text.includes('econnreset') ||
-    text.includes('econnrefused') ||
-    text.includes('econnaborted') ||
-    text.includes('etimedout') ||
-    text.includes('enotfound') ||
-    text.includes('eai_again') ||
-    text.includes('ehostunreach') ||
-    text.includes('enetunreach') ||
-    text.includes('epipe') ||
-    text.includes('socket hang up') ||
-    text.includes('certificate') ||
-    text.includes('self-signed') ||
-    text.includes('self signed') ||
-    text.includes('cert_') ||
-    text.includes('depth_zero')
-  ) {
-    return 'transient';
-  }
-
-  // THE DEFAULT IS `transient`, NOT `policy`, and that is the fix.
-  //
-  // `policy` is a positive claim: the directory examined this password and
-  // rejected it on its merits. Nothing unmatched here is evidence of that --
-  // DNS and TLS failures matched nothing on the old list, so a user iterating
-  // on ever-stronger passwords against an outage was told each one had been
-  // refused, and the audit trail recorded `directory_policy` for a directory
-  // that was never reached.
-  //
-  // `password-change.ts` maps this to `directory_unavailable`, whose message
-  // invites a retry -- which is the right advice for a fault nobody has
-  // classified. Being wrong in that direction costs a retry; being wrong in
-  // the other costs somebody their afternoon and buries the real cause.
-  return 'transient';
 }
 
 const MESSAGE: Record<WritebackFailure, string> = {
