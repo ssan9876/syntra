@@ -202,6 +202,12 @@ jobs:
       - name: Build the console
         run: pnpm --filter @syntra/web build
 
+      # Packs the connector SDK as published (prepack builds dist/), installs
+      # the tarball with npm into an empty project and imports every entry
+      # point and the certify CLI. Needs the registry for zod.
+      - name: Smoke-test the connector SDK tarball
+        run: pnpm --filter @syntra/connector-sdk smoke:pack
+
   # ---------------------------------------------------------------------------
   # The unit and integration suite: 338 files, ~5,800 tests, against a real
   # PostgreSQL, a real OpenLDAP and a real Samba domain controller.
