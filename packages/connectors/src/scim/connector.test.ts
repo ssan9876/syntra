@@ -1,4 +1,5 @@
-import { describe, expect, it, afterEach } from 'vitest';
+import { describe, expect, it, afterEach, vi } from 'vitest';
+import { readRetry } from '../net/retry.js';
 import { startFakeScimServer, type FakeScimServer } from '../testing/fake-scim-server.js';
 import { scimTargetConnector } from './connector.js';
 import { scimPaginate } from './client.js';
@@ -303,6 +304,44 @@ describe('SCIM failures', () => {
     expect(result.message).toContain('HTTP 400');
     expect(result.message).not.toContain('Initial-Secret-42');
     expect(result.message).not.toContain('bearer-token-1');
+  });
+});
+
+describe('SCIM read retry', () => {
+  it('asks again for a page the server answered 503 or 429', async () => {
+    const waits: number[] = [];
+    const sleep = vi.spyOn(readRetry, 'sleep').mockImplementation(async (ms) => {
+      waits.push(ms);
+    });
+    const { createServer } = await import('node:http');
+    const answers = [503, 429, 200];
+    const http = createServer((_req, res) => {
+      const status = answers.shift() ?? 200;
+      res.writeHead(status, { 'content-type': 'application/scim+json', ...(status === 429 ? { 'retry-after': '2' } : {}) });
+      res.end(
+        JSON.stringify(
+          status === 200 ? { totalResults: 1, Resources: [{ id: 'u-1', userName: 'jdoe' }] } : { detail: 'busy' },
+        ),
+      );
+    });
+    await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve));
+    const port = (http.address() as { port: number }).port;
+    try {
+      const records = [];
+      for await (const r of scimTargetConnector.read({
+        baseUrl: `http://127.0.0.1:${port}`,
+        bearerToken: 't',
+        allowPrivateAddresses: true,
+      })) {
+        records.push(r);
+      }
+      expect(records.map((r) => r.anchor)).toEqual(['u-1']);
+      expect(waits).toHaveLength(2);
+      expect(waits[1]).toBe(2000);
+    } finally {
+      sleep.mockRestore();
+      await new Promise<void>((resolve) => http.close(() => resolve()));
+    }
   });
 });
 

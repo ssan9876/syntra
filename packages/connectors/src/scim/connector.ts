@@ -12,13 +12,14 @@ import { provenanceActionId, withProvenanceMarker } from '../ad/provenance.js';
 import { scim2TargetConfigSchema, type ResolvedScim2TargetConfig, type Scim2TargetConfig } from './config.js';
 import {
   scimFilterString,
+  scimGet,
   scimPaginate,
   scimRequest,
   ScimMalformedBodyError,
   ScimStatusError,
   type ScimResponse,
 } from './client.js';
-import { retryAfterMs } from '../http/client.js';
+import { retryAfterMs } from '../net/retry.js';
 import { REDACTED, scrubText } from '../observability/redact.js';
 
 /**
@@ -414,7 +415,7 @@ export const scimTargetConnector: TargetConnector<Config> = {
 
   async readEntitlementMembers(rawConfig, entitlementDn): Promise<string[]> {
     const config = normalise(rawConfig);
-    const result = await scimRequest(config, 'GET', resourcePath(config.groupResourcePath, entitlementDn));
+    const result = await scimGet(config, resourcePath(config.groupResourcePath, entitlementDn));
     if (result.status >= 400) {
       throw new Error(`${config.groupResourcePath} answered HTTP ${result.status} while reading membership`);
     }

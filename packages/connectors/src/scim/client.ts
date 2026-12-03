@@ -1,4 +1,5 @@
 import { guardedFetch } from '../net/guarded-fetch.js';
+import { isTransportError, retryingGet } from '../net/retry.js';
 import type { ResolvedScim2TargetConfig } from './config.js';
 
 export interface ScimResponse {
@@ -65,6 +66,21 @@ export async function scimRequest(
   } catch {
     throw new ScimMalformedBodyError(status);
   }
+}
+
+/**
+ * A GET, asked again on a 429, a 5xx, a non-JSON 5xx page from a proxy, a
+ * timeout or a reset.
+ */
+export function scimGet(
+  config: ResolvedScim2TargetConfig & { bearerToken: string },
+  path: string,
+): Promise<ScimResponse> {
+  return retryingGet(() => scimRequest(config, 'GET', path), {
+    retryableError: (cause) =>
+      isTransportError(cause) ||
+      (cause instanceof ScimMalformedBodyError && (cause.status === 429 || cause.status >= 500)),
+  });
 }
 
 /** A list or read that the server answered with an error status. */
@@ -143,11 +159,7 @@ export async function* scimPaginate(
     if (page >= MAX_PAGES) {
       throw new ScimListResponseError(`${pathOnly(path)} was still paging after ${MAX_PAGES} pages while ${what}`);
     }
-    const result = await scimRequest(
-      config,
-      'GET',
-      `${path}${separator}startIndex=${startIndex}&count=${config.pageSize}`,
-    );
+    const result = await scimGet(config, `${path}${separator}startIndex=${startIndex}&count=${config.pageSize}`);
     if (result.status >= 400) {
       throw new ScimStatusError(result.status, `${pathOnly(path)} answered HTTP ${result.status} while ${what}`);
     }

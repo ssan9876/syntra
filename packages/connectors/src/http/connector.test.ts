@@ -112,6 +112,7 @@ beforeEach(() => {
   vi.spyOn(readRetry, 'sleep').mockImplementation(async (ms) => {
     waits.push(ms);
   });
+  vi.spyOn(readRetry, 'jitter').mockImplementation((ms) => ms);
 });
 
 describe('shared connector certification', () => {
@@ -431,6 +432,29 @@ describe('read', () => {
     // The failing page was tried four times, waiting 1, 2 and 4 seconds.
     expect(calls).toHaveLength(5);
     expect(waits).toEqual([1000, 2000, 4000]);
+  });
+});
+
+describe('read retry', () => {
+  it('asks again when a page times out or the connection is reset', async () => {
+    let attempt = 0;
+    responder = () => {
+      attempt += 1;
+      if (attempt === 1) throw new Error('https://api.example.com/v1/users did not answer in time');
+      if (attempt === 2) throw Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' });
+      return { status: 200, body: { items: [{ id: 'u1', login: 'ada' }] } };
+    };
+    const records = await collect(httpTargetConnector.read(config()));
+    expect(records.map((r) => r.anchor)).toEqual(['u1']);
+    expect(waits).toEqual([1000, 2000]);
+  });
+
+  it('does not ask again after an error that will not change', async () => {
+    responder = () => {
+      throw new Error('api.example.com resolves to a private network address.');
+    };
+    await expect(collect(httpTargetConnector.read(config()))).rejects.toThrow(/private network/);
+    expect(calls).toHaveLength(1);
   });
 });
 
