@@ -16,23 +16,30 @@ vi.mock('@syntra/connectors', async (importOriginal) => ({
 }));
 
 /**
- * Holds the first `held` cancellation checks until all of them have arrived.
- * Each apply checks once at the start of its first change, after it has read
- * the run's proposed changes, so two applies held here have both read the
- * same rows as `proposed` before either writes.
+ * Holds each apply, once it has read the run's proposed changes, until
+ * `held` applies have read them. The wait is after that read's transaction
+ * has committed and before the first change's begins, so no transaction or
+ * connection is held while waiting, and both applies hold the same rows as
+ * `proposed` before either writes.
  */
 const barrier = vi.hoisted(() => ({ held: 0, arrived: 0, release: () => {}, gate: Promise.resolve() }));
-vi.mock('../jobs/cancellation.js', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../jobs/cancellation.js')>();
+vi.mock('@syntra/db', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@syntra/db')>();
+  /** The result of `applyImportRun`'s read: change rows, all `proposed`. */
+  const isProposedChanges = (value: unknown) =>
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every((row) => typeof row === 'object' && row !== null && 'changeType' in row && 'recordType' in row && row.status === 'proposed');
   return {
     ...real,
-    cancellationRequested: async (...args: Parameters<typeof real.cancellationRequested>) => {
-      if (barrier.arrived < barrier.held) {
+    withTenant: async (...args: Parameters<typeof real.withTenant>) => {
+      const result = await real.withTenant(...args);
+      if (barrier.arrived < barrier.held && isProposedChanges(result)) {
         barrier.arrived += 1;
         if (barrier.arrived === barrier.held) barrier.release();
         await barrier.gate;
       }
-      return real.cancellationRequested(...args);
+      return result;
     },
   };
 });
@@ -44,8 +51,8 @@ const holdApplies = (count: number) => {
 
 /**
  * Two applies of one run that both read its changes as `proposed`. The second
- * starts once the first holds the run `applying` and waits at its first
- * change, so it takes the resume path rather than losing the transition.
+ * starts once the first holds the run `applying` and has read its changes, so
+ * it takes the resume path rather than losing the transition.
  */
 async function raceApplies(runId: string) {
   holdApplies(2);
