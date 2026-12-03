@@ -537,7 +537,7 @@ Not personal data: `tenantId`.
 
 - **Purpose.** Carry one sign-in, federation or single-logout exchange from start to finish.
 - **Source.** The product, during a protocol exchange.
-- **Retention.** Minutes to hours: each row expires or is consumed; removed with the tenant.
+- **Retention.** Minutes to hours: each row expires or is consumed. The lifecycle retention job removes expired and consumed WebAuthn challenges; step-up attempts, federation requests (with their PKCE verifier secrets), parked SAML AuthnRequests and OIDC authorization decisions once consumed or a day past expiry; SAML SSO sessions once ended or once their Syntra session is revoked, expired or deleted; and back-channel logout deliveries once delivered or given up and older than `notificationRetentionDays`. The job also removes OIDC artifacts once expired; the provider deletes them earlier when it destroys or revokes them. The rate limiter removes its own expired buckets. Everything is removed with the tenant.
 - **Legal basis.** PLACEHOLDER -- to be confirmed by the controller. Typically legitimate interests in securing systems (6(1)(f)).
 - **Access.** No administrative screen reads these.
 
@@ -1460,7 +1460,7 @@ Not personal data: `tenantId`.
 
 - **Purpose.** Deliver email and webhook notifications about access and lifecycle events.
 - **Source.** The product.
-- **Retention.** Removed by the lifecycle retention job once sent (`notificationRetentionDays`); removed with the tenant.
+- **Retention.** Email and webhook deliveries are removed by the lifecycle retention job once sent or given up and older than `notificationRetentionDays`; removed with the tenant.
 - **Legal basis.** PLACEHOLDER -- to be confirmed by the controller. Typically legitimate interests (6(1)(f)).
 - **Access.** No administrative screen reads message bodies.
 

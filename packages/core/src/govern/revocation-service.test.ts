@@ -998,6 +998,67 @@ describe('reflectRevocationOutcomes — the vocabulary rule', () => {
     expect(item.status).toBe('revocation_confirmed');
   });
 
+  it('reflects across batch boundaries exactly as one dispatch at a time would', async () => {
+    await dispatchAndConfirm();
+    const { batchId, held } = await withTenant(tenantId, async (tx) => ({
+      batchId: (await tx.revocationBatch.findFirstOrThrow()).id,
+      held: await tx.holding.findFirstOrThrow({ where: { snapshotId, state: 'held' } }),
+    }));
+    const stillHeld = {
+      subjectKey: held.subjectKey,
+      systemId: held.systemId,
+      resourceKind: held.resourceKind,
+      resourceId: held.resourceId,
+    };
+    const gone = (i: number) => ({ ...stillHeld, resourceId: `gone-${i}` });
+
+    // Five dispatched by order: 0, 2 and 4 reported applied by Provision (4
+    // twice), 1 and 3 not. Two already confirmed: one gone, one still held.
+    const orderIds = Array.from({ length: 5 }, () => crypto.randomUUID());
+    await withTenant(tenantId, async (tx) => {
+      const rows = orderIds.map((revocationOrderId, i) => ({
+        tenantId,
+        batchId,
+        route: 'order',
+        status: 'dispatched',
+        revocationOrderId,
+        dispatchedAt: NOW,
+        holdingDescriptor: i === 2 ? stillHeld : gone(i),
+        sequence: 100 + i,
+      }));
+      await tx.revocationDispatch.createMany({
+        data: [
+          ...rows,
+          { tenantId, batchId, route: 'order', status: 'confirmed', confirmedAt: NOW, holdingDescriptor: gone(9), sequence: 110 },
+          { tenantId, batchId, route: 'order', status: 'confirmed', confirmedAt: NOW, holdingDescriptor: stillHeld, sequence: 111 },
+        ],
+      });
+      const run = await tx.provisionRun.create({ data: { tenantId, targetSystemId, status: 'succeeded' } });
+      for (const i of [0, 2, 4, 4]) {
+        await tx.provisionAction.create({
+          data: { tenantId, runId: run.id, actionType: 'revoke_entitlement', status: 'applied', revocationOrderId: orderIds[i]! },
+        });
+      }
+    });
+
+    const result = await reflectRevocationOutcomes(tenantId, snapshotId, { now: NOW, batchSize: 2 });
+    // Confirmed: orders 0, 2, 4. Then of the five confirmed rows, 0, 4 and the
+    // pre-confirmed gone one are applied; 2 and the pre-confirmed held one are not.
+    expect(result).toMatchObject({ confirmed: 3, applied: 3, notApplied: 2 });
+
+    const byOrder = await withTenant(tenantId, (tx) =>
+      tx.revocationDispatch.findMany({
+        where: { revocationOrderId: { in: orderIds } },
+        select: { revocationOrderId: true, status: true, confirmedAt: true },
+      }),
+    );
+    const status = (i: number) => byOrder.find((d) => d.revocationOrderId === orderIds[i])!.status;
+    expect([0, 1, 2, 3, 4].map(status)).toEqual(['applied', 'dispatched', 'confirmed', 'dispatched', 'applied']);
+    expect(
+      await withTenant(tenantId, (tx) => tx.governFinding.count({ where: { kind: 'dispatch_not_applied' } })),
+    ).toBe(2);
+  });
+
   it('raises the SLA finding for a dispatch older than dispatchSlaHours', async () => {
     await dispatchAndConfirm();
     const result = await reflectRevocationOutcomes(tenantId, snapshotId, {

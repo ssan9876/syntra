@@ -48,32 +48,51 @@ export function migrationNamesOnDisk(): string[] {
     .sort();
 }
 
-interface MigrationRow {
+export interface MigrationRow {
   migration_name: string;
+  started_at: Date;
   finished_at: Date | null;
   rolled_back_at: Date | null;
 }
 
 export async function migrationState(): Promise<MigrationState> {
-  const onDisk = migrationNamesOnDisk();
-
   // Raw, because `_prisma_migrations` is Prisma's own bookkeeping table and is
   // deliberately absent from the generated client.
   // eslint-disable-next-line no-restricted-syntax -- a fixed statement, no interpolation
   const rows = await prisma.$queryRawUnsafe<MigrationRow[]>(
-    'SELECT migration_name, finished_at, rolled_back_at FROM "_prisma_migrations"',
+    'SELECT migration_name, started_at, finished_at, rolled_back_at FROM "_prisma_migrations"',
   );
+  return classifyMigrations(rows, migrationNamesOnDisk());
+}
+
+/**
+ * Classifies `_prisma_migrations` rows against the directories on disk.
+ *
+ * Only the latest attempt per migration counts. Recovering from a failed
+ * migration (`prisma migrate resolve --rolled-back`, then `migrate deploy`)
+ * leaves the rolled-back row in place and adds a new, finished row with the
+ * same name; that migration is applied, not failed.
+ */
+export function classifyMigrations(allRows: readonly MigrationRow[], onDisk: readonly string[]): MigrationState {
+  const succeeded = (row: MigrationRow) => row.finished_at !== null && row.rolled_back_at === null;
+  const latest = new Map<string, MigrationRow>();
+  for (const row of allRows) {
+    const seen = latest.get(row.migration_name);
+    const later =
+      seen === undefined ||
+      row.started_at.getTime() > seen.started_at.getTime() ||
+      // Same start: the attempt that succeeded wins, so the order rows arrive in does not matter.
+      (row.started_at.getTime() === seen.started_at.getTime() && succeeded(row));
+    if (later) latest.set(row.migration_name, row);
+  }
+  const rows = [...latest.values()];
 
   const failed = rows
-    .filter((row) => row.rolled_back_at !== null || row.finished_at === null)
+    .filter((row) => !succeeded(row))
     .map((row) => row.migration_name)
     .sort();
 
-  const applied = new Set(
-    rows
-      .filter((row) => row.finished_at !== null && row.rolled_back_at === null)
-      .map((row) => row.migration_name),
-  );
+  const applied = new Set(rows.filter(succeeded).map((row) => row.migration_name));
 
   const pending = onDisk.filter((name) => !applied.has(name));
   const unknown = [...applied].filter((name) => !onDisk.includes(name)).sort();

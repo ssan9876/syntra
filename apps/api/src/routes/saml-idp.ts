@@ -14,6 +14,7 @@ import {
   findSamlConfigByEntityId,
   findSamlConfigForApplication,
   isApplicationAssigned,
+  isSessionTokenLive,
   listClaimMappings,
   loadActiveKey,
   type MasterKeyProvider,
@@ -1161,7 +1162,16 @@ export async function registerSamlIdpRoutes(
     // a `SessionIndex` nobody has ever issued — the same "a NameID is not a
     // secret" denial of service the lookup above exists to prevent, reached
     // one step later through the cookie instead of the row.
-    if (ended !== null) {
+    //
+    // With no match, the cookie is still cleared when the session it names is
+    // already dead (revoked, expired or deleted). Retention removes the SSO
+    // rows of dead sessions, so this is the logout of a session that ended
+    // without a SAML logout; clearing a dead cookie signs nobody out.
+    const token = request.cookies[SESSION_COOKIE];
+    if (
+      ended !== null ||
+      (token !== undefined && !(await request.db((tx) => isSessionTokenLive(tx, token))))
+    ) {
       reply.clearCookie(SESSION_COOKIE, { path: '/' });
     }
 
@@ -1176,7 +1186,10 @@ export async function registerSamlIdpRoutes(
       idpEntityId: identity.entityId,
       destination,
       inResponseTo: trusted.id,
-      success: ended !== null,
+      // Success either way: after this request there is no live SSO session
+      // for this index, which is what the service provider asked for. An
+      // index already ended, or whose row retention removed, is not an error.
+      success: true,
       now: new Date(),
     });
 

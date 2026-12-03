@@ -398,6 +398,25 @@ describe('group administration', () => {
     const after = await get(`/api/admin/groups/${groupId}/members`, cookie);
     expect(after.json().users).toEqual([]);
   });
+
+  it('pages the members by display name, with the total', async () => {
+    await seedAdmin(permissions);
+    const cookie = await authCookie('admin');
+    const groupId = (await post('/api/admin/groups', cookie, { name: 'Porters' })).json().id;
+    await withTenant(ctx.tenantId, async (tx) => {
+      for (const name of ['Cy', 'Al', 'Bo']) {
+        const user = await createUser(tx, { login: name.toLowerCase(), email: `${name}@acme.test`, displayName: name });
+        await tx.groupMembership.create({ data: { tenantId: ctx.tenantId, groupId, userId: user.id } });
+      }
+    });
+
+    const first = (await get(`/api/admin/groups/${groupId}/members?pageSize=2`, cookie)).json();
+    expect(first).toMatchObject({ total: 3, page: 1, pageSize: 2 });
+    expect(first.users.map((u: { displayName: string }) => u.displayName)).toEqual(['Al', 'Bo']);
+    const second = (await get(`/api/admin/groups/${groupId}/members?page=2&pageSize=2`, cookie)).json();
+    expect(second.users.map((u: { displayName: string }) => u.displayName)).toEqual(['Cy']);
+    expect((await get(`/api/admin/groups/${groupId}/members?pageSize=201`, cookie)).statusCode).toBe(400);
+  });
 });
 
 describe('org unit administration', () => {

@@ -41,6 +41,8 @@ import type { FindingKind } from './types.js';
 // one-directional is Ruling G-6's whole point; `boundaries.test.ts` asserts it.
 
 export const SNAPSHOT_WRITE_BATCH = 500;
+/** Holdings (with their attributions) per read transaction of the previous snapshot. */
+export const SNAPSHOT_READ_BATCH = 2_000;
 export const EVENT_WRITE_BATCH = 500;
 
 /**
@@ -131,6 +133,8 @@ export interface BuildOptions {
   actorUserId?: string | null;
   kind?: 'scheduled' | 'manual' | 'campaign';
   batchSize?: number;
+  /** Rows per transaction when reading the previous snapshot. */
+  readBatchSize?: number;
   /** The seam the tests fill. Production always uses `collectTenant`. */
   collect?: (tenantId: string, options: { asOf: Date }) => Promise<CollectedTenant>;
 }
@@ -162,6 +166,77 @@ interface PreparedHolding {
   attributions: AttributionDraft[];
 }
 
+/**
+ * The previous complete snapshot's holdings and coverage gaps, keyset-paged by
+ * id in short transactions.
+ *
+ * One transaction over the whole snapshot grew with the directory and hit
+ * `withTenant`'s 5000 ms ceiling (see `WRITE_BATCH` in provision/run-service.ts
+ * for how often that has happened here). Consistency across pages holds
+ * without one transaction: a complete snapshot's rows are written once by its
+ * build and never updated. The one thing that can change them is snapshot
+ * retention deleting the snapshot, which is checked for after the last page.
+ */
+async function readPreviousSnapshot(tenantId: string, currentSnapshotId: string, pageSize: number) {
+  const row = await withTenant(tenantId, (tx) =>
+    tx.accessSnapshot.findFirst({
+      where: { status: 'complete', id: { not: currentSnapshotId } },
+      orderBy: { asOf: 'desc' },
+      select: { id: true, asOf: true },
+    }),
+  );
+  if (row === null) return null;
+
+  const holdings = await readAllPages((cursor) =>
+    withTenant(tenantId, (tx) =>
+      tx.holding.findMany({
+        where: { snapshotId: row.id, ...(cursor === null ? {} : { id: { gt: cursor } }) },
+        select: {
+          id: true,
+          subjectKey: true, personId: true, accountRef: true, systemId: true,
+          resourceKind: true, resourceId: true, resourceName: true, state: true,
+          firstSeenAt: true,
+          attributions: { select: { kind: true, refId: true } },
+        },
+        orderBy: { id: 'asc' },
+        take: pageSize,
+      }),
+    ),
+  pageSize);
+  const gaps = await readAllPages((cursor) =>
+    withTenant(tenantId, (tx) =>
+      tx.coverageGap.findMany({
+        where: { snapshotId: row.id, ...(cursor === null ? {} : { id: { gt: cursor } }) },
+        select: { id: true, systemId: true, resourceId: true, personId: true },
+        orderBy: { id: 'asc' },
+        take: pageSize,
+      }),
+    ),
+  pageSize);
+
+  const stillThere = await withTenant(tenantId, (tx) =>
+    tx.accessSnapshot.count({ where: { id: row.id } }),
+  );
+  if (stillThere === 0) {
+    throw new Error(`Snapshot ${row.id} was removed while it was being read as the previous snapshot.`);
+  }
+  return { id: row.id, asOf: row.asOf, holdings, gaps };
+}
+
+async function readAllPages<T extends { id: string }>(
+  readPage: (cursor: string | null) => Promise<T[]>,
+  pageSize: number,
+): Promise<T[]> {
+  const all: T[] = [];
+  let cursor: string | null = null;
+  for (;;) {
+    const page = await readPage(cursor);
+    all.push(...page);
+    if (page.length < pageSize) return all;
+    cursor = page[page.length - 1]!.id;
+  }
+}
+
 function chunk<T>(items: readonly T[], size: number): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
@@ -189,28 +264,7 @@ export async function buildSnapshot(
     const sourceGaps = gapsForSources(sources);
 
     // ---- previous snapshot, for firstSeenAt and the diff -------------------
-    const previous = await withTenant(tenantId, async (tx) => {
-      const row = await tx.accessSnapshot.findFirst({
-        where: { status: 'complete', id: { not: snapshotId } },
-        orderBy: { asOf: 'desc' },
-        select: { id: true, asOf: true },
-      });
-      if (row === null) return null;
-      const holdings = await tx.holding.findMany({
-        where: { snapshotId: row.id },
-        select: {
-          subjectKey: true, personId: true, accountRef: true, systemId: true,
-          resourceKind: true, resourceId: true, resourceName: true, state: true,
-          firstSeenAt: true,
-          attributions: { select: { kind: true, refId: true } },
-        },
-      });
-      const gaps = await tx.coverageGap.findMany({
-        where: { snapshotId: row.id },
-        select: { systemId: true, resourceId: true, personId: true },
-      });
-      return { id: row.id, asOf: row.asOf, holdings, gaps };
-    });
+    const previous = await readPreviousSnapshot(tenantId, snapshotId, options.readBatchSize ?? SNAPSHOT_READ_BATCH);
 
     // ---- classification of privilege ---------------------------------------
     const classifications = await withTenant(tenantId, (tx) =>

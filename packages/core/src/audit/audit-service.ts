@@ -251,6 +251,11 @@ export type ChainResult =
  * where the chain does not hold — either the link to the previous event is
  * wrong (an event was removed) or the row's own contents no longer hash to
  * its stored digest (an event was altered).
+ *
+ * Reads the tenant's whole log into memory in one query, so it is for tests
+ * only. Production verification is paged: `verifyIncremental` and
+ * `verifyFull` for the nightly and on-demand runs, `auditChainVerdict` for the
+ * audit page.
  */
 export async function verifyChain(tx: TenantClient): Promise<ChainResult> {
   const tenantId = await currentTenant(tx);

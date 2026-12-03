@@ -824,6 +824,9 @@ has the details. In short:
   key-rotation job, therefore reaches every replica on its next request. No
   restart is needed, and it works behind PgBouncer transaction pooling
   because it does not use `LISTEN/NOTIFY`.
+- Each process caches which tenant a hostname resolves to for 5 seconds.
+  After a hostname is removed, a tenant is suspended or deleted, other
+  replicas keep routing that hostname to the tenant for up to 5 seconds.
 - Rate-limit counters are shared in Postgres (`RATE_LIMIT_STORE=postgres`,
   the default). `AUTH_RATE_LIMIT_MAX` and `AUTH_RATE_LIMIT_TENANT_MAX` are
   deployment-wide limits whatever the replica count.
@@ -2411,11 +2414,13 @@ The query plans at 100,000 events are asserted by
 `packages/core/src/audit/audit-search.test.ts` on every run; see
 [the scale validation runbook](#runbook-scale-validation) for the recorded figures.
 
-A known limit: every page still carries a full chain verification
-(`verifyChain`), which reads the tenant's whole log. The search itself is
-bounded; that check is not, and on a log of millions of events it is what a
-page's latency is made of. Moving the page onto the checkpointed, incremental
-verification Govern already runs nightly is the follow-up.
+Every page carries `chainValid`, and computing it is bounded too. It combines
+the latest stored verification (the nightly incremental run, **Verify now** on
+the Govern integrity screen, or `POST /api/admin/govern/integrity/verify-full`) with a
+re-hash of up to 1,000 events after the last checkpoint. A change to recent
+events shows on the next page load; a change below the last checkpoint shows
+after the next verification run. A broken stored result stays `false` until a
+later run passes.
 
 ## Streaming the audit log to a SIEM
 

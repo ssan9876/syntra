@@ -1,15 +1,21 @@
-import { sourceIdQuery } from './list-query.js';
+import { pagingQuery, sourceIdQuery } from './list-query.js';
 import { applyRunRequest, cancelRunRequest, idParam } from '@syntra/contracts';
 import { describeAdminRoutes } from '../../openapi/describe.js';
 
 /** The OpenAPI description of the routes in `sync-runs.ts`. See openapi/describe.ts. */
 export const syncRunsOpenApi = describeAdminRoutes('Directory sync runs', {
   'GET /sync-runs': { summary: 'List directory sync runs, optionally for one source', query: sourceIdQuery },
-  'GET /sync-runs/:id': { summary: 'Read a sync run and its proposed changes', params: idParam },
+  'GET /sync-runs/:id': {
+    summary: 'Read a sync run and a page of its changes',
+    description:
+      'Changes are paged with `page` and `pageSize` (default 50, at most 200), ordered by change type. `changeTotal` counts every change of the run and `proposedTotal` those still proposed.',
+    params: idParam,
+    query: pagingQuery,
+  },
   'POST /sync-runs/:id/apply': {
     summary: 'Apply the proposed changes of a sync run',
     description:
-      'Applies every proposed change, or only those named in `only`. A run whose change volume tripped the safety threshold answers 409 `run-blocked` until it is applied again with `confirm: true`.',
+      'Applies every proposed change, only those named in `only`, or all but those named in `except`. A run whose change volume tripped the safety threshold answers 409 `run-blocked` until it is applied again with `confirm: true`.',
     body: applyRunRequest,
     params: idParam,
   },

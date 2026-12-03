@@ -56,6 +56,18 @@ const renderPage = () =>
 beforeEach(() => vi.restoreAllMocks());
 
 describe('MyApprovalsPage', () => {
+  it('pages a queue longer than one page', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+      Promise.resolve(json({ approvals, total: 75, page: 1, pageSize: 50 })),
+    );
+    renderPage();
+
+    await userEvent.click(await screen.findByRole('button', { name: /next/i }));
+    expect(
+      fetchSpy.mock.calls.some((c) => String(c[0]).endsWith('/api/portal/automate/approvals?page=2')),
+    ).toBe(true);
+  });
+
   it('shows the justification, because an approver deciding without one decides badly', async () => {
     mockFetch();
     renderPage();

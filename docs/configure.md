@@ -2499,13 +2499,12 @@ recorded as `saml.signature_refused` (in the **Sign-in security** webhook
 group), so a service provider that has stopped signing correctly shows up in
 the audit log as well as the API logs.
 
-**Signed metadata, SAML back-channel (SOAP) logout, a consent screen and a
-scheduled sweep of expired artifacts are all out.** The identity-provider metadata document is
+**Signed metadata, SAML back-channel (SOAP) logout and a consent screen are
+all out.** The identity-provider metadata document is
 unsigned — it is served over TLS from the tenant's own host, which
 `assertProtocolHost` enforces. Assignment is the consent decision, so there is
-no per-launch consent screen. `sweepExpiredArtifacts` exists and expiry is
-enforced on read, but nothing runs it on a schedule; the table grows until
-somebody does.
+no per-launch consent screen. Expired OIDC artifacts are refused on read and
+deleted by the nightly lifecycle retention job (`oidcArtifactsRemoved`).
 
 ## New accounts' sign-in details
 

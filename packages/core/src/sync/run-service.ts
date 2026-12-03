@@ -767,7 +767,7 @@ async function currentMemberships(
 export async function applyRun(
   tenantId: string,
   runId: string,
-  opts: { only?: string[]; confirm?: boolean } = {},
+  opts: { only?: string[]; except?: string[]; confirm?: boolean } = {},
 ) {
   const run = await withTenant(tenantId, (tx) =>
     tx.syncRun.findUnique({ where: { id: runId } }),
@@ -824,7 +824,14 @@ export async function applyRun(
       where: {
         runId,
         status: 'proposed',
-        ...(opts.only ? { id: { in: opts.only } } : {}),
+        ...(opts.only || opts.except
+          ? {
+              id: {
+                ...(opts.only ? { in: opts.only } : {}),
+                ...(opts.except ? { notIn: opts.except } : {}),
+              },
+            }
+          : {}),
       },
       orderBy: { id: 'asc' },
     }),

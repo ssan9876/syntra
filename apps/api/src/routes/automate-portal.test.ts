@@ -5,6 +5,7 @@ import {
   assignRole,
   createProduct,
   createRole,
+  createGroup,
   createTask,
   createUser,
   hashPassword,
@@ -277,6 +278,23 @@ describe('requests', () => {
     const id = created.json().requestId;
     const response = await call('GET', `/api/portal/automate/requests/${id}`, boCookie);
     expect(response.statusCode).toBe(404);
+  });
+
+  it('pages my requests', async () => {
+    await call('POST', '/api/portal/automate/requests', annaCookie, {
+      productId,
+      subjectPersonId: annaPersonId,
+      justification: null,
+      formValues: {},
+    });
+    const first = await call('GET', '/api/portal/automate/requests?pageSize=1', annaCookie);
+    expect(first.json()).toMatchObject({ total: 1, page: 1, pageSize: 1 });
+    expect(first.json().requests).toHaveLength(1);
+    const past = await call('GET', '/api/portal/automate/requests?page=2&pageSize=1', annaCookie);
+    expect(past.json().requests).toEqual([]);
+    expect((await call('GET', '/api/portal/automate/requests?pageSize=201', annaCookie)).statusCode).toBe(400);
+    expect((await call('GET', '/api/portal/automate/grants?pageSize=1', annaCookie)).json()).toMatchObject({ total: 1 });
+    expect((await call('GET', '/api/portal/automate/approvals', annaCookie)).json()).toMatchObject({ approvals: [], total: 0 });
   });
 
   it('refuses a portal session on an administration route', async () => {
@@ -575,6 +593,20 @@ describe('delegated tasks', () => {
     const res = await call('GET', `/api/portal/tasks/${task.id}/options`, annaCookie);
     const values = res.json().options.user.map((o: { value: string }) => o.value);
     expect(values).not.toContain(boId);
+  });
+
+  it('refuses a lookup value that is not a record of the named kind', async () => {
+    // Only the submitted ids are looked up now, not every row of four tables;
+    // a group id, a missing id and a non-id must still all fail the check.
+    const task = await seedTask();
+    const groupId = await withTenant(ctx.tenantId, async (tx) => (await createGroup(tx, 'Desk')).id);
+    for (const user of [groupId, '99999999-9999-4999-8999-999999999999', 'anna']) {
+      const res = await call('POST', `/api/portal/tasks/${task.id}/run`, annaCookie, {
+        values: { user },
+      });
+      expect(res.statusCode, String(user)).toBe(400);
+      expect(res.json().detail).toContain('Choose one of the offered records');
+    }
   });
 
   it('refuses a body with a field the form does not declare', async () => {
