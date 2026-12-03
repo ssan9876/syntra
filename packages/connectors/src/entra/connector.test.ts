@@ -839,7 +839,7 @@ describe('the outbound guard', () => {
       }),
     );
     expect(result.ok).toBe(false);
-    expect(result.message).toMatch(/own network/);
+    expect(result.message).toMatch(/127\.0\.0\.1 resolves to a private network address\./);
     expect(server.requests).toHaveLength(0);
   });
 });
