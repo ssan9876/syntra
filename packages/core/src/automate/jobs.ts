@@ -1,6 +1,6 @@
 import { prisma, withTenant } from '@syntra/db';
 import { recordEvent } from '../audit/audit-service.js';
-import type { Scheduler } from '../jobs/scheduler.js';
+import { DELIVERY_QUEUE, type Scheduler } from '../jobs/scheduler.js';
 import {
   renderMessage,
   sendMessage,
@@ -786,7 +786,7 @@ export function registerAutomateJobs(
 ): void {
   scheduler.register<AutomateJobPayload>(AUTOMATE_OUTBOX_JOB, async (payload) => {
     await runOutboxJob(transport, payload, { publicUrl: options.publicUrl ?? '' });
-  });
+  }, DELIVERY_QUEUE);
   scheduler.register<AutomateJobPayload>(AUTOMATE_DIGEST_JOB, async (payload) => {
     await runDigestJob(transport, payload, { publicUrl: options.publicUrl ?? '' });
   });

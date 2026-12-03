@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { prisma, withTenant, type TenantClient } from '@syntra/db';
-import type { Scheduler } from '../jobs/scheduler.js';
+import { DELIVERY_QUEUE, type Scheduler } from '../jobs/scheduler.js';
 import { guardedFetch } from '../net/guarded-fetch.js';
 import type { MasterKeyProvider } from '../vault/master-key.js';
 import { getSecret } from '../vault/vault-service.js';
@@ -325,5 +325,5 @@ export function registerAuditStreamJobs(
 ): void {
   scheduler.register<AuditStreamJobPayload>(AUDIT_STREAM_JOB, async (payload) => {
     await runAuditStreamJob(provider, payload, options);
-  });
+  }, DELIVERY_QUEUE);
 }

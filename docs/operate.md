@@ -1042,6 +1042,9 @@ later.
 Background jobs need no arrangement. Every host runs the scheduler:
 
 - pg-boss claims each job with `SKIP LOCKED`, so a job runs on one host.
+- Jobs for the same directory source, HR source or provisioning target run
+  one at a time across all hosts; other per-tenant jobs run one per tenant
+  and queue. See [Job queues](#job-queues).
 - Cron schedules are rows in Postgres keyed on queue and key. Each host
   re-applies them at startup, which updates the rows in place.
 - Each interval, one host claims the cron pass and turns due schedules into
@@ -1122,9 +1125,11 @@ headroom. PostgreSQL's default `max_connections` is 100.
 
 - Requests in flight on it fail. The load balancer sends the rest elsewhere
   once its health check fails. Sessions carry on on the other hosts.
-- A job it was running stays active in pg-boss for 15 minutes, then expires
-  and is retried on another host, up to 3 times. The same happens to a job
-  still running 30 seconds after `SIGTERM`.
+- A directory sync, HR import, provisioning or export job it was running is
+  retried on another host once its pg-boss heartbeat is 5 minutes old. Any
+  other job stays active until its expiry (see [Job queues](#job-queues)),
+  then is retried, up to 3 times. The same happens to a job still running 30
+  seconds after `SIGTERM`.
 - A run it had started stays `running`. Operations → Background work shows
   it as `orphaned` once it has had no live job for 10 minutes, and a
   provisioning apply once its heartbeat is 15 minutes old. The repairs are in
@@ -2126,6 +2131,23 @@ jobs. When the table cannot be read, nothing is reported orphaned. The alert
 rules are `SyntraJobsOrphaned`, `SyntraJobsStuck`, `SyntraJobsPoisoned`,
 `SyntraJobsDelayed`, `SyntraJobsDuplicated` and `SyntraJobHealthBlind`; the
 procedure is the [queue recovery runbook](#runbook-queue-recovery).
+
+### Job queues
+
+Each queue's limits are set when the API starts, and written onto queues that
+already exist.
+
+| Queue | Expiry | Heartbeat | Per process | One at a time per |
+| --- | --- | --- | --- | --- |
+| Directory sync (`sync.run`), HR import (`personSource.run`), provisioning run (`provision.run`) | 6 hours | 5 minutes | 4 | source or target |
+| Target operation (`provision.person`) | 6 hours | 5 minutes | 4 | (tenant concurrency cap) |
+| Export (`exports.generate`) | 2 hours | 5 minutes | 2 | (each export) |
+| Mail outbox, webhooks, back-channel logout, SIEM stream | 15 minutes | none | 4 | tenant |
+| Every other sweep | 15 minutes | none | 1 | tenant |
+
+A job active past its expiry, or whose heartbeat stops, is retried up to 3
+times. "One at a time" holds across hosts: a manual run waits for the
+scheduled run of the same source, target or tenant to finish.
 
 ## Status reporting
 

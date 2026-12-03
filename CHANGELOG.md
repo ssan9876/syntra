@@ -8,6 +8,9 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Fixed
+- Background jobs: a directory sync, HR import or provisioning job running longer than 15 minutes was retried while it was still running, and the provisioning retry recorded a skipped run on the target. These queues now expire after 6 hours, detect a dead worker by heartbeat within 5 minutes, and run one job per source or target at a time across hosts. Different tenants' sync, import, provisioning, export and delivery jobs now run side by side. See Operating Syntra → Job queues.
+
 ## [1.25.0] - 2026-10-10
 
 ### Added

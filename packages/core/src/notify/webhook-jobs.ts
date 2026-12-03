@@ -1,6 +1,6 @@
 import { prisma, withTenant } from '@syntra/db';
 import { recordEvent } from '../audit/audit-service.js';
-import type { Scheduler } from '../jobs/scheduler.js';
+import { DELIVERY_QUEUE, type Scheduler } from '../jobs/scheduler.js';
 import type { MasterKeyProvider } from '../vault/master-key.js';
 import { webhookBody, type WebhookEvent } from './webhook-event.js';
 import { classifyStatus, nextAttemptAt, WEBHOOK_MAX_ATTEMPTS } from './webhook-retry.js';
@@ -332,7 +332,7 @@ export function registerWebhookJobs(
     await runWebhookJob(provider, payload, {
       allowPrivateAddresses: options.allowPrivateAddresses ?? true,
     });
-  });
+  }, DELIVERY_QUEUE);
 }
 
 /**

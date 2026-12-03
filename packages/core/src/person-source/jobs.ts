@@ -1,7 +1,7 @@
 import { withTenant } from '@syntra/db';
 import { currentTenant } from '../tenant-context.js';
 import type { MasterKeyProvider } from '../vault/master-key.js';
-import type { Scheduler } from '../jobs/scheduler.js';
+import { LONG_RUNNING_QUEUE, scopeGroup, type Scheduler } from '../jobs/scheduler.js';
 import { enqueueForRow } from '../jobs/enqueue-for-row.js';
 import { PersonSourceDisabledError } from './source-service.js';
 import { applyImportRun, previewImportRun } from './run-service.js';
@@ -150,7 +150,11 @@ export function registerPersonImportJobs(
   scheduler: Scheduler,
   provider: MasterKeyProvider,
 ): void {
+  // One job per source at a time, as for directory sync.
   scheduler.register<PersonImportJobPayload>(PERSON_IMPORT_JOB, (payload) =>
     runPersonImportJob(provider, payload),
-  );
+  {
+    ...LONG_RUNNING_QUEUE,
+    groupBy: (payload) => scopeGroup(payload.tenantId, payload.sourceId),
+  });
 }
