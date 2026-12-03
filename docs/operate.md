@@ -152,9 +152,10 @@ tests fail produces no release.
 
 A green release run publishes, in this order:
 
-1. **The GitHub release** `vX.Y.Z`, with `syntra-X.Y.Z.tar.gz`, its `.sha256`
-   and `syntra-X.Y.Z.spdx.json`. The tarball's provenance and SBOM are
-   attested before the release is created.
+1. **A draft GitHub release** `vX.Y.Z`, with `syntra-X.Y.Z.tar.gz`, its
+   `.sha256` and `syntra-X.Y.Z.spdx.json`. The tarball's provenance and SBOM
+   are attested before the draft is created. A draft is never
+   `releases/latest`, so no updater or installer sees it yet.
 2. **The images** `ghcr.io/ssan9876/syntra-api:X.Y.Z` and `syntra-web:X.Y.Z`
    (and `:latest`, for a tag of numbers and dots only), each with a
    provenance and an SBOM attestation. `syntra-api-X.Y.Z.spdx.json` and
@@ -162,10 +163,13 @@ A green release run publishes, in this order:
 3. **The Helm chart** `oci://ghcr.io/ssan9876/charts/syntra`, version
    `X.Y.Z`, appVersion `X.Y.Z`, with a provenance attestation, and
    `deploy/helm/artifacthub-repo.yml` under the `artifacthub.io` tag.
+4. **The release is published** by the `publish` job and becomes
+   `releases/latest`. A tag that is not numbers and dots only (`v2.0.0-rc1`)
+   is published as a pre-release, which `releases/latest` skips.
 
-A release without the two image SBOMs means the `image` job failed; a chart
-version missing means the `chart` job failed. Re-run the failed job from the
-run's page.
+A release still in draft means the `image`, `chart` or `publish` job failed.
+Re-run the failed jobs from the run's page; the draft is published when they
+pass.
 
 The first release with the chart job creates the `charts/syntra` package on
 GHCR. If `helm show chart oci://ghcr.io/ssan9876/charts/syntra --version X.Y.Z`
