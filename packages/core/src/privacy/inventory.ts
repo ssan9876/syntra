@@ -1403,6 +1403,7 @@ const RAW = {
     responseCategory: 'operational',
     startedAt: 'operational',
     completedAt: 'operational',
+    handoffAt: 'operational',
     createdAt: 'operational',
     updatedAt: 'operational',
   }, {

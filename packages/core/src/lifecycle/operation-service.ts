@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Prisma, withTenant, type TenantClient } from '@syntra/db';
+import { announceStepNeedsPerson, stepNeedsPerson } from './handoff-event.js';
 
 export type LifecycleKind = 'onboard' | 'move' | 'offboard' | 'verify' | 'simulate' | 'bulk_retry';
 export type LifecycleOperationStatus =
@@ -281,87 +282,106 @@ async function recordAttempt(
   });
 }
 
+export interface LifecycleStepTransitionDetail {
+  message?: string | null;
+  evidence?: Prisma.InputJsonValue;
+  responseCategory?: TargetResponseCategory | null;
+  allowOutOfOrder?: boolean;
+}
+
 export async function transitionLifecycleStep(
   tenantId: string,
   operationId: string,
   stepKey: string,
   status: LifecycleStepStatus,
-  detail: {
-    message?: string | null;
-    evidence?: Prisma.InputJsonValue;
-    responseCategory?: TargetResponseCategory | null;
-    allowOutOfOrder?: boolean;
-  } = {},
+  detail: LifecycleStepTransitionDetail = {},
 ) {
-  return withTenant(tenantId, async (tx) => {
-    const operation = await tx.lifecycleOperation.findFirstOrThrow({
-      where: { id: operationId },
-      include: includeSteps,
-    });
-    const step = operation.steps.find((candidate) => candidate.key === stepKey);
-    if (!step) throw new Error(`Unknown lifecycle step: ${stepKey}`);
-    if (operation.rejectedAt) {
-      throw new Error('Operation was rejected.');
-    }
-    // The gate. A target step cannot start, and cannot be declared done,
-    // while a person still has to sign for it. Failing or skipping it is
-    // allowed: those record that nothing happened.
-    if (
-      step.key === TARGET_STEP_KEY &&
-      (status === 'running' || status === 'succeeded') &&
-      !approvalGateOpen(operation)
-    ) {
-      throw new LifecycleApprovalRequiredError(operation.id, operation.approvalReason);
-    }
-    if (status === 'running' && !detail.allowOutOfOrder) {
-      const incompleteEarlier = operation.steps.some(
-        (candidate) =>
-          candidate.position < step.position &&
-          candidate.required &&
-          !resolved.has(candidate.status as LifecycleStepStatus),
-      );
-      if (incompleteEarlier) throw new Error('Complete earlier required steps first');
-    }
-    const now = new Date();
-    const updated = await tx.lifecycleStep.update({
-      where: { id: step.id },
-      data: {
-        status,
-        ...(detail.message !== undefined ? { message: detail.message } : {}),
-        ...(detail.evidence !== undefined ? { evidence: detail.evidence } : {}),
-        ...(detail.responseCategory !== undefined
-          ? { responseCategory: detail.responseCategory }
-          : {}),
-        ...(status === 'running' && !step.startedAt ? { startedAt: now } : {}),
-        ...(terminal.has(status) ? { completedAt: now } : { completedAt: null }),
-      },
-    });
-    // Append-only: a terminal outcome is written down as an attempt the
-    // moment it happens, so a later retry that resets the step cannot take
-    // the evidence with it.
-    if (terminal.has(status)) {
-      await recordAttempt(tx, tenantId, operation, updated);
-    }
-    const steps = await tx.lifecycleStep.findMany({
-      where: { operationId },
-      orderBy: { position: 'asc' },
-    });
-    const nextStatus = operationStatusFrom(operation, steps);
-    const complete = nextStatus === 'completed';
-    const breached =
-      complete && operation.sloDeadlineAt !== null && now > operation.sloDeadlineAt
-        ? (operation.sloBreachedAt ?? now)
-        : operation.sloBreachedAt;
-    return tx.lifecycleOperation.update({
-      where: { id: operationId },
-      data: {
-        status: nextStatus,
-        startedAt: operation.startedAt ?? now,
-        completedAt: complete ? now : null,
-        sloBreachedAt: breached,
-      },
-      include: includeSteps,
-    });
+  return withTenant(tenantId, (tx) =>
+    transitionLifecycleStepIn(tx, tenantId, operationId, stepKey, status, detail),
+  );
+}
+
+/** `transitionLifecycleStep` inside a transaction the caller already holds. */
+export async function transitionLifecycleStepIn(
+  tx: TenantClient,
+  tenantId: string,
+  operationId: string,
+  stepKey: string,
+  status: LifecycleStepStatus,
+  detail: LifecycleStepTransitionDetail = {},
+) {
+  const operation = await tx.lifecycleOperation.findFirstOrThrow({
+    where: { id: operationId },
+    include: includeSteps,
+  });
+  const step = operation.steps.find((candidate) => candidate.key === stepKey);
+  if (!step) throw new Error(`Unknown lifecycle step: ${stepKey}`);
+  if (operation.rejectedAt) {
+    throw new Error('Operation was rejected.');
+  }
+  // The gate. A target step cannot start, and cannot be declared done,
+  // while a person still has to sign for it. Failing or skipping it is
+  // allowed: those record that nothing happened.
+  if (
+    step.key === TARGET_STEP_KEY &&
+    (status === 'running' || status === 'succeeded') &&
+    !approvalGateOpen(operation)
+  ) {
+    throw new LifecycleApprovalRequiredError(operation.id, operation.approvalReason);
+  }
+  if (status === 'running' && !detail.allowOutOfOrder) {
+    const incompleteEarlier = operation.steps.some(
+      (candidate) =>
+        candidate.position < step.position &&
+        candidate.required &&
+        !resolved.has(candidate.status as LifecycleStepStatus),
+    );
+    if (incompleteEarlier) throw new Error('Complete earlier required steps first');
+  }
+  const now = new Date();
+  const updated = await tx.lifecycleStep.update({
+    where: { id: step.id },
+    data: {
+      status,
+      ...(detail.message !== undefined ? { message: detail.message } : {}),
+      ...(detail.evidence !== undefined ? { evidence: detail.evidence } : {}),
+      ...(detail.responseCategory !== undefined
+        ? { responseCategory: detail.responseCategory }
+        : {}),
+      ...(status === 'running' && !step.startedAt ? { startedAt: now } : {}),
+      ...(terminal.has(status) ? { completedAt: now } : { completedAt: null }),
+    },
+  });
+  // Append-only: a terminal outcome is written down as an attempt the
+  // moment it happens, so a later retry that resets the step cannot take
+  // the evidence with it.
+  if (terminal.has(status)) {
+    await recordAttempt(tx, tenantId, operation, updated);
+  }
+  // The first time the step waits for a person, a ticket system subscribed
+  // to `lifecycle-step-manual` hears about it, in this transaction.
+  if (stepNeedsPerson(updated) && updated.handoffAt === null) {
+    await announceStepNeedsPerson(tx, operation, updated, { now });
+  }
+  const steps = await tx.lifecycleStep.findMany({
+    where: { operationId },
+    orderBy: { position: 'asc' },
+  });
+  const nextStatus = operationStatusFrom(operation, steps);
+  const complete = nextStatus === 'completed';
+  const breached =
+    complete && operation.sloDeadlineAt !== null && now > operation.sloDeadlineAt
+      ? (operation.sloBreachedAt ?? now)
+      : operation.sloBreachedAt;
+  return tx.lifecycleOperation.update({
+    where: { id: operationId },
+    data: {
+      status: nextStatus,
+      startedAt: operation.startedAt ?? now,
+      completedAt: complete ? now : null,
+      sloBreachedAt: breached,
+    },
+    include: includeSteps,
   });
 }
 

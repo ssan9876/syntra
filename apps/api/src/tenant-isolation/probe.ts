@@ -159,6 +159,7 @@ export const PARAM_KINDS: ReadonlyMap<string, Kind | StaticParam | DerivedParam>
   ['provision-receipts/:receiptId', 'receipt'],
   // ---- lifecycle -----------------------------------------------------------------
   ['lifecycle-operations/:id', 'lifecycleOperation'],
+  ['steps/:stepId', 'lifecycleStep'],
   ['lifecycle-legal-holds/:id', 'legalHold'],
   ['lifecycle-simulations/:id', 'lifecycleSimulation'],
   // ---- govern --------------------------------------------------------------------

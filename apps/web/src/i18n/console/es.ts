@@ -195,4 +195,7 @@ export const catalog: ConsoleCatalog = {
   'runs.col_status': 'Estado',
   'runs.family_directory': 'Directorio',
   'runs.family_people': 'Personas',
+
+  // Settings, Webhooks.
+  'webhooks.group_lifecycle_steps': 'Pasos del ciclo de vida para una persona',
 };

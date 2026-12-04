@@ -95,6 +95,12 @@ export const PERMISSIONS = {
   PROVISION_READ: 'provision.read',
   /** Every configuration mutation, every apply and every confirmation. */
   PROVISION_MANAGE: 'provision.manage',
+  /**
+   * Completing or failing a lifecycle step that waits for a person, and
+   * nothing else. The scope a ticket system's API token carries, so closing a
+   * Jira or ServiceNow ticket does not need `provision.manage`.
+   */
+  LIFECYCLE_STEPS: 'lifecycle.steps',
   /** Snapshots, reports, findings, campaigns, violations. SCOPEABLE to an org unit. */
   GOVERN_READ: 'govern.read',
   /**

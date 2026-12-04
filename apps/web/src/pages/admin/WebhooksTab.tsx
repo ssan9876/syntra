@@ -20,6 +20,7 @@ import { useApiResource } from './hooks.js';
 import { formFieldErrors, summaryErrors } from './RecordPanel.js';
 import { ApiError, api } from '../../session/api.js';
 import { formatNow } from '../../i18n/format-now.js';
+import { useConsoleT, type ConsoleT } from '../../i18n/console/index.js';
 
 /**
  * The six things an endpoint can subscribe to.
@@ -91,9 +92,24 @@ const GROUPS = [
     key: 'privileged-access',
     label: 'Privileged access',
   },
+  // Through the catalog. The labels above are not converted yet.
+  {
+    key: 'lifecycle-steps',
+    labelKey: 'webhooks.group_lifecycle_steps',
+  },
 ] as const;
 
-const LABELS = new Map(GROUPS.map((g) => [g.key as string, g.label]));
+type Group = (typeof GROUPS)[number];
+
+function groupLabel(t: ConsoleT, group: Group): string {
+  return 'labelKey' in group ? t(group.labelKey) : group.label;
+}
+
+/** The label of a stored subscription entry: a group's, or the entry itself. */
+function entryLabel(t: ConsoleT, entry: string): string {
+  const group = GROUPS.find((candidate) => candidate.key === entry);
+  return group ? groupLabel(t, group) : entry;
+}
 
 interface Endpoint {
   id: string;
@@ -132,6 +148,7 @@ export function WebhooksTab() {
   const [busy, setBusy] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const toast = useToast();
+  const t = useConsoleT();
 
   const endpoints = data?.endpoints ?? [];
 
@@ -224,7 +241,7 @@ export function WebhooksTab() {
                           <div className="flex flex-wrap gap-1">
                             {endpoint.events.map((event) => (
                               <Status key={event} tone="neutral">
-                                {LABELS.get(event) ?? event}
+                                {entryLabel(t, event)}
                               </Status>
                             ))}
                           </div>
@@ -393,6 +410,7 @@ function EndpointForm({
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [fields, setFields] = useState<Record<string, string>>({});
+  const t = useConsoleT();
   const dirty = name !== '' || url !== '' || events.length > 0;
 
   async function submit(event: React.FormEvent) {
@@ -480,7 +498,7 @@ function EndpointForm({
                 key={group.key}
                 checked={events.includes(group.key)}
                 onChange={(on) => toggle(group.key, on)}
-                label={group.label}
+                label={groupLabel(t, group)}
               />
             ))}
           </fieldset>

@@ -11,6 +11,7 @@ import {
   type LifecycleOperationWithSteps,
 } from './operation-service.js';
 import { pruneExpiredLifecycleObservations } from './verification.js';
+import { lifecycleOperationUrl } from './handoff-event.js';
 import {
   approvalDecision,
   readLifecyclePolicy,
@@ -41,12 +42,6 @@ function canonical(value: unknown): string {
 
 export function configurationFingerprint(configuration: unknown): string {
   return createHash('sha256').update(canonical(configuration)).digest('hex');
-}
-
-/** Where a mail points. Relative when no public URL is configured, which a mail client still renders. */
-export function lifecycleOperationUrl(operationId: string, publicUrl?: string): string {
-  const base = (publicUrl ?? process.env.PUBLIC_URL ?? '').replace(/\/$/, '');
-  return `${base}/admin/lifecycle-operations/${operationId}`;
 }
 
 async function personName(tx: TenantClient, personId: string | null): Promise<string> {

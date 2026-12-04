@@ -941,6 +941,7 @@ Linked to a data subject by operation: `operationId`. Erasure: **pseudonymize** 
 | `responseCategory` | operational | retained |  |
 | `startedAt` | operational | retained |  |
 | `completedAt` | operational | retained |  |
+| `handoffAt` | operational | retained |  |
 | `createdAt` | operational | retained |  |
 | `updatedAt` | operational | retained |  |
 

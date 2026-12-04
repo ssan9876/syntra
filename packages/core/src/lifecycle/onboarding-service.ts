@@ -15,7 +15,8 @@ import {
   transitionLifecycleStep,
   TARGET_STEP_KEY,
 } from './operation-service.js';
-import { lifecycleOperationUrl, queueTargetWork } from './management.js';
+import { queueTargetWork } from './management.js';
+import { lifecycleOperationUrl } from './handoff-event.js';
 import { approvalDecision, readLifecyclePolicy, sloMinutesFor } from './policy.js';
 
 export interface OnboardPersonInput {
