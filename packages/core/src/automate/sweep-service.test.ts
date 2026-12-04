@@ -275,6 +275,23 @@ describe('previewExpirySweep and applyExpirySweep', () => {
           department: 'Finance',
         },
       });
+      // A colleague still employed. Without anybody holding an active
+      // contract the sweep guard refuses outright -- "no person in this tenant
+      // holds an active contract" -- which is correct, and not what these
+      // cases are about.
+      const colleague = await tx.person.create({
+        data: { tenantId, givenName: 'Bo', familyName: 'Berg' },
+      });
+      await tx.contract.create({
+        data: {
+          tenantId,
+          personId: colleague.id,
+          sequence: 1,
+          isPrimary: true,
+          startDate: day('2020-01-01'),
+          department: 'Finance',
+        },
+      });
       const user = await tx.user.create({
         data: {
           tenantId,

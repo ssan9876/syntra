@@ -329,6 +329,7 @@ export const NO_ID_INPUT: ReadonlyMap<string, string> = new Map<string, string>(
   ['POST /api/admin/applications', 'Creates an application from a name, slug and launch details.'],
   ['POST /api/admin/govern/snapshots', 'Builds a snapshot of the calling tenant; takes only a kind.'],
   ['POST /api/admin/automate/sweeps', 'Previews an expiry sweep of the calling tenant; takes no body.'],
+  ['POST /api/admin/automate/grant-expiry/release', 'Releases the held grant expiry of the calling tenant; takes no body.'],
   ['POST /api/admin/automate/workflows/resolution-preview', 'Previews selector resolution; its ids are probed as a body probe when published.'],
   ['POST /scim/v2/Users', 'A SCIM create: a new user from attributes. Group membership is written through PATCH /Groups/:id, which is probed.'],
   ['POST /scim/v2/Groups', 'A SCIM create. `members` naming another tenant\'s user is covered by BODY_OVERRIDES on PATCH /Groups/:id.'],

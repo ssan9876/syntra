@@ -1072,9 +1072,11 @@ describe('runSweepJob', () => {
     // `personsWithActiveContract` is 0 and the guard blocks HARD and
     // unconfirmably -- "no person in this tenant holds an active contract;
     // refusing to sweep anything" -- which is correct behaviour and the
-    // opposite of what this case is named for. With a person and an expired
-    // grant, the first-sweep axis makes it confirmable, which is the state
-    // the scheduler must decline to confirm.
+    // opposite of what this case is named for. With a leaver holding a grant
+    // and a colleague still employed, the first-sweep axis makes it
+    // confirmable, which is the state the scheduler must decline to confirm.
+    // A leaver, not a grant past its end date: those are ended by the
+    // five-minute pass, and the sweep no longer proposes them.
     await withTenant(tenantId, async (tx) => {
       const person = await tx.person.create({
         data: { tenantId, givenName: 'Anna', familyName: 'Novak' },
@@ -1083,6 +1085,19 @@ describe('runSweepJob', () => {
         data: {
           tenantId,
           personId: person.id,
+          sequence: 1,
+          isPrimary: true,
+          startDate: day('2020-01-01'),
+          endDate: day('2026-06-01'),
+        },
+      });
+      const colleague = await tx.person.create({
+        data: { tenantId, givenName: 'Bo', familyName: 'Berg' },
+      });
+      await tx.contract.create({
+        data: {
+          tenantId,
+          personId: colleague.id,
           sequence: 1,
           isPrimary: true,
           startDate: day('2020-01-01'),
@@ -1095,7 +1110,6 @@ describe('runSweepJob', () => {
           resourceType: 'application',
           resourceId: person.id,
           startsAt: day('2026-01-01'),
-          endsAt: day('2026-06-01'),
           status: 'active',
         },
       });
