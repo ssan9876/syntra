@@ -33,8 +33,8 @@ const base = {
   requestInstructions: null,
   formSchema: [],
   durationMode: 'permanent',
-  defaultDurationDays: null,
-  maxDurationDays: null,
+  defaultDurationMinutes: null,
+  maxDurationMinutes: null,
   resources: [],
 };
 
@@ -141,5 +141,38 @@ describe('an extension', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Send the request' }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]!.body).toMatchObject({ replacesGrantId: null });
+  });
+});
+
+describe('the duration picker', () => {
+  const choice = {
+    ...base,
+    durationMode: 'requesterChoice',
+    defaultDurationMinutes: 1440,
+    maxDurationMinutes: 480 * 60,
+  };
+
+  it('shows the default in days and sends four hours as 240 minutes', async () => {
+    const sent = mockFormWithSubmit(choice);
+    renderPage();
+    const amount = await screen.findByLabelText('For how long?');
+    expect(amount).toHaveValue(1);
+    expect(screen.getByLabelText('Unit')).toHaveValue('days');
+    expect(screen.getByText('Up to 20 days')).toBeInTheDocument();
+
+    await userEvent.clear(amount);
+    await userEvent.type(amount, '4');
+    await userEvent.selectOptions(screen.getByLabelText('Unit'), 'hours');
+    await userEvent.click(screen.getByRole('button', { name: 'Send the request' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toMatchObject({ requestedDurationMinutes: 240 });
+    expect(sent[0]!.body).not.toHaveProperty('requestedDurationDays');
+  });
+
+  it('has no picker for a fixed product', async () => {
+    mockForm({ ...base, durationMode: 'fixed', defaultDurationMinutes: 240 });
+    renderPage();
+    await screen.findByText('AP approve');
+    expect(screen.queryByLabelText('For how long?')).toBeNull();
   });
 });

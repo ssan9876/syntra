@@ -1346,6 +1346,7 @@ Linked to a data subject by person: `subjectPersonId`, `requestedByPersonId`; us
 | `justification` | operational | cleared |  |
 | `formValues` | operational | cleared |  |
 | `requestedDurationDays` | operational | retained |  |
+| `requestedDurationMinutes` | operational | retained |  |
 | `replacesGrantId` | operational | retained |  |
 | `status` | operational | retained |  |
 | `statusReason` | operational | cleared |  |
@@ -1369,6 +1370,7 @@ Linked to a data subject by person: `personId`, `onBehalfOfPersonId`; user: `use
 | `decision` | operational | retained |  |
 | `comment` | operational | retained |  |
 | `shortenedToDays` | operational | retained |  |
+| `shortenedToMinutes` | operational | retained |  |
 | `via` | operational | retained |  |
 | `onBehalfOfPersonId` | identity | retained |  |
 | `decidedAt` | operational | retained |  |
@@ -2235,7 +2237,7 @@ No personal data. Columns: `id`, `tenantId`, `policyId`, `position`, `name`, `en
 
 #### `AutomateSettings`
 
-No personal data. Columns: `id`, `tenantId`, `sweepSchedule`, `sweepThresholdPercent`, `perProductSweepThresholdPercent`, `personPopulationDropPercent`, `fulfilmentSlaHours`, `expiryWarningDays`, `preHireHorizonDays`, `maxDelegationDays`, `maxApprovers`, `delegatedBulkLimit`, `lastAppliedSweepAt`, `personsWithActiveContractAtLastSweep`, `createdAt`, `updatedAt`.
+No personal data. Columns: `id`, `tenantId`, `sweepSchedule`, `sweepThresholdPercent`, `perProductSweepThresholdPercent`, `personPopulationDropPercent`, `fulfilmentSlaHours`, `expiryWarningDays`, `preHireHorizonDays`, `maxDelegationDays`, `maxApprovers`, `delegatedBulkLimit`, `lastAppliedSweepAt`, `personsWithActiveContractAtLastSweep`, `grantExpiryHoldMinimum`, `grantExpiryHeldAt`, `grantExpiryHeldCount`, `grantExpiryReleasedThrough`, `createdAt`, `updatedAt`.
 
 #### `BusinessFunction`
 
@@ -2421,7 +2423,7 @@ Linked to a data subject by person: `ownerPersonId`. Erasure: **retain** -- Conf
 | --- | --- | --- | --- |
 | `ownerPersonId` | identity | retained |  |
 
-Not personal data: `id`, `tenantId`, `name`, `slug`, `description`, `category`, `iconUrl`, `requestInstructions`, `kind`, `audienceCondition`, `workflowId`, `formSchema`, `durationMode`, `defaultDurationDays`, `maxDurationDays`, `ownerGroupId`, `status`, `createdAt`, `updatedAt`.
+Not personal data: `id`, `tenantId`, `name`, `slug`, `description`, `category`, `iconUrl`, `requestInstructions`, `kind`, `audienceCondition`, `workflowId`, `formSchema`, `durationMode`, `defaultDurationDays`, `maxDurationDays`, `defaultDurationMinutes`, `maxDurationMinutes`, `ownerGroupId`, `status`, `createdAt`, `updatedAt`.
 
 #### `ProductGrant`
 
@@ -2485,7 +2487,7 @@ No personal data. Columns: `id`, `tenantId`, `name`, `functionAId`, `functionBId
 | `adapterSelectionChangedByUserId` | identity |  |  |
 | `deprecationOverrideByUserId` | identity |  |  |
 
-Not personal data: `id`, `tenantId`, `name`, `type`, `config`, `secretName`, `pairedDirectorySourceId`, `schedule`, `autoApply`, `enabled`, `externalWritesPausedAt`, `externalWritesPauseReason`, `externalWritesPauseExpiresAt`, `externalWritesResumedAt`, `maintenanceWindowEnabled`, `maintenanceWindowDays`, `maintenanceWindowStartMinute`, `maintenanceWindowDurationMinutes`, `adapterChannel`, `adapterVersionPin`, `adapterRollbackVersion`, `adapterSelectionChangedAt`, `adapterSelectionReason`, `deprecationOverrideVersion`, `deprecationOverrideReason`, `deprecationOverrideAt`, `deprecationOverrideExpiresAt`, `enforcementMode`, `preHireDays`, `entitlementRevocationDelayDays`, `disableGraceDays`, `archiveAfterDays`, `deleteAfterDays`, `reenableWithoutConfirmationDays`, `createAccountThresholdPercent`, `disableAccountThresholdPercent`, `archiveAccountThresholdPercent`, `deleteAccountThresholdPercent`, `revokeEntitlementThresholdPercent`, `deactivateSyntraUserThresholdPercent`, `perEntitlementThresholdPercent`, `personPopulationDropPercent`, `maxContainerCreatesPerRun`, `maxAttempts`, `concurrency`, `renameEnabled`, `autoConfirmRenames`, `syncPassword`, `mirrorOrgUnits`, `orgUnitRootDn`, `lastRunAt`, `lastAppliedRunAt`, `consecutiveSkippedRuns`, `lastSkippedAt`, `lastSkipReason`, `createdAt`, `updatedAt`.
+Not personal data: `id`, `tenantId`, `name`, `type`, `config`, `secretName`, `pairedDirectorySourceId`, `schedule`, `autoApply`, `enabled`, `externalWritesPausedAt`, `externalWritesPauseReason`, `externalWritesPauseExpiresAt`, `externalWritesResumedAt`, `maintenanceWindowEnabled`, `maintenanceWindowDays`, `maintenanceWindowStartMinute`, `maintenanceWindowDurationMinutes`, `adapterChannel`, `adapterVersionPin`, `adapterRollbackVersion`, `adapterSelectionChangedAt`, `adapterSelectionReason`, `deprecationOverrideVersion`, `deprecationOverrideReason`, `deprecationOverrideAt`, `deprecationOverrideExpiresAt`, `enforcementMode`, `preHireDays`, `entitlementRevocationDelayDays`, `disableGraceDays`, `archiveAfterDays`, `deleteAfterDays`, `reenableWithoutConfirmationDays`, `createAccountThresholdPercent`, `disableAccountThresholdPercent`, `archiveAccountThresholdPercent`, `deleteAccountThresholdPercent`, `revokeEntitlementThresholdPercent`, `deactivateSyntraUserThresholdPercent`, `perEntitlementThresholdPercent`, `personPopulationDropPercent`, `maxContainerCreatesPerRun`, `maxAttempts`, `concurrency`, `renameEnabled`, `autoConfirmRenames`, `syncPassword`, `mirrorOrgUnits`, `orgUnitRootDn`, `lastRunAt`, `lastAppliedRunAt`, `consecutiveSkippedRuns`, `lastSkippedAt`, `lastSkipReason`, `expiryRunRequestedAt`, `createdAt`, `updatedAt`.
 
 #### `Tenant`
 

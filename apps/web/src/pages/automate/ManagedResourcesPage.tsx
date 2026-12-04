@@ -43,7 +43,7 @@ function ResourcePanel({ resource }: { resource: Managed }) {
           body: JSON.stringify({
             subjectPersonIds,
             justification: 'managed from the portal',
-            durationDays: null,
+            durationMinutes: null,
           }),
         },
       );

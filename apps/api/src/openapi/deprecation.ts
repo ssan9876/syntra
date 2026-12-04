@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { DescribedRoute, RouteDeprecation } from './describe.js';
 import { toOpenApiPath } from './document.js';
 
@@ -50,6 +50,64 @@ export function deprecationHeaders(entry: RouteDeprecation): Record<string, stri
     headers.link = `<${path}>; rel="successor-version"`;
   }
   return headers;
+}
+
+/** A deprecated request FIELD on an operation that is not itself deprecated. */
+export interface FieldDeprecation {
+  field: string;
+  replacement: string;
+  /** `YYYY-MM-DD` (UTC). */
+  since: string;
+  /** `YYYY-MM-DD` (UTC). */
+  sunset: string;
+}
+
+/** The deprecated fields a request body actually carries, top level only. */
+export function deprecatedFieldsIn(
+  body: unknown,
+  fields: readonly FieldDeprecation[],
+): FieldDeprecation[] {
+  if (body === null || typeof body !== 'object' || Array.isArray(body)) return [];
+  return fields.filter((entry) => Object.prototype.hasOwnProperty.call(body, entry.field));
+}
+
+/**
+ * The same `Deprecation` and `Sunset` headers a deprecated operation sends,
+ * for a request that used a deprecated field. Only when one was used, so a
+ * caller already on the new fields hears nothing. With several, the earliest
+ * sunset wins: it is the first date something this caller sends may stop
+ * working.
+ */
+export function fieldDeprecationHeaders(
+  used: readonly FieldDeprecation[],
+): Record<string, string> {
+  if (used.length === 0) return {};
+  const first = <K extends 'since' | 'sunset'>(key: K) =>
+    used.map((entry) => entry[key]).sort()[0]!;
+  return {
+    ...deprecationHeaders({ since: first('since'), sunset: first('sunset') }),
+    // RFC 9745 leaves room for a human-readable pointer; this names the
+    // fields, since the operation itself is not the thing going away.
+    'x-syntra-deprecated-fields': used
+      .map((entry) => `${entry.field}; use ${entry.replacement}`)
+      .join(', '),
+  };
+}
+
+/**
+ * Sets those headers on this reply when the body used a deprecated field.
+ * Called before the body is parsed, so a refusal carries them too.
+ */
+export function announceDeprecatedFields(
+  reply: FastifyReply,
+  body: unknown,
+  fields: readonly FieldDeprecation[],
+): void {
+  for (const [name, value] of Object.entries(
+    fieldDeprecationHeaders(deprecatedFieldsIn(body, fields)),
+  )) {
+    reply.header(name, value);
+  }
 }
 
 /**

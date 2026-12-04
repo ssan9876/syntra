@@ -5,6 +5,14 @@ import { AppShell } from '../../components/AppShell.js';
 import { ApiError, api } from '../../session/api.js';
 import { useApiResource } from '../../session/use-api-resource.js';
 import { SodWarningNote } from './CatalogPage.js';
+import { useT } from '../../i18n/LocaleProvider.js';
+import {
+  DurationInput,
+  formatDuration,
+  fromMinutes,
+  toMinutes,
+  type DurationValue,
+} from './DurationInput.js';
 
 interface FormField {
   key: string;
@@ -36,8 +44,8 @@ interface ProductForm {
   requestInstructions: string | null;
   formSchema: FormField[];
   durationMode: string;
-  defaultDurationDays: number | null;
-  maxDurationDays: number | null;
+  defaultDurationMinutes: number | null;
+  maxDurationMinutes: number | null;
   resources: {
     id: string;
     resourceType: string;
@@ -65,7 +73,11 @@ export function RequestFormPage() {
 
   const [values, setValues] = useState<Record<string, string>>({});
   const [justification, setJustification] = useState('');
-  const [days, setDays] = useState('');
+  // Null until the requester edits it; until then the box shows the
+  // product's default, which is what an empty submission would get.
+  const [edited, setDuration] = useState<DurationValue | null>(null);
+  const duration = edited ?? fromMinutes(data?.defaultDurationMinutes ?? null);
+  const t = useT();
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -82,7 +94,7 @@ export function RequestFormPage() {
             subjectPersonId: undefined,
             justification: justification.trim() === '' ? null : justification,
             formValues: values,
-            requestedDurationDays: days.trim() === '' ? null : Number(days),
+            requestedDurationMinutes: toMinutes(duration),
             replacesGrantId,
           }),
         },
@@ -174,12 +186,20 @@ export function RequestFormPage() {
               />
 
               {data.durationMode === 'requesterChoice' && (
-                <Field
-                  label="For how many days?"
-                  value={days}
-                  onChange={setDays}
-                  type="number"
-                />
+                <div>
+                  <DurationInput
+                    label={t('request.duration')}
+                    value={duration}
+                    onChange={setDuration}
+                  />
+                  {data.maxDurationMinutes !== null && (
+                    <p className="mt-1 text-sm text-muted">
+                      {t('request.duration_up_to', {
+                        duration: formatDuration(t, data.maxDurationMinutes),
+                      })}
+                    </p>
+                  )}
+                </div>
               )}
 
               {data.sodWarning != null && (

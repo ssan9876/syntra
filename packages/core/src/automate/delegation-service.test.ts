@@ -269,7 +269,7 @@ describe('a target entitlement is not delegable', () => {
         resourceId: groupId,
         subjectPersonIds: [annaPersonId],
         justification: 'because',
-        durationDays: null,
+        durationMinutes: null,
       },
       { now: NOW },
     ).catch((e: unknown) => e);
@@ -353,7 +353,7 @@ describe('delegatedGrant', () => {
         resourceId: groupId,
         subjectPersonIds: [annaPersonId],
         justification: 'joined the reporting team',
-        durationDays: null,
+        durationMinutes: null,
       },
       { now: NOW },
     );
@@ -384,7 +384,7 @@ describe('delegatedGrant', () => {
         resourceId: groupId,
         subjectPersonIds: [boPersonId],
         justification: 'x',
-        durationDays: null,
+        durationMinutes: null,
       },
       { now: NOW },
     ).catch((e: unknown) => e);
@@ -418,7 +418,7 @@ describe('delegatedGrant', () => {
         resourceId: groupId,
         subjectPersonIds: many,
         justification: 'x',
-        durationDays: null,
+        durationMinutes: null,
       },
       { now: NOW },
     ).catch((e: unknown) => e);
@@ -437,7 +437,7 @@ describe('delegatedGrant', () => {
         resourceId: groupId,
         subjectPersonIds: [annaPersonId],
         justification: 'x',
-        durationDays: null,
+        durationMinutes: null,
       },
       { now: NOW },
     ).catch((e: unknown) => e);
@@ -473,7 +473,7 @@ describe('delegatedGrant', () => {
         resourceId: syncedGroupId,
         subjectPersonIds: [annaPersonId],
         justification: 'x',
-        durationDays: null,
+        durationMinutes: null,
       },
       { now: NOW },
     ).catch((e: unknown) => e);
@@ -493,7 +493,7 @@ describe('delegatedRevoke', () => {
         resourceId: groupId,
         subjectPersonIds: [annaPersonId],
         justification: 'x',
-        durationDays: null,
+        durationMinutes: null,
       },
       { now: NOW },
     );

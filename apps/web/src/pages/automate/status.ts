@@ -56,3 +56,12 @@ export const GRANT_LABEL: Record<string, string> = {
 
 export const when = (iso: string | null): string =>
   iso === null ? '—' : formatNow().date(iso);
+
+/**
+ * A grant's end: the date for a grant of a day or more, the date and time
+ * for a shorter one, where the hour is the point.
+ */
+export const grantEnd = (startsAt: string, endsAt: string): string =>
+  new Date(endsAt).getTime() - new Date(startsAt).getTime() < 86_400_000
+    ? formatNow().dateTime(endsAt)
+    : when(endsAt);

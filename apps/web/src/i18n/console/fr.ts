@@ -195,6 +195,14 @@ export const catalog: ConsoleCatalog = {
   'runs.col_status': 'État',
   'runs.family_directory': 'Annuaire',
   'runs.family_people': 'Personnes',
+  'products.default_duration': 'Durée par défaut',
+  'products.max_duration': 'Durée maximale',
+  'sweeps.expiry_held_title': 'Expiration des accès suspendue',
+  'sweeps.expiry_held_one': '{count} accès a dépassé sa fin et reste actif. Vérifiez-le, puis mettez-y fin.',
+  'sweeps.expiry_held_other': '{count} accès ont dépassé leur fin et restent actifs. Vérifiez-les, puis mettez-y fin.',
+  'sweeps.end_held': 'Mettre fin aux accès suspendus',
+  'sweeps.end_held_done': 'Les accès suspendus prennent fin d’ici 5 minutes',
+  'sweeps.end_held_failed': 'Accès suspendus non libérés. Réessayez.',
 
   // Settings, Webhooks.
   'webhooks.group_lifecycle_alerts': 'Alertes de cycle de vie',

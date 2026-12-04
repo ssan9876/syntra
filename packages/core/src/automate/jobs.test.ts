@@ -3,7 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { prisma, withTenant } from '@syntra/db';
 import { resetDatabase } from '@syntra/db/src/test-support.js';
 import { memoryTransport } from '../notify/notification-service.js';
-import { PROVISION_JOB } from '../provision/jobs.js';
+import { randomUUID } from 'node:crypto';
+import { PROVISION_JOB, runProvisionJob } from '../provision/jobs.js';
+import { listIncidents } from '../health/incidents.js';
+import { localMasterKeyProvider } from '../vault/master-key.js';
+import { releaseHeldGrantExpiry } from './grant-expiry.js';
 import {
   AUTOMATE_DIGEST_JOB,
   AUTOMATE_OUTBOX_JOB,
@@ -17,6 +21,7 @@ import {
   runSweepJob,
   runTickJob,
 } from './jobs.js';
+import { fulfilRequest } from './fulfil.js';
 
 const NOW = new Date('2026-06-15T00:00:00Z');
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
@@ -549,6 +554,392 @@ describe('runTickJob — expiry warnings', () => {
   });
 });
 
+describe('runTickJob — grants shorter than a day', () => {
+  const HOUR = 3_600_000;
+  const MINUTE = 60_000;
+  const at = (ms: number) => new Date(NOW.getTime() + ms);
+
+  /** One person with a login and a contract, a target, an entitlement and an application. */
+  async function seedHolder() {
+    return withTenant(tenantId, async (tx) => {
+      const person = await tx.person.create({
+        data: { tenantId, givenName: 'Anna', familyName: 'Novak' },
+      });
+      await tx.contract.create({
+        data: { tenantId, personId: person.id, sequence: 1, isPrimary: true, startDate: day('2020-01-01') },
+      });
+      const user = await tx.user.create({
+        data: { tenantId, login: 'anna', email: 'anna@acme.test', displayName: 'Anna', personId: person.id },
+      });
+      const target = await tx.targetSystem.create({
+        data: { tenantId, name: 'Prod AWS', secretName: 's/aws', config: { tlsMode: 'ldaps' } },
+      });
+      const entitlement = await tx.entitlement.create({
+        data: {
+          tenantId,
+          targetSystemId: target.id,
+          externalId: 'role-admin',
+          type: 'group',
+          displayName: 'Prod admin',
+          requestable: true,
+        },
+      });
+      const application = await tx.application.create({
+        data: { tenantId, name: 'Console', slug: 'console' },
+      });
+      return {
+        personId: person.id,
+        userId: user.id,
+        targetSystemId: target.id,
+        entitlementId: entitlement.id,
+        applicationId: application.id,
+      };
+    });
+  }
+
+  async function grantFor(
+    seeded: Awaited<ReturnType<typeof seedHolder>>,
+    over: { resourceType?: 'entitlement' | 'application'; minutes: number; writtenRowIds?: string[] },
+  ) {
+    const resourceType = over.resourceType ?? 'entitlement';
+    return withTenant(tenantId, async (tx) =>
+      (
+        await tx.accessGrant.create({
+          data: {
+            tenantId,
+            subjectPersonId: seeded.personId,
+            resourceType,
+            resourceId: resourceType === 'entitlement' ? seeded.entitlementId : seeded.applicationId,
+            targetSystemId: resourceType === 'entitlement' ? seeded.targetSystemId : null,
+            startsAt: NOW,
+            endsAt: at(over.minutes * MINUTE),
+            status: 'active',
+            writtenRowIds: over.writtenRowIds ?? [],
+          },
+        })
+      ).id,
+    );
+  }
+
+  it('ends a 1-hour entitlement grant within one tick and starts a Provision run at once', async () => {
+    const seeded = await seedHolder();
+    const grantId = await grantFor(seeded, { minutes: 60 });
+    const scheduler = schedulerStub();
+
+    // The tick before the end leaves it alone.
+    const before = await runTickJob({ tenantId }, { now: at(HOUR - MINUTE), scheduler });
+    expect(before.grantsExpired).toBe(0);
+    expect(scheduler.enqueue).not.toHaveBeenCalledWith(PROVISION_JOB, expect.anything());
+
+    // The first tick after it, at most five minutes later, ends it.
+    const after = await runTickJob({ tenantId }, { now: at(HOUR + 4 * MINUTE), scheduler });
+    expect(after.grantsExpired).toBe(1);
+    const state = await withTenant(tenantId, async (tx) => ({
+      grant: await tx.accessGrant.findUniqueOrThrow({ where: { id: grantId } }),
+      audit: await tx.auditEvent.findMany({ where: { action: 'automate.grant.expire' } }),
+      told: await tx.notificationOutbox.findMany({ where: { template: 'automate-expired' } }),
+    }));
+    expect(state.grant.status).toBe('expired');
+    expect(state.grant.endedAt).toEqual(at(HOUR + 4 * MINUTE));
+    expect(state.audit).toHaveLength(1);
+    expect(state.told.map((o) => o.to)).toEqual(['anna@acme.test']);
+    expect(scheduler.enqueue).toHaveBeenCalledWith(PROVISION_JOB, {
+      tenantId,
+      targetSystemId: seeded.targetSystemId,
+    });
+
+    // Idempotent: the next tick finds nothing to end.
+    const again = await runTickJob({ tenantId }, { now: at(HOUR + 9 * MINUTE), scheduler });
+    expect(again.grantsExpired).toBe(0);
+  });
+
+  it('removes only the rows a 1-hour application grant wrote', async () => {
+    const seeded = await seedHolder();
+    const written = await withTenant(tenantId, (tx) =>
+      tx.appAssignment.create({
+        data: { tenantId, applicationId: seeded.applicationId, subjectType: 'user', userId: seeded.userId },
+      }),
+    );
+    await grantFor(seeded, { resourceType: 'application', minutes: 60, writtenRowIds: [written.id] });
+    const result = await runTickJob({ tenantId }, { now: at(HOUR) });
+    expect(result.grantsExpired).toBe(1);
+    expect(await withTenant(tenantId, (tx) => tx.appAssignment.count())).toBe(0);
+  });
+
+  it('ends a 3-day grant on a tenant with no sweep schedule', async () => {
+    // Ending access used to be the nightly sweep's job alone, so a tenant
+    // with no sweep schedule never ended a grant at all.
+    await withTenant(tenantId, (tx) =>
+      tx.automateSettings.create({ data: { tenantId, sweepSchedule: null } }),
+    );
+    const seeded = await seedHolder();
+    const grantId = await grantFor(seeded, { minutes: 3 * 1440 });
+    const scheduler = schedulerStub();
+
+    const before = await runTickJob({ tenantId }, { now: at(72 * HOUR - MINUTE), scheduler });
+    expect(before.grantsExpired).toBe(0);
+    const after = await runTickJob({ tenantId }, { now: at(72 * HOUR + 3 * MINUTE), scheduler });
+    expect(after.grantsExpired).toBe(1);
+    const grant = await withTenant(tenantId, (tx) =>
+      tx.accessGrant.findUniqueOrThrow({ where: { id: grantId } }),
+    );
+    expect(grant.status).toBe('expired');
+    expect(scheduler.enqueue).toHaveBeenCalledWith(PROVISION_JOB, {
+      tenantId,
+      targetSystemId: seeded.targetSystemId,
+    });
+  });
+
+  it('produces no removal for a grant extended before it ended', async () => {
+    const seeded = await seedHolder();
+    const originalId = await grantFor(seeded, { minutes: 60 });
+    // The extension, approved and fulfilled at 50 minutes, through the real
+    // fulfilment path: the old grant is retired and superseded in the same
+    // transaction the new one is written in.
+    const requestId = await withTenant(tenantId, async (tx) => {
+      const workflow = await tx.approvalWorkflow.create({ data: { tenantId, name: 'Immediate' } });
+      const product = await tx.product.create({
+        data: {
+          tenantId,
+          name: 'Prod admin',
+          slug: 'prod-admin',
+          kind: 'targetEntitlement',
+          workflowId: workflow.id,
+          status: 'active',
+          audienceCondition: { all: [] },
+          durationMode: 'requesterChoice',
+          defaultDurationMinutes: 60,
+          maxDurationMinutes: 480,
+        },
+      });
+      const request = await tx.accessRequest.create({
+        data: {
+          tenantId,
+          productId: product.id,
+          subjectPersonId: seeded.personId,
+          requestedByUserId: seeded.userId,
+          requestedByPersonId: seeded.personId,
+          status: 'approved',
+          requestedDurationMinutes: 120,
+          replacesGrantId: originalId,
+        },
+      });
+      await tx.requestItem.create({
+        data: {
+          tenantId,
+          requestId: request.id,
+          resourceType: 'entitlement',
+          resourceId: seeded.entitlementId,
+          targetSystemId: seeded.targetSystemId,
+        },
+      });
+      return request.id;
+    });
+    await fulfilRequest(tenantId, requestId, { now: at(50 * MINUTE) });
+
+    const result = await runTickJob({ tenantId }, { now: at(65 * MINUTE) });
+    expect(result.grantsExpired).toBe(0);
+    const state = await withTenant(tenantId, async (tx) => ({
+      original: await tx.accessGrant.findUniqueOrThrow({ where: { id: originalId } }),
+      // What a Provision run reads as desired state for this target.
+      inForce: await tx.accessGrant.findMany({
+        where: {
+          targetSystemId: seeded.targetSystemId,
+          resourceType: 'entitlement',
+          status: { in: ['pending', 'active'] },
+        },
+      }),
+      told: await tx.notificationOutbox.count({ where: { template: 'automate-expired' } }),
+    }));
+    expect(state.original.status).toBe('revoked');
+    expect(state.original.supersededByGrantId).not.toBeNull();
+    expect(state.inForce.map((g) => [g.resourceId, g.endsAt])).toEqual([
+      [seeded.entitlementId, at(50 * MINUTE + 120 * MINUTE)],
+    ]);
+    expect(state.told).toBe(0);
+  });
+
+  it('warns the holder once, about 15 minutes before a short grant ends, never digested', async () => {
+    const seeded = await seedHolder();
+    // Somebody who chose a daily summary still gets this one straight away.
+    await withTenant(tenantId, (tx) =>
+      tx.notificationPreference.create({
+        data: { tenantId, userId: seeded.userId, mode: 'daily' },
+      }),
+    );
+    await grantFor(seeded, { minutes: 240 });
+
+    const early = await runTickJob({ tenantId }, { now: at(4 * HOUR - 20 * MINUTE) });
+    expect(early.shortWarnings).toBe(0);
+    const first = await runTickJob({ tenantId }, { now: at(4 * HOUR - 15 * MINUTE) });
+    expect(first.shortWarnings).toBe(1);
+    const second = await runTickJob({ tenantId }, { now: at(4 * HOUR - 10 * MINUTE) });
+    expect(second.shortWarnings).toBe(0);
+
+    const rows = await withTenant(tenantId, (tx) =>
+      tx.notificationOutbox.findMany({ where: { template: { startsWith: 'automate-expiry-warning' } } }),
+    );
+    // Only the 15-minute warning: "ends in 1 day" about a 4-hour grant is wrong.
+    expect(rows.map((r) => [r.template, r.to, r.digest])).toEqual([
+      ['automate-expiry-warning-short', 'anna@acme.test', false],
+    ]);
+    expect((rows[0]!.vars as Record<string, string>).minutes).toBe('15');
+  });
+});
+
+describe('runTickJob — a mass expiry is held', () => {
+  const ENDS = new Date('2026-06-14T00:00:00Z');
+
+  /** One person holding `count` application grants that all ended at ENDS. */
+  async function seedEnded(count: number) {
+    await withTenant(tenantId, async (tx) => {
+      const person = await tx.person.create({
+        data: { tenantId, givenName: 'Bulk', familyName: 'Holder' },
+      });
+      await tx.accessGrant.createMany({
+        data: Array.from({ length: count }, () => ({
+          tenantId,
+          subjectPersonId: person.id,
+          resourceType: 'application',
+          resourceId: randomUUID(),
+          startsAt: day('2026-01-01'),
+          endsAt: ENDS,
+          status: 'active',
+        })),
+      });
+    });
+  }
+
+  const incidentsNow = (now: Date) => withTenant(tenantId, (tx) => listIncidents(tx, now));
+
+  it('ends none of 30 grants due at once, raises one incident, and ends them once released', async () => {
+    await seedEnded(30);
+
+    const first = await runTickJob({ tenantId }, { now: NOW });
+    expect(first).toMatchObject({ grantsExpired: 0, grantsHeld: 30 });
+    const second = await runTickJob({ tenantId }, { now: day('2026-06-15') });
+    expect(second).toMatchObject({ grantsExpired: 0, grantsHeld: 30 });
+
+    const held = (await incidentsNow(NOW)).filter((i) => i.kind === 'grant_expiry_held');
+    expect(held).toHaveLength(1);
+    expect(held[0]).toMatchObject({
+      severity: 'critical',
+      title: 'Grant expiry held',
+      count: 30,
+      detail:
+        '30 grants in Acme are past their end and still in force. Check them, then End held grants on Requests → Expiry sweeps.',
+    });
+    const state = await withTenant(tenantId, async (tx) => ({
+      inForce: await tx.accessGrant.count({ where: { status: 'active' } }),
+      holds: await tx.auditEvent.count({ where: { action: 'automate.grant_expiry.hold' } }),
+    }));
+    expect(state.inForce).toBe(30);
+    // Recorded once, not once per pass.
+    expect(state.holds).toBe(1);
+
+    expect(await releaseHeldGrantExpiry(tenantId, null, NOW)).toEqual({ released: 30 });
+    const released = await runTickJob({ tenantId }, { now: new Date(NOW.getTime() + 300_000) });
+    expect(released).toMatchObject({ grantsExpired: 30, grantsHeld: 0 });
+    expect((await incidentsNow(NOW)).some((i) => i.kind === 'grant_expiry_held')).toBe(false);
+  });
+
+  it('does not hold up to the minimum, however large a share that is', async () => {
+    await seedEnded(25);
+    const result = await runTickJob({ tenantId }, { now: NOW });
+    expect(result).toMatchObject({ grantsExpired: 25, grantsHeld: 0 });
+  });
+
+  it('holds on the tenant setting, not a fixed number', async () => {
+    await withTenant(tenantId, (tx) =>
+      tx.automateSettings.create({ data: { tenantId, grantExpiryHoldMinimum: 5 } }),
+    );
+    await seedEnded(6);
+    const result = await runTickJob({ tenantId }, { now: NOW });
+    expect(result).toMatchObject({ grantsExpired: 0, grantsHeld: 6 });
+  });
+});
+
+describe('runTickJob — a removal run that could not start', () => {
+  it('waits for the run under review, lists it, and queues the run again once that run is settled', async () => {
+    const seeded = await withTenant(tenantId, async (tx) => {
+      const person = await tx.person.create({
+        data: { tenantId, givenName: 'Anna', familyName: 'Novak' },
+      });
+      const target = await tx.targetSystem.create({
+        data: { tenantId, name: 'Prod AWS', secretName: 's/aws', config: { tlsMode: 'ldaps' } },
+      });
+      const entitlement = await tx.entitlement.create({
+        data: { tenantId, targetSystemId: target.id, externalId: 'role-admin', type: 'group', displayName: 'Prod admin' },
+      });
+      await tx.accessGrant.create({
+        data: {
+          tenantId,
+          subjectPersonId: person.id,
+          resourceType: 'entitlement',
+          resourceId: entitlement.id,
+          targetSystemId: target.id,
+          startsAt: NOW,
+          endsAt: new Date(NOW.getTime() + 3_600_000),
+          status: 'active',
+        },
+      });
+      // Somebody else's run, waiting for a person to confirm it.
+      const waiting = await tx.provisionRun.create({
+        data: {
+          tenantId,
+          targetSystemId: target.id,
+          status: 'blocked',
+          requiresConfirmation: true,
+          blockedReason: 'first run',
+        },
+      });
+      return { targetSystemId: target.id, waitingRunId: waiting.id };
+    });
+    const job = { tenantId, targetSystemId: seeded.targetSystemId };
+    const ENDED = new Date(NOW.getTime() + 65 * 60_000);
+
+    const scheduler = schedulerStub();
+    const first = await runTickJob({ tenantId }, { now: ENDED, scheduler });
+    expect(first.grantsExpired).toBe(1);
+    // Not queued while the other run waits: it would only record a skip.
+    expect(scheduler.enqueue).not.toHaveBeenCalledWith(PROVISION_JOB, job);
+    const target = await withTenant(tenantId, (tx) =>
+      tx.targetSystem.findUniqueOrThrow({ where: { id: seeded.targetSystemId } }),
+    );
+    expect(target.expiryRunRequestedAt).toEqual(ENDED);
+
+    // Listed once it has waited past one pass and a margin.
+    const later = new Date(ENDED.getTime() + 20 * 60_000);
+    const listed = (await withTenant(tenantId, (tx) => listIncidents(tx, later))).find(
+      (i) => i.kind === 'expiry_removal_waiting',
+    );
+    expect(listed).toMatchObject({ title: 'Expired access not removed', count: 1 });
+    expect(listed?.items.map((i) => i.label)).toEqual(['Prod AWS']);
+
+    // The waiting run is cancelled: the next pass queues the removal run.
+    await withTenant(tenantId, (tx) =>
+      tx.provisionRun.update({ where: { id: seeded.waitingRunId }, data: { status: 'cancelled' } }),
+    );
+    const again = schedulerStub();
+    await runTickJob({ tenantId }, { now: later, scheduler: again });
+    expect(again.enqueue).toHaveBeenCalledWith(PROVISION_JOB, job);
+
+    // A run that starts takes the removal with it, and the target owes nothing.
+    await runProvisionJob(again as never, localMasterKeyProvider(Buffer.alloc(32, 7)), job, {
+      preview: async () => {
+        throw new Error('stop after the start was recorded');
+      },
+    }).catch(() => undefined);
+    const after = await withTenant(tenantId, (tx) =>
+      tx.targetSystem.findUniqueOrThrow({ where: { id: seeded.targetSystemId } }),
+    );
+    expect(after.expiryRunRequestedAt).toBeNull();
+    const none = schedulerStub();
+    await runTickJob({ tenantId }, { now: new Date(later.getTime() + 300_000), scheduler: none });
+    expect(none.enqueue).not.toHaveBeenCalledWith(PROVISION_JOB, job);
+  });
+});
+
 describe('runTickJob — promoting a scheduled grant', () => {
   async function preHire(resourceType: 'application' | 'group' | 'entitlement') {
     return withTenant(tenantId, async (tx) => {
@@ -681,9 +1072,11 @@ describe('runSweepJob', () => {
     // `personsWithActiveContract` is 0 and the guard blocks HARD and
     // unconfirmably -- "no person in this tenant holds an active contract;
     // refusing to sweep anything" -- which is correct behaviour and the
-    // opposite of what this case is named for. With a person and an expired
-    // grant, the first-sweep axis makes it confirmable, which is the state
-    // the scheduler must decline to confirm.
+    // opposite of what this case is named for. With a leaver holding a grant
+    // and a colleague still employed, the first-sweep axis makes it
+    // confirmable, which is the state the scheduler must decline to confirm.
+    // A leaver, not a grant past its end date: those are ended by the
+    // five-minute pass, and the sweep no longer proposes them.
     await withTenant(tenantId, async (tx) => {
       const person = await tx.person.create({
         data: { tenantId, givenName: 'Anna', familyName: 'Novak' },
@@ -692,6 +1085,19 @@ describe('runSweepJob', () => {
         data: {
           tenantId,
           personId: person.id,
+          sequence: 1,
+          isPrimary: true,
+          startDate: day('2020-01-01'),
+          endDate: day('2026-06-01'),
+        },
+      });
+      const colleague = await tx.person.create({
+        data: { tenantId, givenName: 'Bo', familyName: 'Berg' },
+      });
+      await tx.contract.create({
+        data: {
+          tenantId,
+          personId: colleague.id,
           sequence: 1,
           isPrimary: true,
           startDate: day('2020-01-01'),
@@ -704,7 +1110,6 @@ describe('runSweepJob', () => {
           resourceType: 'application',
           resourceId: person.id,
           startsAt: day('2026-01-01'),
-          endsAt: day('2026-06-01'),
           status: 'active',
         },
       });

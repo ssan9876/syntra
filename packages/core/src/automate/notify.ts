@@ -41,6 +41,9 @@ export const NEVER_DIGESTED: readonly OutboxTemplate[] = [
   'automate-awaiting-fulfilment-sla',
   'automate-blocked-no-approver',
   'automate-sweep-confirmation',
+  // Sent 15 minutes before a grant of under a day ends. In tomorrow's
+  // summary it would arrive after the access had gone.
+  'automate-expiry-warning-short',
   // Section 17: a `critical` governance finding is notified IMMEDIATELY and is
   // never digested. That sentence is in the spec, in the template's own body
   // ("It was sent the moment it was found") and in `verifyIncremental`'s

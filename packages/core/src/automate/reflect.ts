@@ -185,8 +185,11 @@ export async function reflectProvisionOutcomes(
           data: { status: 'fulfilled', message: null },
         });
         if (item.grantId !== null) {
-          await tx.accessGrant.update({
-            where: { id: item.grantId },
+          // From `pending` only. A grant of an hour can end before the run
+          // that grants it is applied, and moving an `expired` grant back to
+          // `active` would put it in desired state again.
+          await tx.accessGrant.updateMany({
+            where: { id: item.grantId, status: 'pending' },
             data: { status: 'active' },
           });
         }

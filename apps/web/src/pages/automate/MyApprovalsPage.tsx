@@ -4,6 +4,14 @@ import { AppShell } from '../../components/AppShell.js';
 import { ApiError, api } from '../../session/api.js';
 import { useApiResource } from '../../session/use-api-resource.js';
 import { when } from './status.js';
+import { useT } from '../../i18n/LocaleProvider.js';
+import {
+  DurationInput,
+  EMPTY_DURATION,
+  formatDuration,
+  toMinutes,
+  type DurationValue,
+} from './DurationInput.js';
 
 interface Approval {
   id: string;
@@ -14,7 +22,7 @@ interface Approval {
     id: string;
     subjectPersonId: string;
     justification: string | null;
-    requestedDurationDays: number | null;
+    requestedDurationMinutes: number | null;
     product: { name: string } | null;
     items: { resourceType: string; resourceId: string }[];
   };
@@ -28,7 +36,8 @@ export function MyApprovalsPage() {
     pageSize?: number;
   }>(`/api/portal/automate/approvals?page=${page}`);
   const [comments, setComments] = useState<Record<string, string>>({});
-  const [shorten, setShorten] = useState<Record<string, string>>({});
+  const [shorten, setShorten] = useState<Record<string, DurationValue>>({});
+  const t = useT();
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const toast = useToast();
@@ -49,10 +58,7 @@ export function MyApprovalsPage() {
         body: JSON.stringify({
           decision,
           comment: comment.trim() === '' ? null : comment,
-          shortenedToDays:
-            (shorten[approval.id] ?? '').trim() === ''
-              ? null
-              : Number(shorten[approval.id]),
+          shortenedToMinutes: toMinutes(shorten[approval.id] ?? EMPTY_DURATION),
         }),
       });
       toast({ title: decision === 'approve' ? 'Request approved' : 'Request refused' });
@@ -114,11 +120,12 @@ export function MyApprovalsPage() {
                     Grants:{' '}
                     {approval.request.items.map((i) => i.resourceId).join(', ')}
                   </p>
-                  {approval.request.requestedDurationDays !== null && (
-                    <Field
-                      label={`Shorten to (days, asked for ${approval.request.requestedDurationDays})`}
-                      type="number"
-                      value={shorten[approval.id] ?? ''}
+                  {approval.request.requestedDurationMinutes !== null && (
+                    <DurationInput
+                      label={t('approvals.shorten_to', {
+                        duration: formatDuration(t, approval.request.requestedDurationMinutes),
+                      })}
+                      value={shorten[approval.id] ?? EMPTY_DURATION}
                       onChange={(value) =>
                         setShorten({ ...shorten, [approval.id]: value })
                       }

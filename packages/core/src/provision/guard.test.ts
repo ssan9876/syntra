@@ -1133,3 +1133,55 @@ describe('evaluateProvisionGuard — autoApply does not enter into it', () => {
     expect(Object.keys(guard())).toEqual(['blocked']);
   });
 });
+
+describe('evaluateProvisionGuard — removals of what an expired grant created', () => {
+  it('does not hold a first run made only of grant-expiry removals', () => {
+    const removals = many('revoke_entitlement', 2, 'ent-a');
+    expect(
+      guard({ hasEverApplied: false, actions: removals, grantExpiryRemovals: new Set(removals) }),
+    ).toEqual({ blocked: false });
+  });
+
+  it('still holds a first run with anything else in it, removals included', () => {
+    const removals = many('revoke_entitlement', 2, 'ent-a');
+    const verdict = guard({
+      hasEverApplied: false,
+      actions: [...removals, action('grant_entitlement', 'ent-a')],
+      grantExpiryRemovals: new Set(removals),
+    });
+    expect(verdict).toMatchObject({ blocked: true, requiresConfirmation: true });
+    expect(reasonsOf(verdict)[0]).toContain('first run is confirmed by a person');
+  });
+
+  it('leaves them out of the per-entitlement and the revoke thresholds', () => {
+    // 60 of 90 holders is 66.7%, over the 50% per-entitlement threshold.
+    const removals = many('revoke_entitlement', 60, 'ent-a');
+    expect(guard({ actions: removals })).toMatchObject({ blocked: true, requiresConfirmation: true });
+    expect(guard({ actions: removals, grantExpiryRemovals: new Set(removals) })).toEqual({
+      blocked: false,
+    });
+  });
+
+  it('still counts every other revocation in the same run', () => {
+    const removals = many('revoke_entitlement', 10, 'ent-a');
+    const others = many('revoke_entitlement', 50, 'ent-a');
+    const verdict = guard({
+      actions: [...removals, ...others],
+      grantExpiryRemovals: new Set(removals),
+    });
+    // 50 of 90, not 60 of 90: the ten removals are not in the count.
+    expect(reasonsOf(verdict)).toEqual([
+      'would revoke "Payments Approvers" from 50 of 90 holders (55.6%), above the 50% per-entitlement threshold',
+    ]);
+  });
+
+  it('does not lift a refusal outright', () => {
+    const removals = many('revoke_entitlement', 1, 'ent-a');
+    const verdict = guard({
+      accountsAtTarget: 0,
+      actions: removals,
+      grantExpiryRemovals: new Set(removals),
+    });
+    expect(verdict).toMatchObject({ blocked: true, requiresConfirmation: false });
+  });
+});

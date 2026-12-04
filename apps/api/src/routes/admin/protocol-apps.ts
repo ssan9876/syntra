@@ -22,6 +22,7 @@ import {
   createClaimMapping,
   createClaimMappingSet,
   deleteClaimMapping,
+  findClaimMapping,
   deleteClaimMappingSet,
   listClaimMappingSets,
   ensureActiveKey,
@@ -555,12 +556,36 @@ export async function registerAdminProtocolRoutes(
     }));
   });
 
+  /** One mapping of this application; 404 for another application's, or one removed. */
+  app.get('/applications/:id/claims/:claimId', read, async (request) => {
+    const { id, claimId } = claimParams.parse(request.params);
+    const mapping = await request.db((tx) => findClaimMapping(tx, id, claimId));
+    if (!mapping) throw new ProblemError(404, 'not-found', 'Claim mapping not found');
+    return mapping;
+  });
+
   app.post('/applications/:id/claims', manage, async (request, reply) => {
     const { id } = idParam.parse(request.params);
     const body = claimMappingRequest.parse(request.body);
 
     const application = await request.db((tx) => findApplication(tx, id));
     if (!application) throw new ProblemError(404, 'not-found', 'No such application');
+
+    // `(applicationId, protocol, claimName)` is unique in the database; this
+    // is the readable half, naming the claim and the application.
+    const taken = await request.db((tx) =>
+      tx.claimMapping.findFirst({
+        where: { applicationId: id, protocol: body.protocol, claimName: body.claimName },
+        select: { id: true },
+      }),
+    );
+    if (taken) {
+      const message = `Claim "${body.claimName}" (${body.protocol}) is already mapped on "${application.name}".`;
+      throw new ProblemError(409, 'claim-taken', 'Claim already mapped', message, {
+        errors: [{ path: 'claimName', message }],
+        claimMappingId: taken.id,
+      });
+    }
 
     const created = await request.db(async (tx) => {
       const mapping = await createClaimMapping(tx, id, body);
