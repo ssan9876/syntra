@@ -1,6 +1,7 @@
 import { Client } from 'ldapts';
 import { z } from 'zod';
 import { ldapConfigSchema } from './config.js';
+import { assertOutboundAllowedInDemo, hostOf } from '../net/demo.js';
 
 /**
  * `LdapConfig` (see config.ts) is the schema's *input* type: defaulted fields
@@ -27,6 +28,7 @@ export async function openBound(
   bindDn: string,
   bindPassword: string,
 ): Promise<Client> {
+  assertOutboundAllowedInDemo(hostOf(config.url));
   const tlsOptions = { rejectUnauthorized: config.rejectUnauthorized };
 
   // ldapts treats the mere presence of `tlsOptions` (any defined key) as a
