@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Alert,
@@ -14,7 +14,9 @@ import {
 import { AppShell } from '../../components/AppShell.js';
 import { ApiError, api } from '../../session/api.js';
 import { useApiResource } from '../../session/use-api-resource.js';
-import { GRANT_LABEL, GRANT_STATE, when } from './status.js';
+import { GRANT_LABEL, GRANT_STATE, grantEnd, when } from './status.js';
+import { useT } from '../../i18n/LocaleProvider.js';
+import { timeLeft } from './DurationInput.js';
 
 interface GrantRow {
   id: string;
@@ -29,6 +31,8 @@ interface GrantRow {
 }
 
 const LIVE = ['scheduled', 'pending', 'active'];
+/** Conferring access now, so a countdown means something. */
+const IN_FORCE = ['pending', 'active'];
 
 export function MyAccessPage() {
   const [page, setPage] = useState(1);
@@ -40,6 +44,13 @@ export function MyAccessPage() {
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const toast = useToast();
+  const t = useT();
+  // Redrawn each minute, so "12 minutes left" counts down on an open page.
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
 
   const handBack = async (grantId: string) => {
     setBusy(grantId);
@@ -97,8 +108,13 @@ export function MyAccessPage() {
                         From {when(grant.startsAt)}
                         {grant.endsAt === null
                           ? ', with no end date'
-                          : ` until ${when(grant.endsAt)}`}
+                          : ` until ${grantEnd(grant.startsAt, grant.endsAt)}`}
                       </p>
+                      {IN_FORCE.includes(grant.status) && grant.endsAt !== null && (
+                        <p className="text-sm font-medium text-ink">
+                          {timeLeft(t, new Date(grant.endsAt), now)}
+                        </p>
+                      )}
                       {grant.needsReview && (
                         <p className="text-sm text-warning">
                           Flagged for review: {grant.reviewReason}. Still active.

@@ -1,19 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MAX_DURATION_MINUTES,
   applyShortening,
+  describeMinutes,
+  durationPolicyProblem,
   grantInForce,
   grantWindow,
+  isShortGrant,
   resolveRequestedDuration,
+  wholeDays,
   type DurationPolicy,
 } from './duration.js';
 
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
 const NOW = day('2026-06-15');
+const HOUR = 60;
+const DAY = 1440;
 
 const policy = (over: Partial<DurationPolicy> = {}): DurationPolicy => ({
   durationMode: 'requesterChoice',
-  defaultDurationDays: 30,
-  maxDurationDays: 90,
+  defaultDurationMinutes: 30 * DAY,
+  maxDurationMinutes: 90 * DAY,
   ...over,
 });
 
@@ -21,89 +28,160 @@ describe('resolveRequestedDuration', () => {
   it('gives a permanent product no end date, whatever the requester asked for', () => {
     expect(
       resolveRequestedDuration(
-        policy({ durationMode: 'permanent', defaultDurationDays: null, maxDurationDays: null }),
-        365,
+        policy({ durationMode: 'permanent', defaultDurationMinutes: null, maxDurationMinutes: null }),
+        365 * DAY,
       ),
-    ).toEqual({ ok: true, days: null });
+    ).toEqual({ ok: true, minutes: null });
   });
 
-  it('gives a fixed product its own number of days, ignoring the request', () => {
+  it('gives a fixed product its own duration, ignoring the request', () => {
     expect(
       resolveRequestedDuration(
-        policy({ durationMode: 'fixed', defaultDurationDays: 14, maxDurationDays: null }),
-        90,
+        policy({ durationMode: 'fixed', defaultDurationMinutes: 4 * HOUR, maxDurationMinutes: null }),
+        90 * DAY,
       ),
-    ).toEqual({ ok: true, days: 14 });
+    ).toEqual({ ok: true, minutes: 4 * HOUR });
   });
 
   it('defaults requesterChoice to the product default when nothing was asked', () => {
-    expect(resolveRequestedDuration(policy(), null)).toEqual({ ok: true, days: 30 });
+    expect(resolveRequestedDuration(policy(), null)).toEqual({ ok: true, minutes: 30 * DAY });
   });
 
-  it('accepts exactly the cap and refuses one day beyond it', () => {
-    // The boundary, both sides. `maxDurationDays` is validated on the form and
-    // AGAIN at submission, and a form is not a control.
-    expect(resolveRequestedDuration(policy(), 90)).toEqual({ ok: true, days: 90 });
-    const over = resolveRequestedDuration(policy(), 91);
-    expect(over.ok).toBe(false);
-    if (over.ok) throw new Error('unreachable');
-    expect(over.message).toContain('90');
+  it('accepts hours as well as days', () => {
+    expect(resolveRequestedDuration(policy(), 4 * HOUR)).toEqual({ ok: true, minutes: 240 });
+    expect(resolveRequestedDuration(policy(), 90)).toEqual({ ok: true, minutes: 90 });
   });
 
-  it('refuses zero, a negative, and a fraction', () => {
-    for (const days of [0, -1, 1.5]) {
-      expect(resolveRequestedDuration(policy(), days).ok).toBe(false);
+  it('accepts exactly 60 minutes and refuses 59', () => {
+    expect(resolveRequestedDuration(policy(), 60)).toEqual({ ok: true, minutes: 60 });
+    const under = resolveRequestedDuration(policy(), 59);
+    expect(under).toEqual({ ok: false, message: 'Minimum is 1 hour.' });
+  });
+
+  it('accepts exactly the cap and refuses one minute beyond it', () => {
+    // The boundary, both sides. The cap is validated on the form and AGAIN at
+    // submission, and a form is not a control.
+    const capped = policy({ maxDurationMinutes: 8 * HOUR, defaultDurationMinutes: null });
+    expect(resolveRequestedDuration(capped, 8 * HOUR)).toEqual({ ok: true, minutes: 480 });
+    expect(resolveRequestedDuration(capped, 8 * HOUR + 1)).toEqual({
+      ok: false,
+      message: 'Maximum is 8 hours.',
+    });
+    expect(resolveRequestedDuration(policy(), 91 * DAY)).toEqual({
+      ok: false,
+      message: 'Maximum is 90 days.',
+    });
+  });
+
+  it('refuses zero, a negative, a fraction, and more than ten years', () => {
+    for (const minutes of [0, -60, 90.5, MAX_DURATION_MINUTES + 1]) {
+      expect(
+        resolveRequestedDuration(policy({ maxDurationMinutes: null }), minutes).ok,
+      ).toBe(false);
     }
+  });
+
+  it('asks for a duration when there is neither a request nor a default', () => {
+    expect(
+      resolveRequestedDuration(policy({ defaultDurationMinutes: null }), null),
+    ).toEqual({ ok: false, message: 'Enter how long this is needed for.' });
+  });
+});
+
+describe('durationPolicyProblem', () => {
+  it('accepts every coherent policy', () => {
+    expect(durationPolicyProblem(policy())).toBeNull();
+    expect(
+      durationPolicyProblem({ durationMode: 'permanent', defaultDurationMinutes: null, maxDurationMinutes: null }),
+    ).toBeNull();
+    expect(
+      durationPolicyProblem({ durationMode: 'fixed', defaultDurationMinutes: 60, maxDurationMinutes: null }),
+    ).toBeNull();
+  });
+
+  it('refuses a fixed product with no duration and requesterChoice with no cap', () => {
+    expect(
+      durationPolicyProblem({ durationMode: 'fixed', defaultDurationMinutes: null, maxDurationMinutes: null }),
+    ).toBe('Enter the duration for a fixed product.');
+    expect(
+      durationPolicyProblem({ durationMode: 'requesterChoice', defaultDurationMinutes: null, maxDurationMinutes: null }),
+    ).toBe('Enter the maximum duration.');
+  });
+
+  it('refuses a default under an hour, and one longer than the cap', () => {
+    expect(durationPolicyProblem(policy({ defaultDurationMinutes: 30 }))).toBe('Minimum is 1 hour.');
+    expect(
+      durationPolicyProblem(policy({ defaultDurationMinutes: 9 * HOUR, maxDurationMinutes: 8 * HOUR })),
+    ).toBe('Default duration is longer than the maximum.');
   });
 });
 
 describe('applyShortening', () => {
-  it('lets an approver shorten', () => {
-    // A manager who will allow three weeks but not three months should be
-    // able to say so without a rejection and a resubmission.
-    expect(applyShortening(90, 21)).toEqual({ ok: true, days: 21 });
+  it('lets an approver shorten, to hours as well as days', () => {
+    expect(applyShortening(90 * DAY, 21 * DAY)).toEqual({ ok: true, minutes: 21 * DAY });
+    expect(applyShortening(8 * HOUR, 2 * HOUR)).toEqual({ ok: true, minutes: 120 });
   });
 
   it('refuses to lengthen', () => {
-    const result = applyShortening(21, 90);
+    const result = applyShortening(21 * DAY, 90 * DAY);
     expect(result.ok).toBe(false);
     if (result.ok) throw new Error('unreachable');
     expect(result.message).toContain('shorten');
   });
 
+  it('refuses to shorten below an hour', () => {
+    expect(applyShortening(8 * HOUR, 30)).toEqual({ ok: false, message: 'Minimum is 1 hour.' });
+  });
+
   it('refuses to put an end date on a permanent grant', () => {
-    // Shortening `null` is not lengthening, but it changes the product's own
-    // durationMode after the fact, which is a decision the catalog makes and
-    // not one an approver does. Refused rather than silently honoured.
-    expect(applyShortening(null, 30).ok).toBe(false);
+    expect(applyShortening(null, 30 * DAY).ok).toBe(false);
   });
 
   it('is a no-op when the approver shortened nothing', () => {
-    expect(applyShortening(30, null)).toEqual({ ok: true, days: 30 });
-    expect(applyShortening(null, null)).toEqual({ ok: true, days: null });
+    expect(applyShortening(30 * DAY, null)).toEqual({ ok: true, minutes: 30 * DAY });
+    expect(applyShortening(null, null)).toEqual({ ok: true, minutes: null });
+  });
+});
+
+describe('wholeDays and describeMinutes', () => {
+  it('mirrors whole days only', () => {
+    expect(wholeDays(30 * DAY)).toBe(30);
+    expect(wholeDays(4 * HOUR)).toBeNull();
+    expect(wholeDays(null)).toBeNull();
+  });
+
+  it('names the largest whole unit', () => {
+    expect(describeMinutes(DAY)).toBe('1 day');
+    expect(describeMinutes(4 * HOUR)).toBe('4 hours');
+    expect(describeMinutes(90)).toBe('90 minutes');
   });
 });
 
 describe('grantWindow', () => {
   it('starts now and ends the requested number of days later', () => {
     expect(
-      grantWindow({ now: NOW, days: 30, requestedStartsAt: null, earliestContractStart: null }),
+      grantWindow({ now: NOW, minutes: 30 * DAY, requestedStartsAt: null, earliestContractStart: null }),
     ).toEqual({ startsAt: NOW, endsAt: day('2026-07-15'), scheduled: false });
+  });
+
+  it('ends a 4-hour grant four hours later', () => {
+    expect(
+      grantWindow({ now: NOW, minutes: 4 * HOUR, requestedStartsAt: null, earliestContractStart: null })
+        .endsAt,
+    ).toEqual(new Date('2026-06-15T04:00:00Z'));
   });
 
   it('has no end date for a permanent grant', () => {
     expect(
-      grantWindow({ now: NOW, days: null, requestedStartsAt: null, earliestContractStart: null }),
+      grantWindow({ now: NOW, minutes: null, requestedStartsAt: null, earliestContractStart: null }),
     ).toEqual({ startsAt: NOW, endsAt: null, scheduled: false });
   });
 
   it('schedules from a future contract start, and measures the duration from there', () => {
-    // The pre-hire. The grant confers nothing until the day, and its thirty
-    // days are thirty days of employment rather than thirty days of waiting.
     expect(
       grantWindow({
         now: NOW,
-        days: 30,
+        minutes: 30 * DAY,
         requestedStartsAt: null,
         earliestContractStart: day('2026-07-01'),
       }),
@@ -114,7 +192,7 @@ describe('grantWindow', () => {
     expect(
       grantWindow({
         now: NOW,
-        days: 7,
+        minutes: 7 * DAY,
         requestedStartsAt: null,
         earliestContractStart: day('2020-01-01'),
       }).startsAt,
@@ -125,11 +203,19 @@ describe('grantWindow', () => {
     expect(
       grantWindow({
         now: NOW,
-        days: null,
+        minutes: null,
         requestedStartsAt: day('2026-08-01'),
         earliestContractStart: day('2026-07-01'),
       }).startsAt,
     ).toEqual(day('2026-08-01'));
+  });
+});
+
+describe('isShortGrant', () => {
+  it('is true under 24 hours and false from 24 hours or with no end', () => {
+    expect(isShortGrant({ startsAt: NOW, endsAt: new Date(NOW.getTime() + 4 * 3_600_000) })).toBe(true);
+    expect(isShortGrant({ startsAt: NOW, endsAt: day('2026-06-16') })).toBe(false);
+    expect(isShortGrant({ startsAt: NOW, endsAt: null })).toBe(false);
   });
 });
 
@@ -141,15 +227,11 @@ describe('grantInForce', () => {
   });
 
   it('is in force at the instant of the end date and not after it', () => {
-    // The boundary that decides whether the sweep removes it tonight or
-    // tomorrow night. `endsAt` is the moment access stops, so the instant
-    // itself is out.
     expect(grantInForce(grant, day('2026-06-15'))).toBe(false);
     expect(grantInForce(grant, new Date('2026-06-14T23:59:59Z'))).toBe(true);
   });
 
   it('is not in force before it starts', () => {
-    // A scheduled grant never confers access before its start date.
     expect(grantInForce(grant, day('2026-05-31'))).toBe(false);
     expect(grantInForce(grant, day('2026-06-01'))).toBe(true);
   });

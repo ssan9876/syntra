@@ -83,6 +83,7 @@ nav:
       - "Walkthrough: a working AD target": guides/active-directory-walkthrough.md
       - Switch Mattermost users to SAML: guides/mattermost-saml.md
       - Leave one person out of a target: guides/leave-person-out.md
+      - Grant access for hours: guides/access-for-hours.md
       - Run your first access review: guides/first-access-review.md
       - Back up and copy backups off the host: guides/backups-off-host.md
   - Reference:

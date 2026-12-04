@@ -3493,8 +3493,15 @@ model Product {
   formSchema          Json             @default("[]")
   /// 'permanent' | 'fixed' | 'requesterChoice'
   durationMode        String           @default("permanent")
+  /// Deprecated: read `defaultDurationMinutes`. Written beside it while the
+  /// value is a whole number of days, null otherwise.
   defaultDurationDays Int?
+  /// Deprecated: read `maxDurationMinutes`. Same rule.
   maxDurationDays     Int?
+  /// At least 60. CHECK `product_duration_is_coherent` holds the duration
+  /// rules on these two columns.
+  defaultDurationMinutes Int?
+  maxDurationMinutes     Int?
   ownerPersonId       String?          @db.Uuid
   ownerGroupId        String?          @db.Uuid
   /// 'draft' | 'active' | 'retired'. Never hard-deleted while any grant or
@@ -3615,7 +3622,11 @@ model AccessRequest {
   resourceId            String?   @db.Uuid
   justification         String?
   formValues            Json      @default("{}")
+  /// Deprecated: read `requestedDurationMinutes`. Written beside it while the
+  /// value is a whole number of days, null otherwise.
   requestedDurationDays Int?
+  /// Null for a permanent grant. At least 60.
+  requestedDurationMinutes Int?
   /// The grant this request would replace, for an extension. Task 9 sets
   /// `supersededByGrantId` on the old grant when the new one lands, so a
   /// naive implementation cannot expire the old one, revoke at the target and
@@ -3741,7 +3752,12 @@ model ApprovalDecision {
   /// support call and a request the person will simply raise again.
   comment            String?
   /// An approver may SHORTEN a duration when deciding. Never lengthen it.
+  /// Deprecated: read `shortenedToMinutes`, and this only where that is null
+  /// (decisions made before minutes existed; the table is append-only, so
+  /// they were not backfilled).
   shortenedToDays    Int?
+  /// At least 60.
+  shortenedToMinutes Int?
   /// 'selector' | 'delegate' | 'escalation' | 'fallback' | 'administrator'
   via                String
   onBehalfOfPersonId String?      @db.Uuid

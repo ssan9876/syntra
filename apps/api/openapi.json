@@ -4063,8 +4063,35 @@
                       "requesterChoice"
                     ]
                   },
+                  "defaultDurationMinutes": {
+                    "description": "Minutes, at least 60.",
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 60,
+                        "maximum": 5256000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "defaultDurationHours": {
+                    "description": "Whole hours. Give this or the minutes field, not both.",
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 87600
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "defaultDurationDays": {
-                    "default": null,
+                    "deprecated": true,
+                    "description": "Deprecated: use defaultDurationMinutes or defaultDurationHours.",
                     "anyOf": [
                       {
                         "type": "integer",
@@ -4076,8 +4103,35 @@
                       }
                     ]
                   },
+                  "maxDurationMinutes": {
+                    "description": "Minutes, at least 60.",
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 60,
+                        "maximum": 5256000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "maxDurationHours": {
+                    "description": "Whole hours. Give this or the minutes field, not both.",
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 87600
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "maxDurationDays": {
-                    "default": null,
+                    "deprecated": true,
+                    "description": "Deprecated: use maxDurationMinutes or maxDurationHours.",
                     "anyOf": [
                       {
                         "type": "integer",
@@ -4399,8 +4453,35 @@
                       "requesterChoice"
                     ]
                   },
+                  "defaultDurationMinutes": {
+                    "description": "Minutes, at least 60.",
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 60,
+                        "maximum": 5256000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "defaultDurationHours": {
+                    "description": "Whole hours. Give this or the minutes field, not both.",
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 87600
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "defaultDurationDays": {
-                    "default": null,
+                    "deprecated": true,
+                    "description": "Deprecated: use defaultDurationMinutes or defaultDurationHours.",
                     "anyOf": [
                       {
                         "type": "integer",
@@ -4412,8 +4493,35 @@
                       }
                     ]
                   },
+                  "maxDurationMinutes": {
+                    "description": "Minutes, at least 60.",
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 60,
+                        "maximum": 5256000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "maxDurationHours": {
+                    "description": "Whole hours. Give this or the minutes field, not both.",
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 87600
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "maxDurationDays": {
-                    "default": null,
+                    "deprecated": true,
+                    "description": "Deprecated: use maxDurationMinutes or maxDurationHours.",
                     "anyOf": [
                       {
                         "type": "integer",
@@ -4773,8 +4881,35 @@
                       }
                     ]
                   },
+                  "shortenedToMinutes": {
+                    "description": "Minutes, at least 60.",
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 60,
+                        "maximum": 5256000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "shortenedToHours": {
+                    "description": "Whole hours. Give this or the minutes field, not both.",
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 87600
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "shortenedToDays": {
-                    "default": null,
+                    "deprecated": true,
+                    "description": "Deprecated: use shortenedToMinutes or shortenedToHours.",
                     "anyOf": [
                       {
                         "type": "integer",

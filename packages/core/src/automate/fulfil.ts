@@ -14,7 +14,7 @@ import {
   usersWithPermission,
 } from './notify.js';
 import { checkEligibility } from './eligibility.js';
-import { grantWindow } from './duration.js';
+import { grantEndText, grantWindow } from './duration.js';
 import { LIVE_GRANT_STATUSES, type RequestStatus, type ResourceType } from './types.js';
 
 export interface FulfilOptions {
@@ -293,7 +293,7 @@ export async function fulfilRequest(
     });
 
     // The duration was resolved at submission and possibly shortened at the
-    // decision; `requestedDurationDays` carries the answer. The window is
+    // decision; `requestedDurationMinutes` carries the answer. The window is
     // computed here because `startsAt` is the moment of fulfilment.
     const contracts = await tx.contract.findMany({
       where: { personId: request.subjectPersonId },
@@ -306,7 +306,11 @@ export async function fulfilRequest(
       : futureStart;
     const window = grantWindow({
       now,
-      days: request.requestedDurationDays,
+      // A request written by an older process during a rolling upgrade
+      // carries days only; read them rather than call it permanent.
+      minutes:
+        request.requestedDurationMinutes ??
+        (request.requestedDurationDays === null ? null : request.requestedDurationDays * 1440),
       requestedStartsAt: null,
       earliestContractStart,
     });
@@ -569,7 +573,10 @@ export async function fulfilRequest(
       resourceList: nameList(names, granted),
       grantedList: nameList(names, granted),
       failedList: nameList(names, failed),
-      endsAt: window.endsAt?.toDateString() ?? 'until it is taken away',
+      endsAt:
+        window.endsAt === null
+          ? 'until it is taken away'
+          : grantEndText({ startsAt: window.startsAt, endsAt: window.endsAt }),
       skippedNote:
         skipped.length === 0
           ? ''

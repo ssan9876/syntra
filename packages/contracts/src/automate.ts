@@ -35,6 +35,101 @@ export const approverSelector = z.enum([
  */
 const opaqueJson = z.unknown();
 
+/**
+ * Durations are minutes, at least 60. A caller may give minutes or whole
+ * hours; the day fields every duration had before are still accepted, are
+ * deprecated, and must agree with the others when both are sent.
+ */
+const MAX_DURATION_MINUTES = 3650 * 1440;
+const minutesField = z
+  .number()
+  .int()
+  .min(60)
+  .max(MAX_DURATION_MINUTES)
+  .nullable()
+  .optional()
+  .describe('Minutes, at least 60.');
+const hoursField = z
+  .number()
+  .int()
+  .min(1)
+  .max(MAX_DURATION_MINUTES / 60)
+  .nullable()
+  .optional()
+  .describe('Whole hours. Give this or the minutes field, not both.');
+const daysField = (replacement: string) =>
+  z
+    .number()
+    .int()
+    .positive()
+    .max(3650)
+    .nullable()
+    .optional()
+    .meta({ deprecated: true, description: `Deprecated: use ${replacement}.` });
+
+/** A deprecated request field, and when it may be removed. */
+export interface DeprecatedField {
+  field: string;
+  replacement: string;
+  /** `YYYY-MM-DD` (UTC). */
+  since: string;
+  /** `YYYY-MM-DD` (UTC), at least six months after `since`. */
+  sunset: string;
+}
+
+const dayField = (field: string, replacement: string): DeprecatedField => ({
+  field,
+  replacement,
+  since: '2026-12-04',
+  sunset: '2027-06-04',
+});
+
+/** The day fields, superseded by minutes or hours. */
+export const DEPRECATED_DURATION_FIELDS: readonly DeprecatedField[] = [
+  dayField('defaultDurationDays', 'defaultDurationMinutes'),
+  dayField('maxDurationDays', 'maxDurationMinutes'),
+  dayField('requestedDurationDays', 'requestedDurationMinutes'),
+  dayField('shortenedToDays', 'shortenedToMinutes'),
+  dayField('durationDays', 'durationMinutes'),
+];
+
+type DurationTriple = {
+  minutes?: number | null | undefined;
+  hours?: number | null | undefined;
+  days?: number | null | undefined;
+};
+
+/**
+ * One duration from up to three fields. Absent fields are ignored; the ones
+ * given must agree once in minutes. Null (no end date) when none is given.
+ */
+function oneDuration(
+  value: DurationTriple,
+  names: { minutes: string; hours: string; days: string },
+  ctx: z.RefinementCtx,
+): number | null {
+  const given: { name: string; minutes: number | null }[] = [];
+  if (value.minutes !== undefined) given.push({ name: names.minutes, minutes: value.minutes });
+  if (value.hours !== undefined) {
+    given.push({ name: names.hours, minutes: value.hours === null ? null : value.hours * 60 });
+  }
+  if (value.days !== undefined) {
+    given.push({ name: names.days, minutes: value.days === null ? null : value.days * 1440 });
+  }
+  const first = given[0];
+  if (first === undefined) return null;
+  for (const other of given.slice(1)) {
+    if (other.minutes !== first.minutes) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [other.name],
+        message: `Does not match ${first.name}. Give one of ${names.minutes}, ${names.hours} or ${names.days}.`,
+      });
+    }
+  }
+  return first.minutes;
+}
+
 export const productGrantBody = z.object({
   resourceType,
   resourceId: z.string().uuid(),
@@ -61,12 +156,44 @@ export const productBody = z.object({
   workflowId: z.string().uuid(),
   formSchema: opaqueJson.default([]),
   durationMode,
-  defaultDurationDays: z.number().int().positive().max(3650).nullable().default(null),
-  maxDurationDays: z.number().int().positive().max(3650).nullable().default(null),
+  defaultDurationMinutes: minutesField,
+  defaultDurationHours: hoursField,
+  defaultDurationDays: daysField('defaultDurationMinutes or defaultDurationHours'),
+  maxDurationMinutes: minutesField,
+  maxDurationHours: hoursField,
+  maxDurationDays: daysField('maxDurationMinutes or maxDurationHours'),
   ownerPersonId: z.string().uuid().nullable().default(null),
   ownerGroupId: z.string().uuid().nullable().default(null),
   status: z.enum(['draft', 'active', 'retired']).default('draft'),
-});
+})
+  .transform((body, ctx) => {
+    const {
+      defaultDurationMinutes,
+      defaultDurationHours,
+      defaultDurationDays,
+      maxDurationMinutes,
+      maxDurationHours,
+      maxDurationDays,
+      ...rest
+    } = body;
+    return {
+      ...rest,
+      defaultDurationMinutes: oneDuration(
+        { minutes: defaultDurationMinutes, hours: defaultDurationHours, days: defaultDurationDays },
+        {
+          minutes: 'defaultDurationMinutes',
+          hours: 'defaultDurationHours',
+          days: 'defaultDurationDays',
+        },
+        ctx,
+      ),
+      maxDurationMinutes: oneDuration(
+        { minutes: maxDurationMinutes, hours: maxDurationHours, days: maxDurationDays },
+        { minutes: 'maxDurationMinutes', hours: 'maxDurationHours', days: 'maxDurationDays' },
+        ctx,
+      ),
+    };
+  });
 export type ProductBody = z.input<typeof productBody>;
 
 export const stageBody = z.object({
@@ -127,8 +254,30 @@ export const submitRequestBody = z.object({
   subjectPersonId: z.string().uuid().optional(),
   justification: z.string().max(4000).nullable().default(null),
   formValues: z.record(z.string(), z.unknown()).default({}),
-  requestedDurationDays: z.number().int().positive().max(3650).nullable().default(null),
+  /** Absent or null asks for the product's default. */
+  requestedDurationMinutes: minutesField,
+  requestedDurationHours: hoursField,
+  requestedDurationDays: daysField('requestedDurationMinutes or requestedDurationHours'),
   replacesGrantId: z.string().uuid().nullable().default(null),
+}).transform((body, ctx) => {
+  const { requestedDurationMinutes, requestedDurationHours, requestedDurationDays, ...rest } =
+    body;
+  return {
+    ...rest,
+    requestedDurationMinutes: oneDuration(
+      {
+        minutes: requestedDurationMinutes,
+        hours: requestedDurationHours,
+        days: requestedDurationDays,
+      },
+      {
+        minutes: 'requestedDurationMinutes',
+        hours: 'requestedDurationHours',
+        days: 'requestedDurationDays',
+      },
+      ctx,
+    ),
+  };
 });
 export type SubmitRequestBody = z.input<typeof submitRequestBody>;
 
@@ -136,11 +285,24 @@ export const decideRequestBody = z
   .object({
     decision: z.enum(['approve', 'reject']),
     comment: z.string().max(4000).nullable().default(null),
-    shortenedToDays: z.number().int().positive().max(3650).nullable().default(null),
+    shortenedToMinutes: minutesField,
+    shortenedToHours: hoursField,
+    shortenedToDays: daysField('shortenedToMinutes or shortenedToHours'),
   })
   .refine((v) => v.decision !== 'reject' || (v.comment ?? '').trim() !== '', {
     message: 'Say why. A refusal with no reason is a request the person will raise again.',
     path: ['comment'],
+  })
+  .transform((body, ctx) => {
+    const { shortenedToMinutes, shortenedToHours, shortenedToDays, ...rest } = body;
+    return {
+      ...rest,
+      shortenedToMinutes: oneDuration(
+        { minutes: shortenedToMinutes, hours: shortenedToHours, days: shortenedToDays },
+        { minutes: 'shortenedToMinutes', hours: 'shortenedToHours', days: 'shortenedToDays' },
+        ctx,
+      ),
+    };
   });
 export type DecideRequestBody = z.input<typeof decideRequestBody>;
 
@@ -185,7 +347,19 @@ export const sweepApplyBody = z.object({
 export const delegatedGrantBody = z.object({
   subjectPersonIds: z.array(z.string().uuid()).min(1),
   justification: z.string().min(1).max(4000),
-  durationDays: z.number().int().positive().max(3650).nullable().default(null),
+  durationMinutes: minutesField,
+  durationHours: hoursField,
+  durationDays: daysField('durationMinutes or durationHours'),
+}).transform((body, ctx) => {
+  const { durationMinutes, durationHours, durationDays, ...rest } = body;
+  return {
+    ...rest,
+    durationMinutes: oneDuration(
+      { minutes: durationMinutes, hours: durationHours, days: durationDays },
+      { minutes: 'durationMinutes', hours: 'durationHours', days: 'durationDays' },
+      ctx,
+    ),
+  };
 });
 
 export const approvalDelegationBody = z.object({

@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { idParam } from '@syntra/contracts';
 import {
   approvalDelegationBody,
+  DEPRECATED_DURATION_FIELDS,
   catalogSearchQuery,
   decideRequestBody,
   delegatedGrantBody,
@@ -38,6 +39,7 @@ import {
   type Transport,
 } from '@syntra/core';
 import { ProblemError } from '../plugins/problem-json.js';
+import { announceDeprecatedFields } from '../openapi/deprecation.js';
 import { requireSession } from '../plugins/require-session.js';
 import { pagingQuery } from './admin/list-query.js';
 
@@ -364,6 +366,8 @@ export async function registerAutomatePortalRoutes(
         iconUrl: p.iconUrl,
         kind: p.kind,
         durationMode: p.durationMode,
+        maxDurationMinutes: p.maxDurationMinutes,
+        /** Deprecated: read maxDurationMinutes. */
         maxDurationDays: p.maxDurationDays,
         needsApproval: hasStages.has(p.workflowId),
         // Null when there is nothing to say, which is the overwhelmingly
@@ -424,6 +428,9 @@ export async function registerAutomatePortalRoutes(
       requestInstructions: product.requestInstructions,
       formSchema: product.formSchema,
       durationMode: product.durationMode,
+      defaultDurationMinutes: product.defaultDurationMinutes,
+      maxDurationMinutes: product.maxDurationMinutes,
+      // Deprecated: read the minutes. Null where the value is not whole days.
       defaultDurationDays: product.defaultDurationDays,
       maxDurationDays: product.maxDurationDays,
       resources: grants.map((g) => ({
@@ -436,6 +443,7 @@ export async function registerAutomatePortalRoutes(
   });
 
   app.post('/automate/requests', async (request, reply) => {
+    announceDeprecatedFields(reply, request.body, DEPRECATED_DURATION_FIELDS);
     const body = submitRequestBody.parse(request.body);
     const subjectPersonId = await subjectFor(request, body.subjectPersonId);
     const outcome = await submitRequest(
@@ -446,7 +454,7 @@ export async function registerAutomatePortalRoutes(
         requestedByUserId: request.session.userId,
         justification: body.justification,
         formValues: body.formValues,
-        requestedDurationDays: body.requestedDurationDays,
+        requestedDurationMinutes: body.requestedDurationMinutes,
         replacesGrantId: body.replacesGrantId,
       },
       { scheduler: scheduler(), publicUrl: options.publicUrl },
@@ -551,6 +559,7 @@ export async function registerAutomatePortalRoutes(
 
   app.post('/automate/approvals/:id/decide', async (request, reply) => {
     const { id } = idParam.parse(request.params);
+    announceDeprecatedFields(reply, request.body, DEPRECATED_DURATION_FIELDS);
     const body = decideRequestBody.parse(request.body);
     const personId = await personFor(request);
     try {
@@ -562,7 +571,7 @@ export async function registerAutomatePortalRoutes(
           deciderUserId: request.session.userId,
           decision: body.decision,
           comment: body.comment,
-          shortenedToDays: body.shortenedToDays,
+          shortenedToMinutes: body.shortenedToMinutes,
           sourceIp: request.ip,
         },
         { scheduler: scheduler(), publicUrl: options.publicUrl },
@@ -634,6 +643,7 @@ export async function registerAutomatePortalRoutes(
 
   app.post('/automate/managed-resources/:type/:id/grant', async (request, reply) => {
     const { type, id } = resourceParam.parse(request.params);
+    announceDeprecatedFields(reply, request.body, DEPRECATED_DURATION_FIELDS);
     const body = delegatedGrantBody.parse(request.body);
     const personId = await personFor(request);
     try {
@@ -646,7 +656,7 @@ export async function registerAutomatePortalRoutes(
           resourceId: id,
           subjectPersonIds: body.subjectPersonIds,
           justification: body.justification,
-          durationDays: body.durationDays,
+          durationMinutes: body.durationMinutes,
         },
         { scheduler: scheduler(), publicUrl: options.publicUrl },
       );
@@ -662,6 +672,7 @@ export async function registerAutomatePortalRoutes(
 
   app.post('/automate/managed-resources/:type/:id/revoke', async (request, reply) => {
     const { type, id } = resourceParam.parse(request.params);
+    announceDeprecatedFields(reply, request.body, DEPRECATED_DURATION_FIELDS);
     const body = delegatedGrantBody.parse(request.body);
     const personId = await personFor(request);
     try {

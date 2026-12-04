@@ -217,6 +217,8 @@ export const consoleEn = {
   'runs.col_status': 'Status',
   'runs.family_directory': 'Directory',
   'runs.family_people': 'People',
+  'products.default_duration': 'Default duration',
+  'products.max_duration': 'Maximum duration',
 } as const;
 
 export type ConsoleKey = keyof typeof consoleEn;

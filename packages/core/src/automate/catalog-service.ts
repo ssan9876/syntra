@@ -16,7 +16,7 @@ import {
   type SubjectSetFacts,
 } from './audience.js';
 import { formSchemaSchema, type FormSchema } from './form.js';
-import type { DurationMode } from './duration.js';
+import { durationPolicyProblem, wholeDays, type DurationMode } from './duration.js';
 import {
   LIVE_GRANT_STATUSES,
   RESOURCE_TYPE_FOR_KIND,
@@ -59,8 +59,9 @@ export interface ProductInput {
   workflowId: string;
   formSchema: FormSchema;
   durationMode: DurationMode;
-  defaultDurationDays: number | null;
-  maxDurationDays: number | null;
+  /** At least 60. Null when the mode does not use it. */
+  defaultDurationMinutes: number | null;
+  maxDurationMinutes: number | null;
   ownerPersonId: string | null;
   ownerGroupId: string | null;
   status: 'draft' | 'active' | 'retired';
@@ -75,6 +76,11 @@ async function validateProduct(tx: TenantClient, input: ProductInput): Promise<v
     audienceConditionSchema.parse(input.audienceCondition);
   }
   formSchemaSchema.parse(input.formSchema);
+
+  const durationProblem = durationPolicyProblem(input);
+  if (durationProblem !== null) {
+    throw new ProductConfigurationError('duration-invalid', durationProblem);
+  }
 
   if (input.grants.length === 0) {
     throw new ProductConfigurationError(
@@ -192,8 +198,12 @@ function productData(input: ProductInput, tenantId: string) {
     // 21). The repository's convention, per `sync/source-service.ts:41`.
     formSchema: input.formSchema as never,
     durationMode: input.durationMode,
-    defaultDurationDays: input.defaultDurationDays,
-    maxDurationDays: input.maxDurationDays,
+    defaultDurationMinutes: input.defaultDurationMinutes,
+    maxDurationMinutes: input.maxDurationMinutes,
+    // The deprecated day columns, kept readable for a reader not yet moved
+    // to minutes: the same value where it is whole days, null otherwise.
+    defaultDurationDays: wholeDays(input.defaultDurationMinutes),
+    maxDurationDays: wholeDays(input.maxDurationMinutes),
     ownerPersonId: input.ownerPersonId,
     ownerGroupId: input.ownerGroupId,
     status: input.status,

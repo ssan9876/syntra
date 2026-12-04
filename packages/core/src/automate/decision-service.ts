@@ -5,7 +5,7 @@ import { PERMISSIONS } from '../rbac/permissions.js';
 import { isValidApprover, type StageSnapshot } from './approvers.js';
 import { openStage } from './request-service.js';
 import { checkEligibility } from './eligibility.js';
-import { applyShortening } from './duration.js';
+import { applyShortening, describeMinutes, wholeDays } from './duration.js';
 import { fulfilRequest, requestUrl, type FulfilOptions } from './fulfil.js';
 import { displayNames, enqueueOutbox, recipientsForPersons } from './notify.js';
 import type { RequestStatus } from './types.js';
@@ -52,7 +52,8 @@ export interface DecisionInput {
   deciderUserId: string;
   decision: 'approve' | 'reject';
   comment: string | null;
-  shortenedToDays: number | null;
+  /** In minutes. Null when the approver did not shorten it. */
+  shortenedToMinutes: number | null;
   sourceIp: string | null;
 }
 
@@ -201,7 +202,10 @@ export async function recordDecision(
         })();
     const { via, onBehalfOfPersonId } = routing;
 
-    const shortened = applyShortening(request.requestedDurationDays, input.shortenedToDays);
+    const shortened = applyShortening(
+      request.requestedDurationMinutes,
+      input.shortenedToMinutes,
+    );
     if (!shortened.ok) throw new DecisionRefusedError('duration', shortened.message);
 
     await tx.approvalDecision.create({
@@ -212,16 +216,20 @@ export async function recordDecision(
         userId: input.deciderUserId,
         decision: input.decision,
         comment: input.comment,
-        shortenedToDays: input.shortenedToDays,
+        shortenedToMinutes: input.shortenedToMinutes,
+        shortenedToDays: wholeDays(input.shortenedToMinutes),
         via,
         onBehalfOfPersonId,
         decidedAt: now,
       },
     });
-    if (input.shortenedToDays !== null) {
+    if (input.shortenedToMinutes !== null) {
       await tx.accessRequest.update({
         where: { id: request.id },
-        data: { requestedDurationDays: shortened.days },
+        data: {
+          requestedDurationMinutes: shortened.minutes,
+          requestedDurationDays: wholeDays(shortened.minutes),
+        },
       });
     }
 
@@ -240,7 +248,7 @@ export async function recordDecision(
         decision: input.decision,
         via,
         onBehalfOfPersonId,
-        shortenedToDays: input.shortenedToDays,
+        shortenedToMinutes: input.shortenedToMinutes,
       },
     });
 
@@ -279,7 +287,9 @@ export async function recordDecision(
       approverName: names.get(`person:${input.deciderPersonId}`) ?? 'an approver',
       comment: input.comment ?? '',
       shortenedNote:
-        input.shortenedToDays === null ? '' : ` for ${input.shortenedToDays} days`,
+        input.shortenedToMinutes === null
+          ? ''
+          : ` for ${describeMinutes(input.shortenedToMinutes)}`,
       requestUrl: requestUrl(publicUrl, request.id),
     };
 

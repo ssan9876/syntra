@@ -145,6 +145,27 @@ export const en = {
   'nav.managed': 'Managed by me',
   'nav.tasks': 'Tasks',
   'nav.reviews': 'Reviews',
+  // Access durations: the request form, the catalog, approvals, My access,
+  // and the product editor in the console.
+  'duration.unit': 'Unit',
+  'duration.unit_hours': 'Hours',
+  'duration.unit_days': 'Days',
+  'duration.minutes_one': '{count} minute',
+  'duration.minutes_other': '{count} minutes',
+  'duration.hours_one': '{count} hour',
+  'duration.hours_other': '{count} hours',
+  'duration.days_one': '{count} day',
+  'duration.days_other': '{count} days',
+  'duration.left_minutes_one': '{count} minute left',
+  'duration.left_minutes_other': '{count} minutes left',
+  'duration.left_hours_one': '{count} hour left',
+  'duration.left_hours_other': '{count} hours left',
+  'duration.left_days_one': '{count} day left',
+  'duration.left_days_other': '{count} days left',
+  'duration.ending': 'Ending now',
+  'request.duration': 'For how long?',
+  'request.duration_up_to': 'Up to {duration}',
+  'approvals.shorten_to': 'Shorten to (asked for {duration})',
 } as const;
 
 /** Every base key the application may ask for. English is the source of truth. */

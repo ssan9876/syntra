@@ -57,6 +57,7 @@ export const WEBHOOK_EVENT_GROUPS = {
     description: 'Access that is about to expire, has expired, or was swept away.',
     templates: [
       'automate-expiry-warning',
+      'automate-expiry-warning-short',
       'automate-expired',
       'automate-lapsed',
       'automate-review-flagged',

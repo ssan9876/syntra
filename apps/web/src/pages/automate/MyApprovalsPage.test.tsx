@@ -18,7 +18,7 @@ const approvals = [
       id: 'req-1',
       subjectPersonId: 'person-1',
       justification: 'Q3 audit',
-      requestedDurationDays: 30,
+      requestedDurationMinutes: 30 * 1440,
       product: { name: 'Statistics licence' },
       items: [{ resourceType: 'application', resourceId: 'app-1' }],
     },
@@ -100,6 +100,21 @@ describe('MyApprovalsPage', () => {
     await userEvent.clear(screen.getByLabelText(/shorten to/i));
     await userEvent.type(screen.getByLabelText(/shorten to/i), '7');
     await userEvent.click(screen.getByRole('button', { name: /approve/i }));
-    expect(sent[0]).toMatchObject({ decision: 'approve', shortenedToDays: 7 });
+    expect(sent[0]).toMatchObject({ decision: 'approve', shortenedToMinutes: 7 * 1440 });
+  });
+
+  it('shortens to hours, and names what was asked for', async () => {
+    const sent: Record<string, unknown>[] = [];
+    mockFetch((body) => {
+      sent.push(body as Record<string, unknown>);
+      return json({ status: 'fulfilled' });
+    });
+    renderPage();
+    await screen.findByText('Q3 audit');
+    expect(screen.getByLabelText('Shorten to (asked for 30 days)')).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText(/shorten to/i), '4');
+    await userEvent.selectOptions(screen.getByLabelText('Unit'), 'hours');
+    await userEvent.click(screen.getByRole('button', { name: /approve/i }));
+    expect(sent[0]).toMatchObject({ decision: 'approve', shortenedToMinutes: 240 });
   });
 });

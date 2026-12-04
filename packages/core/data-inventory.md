@@ -1344,6 +1344,7 @@ Linked to a data subject by person: `subjectPersonId`, `requestedByPersonId`; us
 | `justification` | operational | cleared |  |
 | `formValues` | operational | cleared |  |
 | `requestedDurationDays` | operational | retained |  |
+| `requestedDurationMinutes` | operational | retained |  |
 | `replacesGrantId` | operational | retained |  |
 | `status` | operational | retained |  |
 | `statusReason` | operational | cleared |  |
@@ -1367,6 +1368,7 @@ Linked to a data subject by person: `personId`, `onBehalfOfPersonId`; user: `use
 | `decision` | operational | retained |  |
 | `comment` | operational | retained |  |
 | `shortenedToDays` | operational | retained |  |
+| `shortenedToMinutes` | operational | retained |  |
 | `via` | operational | retained |  |
 | `onBehalfOfPersonId` | identity | retained |  |
 | `decidedAt` | operational | retained |  |
@@ -2419,7 +2421,7 @@ Linked to a data subject by person: `ownerPersonId`. Erasure: **retain** -- Conf
 | --- | --- | --- | --- |
 | `ownerPersonId` | identity | retained |  |
 
-Not personal data: `id`, `tenantId`, `name`, `slug`, `description`, `category`, `iconUrl`, `requestInstructions`, `kind`, `audienceCondition`, `workflowId`, `formSchema`, `durationMode`, `defaultDurationDays`, `maxDurationDays`, `ownerGroupId`, `status`, `createdAt`, `updatedAt`.
+Not personal data: `id`, `tenantId`, `name`, `slug`, `description`, `category`, `iconUrl`, `requestInstructions`, `kind`, `audienceCondition`, `workflowId`, `formSchema`, `durationMode`, `defaultDurationDays`, `maxDurationDays`, `defaultDurationMinutes`, `maxDurationMinutes`, `ownerGroupId`, `status`, `createdAt`, `updatedAt`.
 
 #### `ProductGrant`
 

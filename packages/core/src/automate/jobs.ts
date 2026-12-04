@@ -1,4 +1,4 @@
-import { prisma, withTenant } from '@syntra/db';
+import { prisma, withTenant, type TenantClient } from '@syntra/db';
 import { recordEvent } from '../audit/audit-service.js';
 import { DELIVERY_QUEUE, type Scheduler } from '../jobs/scheduler.js';
 import { claimExpiry, utcTimestamp } from '../notify/delivery-claim.js';
@@ -16,9 +16,14 @@ import { applyExpirySweep, previewExpirySweep } from './sweep-service.js';
 import { reflectProvisionOutcomes } from './reflect.js';
 import { resolveEscalationApprovers, type StageSnapshot } from './approvers.js';
 import { subjectFor } from './request-service.js';
-import { displayNames, enqueueOutbox, recipientsForPersons } from './notify.js';
+import { displayNames, enqueueOutbox, nameList, recipientsForPersons } from './notify.js';
 import { requestUrl } from './fulfil.js';
-import { IN_FORCE_GRANT_STATUSES } from './types.js';
+import { IN_FORCE_GRANT_STATUSES, type ResourceType } from './types.js';
+import {
+  SHORT_GRANT_WARNING_MINUTES,
+  grantEndText,
+  isShortGrant,
+} from './duration.js';
 
 export const AUTOMATE_OUTBOX_JOB = 'automate.outbox';
 export const AUTOMATE_TICK_JOB = 'automate.tick';
@@ -288,9 +293,167 @@ export async function runDigestJob(
 }
 
 /**
+ * In-force grants shorter than a day whose end has passed.
+ *
+ * Read wide and filtered here: "shorter than a day" compares two columns of
+ * one row, which a Prisma `where` cannot say. The set is small -- only grants
+ * already past their end and not yet ended -- and longer ones in it are left
+ * to the nightly sweep.
+ *
+ * A superseded grant is skipped exactly as the sweep skips it: an approved
+ * extension already replaced it, and ending it would revoke at the target
+ * what the replacement still grants.
+ */
+async function endedShortGrantIds(tx: TenantClient, now: Date): Promise<string[]> {
+  const rows = await tx.accessGrant.findMany({
+    where: {
+      status: { in: [...IN_FORCE_GRANT_STATUSES] },
+      supersededByGrantId: null,
+      endsAt: { lte: now },
+    },
+    select: { id: true, startsAt: true, endsAt: true },
+  });
+  return rows.filter(isShortGrant).map((row) => row.id);
+}
+
+/**
+ * Ends one batch of short grants, as the sweep's apply ends an `expire`
+ * action: the grant is `expired`, an application or local group loses only the
+ * rows this grant wrote, a target entitlement leaves desired state and its
+ * target is returned for a Provision run, and the holder, the approver and the
+ * resource owner are told.
+ *
+ * Re-read inside the transaction and re-checked, so a grant handed back or
+ * extended since the list was read is left alone.
+ */
+async function expireShortGrants(
+  tx: TenantClient,
+  grantIds: readonly string[],
+  now: Date,
+  publicUrl: string,
+): Promise<{ expired: number; targetSystemIds: string[] }> {
+  const grants = (
+    await tx.accessGrant.findMany({
+      where: {
+        id: { in: [...grantIds] },
+        status: { in: [...IN_FORCE_GRANT_STATUSES] },
+        supersededByGrantId: null,
+        endsAt: { lte: now },
+      },
+    })
+  ).filter(isShortGrant);
+  if (grants.length === 0) return { expired: 0, targetSystemIds: [] };
+
+  const names = await displayNames(tx, {
+    personIds: grants.map((g) => g.subjectPersonId),
+    productIds: grants.flatMap((g) => (g.productId === null ? [] : [g.productId])),
+    resources: grants.map((g) => ({
+      resourceType: g.resourceType as ResourceType,
+      resourceId: g.resourceId,
+    })),
+  });
+  const targetSystemIds = new Set<string>();
+  const base = publicUrl.replace(/\/$/, '');
+
+  for (const grant of grants) {
+    const endsAt = grant.endsAt!;
+    const endText = grantEndText({ startsAt: grant.startsAt, endsAt });
+    const reason = `Grant ended at ${endsAt.toISOString()}.`;
+    await tx.accessGrant.update({
+      where: { id: grant.id },
+      data: { status: 'expired', statusReason: reason, endedAt: now },
+    });
+
+    let rowsRemoved = 0;
+    if (grant.resourceType === 'entitlement') {
+      if (grant.targetSystemId !== null) targetSystemIds.add(grant.targetSystemId);
+    } else if (grant.writtenRowIds.length > 0) {
+      // Only the rows THIS grant wrote, as the sweep and `endGrant` do.
+      const deleted =
+        grant.resourceType === 'application'
+          ? await tx.appAssignment.deleteMany({ where: { id: { in: grant.writtenRowIds } } })
+          : await tx.groupMembership.deleteMany({ where: { id: { in: grant.writtenRowIds } } });
+      rowsRemoved = deleted.count;
+    }
+
+    await recordEvent(tx, {
+      actorUserId: null,
+      action: 'automate.grant.expire',
+      targetType: 'AccessGrant',
+      targetId: grant.id,
+      outcome: 'success',
+      sourceIp: null,
+      payload: {
+        sweepId: null,
+        subjectPersonId: grant.subjectPersonId,
+        resourceType: grant.resourceType,
+        resourceId: grant.resourceId,
+        reason,
+        endsAt: endsAt.toISOString(),
+        rowsThisGrantWrote: grant.writtenRowIds.length,
+        rowsRemoved,
+      },
+    });
+
+    const owner = await tx.resourceOwner.findFirst({
+      where: { resourceType: grant.resourceType, resourceId: grant.resourceId },
+      select: { ownerPersonId: true },
+    });
+    const recipients = await recipientsForPersons(tx, [
+      grant.subjectPersonId,
+      ...(grant.approvedByPersonId === null ? [] : [grant.approvedByPersonId]),
+      ...(owner?.ownerPersonId == null ? [] : [owner.ownerPersonId]),
+    ]);
+    // Where a business rule still grants the same entitlement, the holder is
+    // told they still hold it.
+    const stillHeld =
+      grant.resourceType !== 'entitlement'
+        ? 0
+        : await tx.accountEntitlement.count({
+            where: {
+              state: 'held',
+              entitlementId: grant.resourceId,
+              origin: 'rule',
+              account: { personId: grant.subjectPersonId },
+            },
+          });
+    const resourceName = nameList(names, [
+      { resourceType: grant.resourceType as ResourceType, resourceId: grant.resourceId },
+    ]);
+    await enqueueOutbox(
+      tx,
+      recipients.map((r) => ({
+        template: 'automate-expired' as const,
+        to: r.email,
+        vars: {
+          displayName: r.displayName,
+          subjectName: names.get(`person:${grant.subjectPersonId}`) ?? 'the holder',
+          productName:
+            (grant.productId === null ? undefined : names.get(`product:${grant.productId}`)) ??
+            resourceName,
+          resourceList: resourceName,
+          endsAt: endText,
+          lastContractEnd: '',
+          stillHeldNote: stillHeld > 0 ? 'You still have this through your role.' : '',
+          catalogUrl: `${base}/catalog`,
+        },
+        requestId: null,
+        userId: r.userId,
+      })),
+    );
+  }
+
+  return { expired: grants.length, targetSystemIds: [...targetSystemIds] };
+}
+
+/**
  * The five-minute pass: promotion of scheduled grants, reminders, escalation,
- * opt-in expiry, expiry warnings, and reflection of whatever Provision has
- * done since.
+ * opt-in expiry, the end of grants shorter than a day, expiry warnings, and
+ * reflection of whatever Provision has done since.
+ *
+ * `expired` counts requests that timed out waiting for a decision;
+ * `grantsExpired` counts short grants this pass ended. Grants of a day or more
+ * are ended by the nightly sweep, under its own guard.
  *
  * There is NO branch in this function that approves anything. That is not a
  * convention here: `request-service.ts`, `decision-service.ts` and
@@ -307,10 +470,20 @@ export async function runTickJob(
   expired: number;
   warnings: number;
   promoted: number;
+  grantsExpired: number;
+  shortWarnings: number;
 }> {
   const now = options.now ?? new Date();
   const publicUrl = options.publicUrl ?? '';
-  const counts = { reminders: 0, escalations: 0, expired: 0, warnings: 0, promoted: 0 };
+  const counts = {
+    reminders: 0,
+    escalations: 0,
+    expired: 0,
+    warnings: 0,
+    promoted: 0,
+    grantsExpired: 0,
+    shortWarnings: 0,
+  };
   const targetsToRun = new Set<string>();
   const batchSize = options.batchSize ?? TICK_BATCH;
 
@@ -424,6 +597,21 @@ export async function runTickJob(
         counts.promoted += 1;
       }
     });
+  }
+
+  // ---- Phase 2b: grants shorter than a day whose end has passed. ----------
+  //
+  // The nightly sweep would leave a 4-hour grant in force until the next
+  // night, so these end here, within five minutes of `endsAt`. Each target
+  // holding one is enqueued below for a Provision run at once; that run
+  // recognises the removal as a grant expiry (`provision/grant-expiry.ts`).
+  const shortEnded = await withTenant(payload.tenantId, (tx) => endedShortGrantIds(tx, now));
+  for (const batch of chunk(shortEnded, batchSize)) {
+    const ended = await withTenant(payload.tenantId, (tx) =>
+      expireShortGrants(tx, batch, now, publicUrl),
+    );
+    counts.grantsExpired += ended.expired;
+    for (const targetSystemId of ended.targetSystemIds) targetsToRun.add(targetSystemId);
   }
 
   // ---- Phase 3: the open approval steps. ---------------------------------
@@ -651,6 +839,9 @@ export async function runTickJob(
      await withTenant(payload.tenantId, async (tx) => {
       const grants = await tx.accessGrant.findMany({ where: { id: { in: grantBatch } } });
       for (const grant of grants) {
+        // A grant of under a day gets the 15-minute warning below instead.
+        // "Ends in 1 day" about a 4-hour grant is wrong on its face.
+        if (isShortGrant(grant)) continue;
         const alreadyWarned = await tx.notificationOutbox.count({
           where: {
             template: 'automate-expiry-warning',
@@ -704,6 +895,78 @@ export async function runTickJob(
       }
      });
     }
+  }
+
+  // ---- Phase 4b: the 15-minute warning for grants shorter than a day. ----
+  //
+  // Never digested (`NEVER_DIGESTED`), and sent once per grant, deduped on
+  // the outbox like the day warnings above.
+  const soon = new Date(now.getTime() + SHORT_GRANT_WARNING_MINUTES * 60_000);
+  const shortWarnIds = await withTenant(payload.tenantId, async (tx) =>
+    (
+      await tx.accessGrant.findMany({
+        where: {
+          status: { in: [...IN_FORCE_GRANT_STATUSES] },
+          supersededByGrantId: null,
+          endsAt: { gt: now, lte: soon },
+        },
+        select: { id: true, startsAt: true, endsAt: true },
+      })
+    )
+      .filter(isShortGrant)
+      .map((row) => row.id),
+  );
+  for (const grantBatch of chunk(shortWarnIds, batchSize)) {
+    await withTenant(payload.tenantId, async (tx) => {
+      const grants = await tx.accessGrant.findMany({ where: { id: { in: grantBatch } } });
+      for (const grant of grants) {
+        const alreadyWarned = await tx.notificationOutbox.count({
+          where: {
+            template: 'automate-expiry-warning-short',
+            vars: { path: ['grantId'], equals: grant.id },
+          },
+        });
+        if (alreadyWarned > 0) continue;
+        // The holder only: they are the one with work to save or an
+        // extension to ask for in the next quarter of an hour.
+        const recipients = await recipientsForPersons(tx, [grant.subjectPersonId]);
+        if (recipients.length === 0) continue;
+        const grantNames = await displayNames(tx, {
+          personIds: [],
+          productIds: grant.productId === null ? [] : [grant.productId],
+          resources: [
+            { resourceType: grant.resourceType as ResourceType, resourceId: grant.resourceId },
+          ],
+        });
+        const minutesLeft = Math.max(
+          1,
+          Math.round((grant.endsAt!.getTime() - now.getTime()) / 60_000),
+        );
+        await enqueueOutbox(
+          tx,
+          recipients.map((r) => ({
+            template: 'automate-expiry-warning-short' as const,
+            to: r.email,
+            vars: {
+              displayName: r.displayName,
+              productName:
+                (grant.productId === null
+                  ? undefined
+                  : grantNames.get(`product:${grant.productId}`)) ??
+                grantNames.get(`${grant.resourceType}:${grant.resourceId}`) ??
+                'requested access',
+              endsAt: grantEndText({ startsAt: grant.startsAt, endsAt: grant.endsAt! }),
+              minutes: String(minutesLeft),
+              grantId: grant.id,
+              extendUrl: `${publicUrl.replace(/\/$/, '')}/access/${grant.id}/extend`,
+            },
+            requestId: null,
+            userId: r.userId,
+          })),
+        );
+        counts.shortWarnings += 1;
+      }
+    });
   }
 
   // Outside every transaction, deliberately: `Scheduler.enqueue` is

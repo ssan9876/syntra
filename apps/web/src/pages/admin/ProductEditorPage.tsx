@@ -6,6 +6,14 @@ import { fieldErrors, useApiResource } from './hooks.js';
 import { ApiError, api } from '../../session/api.js';
 import { draftKey } from './DraftState.js';
 import { useUnsavedGuard } from './useUnsavedGuard.js';
+import { useConsoleT } from '../../i18n/console/index.js';
+import {
+  DurationInput,
+  EMPTY_DURATION,
+  fromMinutes,
+  toMinutes,
+  type DurationValue,
+} from '../automate/DurationInput.js';
 
 interface Preview {
   matched: number;
@@ -33,8 +41,8 @@ interface Product {
   workflowId: string;
   formSchema: unknown;
   durationMode: string;
-  defaultDurationDays: number | null;
-  maxDurationDays: number | null;
+  defaultDurationMinutes: number | null;
+  maxDurationMinutes: number | null;
   ownerPersonId: string | null;
   ownerGroupId: string | null;
   status: string;
@@ -44,6 +52,7 @@ interface Product {
 export function ProductEditorPage() {
   const { id } = useParams<{ id: string }>();
   const isNew = id === undefined || id === 'new';
+  const t = useConsoleT();
 
   // The workflow list, so `workflowId` is CHOSEN rather than typed. It is
   // required and it is a uuid; before the list route existed there was no way
@@ -76,8 +85,8 @@ export function ProductEditorPage() {
   const [resourceId, setResourceId] = useState('');
   const [audience, setAudience] = useState('');
   const [durationMode, setDurationMode] = useState('permanent');
-  const [defaultDurationDays, setDefaultDurationDays] = useState('');
-  const [maxDurationDays, setMaxDurationDays] = useState('');
+  const [defaultDuration, setDefaultDuration] = useState<DurationValue>(EMPTY_DURATION);
+  const [maxDuration, setMaxDuration] = useState<DurationValue>(EMPTY_DURATION);
   const [status, setStatus] = useState('draft');
 
   /**
@@ -112,8 +121,8 @@ export function ProductEditorPage() {
     resourceId,
     audience,
     durationMode,
-    defaultDurationDays,
-    maxDurationDays,
+    defaultDuration,
+    maxDuration,
     status,
   };
   const [savedValues, setSavedValues] = useState(() => draftKey(values));
@@ -133,8 +142,8 @@ export function ProductEditorPage() {
       resourceId: loaded.grants[0]?.resourceId ?? '',
       audience: loaded.audienceCondition === null ? '' : JSON.stringify(loaded.audienceCondition),
       durationMode: loaded.durationMode,
-      defaultDurationDays: loaded.defaultDurationDays?.toString() ?? '',
-      maxDurationDays: loaded.maxDurationDays?.toString() ?? '',
+      defaultDuration: fromMinutes(loaded.defaultDurationMinutes),
+      maxDuration: fromMinutes(loaded.maxDurationMinutes),
       status: loaded.status,
     };
     setName(from.name);
@@ -147,8 +156,8 @@ export function ProductEditorPage() {
     setResourceId(from.resourceId);
     setAudience(from.audience);
     setDurationMode(from.durationMode);
-    setDefaultDurationDays(from.defaultDurationDays);
-    setMaxDurationDays(from.maxDurationDays);
+    setDefaultDuration(from.defaultDuration);
+    setMaxDuration(from.maxDuration);
     setStatus(from.status);
     setSavedValues(draftKey(from));
     setCarried({
@@ -227,9 +236,8 @@ export function ProductEditorPage() {
         workflowId,
         formSchema: carried?.formSchema ?? [],
         durationMode,
-        defaultDurationDays:
-          defaultDurationDays.trim() === '' ? null : Number(defaultDurationDays),
-        maxDurationDays: maxDurationDays.trim() === '' ? null : Number(maxDurationDays),
+        defaultDurationMinutes: toMinutes(defaultDuration),
+        maxDurationMinutes: toMinutes(maxDuration),
         ownerPersonId: carried?.ownerPersonId ?? null,
         ownerGroupId: carried?.ownerGroupId ?? null,
         status,
@@ -324,15 +332,17 @@ export function ProductEditorPage() {
                 { value: 'requesterChoice', label: 'Chosen by the requester' },
               ]}
             />
-            <Field
-              label="Default duration (days)"
-              value={defaultDurationDays}
-              onChange={setDefaultDurationDays}
+            <DurationInput
+              label={t('products.default_duration')}
+              value={defaultDuration}
+              onChange={setDefaultDuration}
+              error={errors.defaultDurationMinutes}
             />
-            <Field
-              label="Maximum duration (days)"
-              value={maxDurationDays}
-              onChange={setMaxDurationDays}
+            <DurationInput
+              label={t('products.max_duration')}
+              value={maxDuration}
+              onChange={setMaxDuration}
+              error={errors.maxDurationMinutes}
             />
             <Select
               label="Status"

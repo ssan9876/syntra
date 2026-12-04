@@ -117,8 +117,8 @@ beforeEach(async () => {
       workflowId: workflow.id,
       formSchema: [],
       durationMode: 'requesterChoice',
-      defaultDurationDays: 30,
-      maxDurationDays: 90,
+      defaultDurationMinutes: 30 * 1440,
+      maxDurationMinutes: 90 * 1440,
       ownerPersonId: janPersonId,
       ownerGroupId: null,
       status: 'active',
@@ -135,7 +135,7 @@ async function open() {
       requestedByUserId: annaUserId,
       justification: 'Q3 audit',
       formValues: {},
-      requestedDurationDays: 30,
+      requestedDurationMinutes: 30 * 1440,
     },
     { now: NOW },
   );
@@ -154,7 +154,7 @@ describe('recordDecision — walking the stages', () => {
         deciderUserId: janUserId,
         decision: 'approve',
         comment: null,
-        shortenedToDays: null,
+        shortenedToMinutes: null,
         sourceIp: null,
       },
       { now: LATER },
@@ -173,12 +173,12 @@ describe('recordDecision — walking the stages', () => {
     const requestId = await open();
     await recordDecision(
       tenantId,
-      { requestId, deciderPersonId: janPersonId, deciderUserId: janUserId, decision: 'approve', comment: null, shortenedToDays: null, sourceIp: null },
+      { requestId, deciderPersonId: janPersonId, deciderUserId: janUserId, decision: 'approve', comment: null, shortenedToMinutes: null, sourceIp: null },
       { now: LATER },
     );
     const result = await recordDecision(
       tenantId,
-      { requestId, deciderPersonId: boPersonId, deciderUserId: boUserId, decision: 'approve', comment: null, shortenedToDays: null, sourceIp: null },
+      { requestId, deciderPersonId: boPersonId, deciderUserId: boUserId, decision: 'approve', comment: null, shortenedToMinutes: null, sourceIp: null },
       { now: LATER },
     );
     expect(result.status).toBe('fulfilled');
@@ -190,7 +190,7 @@ describe('recordDecision — walking the stages', () => {
     const requestId = await open();
     const result = await recordDecision(
       tenantId,
-      { requestId, deciderPersonId: janPersonId, deciderUserId: janUserId, decision: 'reject', comment: 'not this quarter', shortenedToDays: null, sourceIp: null },
+      { requestId, deciderPersonId: janPersonId, deciderUserId: janUserId, decision: 'reject', comment: 'not this quarter', shortenedToMinutes: null, sourceIp: null },
       { now: LATER },
     );
     expect(result.status).toBe('rejected');
@@ -204,7 +204,7 @@ describe('recordDecision — walking the stages', () => {
     const requestId = await open();
     const failure = await recordDecision(
       tenantId,
-      { requestId, deciderPersonId: janPersonId, deciderUserId: janUserId, decision: 'reject', comment: '   ', shortenedToDays: null, sourceIp: null },
+      { requestId, deciderPersonId: janPersonId, deciderUserId: janUserId, decision: 'reject', comment: '   ', shortenedToMinutes: null, sourceIp: null },
       { now: LATER },
     ).catch((e: unknown) => e);
     expect((failure as DecisionRefusedError).code).toBe('comment-required');
@@ -214,14 +214,14 @@ describe('recordDecision — walking the stages', () => {
     const requestId = await open();
     await recordDecision(
       tenantId,
-      { requestId, deciderPersonId: janPersonId, deciderUserId: janUserId, decision: 'approve', comment: null, shortenedToDays: 7, sourceIp: null },
+      { requestId, deciderPersonId: janPersonId, deciderUserId: janUserId, decision: 'approve', comment: null, shortenedToMinutes: 7 * 1440, sourceIp: null },
       { now: LATER },
     );
     const state = await withTenant(tenantId, async (tx) => ({
       decision: await tx.approvalDecision.findFirstOrThrow(),
       request: await tx.accessRequest.findUniqueOrThrow({ where: { id: requestId } }),
     }));
-    expect(state.decision.shortenedToDays).toBe(7);
+    expect(state.decision.shortenedToMinutes).toBe(7 * 1440);
     expect(state.request.requestedDurationDays).toBe(7);
   });
 
@@ -229,7 +229,7 @@ describe('recordDecision — walking the stages', () => {
     const requestId = await open();
     const failure = await recordDecision(
       tenantId,
-      { requestId, deciderPersonId: janPersonId, deciderUserId: janUserId, decision: 'approve', comment: null, shortenedToDays: 365, sourceIp: null },
+      { requestId, deciderPersonId: janPersonId, deciderUserId: janUserId, decision: 'approve', comment: null, shortenedToMinutes: 365 * 1440, sourceIp: null },
       { now: LATER },
     ).catch((e: unknown) => e);
     expect((failure as DecisionRefusedError).code).toBe('duration');
@@ -271,13 +271,13 @@ describe('recordDecision — walking the stages', () => {
 
     const first = await recordDecision(
       tenantId,
-      { requestId, deciderPersonId: janPersonId, deciderUserId: janUserId, decision: 'approve', comment: null, shortenedToDays: null, sourceIp: null },
+      { requestId, deciderPersonId: janPersonId, deciderUserId: janUserId, decision: 'approve', comment: null, shortenedToMinutes: null, sourceIp: null },
       { now: LATER },
     );
     expect(first.status).toBe('pending_approval');
     const second = await recordDecision(
       tenantId,
-      { requestId, deciderPersonId: boPersonId, deciderUserId: boUserId, decision: 'approve', comment: null, shortenedToDays: null, sourceIp: null },
+      { requestId, deciderPersonId: boPersonId, deciderUserId: boUserId, decision: 'approve', comment: null, shortenedToMinutes: null, sourceIp: null },
       { now: LATER },
     );
     expect(second.status).toBe('fulfilled');
@@ -297,7 +297,7 @@ describe('the invariant, at the moment of decision', () => {
     });
     const failure = await recordDecision(
       tenantId,
-      { requestId, deciderPersonId: annaPersonId, deciderUserId: annaUserId, decision: 'approve', comment: null, shortenedToDays: null, sourceIp: null },
+      { requestId, deciderPersonId: annaPersonId, deciderUserId: annaUserId, decision: 'approve', comment: null, shortenedToMinutes: null, sourceIp: null },
       { now: LATER },
     ).catch((e: unknown) => e);
     expect((failure as DecisionRefusedError).code).toBe('self-approval');
@@ -318,14 +318,14 @@ describe('the invariant, at the moment of decision', () => {
         requestedByUserId: boUserId,
         justification: 'for Anna',
         formValues: {},
-        requestedDurationDays: 30,
+        requestedDurationMinutes: 30 * 1440,
       },
       { now: NOW },
     );
     if (!outcome.ok) throw new Error('unreachable');
     await recordDecision(
       tenantId,
-      { requestId: outcome.requestId, deciderPersonId: janPersonId, deciderUserId: janUserId, decision: 'approve', comment: null, shortenedToDays: null, sourceIp: null },
+      { requestId: outcome.requestId, deciderPersonId: janPersonId, deciderUserId: janUserId, decision: 'approve', comment: null, shortenedToMinutes: null, sourceIp: null },
       { now: LATER },
     );
     // Stage 2 names Bo by person, and Bo is the submitter -- so the RESOLVER
@@ -353,7 +353,7 @@ describe('the invariant, at the moment of decision', () => {
     });
     const failure = await recordDecision(
       tenantId,
-      { requestId: outcome.requestId, deciderPersonId: boPersonId, deciderUserId: boUserId, decision: 'approve', comment: null, shortenedToDays: null, sourceIp: null },
+      { requestId: outcome.requestId, deciderPersonId: boPersonId, deciderUserId: boUserId, decision: 'approve', comment: null, shortenedToMinutes: null, sourceIp: null },
       { now: LATER },
     ).catch((e: unknown) => e);
     expect((failure as DecisionRefusedError).code).toBe('self-approval');
@@ -368,7 +368,7 @@ describe('the invariant, at the moment of decision', () => {
     );
     const failure = await recordDecision(
       tenantId,
-      { requestId, deciderPersonId: janPersonId, deciderUserId: janUserId, decision: 'approve', comment: null, shortenedToDays: null, sourceIp: null },
+      { requestId, deciderPersonId: janPersonId, deciderUserId: janUserId, decision: 'approve', comment: null, shortenedToMinutes: null, sourceIp: null },
       { now: LATER },
     ).catch((e: unknown) => e);
     expect((failure as DecisionRefusedError).code).toBe('approver-invalid');
@@ -378,7 +378,7 @@ describe('the invariant, at the moment of decision', () => {
     const requestId = await open();
     const failure = await recordDecision(
       tenantId,
-      { requestId, deciderPersonId: boPersonId, deciderUserId: boUserId, decision: 'approve', comment: null, shortenedToDays: null, sourceIp: null },
+      { requestId, deciderPersonId: boPersonId, deciderUserId: boUserId, decision: 'approve', comment: null, shortenedToMinutes: null, sourceIp: null },
       { now: LATER },
     ).catch((e: unknown) => e);
     expect((failure as DecisionRefusedError).code).toBe('not-an-approver');
@@ -398,7 +398,7 @@ describe('re-checking eligibility between the stages', () => {
     );
     const result = await recordDecision(
       tenantId,
-      { requestId, deciderPersonId: janPersonId, deciderUserId: janUserId, decision: 'approve', comment: null, shortenedToDays: null, sourceIp: null },
+      { requestId, deciderPersonId: janPersonId, deciderUserId: janUserId, decision: 'approve', comment: null, shortenedToMinutes: null, sourceIp: null },
       { now: LATER },
     );
     expect(result.status).toBe('rejected');
@@ -418,7 +418,7 @@ describe('re-checking eligibility between the stages', () => {
     );
     await recordDecision(
       tenantId,
-      { requestId, deciderPersonId: janPersonId, deciderUserId: janUserId, decision: 'approve', comment: null, shortenedToDays: null, sourceIp: null },
+      { requestId, deciderPersonId: janPersonId, deciderUserId: janUserId, decision: 'approve', comment: null, shortenedToMinutes: null, sourceIp: null },
       { now: LATER },
     );
     const outbox = await withTenant(tenantId, (tx) =>
@@ -450,7 +450,7 @@ describe('re-checking eligibility between the stages', () => {
     // manager now, so this must SUCCEED.
     await recordDecision(
       tenantId,
-      { requestId, deciderPersonId: rikPersonId, deciderUserId: rikUserId, decision: 'approve', comment: null, shortenedToDays: null, sourceIp: null },
+      { requestId, deciderPersonId: rikPersonId, deciderUserId: rikUserId, decision: 'approve', comment: null, shortenedToMinutes: null, sourceIp: null },
       { now: LATER },
     );
     // Rik is not on the materialized set until the stage is re-resolved, which
@@ -478,7 +478,7 @@ describe('an administrator deciding a blocked request', () => {
 
     await recordDecision(
       tenantId,
-      { requestId, deciderPersonId: boPersonId, deciderUserId: boUserId, decision: 'approve', comment: 'fixed by hand', shortenedToDays: null, sourceIp: null },
+      { requestId, deciderPersonId: boPersonId, deciderUserId: boUserId, decision: 'approve', comment: 'fixed by hand', shortenedToMinutes: null, sourceIp: null },
       { now: LATER, asAdministrator: true },
     );
     const decision = await withTenant(tenantId, (tx) => tx.approvalDecision.findFirstOrThrow());
@@ -496,7 +496,7 @@ describe('an administrator deciding a blocked request', () => {
     });
     const failure = await recordDecision(
       tenantId,
-      { requestId: second, deciderPersonId: annaPersonId, deciderUserId: annaUserId, decision: 'approve', comment: 'me', shortenedToDays: null, sourceIp: null },
+      { requestId: second, deciderPersonId: annaPersonId, deciderUserId: annaUserId, decision: 'approve', comment: 'me', shortenedToMinutes: null, sourceIp: null },
       { now: LATER, asAdministrator: true },
     ).catch((e: unknown) => e);
     expect((failure as DecisionRefusedError).code).toBe('self-approval');
@@ -506,7 +506,7 @@ describe('an administrator deciding a blocked request', () => {
     const requestId = await open();
     const failure = await recordDecision(
       tenantId,
-      { requestId, deciderPersonId: boPersonId, deciderUserId: boUserId, decision: 'approve', comment: 'x', shortenedToDays: null, sourceIp: null },
+      { requestId, deciderPersonId: boPersonId, deciderUserId: boUserId, decision: 'approve', comment: 'x', shortenedToMinutes: null, sourceIp: null },
       { now: LATER, asAdministrator: true },
     ).catch((e: unknown) => e);
     expect((failure as DecisionRefusedError).code).toBe('not-blocked');
@@ -552,7 +552,7 @@ describe('an administrator deciding a blocked request', () => {
         deciderUserId: janUserId,
         decision: 'approve',
         comment: 'stage one has nobody; approving by hand',
-        shortenedToDays: null,
+        shortenedToMinutes: null,
         sourceIp: null,
       },
       { now: LATER, asAdministrator: true },
@@ -595,13 +595,13 @@ describe('an administrator deciding a blocked request', () => {
     });
     await recordDecision(
       tenantId,
-      { requestId, deciderPersonId: janPersonId, deciderUserId: janUserId, decision: 'approve', comment: 'by hand', shortenedToDays: null, sourceIp: null },
+      { requestId, deciderPersonId: janPersonId, deciderUserId: janUserId, decision: 'approve', comment: 'by hand', shortenedToMinutes: null, sourceIp: null },
       { now: LATER, asAdministrator: true },
     );
 
     const second = await recordDecision(
       tenantId,
-      { requestId, deciderPersonId: boPersonId, deciderUserId: boUserId, decision: 'approve', comment: null, shortenedToDays: null, sourceIp: null },
+      { requestId, deciderPersonId: boPersonId, deciderUserId: boUserId, decision: 'approve', comment: null, shortenedToMinutes: null, sourceIp: null },
       { now: LATER },
     );
     expect(second.status).toBe('fulfilled');
@@ -628,12 +628,12 @@ describe('cancelRequest', () => {
     const requestId = await open();
     await recordDecision(
       tenantId,
-      { requestId, deciderPersonId: janPersonId, deciderUserId: janUserId, decision: 'approve', comment: null, shortenedToDays: null, sourceIp: null },
+      { requestId, deciderPersonId: janPersonId, deciderUserId: janUserId, decision: 'approve', comment: null, shortenedToMinutes: null, sourceIp: null },
       { now: LATER },
     );
     await recordDecision(
       tenantId,
-      { requestId, deciderPersonId: boPersonId, deciderUserId: boUserId, decision: 'approve', comment: null, shortenedToDays: null, sourceIp: null },
+      { requestId, deciderPersonId: boPersonId, deciderUserId: boUserId, decision: 'approve', comment: null, shortenedToMinutes: null, sourceIp: null },
       { now: LATER },
     );
     const failure = await cancelRequest(tenantId, requestId, annaUserId, { now: LATER }).catch(

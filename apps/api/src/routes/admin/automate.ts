@@ -4,6 +4,7 @@ import { idParam } from '@syntra/contracts';
 import {
   approvalDelegationBody,
   audiencePreviewBody,
+  DEPRECATED_DURATION_FIELDS,
   decideRequestBody,
   delegatedTaskRequest,
   productBody,
@@ -49,6 +50,7 @@ import {
   type RequestStatus,
 } from '@syntra/core';
 import { ProblemError } from '../../plugins/problem-json.js';
+import { announceDeprecatedFields } from '../../openapi/deprecation.js';
 import { requireSession } from '../../plugins/require-session.js';
 import { requirePermission } from '../../plugins/require-permission.js';
 
@@ -316,6 +318,7 @@ export async function registerAdminAutomateRoutes(
     '/automate/products',
     { preHandler: requirePermission(PERMISSIONS.AUTOMATE_MANAGE) },
     async (request, reply) => {
+      announceDeprecatedFields(reply, request.body, DEPRECATED_DURATION_FIELDS);
       const body = productBody.parse(request.body);
       try {
         const created = await createProduct(request.tenantId, request.session.userId, {
@@ -336,6 +339,7 @@ export async function registerAdminAutomateRoutes(
     { preHandler: requirePermission(PERMISSIONS.AUTOMATE_MANAGE) },
     async (request, reply) => {
       const { id } = idParam.parse(request.params);
+      announceDeprecatedFields(reply, request.body, DEPRECATED_DURATION_FIELDS);
       const body = productBody.parse(request.body);
       try {
         await updateProduct(request.tenantId, request.session.userId, id, {
@@ -496,6 +500,7 @@ export async function registerAdminAutomateRoutes(
       // later. A missing field reached Prisma as `undefined` and became a 500.
       //
       // `decideRequestBody` existed and was exported and had no importer.
+      announceDeprecatedFields(reply, request.body, DEPRECATED_DURATION_FIELDS);
       const body = decideRequestBody.parse(request.body);
       const person = await request.db((tx) =>
         tx.user.findUnique({
@@ -521,11 +526,11 @@ export async function registerAdminAutomateRoutes(
             deciderPersonId: person.personId,
             deciderUserId: request.session.userId,
             decision: body.decision,
-            // The schema defaults both. `shortenedToDays` was hard-coded to
+            // The schema defaults both. The shortening was hard-coded to
             // null here while the contract has always carried it, so an
             // approver shortening a grant was silently granting the full term.
             comment: body.comment,
-            shortenedToDays: body.shortenedToDays,
+            shortenedToMinutes: body.shortenedToMinutes,
             sourceIp: request.ip,
           },
           { asAdministrator: true, scheduler: scheduler(), publicUrl: options.publicUrl },

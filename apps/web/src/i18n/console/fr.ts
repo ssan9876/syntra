@@ -195,4 +195,6 @@ export const catalog: ConsoleCatalog = {
   'runs.col_status': 'État',
   'runs.family_directory': 'Annuaire',
   'runs.family_people': 'Personnes',
+  'products.default_duration': 'Durée par défaut',
+  'products.max_duration': 'Durée maximale',
 };

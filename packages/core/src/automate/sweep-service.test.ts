@@ -627,7 +627,7 @@ describe('previewExpirySweep and applyExpirySweep', () => {
           status: 'approved',
           // 30 days from NOW, so the replacement ends 2026-07-15 and the
           // sweep below genuinely runs past its end date.
-          requestedDurationDays: 30,
+          requestedDurationMinutes: 30 * 1440,
           replacesGrantId: original.id,
         },
       });

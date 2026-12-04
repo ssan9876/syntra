@@ -192,4 +192,6 @@ export const catalog: ConsoleCatalog = {
   'runs.col_status': 'Status',
   'runs.family_directory': 'Directory',
   'runs.family_people': 'Personen',
+  'products.default_duration': 'Standaardduur',
+  'products.max_duration': 'Maximale duur',
 };
