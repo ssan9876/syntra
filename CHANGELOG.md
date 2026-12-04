@@ -8,6 +8,8 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+## [1.26.0] - 2026-12-04
+
 ### Security
 - Sessions: pages that follow a running backup, update, restore, export, sync, provisioning or import run, and provisioning receipts, also stopped counting as session activity and pause while the tab is hidden.
 - Backups and Updates: an action refused for want of a recent elevation now offers **Confirm it is you**, which elevates and returns to the page.
@@ -615,7 +617,8 @@ Not published. The changes below first install with 1.0.4.
 ### Added
 - First release: SCIM 2.0 target connector, compound AND/OR/NOT business rules, and the self-updater (`syntra-update`) with rollback.
 
-[Unreleased]: https://github.com/ssan9876/syntra/compare/v1.25.0...HEAD
+[Unreleased]: https://github.com/ssan9876/syntra/compare/v1.26.0...HEAD
+[1.26.0]: https://github.com/ssan9876/syntra/compare/v1.25.0...v1.26.0
 [1.25.0]: https://github.com/ssan9876/syntra/compare/v1.24.0...v1.25.0
 [1.24.0]: https://github.com/ssan9876/syntra/compare/v1.23.0...v1.24.0
 [1.23.0]: https://github.com/ssan9876/syntra/compare/v1.22.0...v1.23.0
