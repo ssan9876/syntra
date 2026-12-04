@@ -22,6 +22,10 @@ import {
   reopenLifecycleCase,
   lifecycleResolutionCodes,
   LifecycleCaseStateError,
+  lifecycleStepOutcomes,
+  LifecycleStepNotFoundError,
+  LifecycleStepOutcomeConflictError,
+  recordLifecycleStepOutcome,
   lifecycleWorkMetrics,
   lifecycleNotifications,
   overdueReason,
@@ -169,6 +173,22 @@ export const caseResolutionRequest = z.object({
   summary: z.string().trim().min(1).max(4000),
 }).strict();
 export const caseReopenRequest = z.object({ reason: z.string().trim().min(1).max(4000) }).strict();
+export const stepOutcomeParams = z.object({ id: z.string().uuid(), stepId: z.string().uuid() });
+export const stepOutcomeRequest = z.object({
+  outcome: z.enum(lifecycleStepOutcomes),
+  /** `attempt` from the webhook the ticket was opened from. */
+  attempt: z.number().int().positive(),
+  note: z.string().trim().min(1).max(2000).optional(),
+}).strict();
+export const stepOutcomeResponse = z.object({
+  operationId: z.string().uuid(),
+  operationStatus: z.string(),
+  stepId: z.string().uuid(),
+  stepStatus: z.string(),
+  outcome: z.enum(lifecycleStepOutcomes),
+  attempt: z.number().int(),
+  changed: z.boolean(),
+});
 export const bulkLifecycleRequest = z.object({
   operationIds: z.array(z.string().uuid()).min(1).max(100),
   action: z.enum(['acknowledge', 'retry']),
@@ -538,6 +558,41 @@ export async function registerAdminLifecycleOperationRoutes(
       try {
         return await releaseLifecycleLegalHold(request.tenantId, id, request.session.userId);
       } catch (error) {
+        translate(error);
+      }
+    },
+  );
+
+  // A ticket system closing a step it was handed by the `lifecycle-step-manual`
+  // webhook. Its own permission, so the token it holds needs nothing else.
+  app.post(
+    '/lifecycle-operations/:id/steps/:stepId/outcome',
+    { preHandler: requirePermission(PERMISSIONS.LIFECYCLE_STEPS) },
+    async (request) => {
+      const { id, stepId } = stepOutcomeParams.parse(request.params);
+      const body = stepOutcomeRequest.parse(request.body ?? {});
+      try {
+        return await recordLifecycleStepOutcome(request.tenantId, {
+          operationId: id,
+          stepId,
+          outcome: body.outcome,
+          attempt: body.attempt,
+          note: body.note ?? null,
+          actorUserId: request.session.userId,
+          sourceIp: request.ip,
+          tokenId: request.session.viaToken ? request.session.sessionId : null,
+        });
+      } catch (error) {
+        if (error instanceof LifecycleStepNotFoundError) {
+          throw new ProblemError(404, 'not-found', 'Lifecycle step not found');
+        }
+        if (error instanceof LifecycleStepOutcomeConflictError) {
+          throw new ProblemError(409, 'step-outcome-conflict', 'Step outcome conflict', error.message, {
+            status: error.current.status,
+            outcome: error.current.outcome,
+            attempt: error.current.attempt,
+          });
+        }
         translate(error);
       }
     },
