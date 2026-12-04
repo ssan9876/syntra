@@ -2757,7 +2757,7 @@ seconds.
 ### Provisioning integration tests need a privileged Docker host
 
 The Active Directory target connector is tested against a real Samba domain
-controller (`nowsci/samba-domain:20260801025201`, pinned). That container
+controller (`nowsci/samba-domain:20261101025201`, pinned). That container
 **must** run with `--privileged`: Samba's provisioning sets NT ACLs on the
 sysvol filesystem and exits 255 without it. This is true for a self-hosted
 runner and for GitHub Actions' standard Linux runners; it is **not**
