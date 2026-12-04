@@ -88,6 +88,27 @@ pointing at `DEMO_INFO_URL`. Anyone who can reach the page has the
 administrator password. That is the point, and it is why everything below
 matters.
 
+## Demo mode
+
+The compose file sets `SYNTRA_DEMO=1` on the API. With it:
+
+- **No outbound connections.** Target writes and connection tests, directory
+  sources, SFTP imports, webhooks, audit streams, back-channel logout, SAML
+  metadata and upstream sign-in are all refused, even with *allow private
+  addresses* switched on. Mail goes to MailDev.
+- **Break-glass, updates, backups and restores, credential changes and new
+  API tokens** are refused with *Turned off in this demo*.
+- Sign-in and every page still work.
+
+Details: [Demo mode](../../docs/operate.md#demo-mode). Do not remove it.
+
+Releases up to 1.19.1 ignore `SYNTRA_DEMO`. Check that the API logged
+`demo mode on` after a reset:
+
+```bash
+docker compose -f deploy/demo/docker-compose.demo.yml logs api | grep 'demo mode on'
+```
+
 ## What not to expose
 
 Publish **only** the web container, through your TLS proxy. Everything else
@@ -106,9 +127,8 @@ And because every visitor is an administrator:
   real credential into the demo, and never reuse `DEMO_PASSWORD` or anything
   in `deploy/demo/.env` elsewhere.
 - **Run it on a host or VM of its own, with no route to a private network.**
-  An administrator can add a target or directory source and switch on
-  *allow private addresses* for it, which makes the demo connect wherever it
-  can reach.
+  Demo mode refuses outbound connections; a host of its own still limits what
+  a bug in that would reach.
 - **Do not set `OUTBOUND_ALLOW_PRIVATE`, a real `SMTP_URL` or
   `MAIL_TRANSPORT=graph`.** Mail goes to MailDev and nowhere else; that is
   what stops the demo being used to send mail.

@@ -10,6 +10,7 @@ import {
   shownUrl,
 } from './outbound.js';
 import { traceFetch } from '../observability/tracing.js';
+import { assertOutboundAllowedInDemo } from './demo.js';
 
 export interface GuardedFetchOptions {
   /** Lifts the private-address refusal. From `OUTBOUND_ALLOW_PRIVATE`. */
@@ -106,6 +107,8 @@ export function guardedFetch(options: GuardedFetchOptions = {}): GuardedFetch {
     // the query string would have it in every error.
     const shown = shownUrl(url);
 
+    // Before the name is resolved: in demo mode not even the lookup happens.
+    assertOutboundAllowedInDemo(url.hostname);
     if (url.protocol !== 'http:' && url.protocol !== 'https:') {
       throw new Error(
         `only http and https addresses may be fetched, not ${url.protocol}`,

@@ -81,6 +81,12 @@ export const fr: Catalog = {
   'api.request_failed': 'La requête a échoué (HTTP {status})',
   'api.change_held_title': 'Envoyé pour approbation',
   'api.change_held': 'En attente d’un second administrateur : {summary}. Approuvez-le sous Paramètres → Change control.',
+  'api.demo_title': 'Désactivé dans cette démo',
+  'api.demo_break_glass': 'L’accès d’urgence est désactivé dans cette démo.',
+  'api.demo_update': 'Les mises à jour sont désactivées dans cette démo.',
+  'api.demo_backup': 'Les sauvegardes et restaurations sont désactivées dans cette démo.',
+  'api.demo_credential': 'Les modifications d’identifiants sont désactivées dans cette démo.',
+  'api.demo_api_token': 'Les nouveaux jetons d’API sont désactivés dans cette démo.',
 
   'login.title': 'Connexion',
   'login.login': 'Identifiant',

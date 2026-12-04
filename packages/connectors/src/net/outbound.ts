@@ -3,6 +3,7 @@ import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import ipaddr from 'ipaddr.js';
 import { scrubUrl } from '../observability/redact.js';
+import { assertOutboundAllowedInDemo } from './demo.js';
 
 /**
  * Whether an address is one an outbound fetch may connect to.
@@ -162,6 +163,7 @@ export async function fetchExternalDocument(
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new Error(`only http and https addresses may be fetched, not ${url.protocol}`);
   }
+  assertOutboundAllowedInDemo(url.hostname);
   const shown = shownUrl(url);
 
   const resolved = await lookup(url.hostname, { all: true });
