@@ -20,7 +20,7 @@ import { toJsonSchema, type JsonSchema } from './json-schema.js';
  * `apps/api/openapi.json` is checked for freshness in CI, and a document that
  * changed on every release would make that check meaningless.
  */
-export const API_VERSION = '1.0.0';
+export const API_VERSION = '1.1.0';
 
 /**
  * The OpenAPI 3.1 description of the administration API.
@@ -175,7 +175,34 @@ function operation(route: CatalogRoute, described: DescribedRoute): Record<strin
   // envelope back. Flagged so a generated client can offer an iterator.
   const paginated = 'page' in query.properties && 'pageSize' in query.properties;
 
+  if (described.heldForApproval) {
+    parameters.push({
+      name: CHANGE_REASON_HEADER_NAME,
+      in: 'header',
+      required: false,
+      description:
+        'Why the change is needed, URI-encoded. Required when the tenant holds this change class for a second administrator; without it the answer is `409 change-approval-required`.',
+      schema: { type: 'string' },
+    });
+  }
+
+  const where = `${route.method} ${route.url}`;
+  if (
+    (described.writeOnly !== undefined && described.body === undefined) ||
+    ((described.readOnly !== undefined || described.returnedOnce !== undefined) && described.response === undefined)
+  ) {
+    throw new Error(`${where}: field marks need the body or response schema they refer to`);
+  }
+
   const status = described.status ?? 200;
+  const responseSchema = described.response
+    ? markFields(
+        markFields(toJsonSchema(described.response), described.readOnly, { readOnly: true }, `${where} response`),
+        described.returnedOnce,
+        { readOnly: true, 'x-syntra-returned-once': true },
+        `${where} response`,
+      )
+    : undefined;
   const success: Record<string, unknown> =
     status === 204
       ? { description: 'Success; no content.' }
@@ -183,8 +210,8 @@ function operation(route: CatalogRoute, described: DescribedRoute): Record<strin
           description: 'Success.',
           content: {
             [described.produces ?? 'application/json']: {
-              schema: described.response
-                ? toJsonSchema(described.response)
+              schema: responseSchema
+                ? responseSchema
                 : described.produces && described.produces !== 'application/json'
                   ? { type: 'string' }
                   : paginated
@@ -196,6 +223,12 @@ function operation(route: CatalogRoute, described: DescribedRoute): Record<strin
 
   const responses: Record<string, unknown> = {
     [String(status)]: success,
+    ...(described.heldForApproval
+      ? {
+          '202': { $ref: '#/components/responses/HeldForApproval' },
+          '409': { $ref: '#/components/responses/ApprovalRequired' },
+        }
+      : {}),
     '400': { $ref: '#/components/responses/BadRequest' },
     ...(described.public
       ? {}
@@ -242,6 +275,7 @@ function operation(route: CatalogRoute, described: DescribedRoute): Record<strin
     'x-syntra-permission': route.permissions,
     'x-syntra-token-allowed': route.tokenAllowed,
     ...(described.public ? { 'x-syntra-public': true } : {}),
+    ...(described.heldForApproval ? { 'x-syntra-held-for-approval': true } : {}),
     ...(paginated ? { 'x-syntra-paginated': true } : {}),
     ...(route.rateLimit !== null && typeof route.rateLimit.max === 'number'
       ? { 'x-syntra-rate-limit': { max: route.rateLimit.max, window: String(route.rateLimit.timeWindow) } }
@@ -256,12 +290,82 @@ function operation(route: CatalogRoute, described: DescribedRoute): Record<strin
       ? {
           requestBody: {
             required: !accepts(described.body, undefined),
-            content: { 'application/json': { schema: toJsonSchema(described.body) } },
+            content: {
+              'application/json': {
+                schema: markFields(toJsonSchema(described.body), described.writeOnly, { writeOnly: true }, `${where} body`),
+              },
+            },
           },
         }
       : {}),
     responses,
   };
+}
+
+/** `x-syntra-change-reason`, as a client sends it. See `privileged-changes.ts`. */
+const CHANGE_REASON_HEADER_NAME = 'X-Syntra-Change-Reason';
+
+/**
+ * A copy of `schema` with `marks` merged into the field at each path.
+ *
+ * Paths are dotted property names; `name[]` steps into an array's items. A
+ * nullable or union field is searched branch by branch for the property. A
+ * path that resolves to nothing throws: a field marked `writeOnly` that the
+ * schema does not have is a description that has drifted from its contract,
+ * and publishing it unmarked would tell a client a secret is read back.
+ */
+export function markFields(
+  schema: JsonSchema,
+  paths: readonly string[] | undefined,
+  marks: JsonSchema,
+  where = 'schema',
+): JsonSchema {
+  if (paths === undefined || paths.length === 0) return schema;
+  const copy = structuredClone(schema);
+  for (const path of paths) {
+    const field = resolveField(copy, path);
+    if (field === undefined) {
+      throw new Error(`${where}: field "${path}" not found; cannot mark it ${Object.keys(marks).join(', ')}`);
+    }
+    Object.assign(field, marks);
+  }
+  return copy;
+}
+
+function resolveField(schema: JsonSchema, path: string): JsonSchema | undefined {
+  let node: JsonSchema | undefined = schema;
+  for (const segment of path.split('.')) {
+    if (node === undefined) return undefined;
+    const isArray = segment.endsWith('[]');
+    node = propertyOf(node, isArray ? segment.slice(0, -2) : segment);
+    if (node !== undefined && isArray) node = itemsOf(node);
+  }
+  return node;
+}
+
+function branches(node: JsonSchema): JsonSchema[] {
+  return (['anyOf', 'oneOf', 'allOf'] as const).flatMap(
+    (key) => (node[key] as JsonSchema[] | undefined) ?? [],
+  );
+}
+
+function propertyOf(node: JsonSchema, name: string): JsonSchema | undefined {
+  const own = (node.properties as Record<string, JsonSchema> | undefined)?.[name];
+  if (own !== undefined) return own;
+  for (const branch of branches(node)) {
+    const found = propertyOf(branch, name);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
+function itemsOf(node: JsonSchema): JsonSchema | undefined {
+  if (typeof node.items === 'object' && node.items !== null) return node.items as JsonSchema;
+  for (const branch of branches(node)) {
+    const found = itemsOf(branch);
+    if (found !== undefined) return found;
+  }
+  return undefined;
 }
 
 function deprecationLine(described: DescribedRoute): string | undefined {
@@ -367,6 +471,36 @@ const COMPONENTS = {
         pageSize: { type: 'integer', minimum: 1, maximum: MAX_PAGE_SIZE, default: DEFAULT_PAGE_SIZE },
       },
     },
+    ChangeRequest: {
+      type: 'object',
+      description:
+        'A privileged change held for a second administrator. Approved, rejected or withdrawn in the console (Change control); it expires 72 hours after `requestedAt`.',
+      required: ['id', 'changeClass', 'operation', 'targetType', 'targetId', 'summary', 'status', 'requestedAt', 'expiresAt'],
+      properties: {
+        id: { type: 'string', format: 'uuid', readOnly: true },
+        changeClass: { type: 'string', readOnly: true },
+        operation: { type: 'string', readOnly: true },
+        targetType: { type: 'string', readOnly: true },
+        targetId: { anyOf: [{ type: 'string' }, { type: 'null' }], readOnly: true, description: 'Null for a change that creates something.' },
+        summary: { type: 'string', readOnly: true },
+        proposed: { readOnly: true, description: 'The request body as sent, applied as-is on approval.' },
+        reason: { type: 'string', readOnly: true },
+        status: { type: 'string', enum: ['pending', 'applied', 'rejected', 'withdrawn', 'expired', 'invalidated'], readOnly: true },
+        requestedByUserId: { type: 'string', format: 'uuid', readOnly: true },
+        requestedAt: { type: 'string', format: 'date-time', readOnly: true },
+        expiresAt: { type: 'string', format: 'date-time', readOnly: true },
+      },
+      additionalProperties: true,
+    },
+    HeldChange: {
+      type: 'object',
+      description: 'The answer to a write held for a second administrator. Nothing has changed yet.',
+      required: ['status', 'changeRequest'],
+      properties: {
+        status: { const: 'pending_approval' },
+        changeRequest: { $ref: '#/components/schemas/ChangeRequest' },
+      },
+    },
   },
   responses: {
     BadRequest: {
@@ -400,6 +534,16 @@ const COMPONENTS = {
     Unavailable: {
       description:
         'The database did not answer within the transaction budget (`unavailable`). Safe to retry after a short delay.',
+      content: problemContent('Problem'),
+    },
+    HeldForApproval: {
+      description:
+        'Held for a second administrator (Change control); nothing has changed. Sent when the tenant holds this change class and the request carried `X-Syntra-Change-Reason`.',
+      content: { 'application/json': { schema: { $ref: '#/components/schemas/HeldChange' } } },
+    },
+    ApprovalRequired: {
+      description:
+        'A conflict. `change-approval-required` (members `changeClass`, `summary`) when the tenant holds this change class and no `X-Syntra-Change-Reason` was sent; nothing has changed. Other conflicts use their own `type`.',
       content: problemContent('Problem'),
     },
     Problem: { description: 'Any other failure, as a problem.', content: problemContent('Problem') },

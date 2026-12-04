@@ -17,6 +17,7 @@ export const tokensOpenApi = describeAdminRoutes('API tokens', {
       ' Where the tenant holds this change class for a second administrator (Change control), the change is not applied: the answer is `202` with the stored change request, given a reason in the `X-Syntra-Change-Reason` header, or `409 change-approval-required` without one.',
     body: issueApiTokenRequest,
     params: idParam,
+    heldForApproval: true,
     status: 201,
   },
   'DELETE /users/:id/tokens/:tokenId': {

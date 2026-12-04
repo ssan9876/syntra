@@ -22,6 +22,7 @@ import {
   createClaimMapping,
   createClaimMappingSet,
   deleteClaimMapping,
+  findClaimMapping,
   deleteClaimMappingSet,
   listClaimMappingSets,
   ensureActiveKey,
@@ -553,6 +554,14 @@ export async function registerAdminProtocolRoutes(
       saml: await listClaimMappings(tx, id, 'saml'),
       oidc: await listClaimMappings(tx, id, 'oidc'),
     }));
+  });
+
+  /** One mapping of this application; 404 for another application's, or one removed. */
+  app.get('/applications/:id/claims/:claimId', read, async (request) => {
+    const { id, claimId } = claimParams.parse(request.params);
+    const mapping = await request.db((tx) => findClaimMapping(tx, id, claimId));
+    if (!mapping) throw new ProblemError(404, 'not-found', 'Claim mapping not found');
+    return mapping;
   });
 
   app.post('/applications/:id/claims', manage, async (request, reply) => {

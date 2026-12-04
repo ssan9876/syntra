@@ -7,7 +7,7 @@ import { routeRefusesTokens } from '../plugins/bearer-token.js';
 import { pageQuery } from '../routes/admin/list-query.js';
 import { ADMIN_ROUTE_DESCRIPTIONS, PUBLIC_ROUTE_DESCRIPTIONS, ROUTE_DESCRIPTIONS } from './descriptions.js';
 import { deprecationHeaders, honoursNoticePeriod, registerDeprecationHeaders } from './deprecation.js';
-import { operationId, toOpenApiPath } from './document.js';
+import { markFields, operationId, toOpenApiPath } from './document.js';
 import { toJsonSchema } from './json-schema.js';
 import { OPENAPI_PATH } from './route.js';
 
@@ -50,6 +50,9 @@ beforeAll(async () => {
     SESSION_SECRET: 'x'.repeat(32),
     MASTER_KEY: Buffer.alloc(32, 0).toString('base64'),
     SMTP_URL: 'smtp://127.0.0.1:1',
+    // As in generate.ts: the document route is rate-limited, and the default
+    // store counts in Postgres, which this test does not need.
+    RATE_LIMIT_STORE: 'memory',
   });
   app = await buildApp(config, { logger: false, transport: memoryTransport() });
   await app.ready();
@@ -281,6 +284,220 @@ describe('the document', () => {
     // leak into it: none of it is an input.
     expect(text).not.toContain('unused@127.0.0.1');
     expect(text).not.toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/);
+  });
+});
+
+/**
+ * What an infrastructure-as-code client (the Terraform provider, see
+ * docs/api-terraform-readiness.md) needs from each resource it manages:
+ * create, read by id, update and delete, with ids and server-set fields
+ * published as such. `null` is an open gap, listed under "Open" in the doc.
+ */
+const MANAGED_RESOURCES: Record<
+  string,
+  { create: string; read: string; update: string | null; delete: string | null }
+> = {
+  application: {
+    create: 'post /api/admin/applications',
+    read: 'get /api/admin/applications/{id}',
+    update: 'put /api/admin/applications/{id}',
+    delete: 'delete /api/admin/applications/{id}',
+  },
+  application_saml: {
+    create: 'put /api/admin/applications/{id}/saml',
+    read: 'get /api/admin/applications/{id}/saml',
+    update: 'put /api/admin/applications/{id}/saml',
+    // Removed with its application.
+    delete: null,
+  },
+  application_oidc: {
+    create: 'put /api/admin/applications/{id}/oidc',
+    read: 'get /api/admin/applications/{id}/oidc',
+    update: 'put /api/admin/applications/{id}/oidc',
+    delete: null,
+  },
+  application_claim_mapping: {
+    create: 'post /api/admin/applications/{id}/claims',
+    read: 'get /api/admin/applications/{id}/claims/{claimId}',
+    // No update: every attribute forces a replacement.
+    update: null,
+    delete: 'delete /api/admin/applications/{id}/claims/{claimId}',
+  },
+  application_assignment: {
+    create: 'post /api/admin/applications/{id}/assignments',
+    read: 'get /api/admin/applications/{id}/assignments/{assignmentId}',
+    update: null,
+    delete: 'delete /api/admin/applications/{id}/assignments/{assignmentId}',
+  },
+  group: {
+    create: 'post /api/admin/groups',
+    read: 'get /api/admin/groups/{id}',
+    update: 'patch /api/admin/groups/{id}',
+    // Open: groups are deactivated, never deleted.
+    delete: null,
+  },
+  group_membership_rule: {
+    create: 'put /api/admin/groups/{id}/rule',
+    read: 'get /api/admin/groups/{id}',
+    update: 'put /api/admin/groups/{id}/rule',
+    // `PUT` with `rule: null`.
+    delete: 'put /api/admin/groups/{id}/rule',
+  },
+  org_unit: {
+    create: 'post /api/admin/org-units',
+    read: 'get /api/admin/org-units/{id}',
+    update: 'patch /api/admin/org-units/{id}',
+    delete: 'delete /api/admin/org-units/{id}',
+  },
+  webhook_endpoint: {
+    create: 'post /api/admin/webhooks',
+    read: 'get /api/admin/webhooks/{id}',
+    update: 'put /api/admin/webhooks/{id}',
+    delete: 'delete /api/admin/webhooks/{id}',
+  },
+  product: {
+    create: 'post /api/admin/automate/products',
+    read: 'get /api/admin/automate/products/{id}',
+    update: 'put /api/admin/automate/products/{id}',
+    // Open: a product is retired (`status: retired`), never deleted.
+    delete: null,
+  },
+  target_system: {
+    create: 'post /api/admin/targets',
+    read: 'get /api/admin/targets/{id}',
+    update: 'patch /api/admin/targets/{id}',
+    delete: 'delete /api/admin/targets/{id}',
+  },
+};
+
+type Schema = Record<string, unknown> & { properties?: Record<string, Schema> };
+
+function operationAt(key: string): Record<string, unknown> {
+  const [method, path] = key.split(' ') as [string, string];
+  const found = document.paths[path]?.[method];
+  expect(found, key).toBeDefined();
+  return found!;
+}
+
+function successSchema(key: string): Schema {
+  const responses = operationAt(key).responses as Record<string, { content?: Record<string, { schema: Schema }> }>;
+  const success = Object.entries(responses).find(([status]) => /^20[01]$/.test(status))?.[1];
+  const schema = success?.content?.['application/json']?.schema;
+  expect(schema, `${key} publishes no response schema`).toBeDefined();
+  return schema!;
+}
+
+function requestSchema(key: string): Schema {
+  const body = operationAt(key).requestBody as { content: Record<string, { schema: Schema }> };
+  return body.content['application/json']!.schema;
+}
+
+describe('what a Terraform provider needs', () => {
+  it('publishes create, read by id, update and delete for every managed resource', () => {
+    for (const [name, operations] of Object.entries(MANAGED_RESOURCES)) {
+      for (const key of Object.values(operations)) {
+        if (key !== null) expect(operationAt(key), `${name}: ${key}`).toBeDefined();
+      }
+      // Every read answers with a schema, and that schema has the id, marked
+      // as the server's.
+      const read = successSchema(operations.read);
+      const id = read.properties?.id ?? read.properties?.group?.properties?.id;
+      if (name !== 'group_membership_rule') expect(id?.readOnly, `${name}: read id`).toBe(true);
+    }
+  });
+
+  it('answers every create with the new id', () => {
+    for (const [name, operations] of Object.entries(MANAGED_RESOURCES)) {
+      if (name === 'group_membership_rule') continue;
+      const created = successSchema(operations.create);
+      const id = created.properties?.id ?? created.properties?.endpoint?.properties?.id;
+      expect(id, `${name}: ${operations.create}`).toBeDefined();
+      expect(id!.readOnly, `${name}: ${operations.create}`).toBe(true);
+    }
+  });
+
+  it('marks secrets a client sends as writeOnly, and secrets returned once as such', () => {
+    for (const key of ['post /api/admin/targets', 'patch /api/admin/targets/{id}']) {
+      expect(requestSchema(key).properties?.bindPassword?.writeOnly, key).toBe(true);
+    }
+    expect(requestSchema('put /api/admin/applications/{id}/oidc').properties?.rotateSecret?.writeOnly).toBe(true);
+    for (const [key, field] of [
+      ['put /api/admin/applications/{id}/oidc', 'clientSecret'],
+      ['post /api/admin/webhooks', 'secret'],
+      ['post /api/admin/webhooks/{id}/secret', 'secret'],
+    ] as const) {
+      expect(successSchema(key).properties?.[field], `${key} ${field}`).toMatchObject({
+        readOnly: true,
+        'x-syntra-returned-once': true,
+      });
+    }
+    // And no read publishes them.
+    expect(successSchema('get /api/admin/applications/{id}/oidc').properties).not.toHaveProperty('clientSecret');
+    expect(successSchema('get /api/admin/webhooks/{id}').properties).not.toHaveProperty('secret');
+    expect(successSchema('get /api/admin/targets/{id}').properties).not.toHaveProperty('bindPassword');
+  });
+
+  it('publishes the held-for-approval answer on every write Change control can hold', () => {
+    // Every route that calls `holdPrivilegedChange`.
+    const held = [
+      'post /api/admin/webhooks',
+      'put /api/admin/webhooks/{id}',
+      'patch /api/admin/roles/{id}',
+      'post /api/admin/roles/{id}/assignments',
+      'post /api/admin/users/{id}/tokens',
+      'put /api/admin/tenant',
+      'put /api/admin/change-control/policy',
+    ];
+    for (const key of held) {
+      const operation = operationAt(key);
+      expect(operation['x-syntra-held-for-approval'], key).toBe(true);
+      expect((operation.responses as Record<string, unknown>)['202'], key).toEqual({
+        $ref: '#/components/responses/HeldForApproval',
+      });
+      expect((operation.responses as Record<string, unknown>)['409'], key).toEqual({
+        $ref: '#/components/responses/ApprovalRequired',
+      });
+      expect(operation.parameters, key).toContainEqual(
+        expect.objectContaining({ name: 'X-Syntra-Change-Reason', in: 'header', required: false }),
+      );
+    }
+    const flagged = Object.entries(document.paths).flatMap(([path, methods]) =>
+      Object.entries(methods)
+        .filter(([, operation]) => operation['x-syntra-held-for-approval'] === true)
+        .map(([method]) => `${method} ${path}`),
+    );
+    expect(flagged.sort()).toEqual([...held].sort());
+    expect(document.components.schemas!.HeldChange).toMatchObject({
+      required: ['status', 'changeRequest'],
+      properties: { status: { const: 'pending_approval' } },
+    });
+  });
+});
+
+describe('markFields', () => {
+  const schema = {
+    type: 'object',
+    properties: {
+      id: { type: 'string' },
+      endpoint: { anyOf: [{ type: 'object', properties: { id: { type: 'string' } } }, { type: 'null' }] },
+      grants: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' } } } },
+    },
+  };
+
+  it('marks top-level, nullable-nested and array-item fields, on a copy', () => {
+    const marked = markFields(schema, ['id', 'endpoint.id', 'grants[].id'], { readOnly: true });
+    const at = (value: unknown, ...keys: (string | number)[]): unknown =>
+      keys.reduce<unknown>((node, key) => (node as Record<string | number, unknown>)[key], value);
+    expect(at(marked, 'properties', 'id', 'readOnly')).toBe(true);
+    expect(at(marked, 'properties', 'endpoint', 'anyOf', 0, 'properties', 'id', 'readOnly')).toBe(true);
+    expect(at(marked, 'properties', 'grants', 'items', 'properties', 'id', 'readOnly')).toBe(true);
+    expect(at(schema, 'properties', 'id', 'readOnly')).toBeUndefined();
+  });
+
+  it('refuses a path the schema does not have', () => {
+    expect(() => markFields(schema, ['secret'], { writeOnly: true }, 'POST /x body')).toThrow(
+      'POST /x body: field "secret" not found',
+    );
   });
 });
 

@@ -32,6 +32,31 @@ export interface RouteDescription {
    * object" rather than with a schema invented for the document.
    */
   response?: ZodTypeAny;
+  /**
+   * Request-body fields the server accepts and never returns: a credential,
+   * or a one-shot switch such as `rotateSecret`. Published `writeOnly: true`.
+   * Dotted paths into `body`; `[]` steps into an array's items. A path the
+   * schema does not have fails the document build.
+   */
+  writeOnly?: string[];
+  /**
+   * Response fields the server sets and a client never sends: ids,
+   * timestamps, counters. Published `readOnly: true`. Paths into `response`,
+   * as for `writeOnly`.
+   */
+  readOnly?: string[];
+  /**
+   * Response fields this operation returns and no read ever returns again: a
+   * secret shown once. Published `readOnly: true` with
+   * `x-syntra-returned-once: true`, so a client knows to keep it.
+   */
+  returnedOnce?: string[];
+  /**
+   * The write can be held for a second administrator (Change control).
+   * Publishes the `202` held answer, the `409 change-approval-required`
+   * refusal and the `X-Syntra-Change-Reason` header.
+   */
+  heldForApproval?: true;
   /** The success status. Defaults to 200; 204 publishes no response body. */
   status?: 200 | 201 | 202 | 204;
   /**

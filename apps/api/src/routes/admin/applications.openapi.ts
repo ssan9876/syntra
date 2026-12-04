@@ -1,6 +1,10 @@
 import { z } from 'zod';
-import { applicationIconRequest, applicationIconView, assignApplicationRequest, assignmentParams, catalogCreateRequest, catalogCreateResponse, catalogTemplateRequest, createApplicationRequest, deleteApplicationRequest, deleteApplicationResponse, idParam, updateApplicationRequest } from '@syntra/contracts';
+import { applicationAssignmentView, applicationIconRequest, applicationIconView, applicationResponse, assignApplicationRequest, assignmentCreatedResponse, assignmentParams, catalogCreateRequest, catalogCreateResponse, catalogTemplateRequest, createApplicationRequest, deleteApplicationRequest, deleteApplicationResponse, idParam, updateApplicationRequest } from '@syntra/contracts';
 import { describeAdminRoutes } from '../../openapi/describe.js';
+
+/** Set by the server on every application answer. */
+const APPLICATION_READ_ONLY = ['id', 'tenantId', 'catalogKey', 'createdAt', 'updatedAt', 'icon'];
+const ASSIGNMENT_READ_ONLY = ['id', 'tenantId', 'applicationId', 'createdAt'];
 
 /** The OpenAPI description of the routes in `applications.ts`. See openapi/describe.ts. */
 export const applicationsOpenApi = describeAdminRoutes('Applications', {
@@ -36,8 +40,28 @@ export const applicationsOpenApi = describeAdminRoutes('Applications', {
     response: catalogCreateResponse,
     status: 201,
   },
-  'POST /applications': { summary: 'Create an application', body: createApplicationRequest, status: 201 },
-  'PUT /applications/:id': { summary: 'Replace an application', body: updateApplicationRequest, params: idParam },
+  'GET /applications/:id': {
+    summary: 'Get an application',
+    params: idParam,
+    response: applicationResponse,
+    readOnly: APPLICATION_READ_ONLY,
+  },
+  'POST /applications': {
+    summary: 'Create an application',
+    description: 'A `slug` another application already has is refused with `409 slug-taken`.',
+    body: createApplicationRequest,
+    response: applicationResponse,
+    readOnly: APPLICATION_READ_ONLY,
+    status: 201,
+  },
+  'PUT /applications/:id': {
+    summary: 'Update an application',
+    description: 'Fields left out are left as they are. `slug` cannot be changed.',
+    body: updateApplicationRequest,
+    params: idParam,
+    response: applicationResponse,
+    readOnly: APPLICATION_READ_ONLY,
+  },
   'DELETE /applications/:id': {
     summary: 'Delete an application',
     description: [
@@ -63,11 +87,24 @@ export const applicationsOpenApi = describeAdminRoutes('Applications', {
     params: idParam,
     response: z.object({ icon: applicationIconView }),
   },
-  'GET /applications/:id/assignments': { summary: 'List who is assigned an application', params: idParam },
+  'GET /applications/:id/assignments': {
+    summary: 'List who is assigned an application',
+    params: idParam,
+    response: z.object({ assignments: z.array(applicationAssignmentView) }),
+  },
+  'GET /applications/:id/assignments/:assignmentId': {
+    summary: 'Get an application assignment',
+    params: assignmentParams,
+    response: applicationAssignmentView,
+    readOnly: [...ASSIGNMENT_READ_ONLY, 'name'],
+  },
   'POST /applications/:id/assignments': {
-    summary: 'Assign an application to a user or group',
+    summary: 'Assign an application to a user, group or org unit',
+    description: 'Idempotent: assigning the same user, group or org unit again answers with the existing assignment.',
     body: assignApplicationRequest,
     params: idParam,
+    response: assignmentCreatedResponse,
+    readOnly: [...ASSIGNMENT_READ_ONLY, 'ok'],
     status: 201,
   },
   'DELETE /applications/:id/assignments/:assignmentId': {

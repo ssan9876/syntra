@@ -21,6 +21,8 @@ message, shown on the GitHub release and in Administration → Updates.
 - `deploy/proxmox/syntra-lxc.sh` installs Syntra in a new LXC container on a Proxmox VE host, and `syntra-ct-update` updates it. (#140)
 - Docs: running Syntra on more than one host (`docs/operate.md`), and two Active Directory guides: preparing a domain for Syntra, and a walkthrough from `read ECONNRESET` to a working target. (#142, #146)
 - Release layout: `ops/systemd/syntra.service` runs the API as the system user `syntra` with a read-only file system and no capabilities. `syntra-install` creates the user and installs it; `SYNTRA_RUN_AS_ROOT=1` keeps the old behaviour. Console updates from such an install go through `syntra-update-request.path`. To move an existing install, see *Running the API as syntra* in `docs/operate.md`.
+- API: `GET /api/admin/applications/:id`, `/applications/:id/assignments/:assignmentId`, `/applications/:id/claims/:claimId` and `/webhooks/:id` read one record by id, and answer 404 once it is removed. `POST /api/admin/applications/:id/assignments` now also returns the assignment and its `id` beside `ok`; assigning the same subject again returns the existing one. For the Terraform provider: see `docs/api-terraform-readiness.md`.
+- OpenAPI: response schemas for applications, SAML and OpenID Connect settings, claim mappings, assignments, groups, org units, webhook endpoints, products and target systems. Server-set fields are `readOnly`; `bindPassword` and `rotateSecret` are `writeOnly`; a secret returned once (`clientSecret`, a webhook `secret`) carries `x-syntra-returned-once`. The seven writes Change control can hold publish the `202` answer (`HeldChange`), `409 change-approval-required`, the `X-Syntra-Change-Reason` header and `x-syntra-held-for-approval`. The contract version (`info.version`) is now 1.1.0.
 
 ### Changed
 - Activity → All events: the chain check on each page no longer reads the whole audit log. `chainValid` now comes from the latest stored verification plus a re-check of up to 1,000 events after the last checkpoint.
@@ -37,6 +39,8 @@ message, shown on the GitHub release and in Administration → Updates.
 - Images: the web image runs nginx 1.30 (stable) instead of 1.27; both images pin their base by digest and take Alpine's security updates at build time. The API image no longer contains npm.
 
 ### Fixed
+- API: `GET /api/admin/targets` and `/targets/:id` return `maxContainerCreatesPerRun`, which `PATCH` accepted under `thresholds` and never returned.
+- API: `/api/admin/webhooks/:id` answers 400 for an id that is not a uuid, not 500.
 - Console: a page that fails to render shows **This page failed to load** with **Reload** instead of a blank screen; the rail and header stay. A tab left open across an update reloads once when it asks for a chunk the update removed.
 - Console: following a link from one record to another of the same kind (a parent org unit, another run) opened the new record with the previous one's form and selection, so **Save** could rename the wrong org unit. Each record now opens fresh.
 - Sign-in: a link opened while signed out, or a console page whose session expired, returns to that page and tab after signing in. The sign-in page carries it as `/login?next=…`.

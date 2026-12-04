@@ -124,8 +124,12 @@ export interface TargetRouteOptions {
  * change with no effect is worse than an absent one: they will change it, and
  * conclude something else is broken. It is left out of the response and out of
  * `updateTargetRequestSchema` until the loop honours it.
+ *
+ * Every other setting the create and update accept is here, flattened, so a
+ * client can read back what it wrote. `targets-read-fields.test.ts` fails
+ * when one is missing.
  */
-const TARGET_FIELDS = {
+export const TARGET_FIELDS = {
   id: true,
   name: true,
   type: true,
@@ -153,6 +157,7 @@ const TARGET_FIELDS = {
   deactivateSyntraUserThresholdPercent: true,
   perEntitlementThresholdPercent: true,
   personPopulationDropPercent: true,
+  maxContainerCreatesPerRun: true,
   maxAttempts: true,
   renameEnabled: true,
   lastRunAt: true,

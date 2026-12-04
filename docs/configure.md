@@ -2888,10 +2888,12 @@ error:
 | `x-syntra-paginated` | The operation takes `page` and `pageSize` and returns the paging envelope below. |
 | `x-syntra-rate-limit` | A per-route limit, where the route has one. |
 | `x-syntra-deprecation` | `since`, `sunset` and, when there is one, `replacement`. |
+| `x-syntra-held-for-approval` | The write can be held for a second administrator (Change control): `202` with `HeldChange`, or `409 change-approval-required` without an `X-Syntra-Change-Reason` header. |
+| `x-syntra-returned-once` | On a response field: a secret this answer carries and no read returns again. Store it. |
 
 ### Versioning and deprecation
 
-The contract's version is `info.version` (1.0.0 today), semantically versioned,
+The contract's version is `info.version` (1.1.0 today), semantically versioned,
 and it is the version of the **API**, not of the product. **Within major version
 1 only additive changes ship**: a new operation, a new optional request field or
 query parameter, a new response field, a new enum value in a response, a new

@@ -1,7 +1,9 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import {
+  idParam,
   webhookCreateRequest,
   webhookDeliveryListResponse,
+  webhookEndpointResponse,
   webhookListResponse,
   webhookSecretResponse,
   webhookUpdateRequest,
@@ -13,6 +15,7 @@ import {
   createEndpoint,
   isChangeClassHeld,
   deleteEndpoint,
+  findEndpoint,
   listEndpoints,
   type MasterKeyProvider,
   recordEvent,
@@ -123,6 +126,14 @@ export async function registerAdminWebhookRoutes(
     return webhookListResponse.parse({ endpoints: await withHealth(request, endpoints) });
   });
 
+  /** One endpoint with its delivery health, as the list reports each row. Never the secret. */
+  app.get('/webhooks/:id', manage, async (request) => {
+    const { id } = idParam.parse(request.params);
+    const endpoint = await request.db((tx) => findEndpoint(tx, id));
+    if (!endpoint) throw new ProblemError(404, 'not-found', 'Webhook endpoint not found');
+    return webhookEndpointResponse.parse((await withHealth(request, [endpoint]))[0]);
+  });
+
   app.post('/webhooks', manage, async (request, reply) => {
     const body = webhookCreateRequest.parse(request.body);
 
@@ -174,7 +185,7 @@ export async function registerAdminWebhookRoutes(
   });
 
   app.put('/webhooks/:id', manage, async (request, reply) => {
-    const { id } = request.params as { id: string };
+    const { id } = idParam.parse(request.params);
     const body = webhookUpdateRequest.parse(request.body);
 
     const held = await request.db(async (tx) => {
@@ -217,7 +228,7 @@ export async function registerAdminWebhookRoutes(
   });
 
   app.post('/webhooks/:id/secret', manage, async (request) => {
-    const { id } = request.params as { id: string };
+    const { id } = idParam.parse(request.params);
     const secret = await request.db((tx) => rotateEndpointSecret(tx, provider, id));
 
     await request.db((tx) =>
@@ -242,7 +253,7 @@ export async function registerAdminWebhookRoutes(
   });
 
   app.delete('/webhooks/:id', manage, async (request, reply) => {
-    const { id } = request.params as { id: string };
+    const { id } = idParam.parse(request.params);
     await request.db((tx) => deleteEndpoint(tx, id));
 
     await request.db((tx) =>

@@ -15,6 +15,7 @@ export const changeControlOpenApi = describeAdminRoutes('Change control', {
     summary: 'Set which privileged change classes are held for a second administrator',
     description: 'Turning a class on applies at once. Turning one off is itself held: the response is `202` with the change request, and needs a reason in the `X-Syntra-Change-Reason` header (URI-encoded) — without one the answer is `409 change-approval-required`.',
     body: changeControlPolicyBody,
+    heldForApproval: true,
   },
   'POST /change-control/requests/:id/approve': {
     summary: 'Approve and apply a held privileged change',

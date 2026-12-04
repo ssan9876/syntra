@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import type { TenantClient } from '@syntra/db';
 import {
   applicationIconRequest,
   assignApplicationRequest,
@@ -31,6 +32,7 @@ import {
   deleteApplication,
   ensureActiveKey,
   findApplication,
+  findAssignment,
   isRecentElevation,
   type MasterKeyProvider,
   listCatalogWithTemplates,
@@ -261,6 +263,21 @@ export async function registerAdminApplicationRoutes(
         });
       });
       return reply.status(204).send();
+    },
+  );
+
+  /**
+   * One application, as the list reports each row. 404 for an id this tenant
+   * does not have, including one just deleted.
+   */
+  app.get(
+    '/applications/:id',
+    { preHandler: requirePermission(PERMISSIONS.ACCESS_READ) },
+    async (request) => {
+      const { id } = idParam.parse(request.params);
+      const application = await request.db((tx) => findApplication(tx, id));
+      if (!application) throw new ProblemError(404, 'not-found', 'Application not found');
+      return toApplicationView(application);
     },
   );
 
@@ -532,41 +549,65 @@ export async function registerAdminApplicationRoutes(
     },
   );
 
+  /**
+   * Each row with the name of who it covers. The console used to look names
+   * up in the first 200 accounts and groups, so an assignment to anybody past
+   * them read "Unknown user".
+   */
+  const withNames = async (
+    tx: TenantClient,
+    rows: Awaited<ReturnType<typeof listAssignments>>,
+  ) => {
+    const ids = (pick: (row: (typeof rows)[number]) => string | null) =>
+      rows.map(pick).filter((value): value is string => value !== null);
+    const users = await tx.user.findMany({
+      where: { id: { in: ids((row) => row.userId) } },
+      select: { id: true, displayName: true, login: true },
+    });
+    const groups = await tx.group.findMany({
+      where: { id: { in: ids((row) => row.groupId) } },
+      select: { id: true, name: true },
+    });
+    const units = await tx.orgUnit.findMany({
+      where: { id: { in: ids((row) => row.orgUnitId) } },
+      select: { id: true, name: true },
+    });
+    const names = new Map<string, string>([
+      ...users.map((user) => [user.id, user.displayName || user.login] as const),
+      ...groups.map((group) => [group.id, group.name] as const),
+      ...units.map((unit) => [unit.id, unit.name] as const),
+    ]);
+    return rows.map((row) => ({
+      ...row,
+      name: names.get(row.userId ?? row.groupId ?? row.orgUnitId ?? '') ?? null,
+    }));
+  };
+
   app.get(
     '/applications/:id/assignments',
     { preHandler: requirePermission(PERMISSIONS.ACCESS_READ) },
     async (request) => {
       const { id } = idParam.parse(request.params);
-      // Each row carries the name of who it covers. The console used to look
-      // names up in the first 200 accounts and groups, so an assignment to
-      // anybody past them read "Unknown user".
-      const assignments = await request.db(async (tx) => {
-        const rows = await listAssignments(tx, id);
-        const ids = (pick: (row: (typeof rows)[number]) => string | null) =>
-          rows.map(pick).filter((value): value is string => value !== null);
-        const users = await tx.user.findMany({
-          where: { id: { in: ids((row) => row.userId) } },
-          select: { id: true, displayName: true, login: true },
-        });
-        const groups = await tx.group.findMany({
-          where: { id: { in: ids((row) => row.groupId) } },
-          select: { id: true, name: true },
-        });
-        const units = await tx.orgUnit.findMany({
-          where: { id: { in: ids((row) => row.orgUnitId) } },
-          select: { id: true, name: true },
-        });
-        const names = new Map<string, string>([
-          ...users.map((user) => [user.id, user.displayName || user.login] as const),
-          ...groups.map((group) => [group.id, group.name] as const),
-          ...units.map((unit) => [unit.id, unit.name] as const),
-        ]);
-        return rows.map((row) => ({
-          ...row,
-          name: names.get(row.userId ?? row.groupId ?? row.orgUnitId ?? '') ?? null,
-        }));
-      });
+      const assignments = await request.db(async (tx) => withNames(tx, await listAssignments(tx, id)));
       return { assignments };
+    },
+  );
+
+  /**
+   * One assignment, read on its own: what a client that made one reads back,
+   * and a 404 once it is removed. Scoped by the application in the path.
+   */
+  app.get(
+    '/applications/:id/assignments/:assignmentId',
+    { preHandler: requirePermission(PERMISSIONS.ACCESS_READ) },
+    async (request) => {
+      const { id, assignmentId } = assignmentParams.parse(request.params);
+      const [assignment] = await request.db(async (tx) => {
+        const row = await findAssignment(tx, id, assignmentId);
+        return row ? withNames(tx, [row]) : [];
+      });
+      if (!assignment) throw new ProblemError(404, 'not-found', 'Assignment not found');
+      return assignment;
     },
   );
 
@@ -577,11 +618,11 @@ export async function registerAdminApplicationRoutes(
       const { id } = idParam.parse(request.params);
       const subject = assignApplicationRequest.parse(request.body);
 
-      await request.db(async (tx) => {
+      const assignment = await request.db(async (tx) => {
         const application = await findApplication(tx, id);
         if (!application) throw new ProblemError(404, 'not-found', 'Application not found');
 
-        await assignApplication(tx, id, subject);
+        const row = await assignApplication(tx, id, subject);
         await recordEvent(tx, {
           actorUserId: request.session.userId,
           action: 'application.assign',
@@ -591,9 +632,12 @@ export async function registerAdminApplicationRoutes(
           sourceIp: request.ip,
           payload: { subjectType: subject.type, subjectId: subject.id },
         });
+        return row;
       });
 
-      return reply.status(201).send({ ok: true });
+      // `ok` as before, and the assignment, so a client has its id without
+      // listing. The existing row when the subject was already assigned.
+      return reply.status(201).send({ ok: true, ...assignment });
     },
   );
 

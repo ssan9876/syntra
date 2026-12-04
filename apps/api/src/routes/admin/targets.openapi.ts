@@ -9,10 +9,12 @@ import {
   targetExclusionResponse,
   containerListResponse,
   createTargetRequestSchema,
+  createdIdResponse,
   idParam,
   movePlacementRequest,
   orgUnitMirrorPreviewQuery,
   placementResponse,
+  targetSystemResponse,
   testTargetRequestSchema,
   updateTargetRequestSchema,
 } from '@syntra/contracts';
@@ -34,6 +36,23 @@ const WRITE_STOP =
   'While a stop is active no connector write is attempted; reads, previews and evidence stay available. `expiresAt` may be at most 30 days away.';
 const FOUR_EYES_RESUME =
   'Four-eyes: the administrator who paused writes cannot resume them (403 `four-eyes-required`). A recorded reason is required.';
+
+/** Set by the server: run history, write stops, and what the connector declares. */
+const TARGET_READ_ONLY = [
+  'id',
+  'lastRunAt',
+  'lastAppliedRunAt',
+  'consecutiveSkippedRuns',
+  'lastSkippedAt',
+  'lastSkipReason',
+  'externalWritesPausedAt',
+  'externalWritesPausedByUserId',
+  'externalWritesPauseReason',
+  'externalWritesPauseExpiresAt',
+  'externalWritesResumedAt',
+  'externalWritesResumedByUserId',
+  'placesAccountsInContainers',
+];
 
 /** The OpenAPI description of the routes in `targets.ts`. See openapi/describe.ts. */
 export const targetsOpenApi = describeAdminRoutes('Target systems', {
@@ -130,12 +149,28 @@ export const targetsOpenApi = describeAdminRoutes('Target systems', {
     params: placementParams,
     status: 204,
   },
-  'GET /targets/:id': { summary: 'Read a target system', params: idParam },
-  'POST /targets': { summary: 'Create a target system', body: createTargetRequestSchema, status: 201 },
+  'GET /targets/:id': {
+    summary: 'Read a target system',
+    description:
+      'Never the bind credential. Settings that `PATCH` takes nested are read back flat: `ladder.disableGraceDays` as `disableGraceDays`, `thresholds.*` by their own names, `maintenanceWindow.days` as `maintenanceWindowDays`.',
+    params: idParam,
+    response: targetSystemResponse,
+    readOnly: TARGET_READ_ONLY,
+  },
+  'POST /targets': {
+    summary: 'Create a target system',
+    body: createTargetRequestSchema,
+    response: createdIdResponse,
+    writeOnly: ['bindPassword'],
+    readOnly: ['id'],
+    status: 201,
+  },
   'PATCH /targets/:id': {
     summary: 'Update a target system',
+    description: 'Fields left out are left as they are. `config` is replaced whole. `bindPassword` rotates the credential.',
     body: updateTargetRequestSchema,
     params: idParam,
+    writeOnly: ['bindPassword'],
     status: 204,
   },
   'GET /targets/:id/capabilities': {

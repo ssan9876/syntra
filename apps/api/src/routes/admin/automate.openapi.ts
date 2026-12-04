@@ -1,4 +1,4 @@
-import { approvalDelegationBody, audiencePreviewBody, decideRequestBody, delegatedTaskRequest, idParam, productBody, resolutionPreviewBody, resourceDelegationBody, resourceOwnerBody, revokeGrantBody, settingsBody, sweepApplyBody, workflowBody } from '@syntra/contracts';
+import { approvalDelegationBody, audiencePreviewBody, createdIdResponse, decideRequestBody, delegatedTaskRequest, idParam, productBody, productResponse, resolutionPreviewBody, resourceDelegationBody, resourceOwnerBody, revokeGrantBody, settingsBody, sweepApplyBody, workflowBody } from '@syntra/contracts';
 import { requestListQuery } from './automate.js';
 import { describeAdminRoutes } from '../../openapi/describe.js';
 
@@ -26,13 +26,25 @@ export const automateOpenApi = describeAdminRoutes('Automate', {
   'DELETE /automate/tasks/:id': { summary: 'Delete a delegated task', params: idParam, status: 204 },
   'GET /automate/tasks/:id/runs': { summary: 'List the runs of a delegated task', params: idParam },
   'GET /automate/products': { summary: 'List requestable access products' },
-  'GET /automate/products/:id': { summary: 'Read a requestable access product', params: idParam },
+  'GET /automate/products/:id': {
+    summary: 'Read a requestable access product',
+    description: 'With its grants. Each update replaces the grants, so a grant `id` changes when the product is updated.',
+    params: idParam,
+    response: productResponse,
+    readOnly: ['id', 'tenantId', 'createdAt', 'updatedAt', 'grants[].id', 'grants[].tenantId', 'grants[].productId'],
+  },
   'POST /automate/products/audience-preview': {
     summary: 'Preview who a product audience would include',
     description: 'Changes nothing.',
     body: audiencePreviewBody,
   },
-  'POST /automate/products': { summary: 'Create a requestable access product', body: productBody, status: 201 },
+  'POST /automate/products': {
+    summary: 'Create a requestable access product',
+    body: productBody,
+    response: createdIdResponse,
+    readOnly: ['id'],
+    status: 201,
+  },
   'PUT /automate/products/:id': {
     summary: 'Replace a requestable access product',
     body: productBody,
