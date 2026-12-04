@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Client, InvalidCredentialsError, NoSuchObjectError } from 'ldapts';
+import { Client, InsufficientAccessError, InvalidCredentialsError, NoSuchObjectError } from 'ldapts';
 import type { AuthorizeRequest, AuthorizeResult, LdapDirectorySnapshot } from '@syntra/core';
 import { LdapServer } from '@syntra/protocols/ldap';
 import { testTlsMaterial } from '@syntra/protocols/ldap/test-tls';
@@ -39,10 +39,20 @@ const fakeAuthorize = async (tenantId: string, request: AuthorizeRequest): Promi
   const ok =
     (tenantId === ACME.tenantId && request.login === 'jane' && request.password === 'acme-pw') ||
     (tenantId === GLOBEX.tenantId && request.login === 'bob' && request.password === 'globex-pw') ||
-    (tenantId === ACME.tenantId && request.login === 'svc' && request.accountKind === 'service' && request.password === 'svc-pw');
+    (tenantId === ACME.tenantId && request.login === 'svc' && request.accountKind === 'service' && request.password === 'svc-pw') ||
+    (tenantId === ACME.tenantId && request.login === 'ghost' && request.password === 'ghost-pw');
   if (request.login === 'unassigned') return { status: 'deny', reason: 'not_assigned' };
+  if (request.login === 'throttled') return { status: 'deny', reason: 'throttled' };
   if (!ok) return { status: 'deny', reason: 'invalid_credentials' };
-  return { status: 'allow', userId: `${request.login}-id`, mayElevate: false, applicationId: request.applicationId, scope: 'portal', satisfiedFactor: null };
+  return {
+    status: 'allow',
+    userId: `${request.login}-id`,
+    mayElevate: false,
+    applicationId: request.applicationId,
+    scope: 'portal',
+    satisfiedFactor: null,
+    appPasswordId: `${request.login}-app-password`,
+  };
 };
 
 const counter: RateLimitCounter = {
@@ -59,7 +69,7 @@ const deps: LdapBackendDeps = {
   router: new LdapAppRouter(async () => [ACME, GLOBEX]),
   authorize: fakeAuthorize,
   loadSnapshot: async (tenantId) => (tenantId === ACME.tenantId ? snapshot(ACME, 'jane') : snapshot(GLOBEX, 'bob')),
-  stillValid: async () => valid,
+  credentialLive: async () => valid,
   lookupUser: async (_tenantId, login) => ({ id: `${login}-id`, personId: `${login}-person` }),
   rateLimit: counter,
   limits: { perAddress: 1000, perTenant: 1000 },
@@ -123,15 +133,34 @@ describe('LDAP backend', () => {
     await c.unbind();
   });
 
-  it('shows nothing once the bound login loses access', async () => {
+  it('refuses the next search and closes the connection once the credential stops working', async () => {
     const c = client();
     await c.bind('uid=jane,ou=people,dc=acme,dc=syntra', 'acme-pw');
+    await c.search('dc=acme,dc=syntra', { scope: 'base' });
     valid = false;
     try {
-      await expect(c.search('dc=acme,dc=syntra', { scope: 'base' })).rejects.toBeInstanceOf(NoSuchObjectError);
+      await expect(c.search('dc=acme,dc=syntra', { scope: 'base' })).rejects.toBeInstanceOf(InsufficientAccessError);
+      expect(logs.at(-1)?.message).toBe('ldap search refused: credential revoked, expired or its login deactivated');
+      // The connection is gone: the next operation does not reach a bound session.
+      await expect(c.search('dc=acme,dc=syntra', { scope: 'base' })).rejects.toThrow();
     } finally {
       valid = true;
     }
+    await c.unbind().catch(() => undefined);
+  });
+
+  it('refuses a bound person the application snapshot no longer lists', async () => {
+    const c = client();
+    await c.bind('uid=ghost,ou=people,dc=acme,dc=syntra', 'ghost-pw');
+    await expect(c.search('dc=acme,dc=syntra', { scope: 'base' })).rejects.toBeInstanceOf(InsufficientAccessError);
+    expect(logs.at(-1)?.message).toBe('ldap search refused: person no longer assigned to the application');
+    await c.unbind().catch(() => undefined);
+  });
+
+  it('answers a throttled bind with busy', async () => {
+    const c = client();
+    await expect(c.bind('uid=throttled,ou=people,dc=acme,dc=syntra', 'x')).rejects.toMatchObject({ code: 51 });
+    expect(logs.at(-1)?.message).toBe('ldap bind failed: too many failed binds for this login or address');
     await c.unbind();
   });
 

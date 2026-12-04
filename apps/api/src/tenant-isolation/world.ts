@@ -229,7 +229,7 @@ async function seed(tx: TenantClient, tenantId: string, tag: string): Promise<Re
     data: { tenantId, applicationId: application.id, subjectType: 'user', userId: user.id },
   });
   const appPassword = await tx.appPassword.create({
-    data: { tenantId, userId: user.id, applicationId: application.id, name: `${tag} app password`, hash: token() },
+    data: { tenantId, userId: user.id, applicationId: application.id, name: `${tag} app password`, publicId: token().slice(0, 8), hash: token() },
   });
   const claim = await tx.claimMapping.create({
     data: {

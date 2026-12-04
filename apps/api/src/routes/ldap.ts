@@ -13,12 +13,15 @@ import {
   DEFAULT_LDAP_ATTRIBUTE_MAPPING,
   LdapConfigError,
   PERMISSIONS,
+  STEP_UP_MAX_AGE_MS,
   createAppPassword,
   defaultBaseDn,
   findApplication,
   findLdapConfig,
   isApplicationAssigned,
   isLdapBaseDnTaken,
+  isRecentElevation,
+  isRecentSecondFactor,
   listAppPasswords,
   prepareAppPassword,
   recordEvent,
@@ -78,7 +81,7 @@ async function create(
   body: z.output<typeof appPasswordCreateRequest>,
   createdBy: string,
 ): Promise<AppPasswordCreated> {
-  const { password, hash } = await prepareAppPassword();
+  const { password, publicId, hash } = await prepareAppPassword();
   return request.db(async (tx) => {
     const user = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { login: true, kind: true } });
     const config = await findLdapConfig(tx, body.applicationId);
@@ -91,12 +94,44 @@ async function create(
       userId,
       applicationId: body.applicationId,
       name: body.name,
+      publicId,
       hash,
       expiresAt: body.expiresAt === null ? null : new Date(body.expiresAt),
       createdBy,
     }).catch(appPasswordProblem);
     return { ...view(row), password, bindDn: bindDn(user.login, user.kind === 'service' ? 'service' : 'person', config.baseDn) };
   });
+}
+
+/**
+ * Making an app password needs a fresh second-factor check: an elevation in
+ * the console, or in the portal a sign-in with a second factor, either within
+ * `STEP_UP_MAX_AGE_MS`. The refusal is audited and answered with the same
+ * `step-up-required` problem as other sensitive actions.
+ */
+async function requireStepUp(request: FastifyRequest, where: 'portal' | 'console'): Promise<void> {
+  const fresh = where === 'console' ? isRecentElevation(request.session) : isRecentSecondFactor(request.session);
+  if (fresh && !request.session.viaToken) return;
+  await request.db((tx) =>
+    recordEvent(tx, {
+      actorUserId: request.session.userId,
+      action: 'app_password.created',
+      targetType: 'AppPassword',
+      targetId: null,
+      outcome: 'failure',
+      sourceIp: request.ip,
+      payload: { reason: 'step_up_required' },
+    }),
+  );
+  const minutes = STEP_UP_MAX_AGE_MS / 60_000;
+  throw new ProblemError(
+    403,
+    'step-up-required',
+    'Confirm it is you first',
+    where === 'console'
+      ? `Creating an app password needs a console session from the last ${minutes} minutes. Elevate again, then retry.`
+      : `Creating an app password needs a sign-in with a second factor from the last ${minutes} minutes. Sign in again, then retry.`,
+  );
 }
 
 /** LDAP application settings, and app passwords for service accounts. */
@@ -190,6 +225,7 @@ export async function registerAdminLdapRoutes(app: FastifyInstance): Promise<voi
   app.post('/users/:id/app-passwords', tokens, async (request, reply) => {
     const { id } = idParam.parse(request.params);
     const body = appPasswordCreateRequest.parse(request.body);
+    await requireStepUp(request, 'console');
     const account = await request.db((tx) => tx.user.findUnique({ where: { id }, select: { kind: true } }));
     if (!account) throw new ProblemError(404, 'not-found', 'User not found');
     if (account.kind !== 'service') {
@@ -233,6 +269,7 @@ export async function registerPortalAppPasswordRoutes(app: FastifyInstance): Pro
   app.post('/app-passwords', async (request, reply) => {
     const userId = request.session.userId;
     const body = appPasswordCreateRequest.parse(request.body);
+    await requireStepUp(request, 'portal');
     const assigned = await request.db(async (tx) => {
       const application = await findApplication(tx, body.applicationId);
       return application?.type === 'ldap' && (await isApplicationAssigned(tx, userId, body.applicationId));

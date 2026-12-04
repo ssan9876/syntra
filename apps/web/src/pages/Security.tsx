@@ -207,7 +207,11 @@ export function Security() {
 
         <DevicesPanel />
 
-        <AppPasswordsPanel base="/api/portal/app-passwords" load={loadAppPasswords} />
+        <AppPasswordsPanel
+          base="/api/portal/app-passwords"
+          load={loadAppPasswords}
+          stepUpHref="/login?step_up=1&next=%2Fsecurity"
+        />
 
         <Panel
           title="Authenticator app"

@@ -32,18 +32,22 @@ beforeEach(async () => {
 
 describe('app passwords', () => {
   it('stores a hash, never the password', async () => {
-    const { password, hash } = await prepareAppPassword();
-    await withTenant(tenantId, (tx) => createAppPassword(tx, { userId, applicationId: appId, name: 'NAS', hash, expiresAt: null, createdBy: userId }));
+    const { password, publicId, hash } = await prepareAppPassword();
+    await withTenant(tenantId, (tx) => createAppPassword(tx, { userId, applicationId: appId, name: 'NAS', publicId, hash, expiresAt: null, createdBy: userId }));
     const row = await withTenant(tenantId, (tx) => tx.appPassword.findFirstOrThrow());
-    expect(JSON.stringify(row)).not.toContain(password);
+    expect(JSON.stringify(row)).not.toContain(password.split('_')[2]);
+    expect(row.publicId).toBe(publicId);
     expect(row.hash.startsWith('$argon2id$')).toBe(true);
   });
 
   it('refuses a non-LDAP application, a past expiry and more than the cap', async () => {
-    const { hash } = await prepareAppPassword();
     const bookmark = await withTenant(tenantId, (tx) => createApplication(tx, { name: 'Wiki', slug: 'wiki', launchUrl: 'https://wiki.acme.test' }));
-    const make = (over: Partial<Parameters<typeof createAppPassword>[1]> = {}) =>
-      withTenant(tenantId, (tx) => createAppPassword(tx, { userId, applicationId: appId, name: 'x', hash, expiresAt: null, createdBy: null, ...over }));
+    const make = async (over: Partial<Parameters<typeof createAppPassword>[1]> = {}) => {
+      const { publicId, hash } = await prepareAppPassword();
+      return withTenant(tenantId, (tx) =>
+        createAppPassword(tx, { userId, applicationId: appId, name: 'x', publicId, hash, expiresAt: null, createdBy: null, ...over }),
+      );
+    };
     await expect(make({ applicationId: bookmark.id })).rejects.toMatchObject({ code: 'not_ldap_application' });
     await expect(make({ expiresAt: new Date(Date.now() - 1000) })).rejects.toMatchObject({ code: 'invalid_expiry' });
     for (let i = 0; i < MAX_APP_PASSWORDS_PER_APP; i += 1) await make();
@@ -51,8 +55,8 @@ describe('app passwords', () => {
   });
 
   it('revokes only the holder\'s own, and lists revoked ones', async () => {
-    const { hash } = await prepareAppPassword();
-    const row = await withTenant(tenantId, (tx) => createAppPassword(tx, { userId, applicationId: appId, name: 'NAS', hash, expiresAt: null, createdBy: null }));
+    const { publicId, hash } = await prepareAppPassword();
+    const row = await withTenant(tenantId, (tx) => createAppPassword(tx, { userId, applicationId: appId, name: 'NAS', publicId, hash, expiresAt: null, createdBy: null }));
     const other = await withTenant(tenantId, (tx) => createUser(tx, { login: 'john', email: 'john@acme.test', displayName: 'John' }));
     await expect(
       withTenant(tenantId, (tx) => revokeAppPassword(tx, { id: row.id, userId: other.id, actorUserId: other.id })),

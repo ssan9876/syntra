@@ -24,24 +24,34 @@ const row = (over: Record<string, unknown> = {}) => ({
 });
 
 let rows: ReturnType<typeof row>[] = [];
+let stepUpRequired = false;
 const posted: unknown[] = [];
 
 beforeEach(() => {
   vi.restoreAllMocks();
   rows = [row()];
   posted.length = 0;
+  stepUpRequired = false;
   vi.spyOn(globalThis, 'fetch').mockImplementation(((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? 'GET';
     if (url === BASE && method === 'GET') {
       return Promise.resolve(json({ appPasswords: rows, applications: [{ id: row().applicationId, name: 'Synology' }] }));
     }
+    if (url === BASE && method === 'POST' && stepUpRequired) {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({ type: 'https://syntra.dev/problems/step-up-required', title: 'Confirm it is you first', status: 403 }),
+          { status: 403, headers: { 'content-type': 'application/problem+json' } },
+        ) as never,
+      );
+    }
     if (url === BASE && method === 'POST') {
       posted.push(JSON.parse(String(init?.body)));
       const created = row({ id: '00000000-0000-4000-8000-000000000002', name: 'Laptop' });
       rows = [created, ...rows];
       return Promise.resolve(
-        json({ ...created, password: 'abcde-fghjk-mnpqr-stuvw-xyz12', bindDn: 'uid=jane,ou=people,dc=acme,dc=syntra' }, 201),
+        json({ ...created, password: 'sap_ab12cd34_abcde-fghjk-mnpqr-stuvw-xyz12', bindDn: 'uid=jane,ou=people,dc=acme,dc=syntra' }, 201),
       );
     }
     if (url === `${BASE}/${row().id}` && method === 'DELETE') {
@@ -68,12 +78,12 @@ describe('AppPasswordsPanel', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Create app password' }));
 
     expect(await screen.findByText('Shown once. Copy it now.')).toBeInTheDocument();
-    expect(screen.getByText('abcde-fghjk-mnpqr-stuvw-xyz12')).toBeInTheDocument();
+    expect(screen.getByText('sap_ab12cd34_abcde-fghjk-mnpqr-stuvw-xyz12')).toBeInTheDocument();
     expect(screen.getByText('uid=jane,ou=people,dc=acme,dc=syntra')).toBeInTheDocument();
     expect(posted).toEqual([{ applicationId: row().applicationId, name: 'Laptop', expiresAt: null }]);
 
     await userEvent.click(screen.getByRole('button', { name: 'Done' }));
-    expect(screen.queryByText('abcde-fghjk-mnpqr-stuvw-xyz12')).not.toBeInTheDocument();
+    expect(screen.queryByText('sap_ab12cd34_abcde-fghjk-mnpqr-stuvw-xyz12')).not.toBeInTheDocument();
   });
 
   it('revokes one', async () => {
@@ -82,5 +92,15 @@ describe('AppPasswordsPanel', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Revoke' }));
     expect(await screen.findByText('Revoked')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Revoke' })).not.toBeInTheDocument();
+  });
+
+  it('asks for a fresh sign-in when the server wants a step-up', async () => {
+    stepUpRequired = true;
+    render(<AppPasswordsPanel base={BASE} load={load} stepUpHref="/login?step_up=1&next=%2Fsecurity" />);
+    await screen.findByText(/NAS at home/);
+    await userEvent.type(screen.getByLabelText('Name'), 'Laptop');
+    await userEvent.click(screen.getByRole('button', { name: 'Create app password' }));
+    expect(await screen.findByText('Sign in again with a second factor to create an app password.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Sign in again' })).toHaveAttribute('href', '/login?step_up=1&next=%2Fsecurity');
   });
 });

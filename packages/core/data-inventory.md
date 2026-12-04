@@ -319,6 +319,7 @@ Linked to a data subject by user: `userId`. Erasure: **delete** -- Credential ma
 | `userId` | identity | row deleted |  |
 | `applicationId` | authentication | row deleted |  |
 | `name` | authentication | row deleted |  |
+| `publicId` | authentication | row deleted |  |
 | `hash` | authentication | row deleted | secret |
 | `expiresAt` | authentication | row deleted |  |
 | `lastUsedAt` | authentication | row deleted |  |
@@ -617,6 +618,14 @@ Not personal data: `tenantId`.
 | `consumedAt` | authentication |  |  |
 
 Not personal data: `tenantId`.
+
+#### `LdapBindThrottle`
+
+| Column | Category | Erasure | Notes |
+| --- | --- | --- | --- |
+| `key` | authentication |  |  |
+
+Not personal data: `id`, `tenantId`, `failures`, `windowStartAt`, `blockedUntil`, `level`, `updatedAt`.
 
 #### `LogoutDelivery`
 

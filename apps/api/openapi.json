@@ -327,7 +327,8 @@
                       "enum": [
                         "bookmark",
                         "saml",
-                        "oidc"
+                        "oidc",
+                        "ldap"
                       ]
                     },
                     "category": {
@@ -575,7 +576,8 @@
                       "enum": [
                         "bookmark",
                         "saml",
-                        "oidc"
+                        "oidc",
+                        "ldap"
                       ]
                     },
                     "category": {
@@ -887,7 +889,8 @@
                       "enum": [
                         "bookmark",
                         "saml",
-                        "oidc"
+                        "oidc",
+                        "ldap"
                       ]
                     },
                     "category": {

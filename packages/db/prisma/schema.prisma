@@ -230,6 +230,7 @@ model Tenant {
   emailDomains              EmailDomain[]
   ldapConfigs               LdapConfig[]
   appPasswords              AppPassword[]
+  ldapBindThrottles         LdapBindThrottle[]
   accountEntitlements       AccountEntitlement[]
   provisionRuns             ProvisionRun[]
   personProvisionReceipts   PersonProvisionReceipt[]
@@ -1438,8 +1439,11 @@ model LdapConfig {
 
 /// A password for one LDAP application, held by one login.
 ///
-/// Argon2id like a primary password. Shown once when created. A bind with it
-/// reaches only `applicationId`; revoking it or passing `expiresAt` ends it.
+/// The value is `sap_<publicId>_<secret>`. `publicId` is stored as is and
+/// finds the row, so a bind verifies exactly one Argon2id hash, whatever the
+/// login holds. Shown once when created. A bind with it reaches only
+/// `applicationId`; revoking it or passing `expiresAt` ends it, on open
+/// connections too at their next search.
 model AppPassword {
   id            String      @id @default(uuid()) @db.Uuid
   tenantId      String      @db.Uuid
@@ -1449,6 +1453,9 @@ model AppPassword {
   applicationId String      @db.Uuid
   application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
   name          String
+  /// 8 lower-case letters and digits, the middle part of the value.
+  publicId      String
+  /// Argon2id of the whole value.
   hash          String
   expiresAt     DateTime?
   /// Written at most once a minute.
@@ -1457,8 +1464,32 @@ model AppPassword {
   createdAt     DateTime    @default(now())
   createdBy     String?     @db.Uuid
 
+  @@unique([tenantId, publicId])
   @@index([tenantId])
   @@index([userId, applicationId])
+}
+
+/// Failed LDAP binds, counted apart from `LoginLockout`.
+///
+/// One row per key: a login on one application, or a client address. A key
+/// that reaches its threshold is blocked for a while that doubles with each
+/// trip (`level`), up to an hour. LDAP binds only: portal sign-in neither
+/// reads nor writes it. `key` is a SHA-256 of what it counts, so the table
+/// holds no login or address in the clear.
+model LdapBindThrottle {
+  id             String    @id @default(uuid()) @db.Uuid
+  tenantId       String    @db.Uuid
+  tenant         Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  key            String
+  failures       Int       @default(0)
+  windowStartAt  DateTime
+  blockedUntil   DateTime?
+  level          Int       @default(0)
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([tenantId, key])
+  @@index([tenantId])
+  @@index([updatedAt])
 }
 
 /// A one-time code mailed to the address on the account.

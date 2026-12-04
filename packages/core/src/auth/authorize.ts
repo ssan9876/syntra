@@ -207,7 +207,9 @@ export type DenyReason =
   /** An LDAP bind by a person the application is not assigned to. */
   | 'not_assigned'
   /** An LDAP bind with a primary password that has to be renewed first. */
-  | 'password_expired';
+  | 'password_expired'
+  /** An LDAP bind refused by the LDAP bind throttle, before the password. */
+  | 'throttled';
 
 export type AuthorizeResult =
   | {
@@ -225,6 +227,11 @@ export type AuthorizeResult =
        * not break-glass reads exactly as it did.
        */
       breakGlassActivationId?: string | undefined;
+      /**
+       * An LDAP bind's app password, so the listener can re-check it on every
+       * search. Null for a bind with the primary password; absent otherwise.
+       */
+      appPasswordId?: string | null | undefined;
     }
   | {
       /** Present a factor you already hold. */
@@ -506,7 +513,8 @@ async function fromLdapBind(
     ldapCredential: identified.credential,
     now,
   });
-  if (result.status === 'allow' || result.status === 'deny') return result;
+  if (result.status === 'allow') return { ...result, appPasswordId: identified.appPasswordId };
+  if (result.status === 'deny') return result;
   return { status: 'deny', reason: 'factor_impossible_for_token' };
 }
 

@@ -32,6 +32,9 @@ export function Login() {
    */
   const { search } = useLocation();
   const returnTo = safeReturnTo(new URLSearchParams(search).get('next'));
+  // `?step_up=1`: sign in again with a second factor, before something like
+  // making an app password.
+  const stepUp = new URLSearchParams(search).get('step_up') === '1';
 
   const [loginName, setLoginName] = useState('');
   const [password, setPassword] = useState('');
@@ -44,7 +47,7 @@ export function Login() {
     setError(null);
 
     try {
-      const outcome = await login(loginName, password);
+      const outcome = await login(loginName, password, stepUp);
       if (outcome.status === 'authenticated') {
         if (isServerPath(returnTo)) {
           leaveTo(returnTo);
@@ -99,6 +102,7 @@ export function Login() {
 
         <div className="rounded-panel border border-border-subtle bg-bg p-6">
           <h1 className="text-lg font-semibold text-ink">{t('login.title')}</h1>
+          {stepUp && <p className="mt-2 text-sm text-muted">{t('login.step_up')}</p>}
 
           <form onSubmit={onSubmit} noValidate className="mt-6 space-y-4">
             <Field

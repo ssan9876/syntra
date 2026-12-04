@@ -237,4 +237,7 @@ export const pt: Catalog = {
   'app_passwords.load_failed': 'As senhas de aplicação não foram carregadas. Tente novamente.',
   'app_passwords.not_created': 'Senha de aplicação não criada. Tente novamente.',
   'app_passwords.not_revoked': 'Senha de aplicação "{name}" não revogada. Tente novamente.',
+  'login.step_up': 'Inicie sessão com o seu segundo fator para continuar.',
+  'app_passwords.step_up': 'Inicie sessão de novo com um segundo fator para criar uma senha de aplicação.',
+  'app_passwords.sign_in_again': 'Iniciar sessão de novo',
 };

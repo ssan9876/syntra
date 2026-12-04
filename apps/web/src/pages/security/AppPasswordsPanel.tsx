@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Empty, Field, Identifier, Panel, Select, SkeletonRows, StateBadge, useToast } from '@syntra/ui';
 import type { AppPasswordCreated, AppPasswordView } from '@syntra/contracts';
-import { api, problemMessage } from '../../session/api.js';
+import { ApiError, api, problemMessage } from '../../session/api.js';
 import { useLocale, useT } from '../../i18n/LocaleProvider.js';
 
 interface Listing {
@@ -26,11 +26,17 @@ export function AppPasswordsPanel({
   base,
   load: loadListing,
   mayManage = true,
+  stepUpHref,
 }: {
   /** The collection URL, without a trailing slash. */
   base: string;
   load: () => Promise<Listing>;
   mayManage?: boolean;
+  /**
+   * Where to get a fresh second factor when creating one answers
+   * `step-up-required`. Absent, the server's own sentence is shown.
+   */
+  stepUpHref?: string;
 }) {
   const t = useT();
   const { format } = useLocale();
@@ -42,6 +48,7 @@ export function AppPasswordsPanel({
   const [expiry, setExpiry] = useState<(typeof EXPIRY_DAYS)[number]>('never');
   const [created, setCreated] = useState<AppPasswordCreated | null>(null);
   const [busy, setBusy] = useState(false);
+  const [stepUp, setStepUp] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -61,6 +68,7 @@ export function AppPasswordsPanel({
     if (busy || name.trim() === '' || applicationId === '') return;
     setBusy(true);
     setError(null);
+    setStepUp(null);
     try {
       const expiresAt = expiry === 'never' ? null : new Date(Date.now() + Number(expiry) * 86_400_000).toISOString();
       const result = await api<AppPasswordCreated>(base, {
@@ -71,7 +79,11 @@ export function AppPasswordsPanel({
       setName('');
       await load();
     } catch (cause) {
-      setError(problemMessage(cause, t('app_passwords.not_created')));
+      if (cause instanceof ApiError && cause.kind === 'step-up-required') {
+        setStepUp(stepUpHref ? t('app_passwords.step_up') : problemMessage(cause, t('app_passwords.step_up')));
+      } else {
+        setError(problemMessage(cause, t('app_passwords.not_created')));
+      }
     } finally {
       setBusy(false);
     }
@@ -102,6 +114,16 @@ export function AppPasswordsPanel({
   return (
     <Panel title={t('app_passwords.title')} bodyClassName="p-4 space-y-4">
       {error && <Alert tone="danger">{error}</Alert>}
+      {stepUp && (
+        <Alert tone="warning">
+          <span>{stepUp}</span>
+          {stepUpHref && (
+            <a href={stepUpHref} className="ml-2 font-medium underline">
+              {t('app_passwords.sign_in_again')}
+            </a>
+          )}
+        </Alert>
+      )}
 
       {created && (
         <div className="space-y-3">

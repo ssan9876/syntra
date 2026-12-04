@@ -232,4 +232,7 @@ export const de: Catalog = {
   'app_passwords.load_failed': 'App-Passwörter wurden nicht geladen. Erneut versuchen.',
   'app_passwords.not_created': 'App-Passwort nicht erstellt. Erneut versuchen.',
   'app_passwords.not_revoked': 'App-Passwort „{name}“ nicht widerrufen. Erneut versuchen.',
+  'login.step_up': 'Melden Sie sich mit Ihrem zweiten Faktor an, um fortzufahren.',
+  'app_passwords.step_up': 'Melden Sie sich erneut mit einem zweiten Faktor an, um ein App-Passwort zu erstellen.',
+  'app_passwords.sign_in_again': 'Erneut anmelden',
 };

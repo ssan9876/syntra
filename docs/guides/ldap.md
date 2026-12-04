@@ -27,10 +27,20 @@ anything.
   active groups under `ou=groups`, as `groupOfNames`, with members limited to
   those people.
 - **Passwords.** A bind takes an **app password**, made for one application.
-  The primary password is refused unless you turn it on for that application.
-  Every bind goes through the sign-in policy, is audited as `ldap.bind`, and
-  counts towards lockout. A policy rule that asks for a second factor refuses
-  the bind: LDAP has no way to answer one.
+  It looks like `sap_k3m9x2pq_abcde-fghjk-mnpqr-stuvw-xyz12`; the middle part
+  identifies it, so a bind checks one password whatever the person holds. The
+  primary password is refused unless you turn it on for that application.
+  Every bind goes through the sign-in policy and is audited as `ldap.bind`. A
+  policy rule that asks for a second factor refuses the bind: LDAP has no way
+  to answer one.
+- **Failed binds** are throttled per login on each application (5 in 15
+  minutes) and per client address (20). A throttled login or address gets
+  *busy* for 1 minute, doubling on each repeat up to an hour; the first refusal
+  of each block is audited as `ldap.bind_throttled`. This is separate from the
+  account lockout: LDAP failures never lock portal sign-in.
+- **Open connections** are re-checked on every search. A revoked or expired
+  app password, a deactivated login or a person no longer assigned gets
+  *insufficient access* and the connection is closed.
 
 Entries:
 
@@ -94,11 +104,12 @@ ldapsearch -H ldaps://idm.example.com -x -b "" -s base supportedLDAPVersion
 ## 3. Make passwords
 
 - **A person**: in the portal, **Security → App passwords**, choose the
-  application, name it and **Create app password**. The password and the bind
-  DN are shown once.
+  application, name it and **Create app password**. This needs a sign-in with
+  a second factor from the last 10 minutes; if it has been longer, **Sign in
+  again** asks for one. The password and the bind DN are shown once.
 - **A service account** for the application's searches: **Accounts →** the
-  service account **→ App passwords**. Make the account a service account
-  first.
+  service account **→ App passwords**, from a console session elevated in the
+  last 10 minutes. Make the account a service account first.
 
 ## Jenkins
 
@@ -155,7 +166,8 @@ The application sees *invalid credentials* for every refusal. The cause is in
 |---|---|
 | `ldap bind failed: wrong password or unknown login` | Check the login in the bind DN and the app password. |
 | `ldap bind failed: person is not assigned to the application` | Assign them on the application. |
-| `ldap bind failed: login is locked out` | Unlock the account, or wait for the lock to lift. |
+| `ldap bind failed: login is locked out` | The account is locked for portal sign-in too. Unlock it, or wait for the lock to lift. |
+| `ldap bind failed: too many failed binds for this login or address` | Wait for the block to lift (1 minute, doubling on each repeat). Check the application's stored password. |
 | `ldap bind failed: sign-in policy requires a second factor` | Exclude the application from that rule. |
 | `ldap bind failed: DN names no LDAP application` | Check the base DN at the end of the bind DN. |
 | `ldap bind failed: rate limit reached` | Wait a minute. `AUTH_RATE_LIMIT_MAX` sets the limit. |
@@ -163,6 +175,5 @@ The application sees *invalid credentials* for every refusal. The cause is in
 A bind without TLS answers *confidentiality required*: use LDAPS or StartTLS.
 An empty password answers *unwilling to perform*.
 
-Revoking an app password stops new binds at once. A connection that is
-already bound keeps searching until it closes; it is closed after 5 minutes
-without traffic.
+Revoking an app password stops new binds at once, and an open connection
+that bound with it is closed at its next search.

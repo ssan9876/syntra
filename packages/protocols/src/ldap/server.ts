@@ -59,6 +59,11 @@ export interface LdapBackend<I> {
   entries(conn: LdapConnectionInfo, identity: I): Promise<DirectoryEntry[]>;
   /** The naming context(s) the identity's entries live under. */
   namingContexts(identity: I): string[];
+  /**
+   * Whether the bind still holds, asked before every search. False closes the
+   * connection after answering the search insufficientAccessRights.
+   */
+  stillBound?(conn: LdapConnectionInfo, identity: I): Promise<boolean>;
 }
 
 export interface LdapLog {
@@ -517,6 +522,23 @@ class Connection<I> {
 
     if (this.identity === null) {
       return done({ code: ResultCode.insufficientAccessRights, message: 'Bind before searching.' });
+    }
+
+    if (this.options.backend.stillBound) {
+      let bound: boolean;
+      try {
+        bound = await withTimeout(this.options.backend.stillBound(this.info, this.identity), this.options.operationTimeoutMs);
+      } catch (err) {
+        if (err instanceof OperationTimeout) return done({ code: ResultCode.timeLimitExceeded });
+        this.log('error', 'ldap search failed: unexpected error', { err: (err as Error).message });
+        return done({ code: ResultCode.unavailable, message: 'Search could not be completed.' });
+      }
+      if (!bound) {
+        this.identity = null;
+        await done({ code: ResultCode.insufficientAccessRights, message: 'Bind no longer valid.' });
+        this.disconnect(ResultCode.insufficientAccessRights, 'Bind no longer valid.');
+        return;
+      }
     }
 
     const pagedControl = controls.find((c) => c.type === OID_PAGED_RESULTS);

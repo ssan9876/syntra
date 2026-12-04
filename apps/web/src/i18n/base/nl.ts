@@ -231,4 +231,7 @@ export const nl: Catalog = {
   'app_passwords.load_failed': 'App-wachtwoorden zijn niet geladen. Probeer het opnieuw.',
   'app_passwords.not_created': 'App-wachtwoord niet gemaakt. Probeer het opnieuw.',
   'app_passwords.not_revoked': 'App-wachtwoord "{name}" niet ingetrokken. Probeer het opnieuw.',
+  'login.step_up': 'Meld je aan met je tweede factor om verder te gaan.',
+  'app_passwords.step_up': 'Meld je opnieuw aan met een tweede factor om een app-wachtwoord te maken.',
+  'app_passwords.sign_in_again': 'Opnieuw aanmelden',
 };

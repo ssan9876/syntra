@@ -4,10 +4,7 @@ import { recordEvent } from '../../audit/audit-service.js';
 import { hashPassword } from '../../auth/password.js';
 import { currentTenant } from '../../tenant-context.js';
 
-/**
- * Live app passwords one login may hold for one application. A bind verifies
- * against each of them, so the cap is also the bound on a bind's Argon2 work.
- */
+/** Live app passwords one login may hold for one application. */
 export const MAX_APP_PASSWORDS_PER_APP = 5;
 export const APP_PASSWORD_NAME_MAX = 100;
 
@@ -21,15 +18,30 @@ export class AppPasswordError extends Error {
   }
 }
 
-/**
- * 25 characters from a 32-letter alphabet with no look-alikes, in groups of
- * five: 125 bits, typed by hand into a NAS's settings page without mistakes.
- */
+/** No look-alikes (no i, l, o, 0): typed by hand into a NAS's settings page. */
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz123456789';
-export function generateAppPassword(): string {
-  const bytes = randomBytes(25);
-  const chars = [...bytes].map((b) => ALPHABET[b & 31]!);
-  return [0, 5, 10, 15, 20].map((i) => chars.slice(i, i + 5).join('')).join('-');
+const PREFIX = 'sap_';
+const SHAPE = /^sap_([a-z0-9]{8})_([a-z0-9]{5}(?:-[a-z0-9]{5}){4})$/;
+
+function randomChars(count: number): string {
+  return [...randomBytes(count)].map((b) => ALPHABET[b & 31]!).join('');
+}
+
+/**
+ * `sap_<publicId>_<secret>`: an 8-character id that finds the row, and 25
+ * characters (125 bits) in groups of five. The id is not secret; it is what
+ * lets a bind check one hash instead of every app password the login holds.
+ */
+export function generateAppPassword(): { password: string; publicId: string } {
+  const publicId = randomChars(8);
+  const secret = randomChars(25);
+  const grouped = [0, 5, 10, 15, 20].map((i) => secret.slice(i, i + 5)).join('-');
+  return { password: `${PREFIX}${publicId}_${grouped}`, publicId };
+}
+
+/** The public id of a value shaped like an app password, or null. */
+export function appPasswordPublicId(value: string): string | null {
+  return SHAPE.exec(value)?.[1] ?? null;
 }
 
 export interface AppPasswordSummary {
@@ -44,9 +56,9 @@ export interface AppPasswordSummary {
 }
 
 /** The hash is computed by the caller, outside any transaction (see `setPasswordHash`). */
-export async function prepareAppPassword(): Promise<{ password: string; hash: string }> {
-  const password = generateAppPassword();
-  return { password, hash: await hashPassword(password) };
+export async function prepareAppPassword(): Promise<{ password: string; publicId: string; hash: string }> {
+  const { password, publicId } = generateAppPassword();
+  return { password, publicId, hash: await hashPassword(password) };
 }
 
 /**
@@ -59,6 +71,7 @@ export async function createAppPassword(
     userId: string;
     applicationId: string;
     name: string;
+    publicId: string;
     hash: string;
     expiresAt: Date | null;
     createdBy: string | null;
@@ -93,6 +106,7 @@ export async function createAppPassword(
       userId: input.userId,
       applicationId: input.applicationId,
       name,
+      publicId: input.publicId,
       hash: input.hash,
       expiresAt: input.expiresAt,
       createdBy: input.createdBy,
@@ -173,19 +187,37 @@ export async function revokeAppPassword(
   });
 }
 
-/** The hashes a bind is checked against: live, newest first, capped. */
-export async function liveAppPasswordHashes(
+/**
+ * The one app password a bind can be checked against: found by its public
+ * id, and only if it is live and belongs to this login and application.
+ */
+export async function findLiveAppPassword(
   tx: TenantClient,
-  userId: string,
-  applicationId: string,
-  now: Date,
-): Promise<{ id: string; hash: string; lastUsedAt: Date | null }[]> {
-  return tx.appPassword.findMany({
-    where: liveWhere(userId, applicationId, now),
-    orderBy: { createdAt: 'desc' },
-    take: MAX_APP_PASSWORDS_PER_APP,
+  input: { publicId: string; userId: string; applicationId: string; now: Date },
+): Promise<{ id: string; hash: string; lastUsedAt: Date | null } | null> {
+  return tx.appPassword.findFirst({
+    where: { publicId: input.publicId, ...liveWhere(input.userId, input.applicationId, input.now) },
     select: { id: true, hash: true, lastUsedAt: true },
   });
+}
+
+/**
+ * Whether the app password a connection bound with still works: live, its
+ * login active, its application active. One indexed read, made on every
+ * search.
+ */
+export async function appPasswordStillLive(tx: TenantClient, id: string, now: Date): Promise<boolean> {
+  const row = await tx.appPassword.findFirst({
+    where: {
+      id,
+      revokedAt: null,
+      OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+      user: { status: 'active' },
+      application: { status: 'active', type: 'ldap' },
+    },
+    select: { id: true },
+  });
+  return row !== null;
 }
 
 /** At most once a minute, like `ApiToken.lastUsedAt`. */

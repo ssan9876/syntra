@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { Client, InvalidCredentialsError, NoSuchObjectError } from 'ldapts';
+import { Client, InsufficientAccessError, InvalidCredentialsError, NoSuchObjectError } from 'ldapts';
 import { prisma, withTenant } from '@syntra/db';
 import { resetDatabase, verifyTestEmailDomains } from '@syntra/db/src/test-support.js';
 import {
@@ -65,9 +65,9 @@ async function tenantWithLdapApp(slug: string) {
 }
 
 async function appPassword(tenantId: string, userId: string, applicationId: string, expiresAt: Date | null = null) {
-  const { password, hash } = await prepareAppPassword();
+  const { password, publicId, hash } = await prepareAppPassword();
   const row = await withTenant(tenantId, (tx) =>
-    createAppPassword(tx, { userId, applicationId, name: 'test', hash, expiresAt, createdBy: userId }),
+    createAppPassword(tx, { userId, applicationId, name: 'test', publicId, hash, expiresAt, createdBy: userId }),
   );
   return { password, id: row.id };
 }
@@ -135,17 +135,24 @@ describe('bind', () => {
     expect(row.lastUsedAt).not.toBeNull();
   });
 
-  it('refuses a wrong password, audits it and counts it toward lockout', async () => {
+  it('throttles repeated failures on LDAP only, leaving portal sign-in alone', async () => {
     await withTenant(world.acme.tenantId, (tx) =>
       tx.tenant.update({ where: { id: world.acme.tenantId }, data: { lockoutThreshold: 2, lockoutWindowMinutes: 15, lockoutDurationMinutes: 15 } }),
     );
-    await bindFails(JANE, 'wrong-1');
-    await bindFails(JANE, 'wrong-2');
-    // Locked now: even the right app password is refused.
-    await bindFails(JANE, world.acme.janePw);
+    for (let i = 0; i < 5; i += 1) await bindFails(JANE, `wrong-${i}`);
+    // Throttled now: even the right app password gets busy.
+    for (let i = 0; i < 3; i += 1) {
+      const c = client();
+      await expect(c.bind(JANE, world.acme.janePw)).rejects.toMatchObject({ code: 51 });
+      await c.unbind();
+    }
     const events = await ldapBindEvents(world.acme.tenantId);
-    expect(events.map((e) => (e.payload as { reason?: string }).reason)).toEqual(['invalid_credentials', 'invalid_credentials', 'account_locked']);
-    expect(logs).toContain('ldap bind failed: login is locked out');
+    expect(events.map((e) => (e.payload as { reason?: string }).reason)).toEqual(Array(5).fill('invalid_credentials'));
+    const trips = await withTenant(world.acme.tenantId, (tx) => tx.auditEvent.count({ where: { action: 'ldap.bind_throttled' } }));
+    expect(trips).toBe(1);
+    // The account lockout (threshold 2) counted none of it.
+    expect(await withTenant(world.acme.tenantId, (tx) => tx.loginLockout.count())).toBe(0);
+    expect(logs).toContain('ldap bind failed: too many failed binds for this login or address');
   });
 
   it('refuses a person not assigned to the application', async () => {
@@ -153,7 +160,7 @@ describe('bind', () => {
       // An app password made directly, as if assignment had been removed after.
       const prepared = await prepareAppPassword();
       await tx.appPassword.create({
-        data: { tenantId: world.acme.tenantId, userId: world.acme.mallory, applicationId: world.acme.appId, name: 'x', hash: prepared.hash },
+        data: { tenantId: world.acme.tenantId, userId: world.acme.mallory, applicationId: world.acme.appId, name: 'x', publicId: prepared.publicId, hash: prepared.hash },
       });
       return prepared;
     });
@@ -247,11 +254,38 @@ describe('search', () => {
     await c.unbind();
   });
 
+  it('a revoked app password ends its open connection at the next search', async () => {
+    const { password, id } = await appPassword(world.acme.tenantId, world.acme.john, world.acme.appId);
+    const c = client();
+    await c.bind('uid=john,ou=people,dc=acme,dc=syntra', password);
+    await c.search('dc=acme,dc=syntra', { scope: 'base' });
+    await withTenant(world.acme.tenantId, (tx) => revokeAppPassword(tx, { id, userId: world.acme.john, actorUserId: world.acme.john }));
+    await expect(c.search('dc=acme,dc=syntra', { scope: 'base' })).rejects.toBeInstanceOf(InsufficientAccessError);
+    await c.unbind().catch(() => undefined);
+  });
+
+  it('an expired app password ends its open connection at the next search', async () => {
+    const { password } = await appPassword(world.acme.tenantId, world.acme.john, world.acme.appId, new Date(Date.now() + 1500));
+    const c = client();
+    await c.bind('uid=john,ou=people,dc=acme,dc=syntra', password);
+    await new Promise((r) => setTimeout(r, 1700));
+    await expect(c.search('dc=acme,dc=syntra', { scope: 'base' })).rejects.toBeInstanceOf(InsufficientAccessError);
+    await c.unbind().catch(() => undefined);
+  });
+
+  it('a deactivated login ends its open connection at the next search', async () => {
+    const c = client();
+    await c.bind(JANE, world.acme.janePw);
+    await withTenant(world.acme.tenantId, (tx) => tx.user.update({ where: { id: world.acme.jane }, data: { status: 'inactive' } }));
+    await expect(c.search('dc=acme,dc=syntra', { scope: 'base' })).rejects.toBeInstanceOf(InsufficientAccessError);
+    await c.unbind().catch(() => undefined);
+  });
+
   it('an unassigned bound person stops seeing the directory', async () => {
     const c = client();
     await c.bind('uid=john,ou=people,dc=acme,dc=syntra', (await appPassword(world.acme.tenantId, world.acme.john, world.acme.appId)).password);
     await withTenant(world.acme.tenantId, (tx) => tx.appAssignment.deleteMany({ where: { userId: world.acme.john } }));
-    await expect(c.search('dc=acme,dc=syntra', { scope: 'base' })).rejects.toBeInstanceOf(NoSuchObjectError);
+    await expect(c.search('dc=acme,dc=syntra', { scope: 'base' })).rejects.toBeInstanceOf(InsufficientAccessError);
     await c.unbind();
   });
 });

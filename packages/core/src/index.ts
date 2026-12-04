@@ -83,6 +83,7 @@ export * from './auth/password-sync.js';
 export {
   createSession,
   isRecentElevation,
+  isRecentSecondFactor,
   isSessionTokenLive,
   listSessionsForUser,
   readSession,
@@ -223,6 +224,7 @@ export * from './access/authorization-decision-service.js';
 export * from './access/ldap/app-password-service.js';
 export * from './access/ldap/ldap-config-service.js';
 export * from './access/ldap/ldap-directory.js';
+export * from './access/ldap/ldap-throttle.js';
 export * from './federation/routing.js';
 // upstreamClientSecret is exported because the federation flow needs it to
 // complete a token exchange. No route returns its value.

@@ -1,7 +1,7 @@
 import { withTenant } from '@syntra/db';
 import {
   authorize,
-  isApplicationAssigned,
+  appPasswordStillLive,
   listLdapApplicationRoutes,
   loadLdapDirectory,
 } from '@syntra/core';
@@ -20,13 +20,16 @@ export function defaultLdapBackendDeps(input: {
     router: new LdapAppRouter(listLdapApplicationRoutes),
     authorize,
     loadSnapshot: (tenantId, applicationId) => withTenant(tenantId, (tx) => loadLdapDirectory(tx, applicationId)),
-    stillValid: (identity) =>
+    credentialLive: (identity) =>
       withTenant(identity.tenantId, async (tx) => {
-        const user = await tx.user.findUnique({ where: { id: identity.userId }, select: { status: true } });
-        if (user?.status !== 'active') return false;
-        const app = await tx.application.findUnique({ where: { id: identity.applicationId }, select: { status: true } });
-        if (app?.status !== 'active') return false;
-        return identity.accountKind === 'service' || isApplicationAssigned(tx, identity.userId, identity.applicationId);
+        if (identity.appPasswordId) return appPasswordStillLive(tx, identity.appPasswordId, new Date());
+        const user = await tx.user.findFirst({ where: { id: identity.userId, status: 'active' }, select: { id: true } });
+        if (!user) return false;
+        const app = await tx.application.findFirst({
+          where: { id: identity.applicationId, status: 'active', type: 'ldap' },
+          select: { id: true },
+        });
+        return app !== null;
       }),
     lookupUser: (tenantId, login, kind) =>
       withTenant(tenantId, (tx) =>

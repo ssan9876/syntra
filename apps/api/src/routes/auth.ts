@@ -113,6 +113,9 @@ export async function registerAuthRoutes(
       client: clientFacts(request),
       relyingParty: rp,
       scope: 'portal',
+      // A step-up sign-in: a floor, so it can only add a second factor to
+      // what the policy asks, never remove one.
+      ...(body.stepUp ? { floor: 'require_mfa' as const } : {}),
     });
 
     // Every failure reason collapses into one response, with one exception
