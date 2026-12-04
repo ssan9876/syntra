@@ -1,0 +1,86 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { api } from '../../session/api.js';
+import { AppPasswordsPanel } from './AppPasswordsPanel.js';
+
+const json = (body: unknown, status = 200) =>
+  new Response(status === 204 ? null : JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  }) as never;
+
+const BASE = '/api/portal/app-passwords';
+const row = (over: Record<string, unknown> = {}) => ({
+  id: '00000000-0000-4000-8000-000000000001',
+  name: 'NAS at home',
+  applicationId: '00000000-0000-4000-8000-0000000000aa',
+  applicationName: 'Synology',
+  createdAt: '2026-12-01T10:00:00.000Z',
+  lastUsedAt: null,
+  expiresAt: null,
+  revokedAt: null,
+  ...over,
+});
+
+let rows: ReturnType<typeof row>[] = [];
+const posted: unknown[] = [];
+
+beforeEach(() => {
+  vi.restoreAllMocks();
+  rows = [row()];
+  posted.length = 0;
+  vi.spyOn(globalThis, 'fetch').mockImplementation(((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const method = init?.method ?? 'GET';
+    if (url === BASE && method === 'GET') {
+      return Promise.resolve(json({ appPasswords: rows, applications: [{ id: row().applicationId, name: 'Synology' }] }));
+    }
+    if (url === BASE && method === 'POST') {
+      posted.push(JSON.parse(String(init?.body)));
+      const created = row({ id: '00000000-0000-4000-8000-000000000002', name: 'Laptop' });
+      rows = [created, ...rows];
+      return Promise.resolve(
+        json({ ...created, password: 'abcde-fghjk-mnpqr-stuvw-xyz12', bindDn: 'uid=jane,ou=people,dc=acme,dc=syntra' }, 201),
+      );
+    }
+    if (url === `${BASE}/${row().id}` && method === 'DELETE') {
+      rows = [row({ revokedAt: '2026-12-02T10:00:00.000Z' })];
+      return Promise.resolve(json(null, 204));
+    }
+    return Promise.reject(new Error(`unmocked fetch: ${method} ${url}`));
+  }) as never);
+});
+
+const load = () => api<never>(BASE);
+
+describe('AppPasswordsPanel', () => {
+  it('lists app passwords with their application', async () => {
+    render(<AppPasswordsPanel base={BASE} load={load} />);
+    expect(await screen.findByText(/NAS at home · Synology/)).toBeInTheDocument();
+    expect(screen.getByText('Never used')).toBeInTheDocument();
+  });
+
+  it('shows a new password and its bind DN once', async () => {
+    render(<AppPasswordsPanel base={BASE} load={load} />);
+    await screen.findByText(/NAS at home/);
+    await userEvent.type(screen.getByLabelText('Name'), 'Laptop');
+    await userEvent.click(screen.getByRole('button', { name: 'Create app password' }));
+
+    expect(await screen.findByText('Shown once. Copy it now.')).toBeInTheDocument();
+    expect(screen.getByText('abcde-fghjk-mnpqr-stuvw-xyz12')).toBeInTheDocument();
+    expect(screen.getByText('uid=jane,ou=people,dc=acme,dc=syntra')).toBeInTheDocument();
+    expect(posted).toEqual([{ applicationId: row().applicationId, name: 'Laptop', expiresAt: null }]);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.queryByText('abcde-fghjk-mnpqr-stuvw-xyz12')).not.toBeInTheDocument();
+  });
+
+  it('revokes one', async () => {
+    render(<AppPasswordsPanel base={BASE} load={load} />);
+    await screen.findByText(/NAS at home/);
+    await userEvent.click(screen.getByRole('button', { name: 'Revoke' }));
+    expect(await screen.findByText('Revoked')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Revoke' })).not.toBeInTheDocument();
+  });
+});

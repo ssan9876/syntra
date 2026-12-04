@@ -9,9 +9,10 @@ import { useT } from '../i18n/LocaleProvider.js';
 // nothing anywhere to notice -- which is the whole reason the schema exists.
 // Type-only: a runtime parse in the browser would strip a field the server had
 // legitimately started sending.
-import type { MfaStatusResponse } from '@syntra/contracts';
+import type { AppPasswordView, MfaStatusResponse } from '@syntra/contracts';
 import { PasswordPanel } from './security/PasswordPanel.js';
 import { DevicesPanel } from './security/DevicesPanel.js';
+import { AppPasswordsPanel } from './security/AppPasswordsPanel.js';
 import { formatNow } from '../i18n/format-now.js';
 
 
@@ -20,6 +21,10 @@ interface Enrolment {
   uri: string;
   qr: string;
 }
+
+/** Stable, so the panel's effect does not reload on every render. */
+const loadAppPasswords = () =>
+  api<{ appPasswords: AppPasswordView[]; applications: { id: string; name: string }[] }>('/api/portal/app-passwords');
 
 export function Security() {
   const t = useT();
@@ -201,6 +206,8 @@ export function Security() {
         <PasswordPanel />
 
         <DevicesPanel />
+
+        <AppPasswordsPanel base="/api/portal/app-passwords" load={loadAppPasswords} />
 
         <Panel
           title="Authenticator app"

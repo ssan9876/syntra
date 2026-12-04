@@ -7,6 +7,7 @@ import { GroupPicker, UserPicker } from './PickerNote.js';
 import { SaveAsCatalogEntry } from './SaveAsCatalogEntry.js';
 import { PageHeader } from './PageHeader.js';
 import { ApplicationSso } from './ApplicationSso.js';
+import { ApplicationLdap } from './ApplicationLdap.js';
 import { AppLogoPicker } from './AppLogoPicker.js';
 import { ApplicationDangerZone } from './ApplicationDangerZone.js';
 import type { ApplicationIconView } from '@syntra/contracts';
@@ -268,6 +269,7 @@ export function ApplicationDetailPage() {
             launchUrl={application ? (application.launchUrl ?? null) : undefined}
             onApplicationSaved={reloadApplications}
           />
+          {application?.type === 'ldap' && <ApplicationLdap applicationId={id} />}
         </div>
       )}
 
