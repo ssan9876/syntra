@@ -200,4 +200,8 @@ export const catalog: ConsoleCatalog = {
   'sweeps.end_held': 'Aangehouden toekenningen beëindigen',
   'sweeps.end_held_done': 'Aangehouden toekenningen eindigen binnen 5 minuten',
   'sweeps.end_held_failed': 'Aangehouden toekenningen niet vrijgegeven. Probeer het opnieuw.',
+
+  // Settings, Webhooks.
+  'webhooks.group_lifecycle_alerts': 'Levenscycluswaarschuwingen',
+  'webhooks.group_lifecycle_steps': 'Levenscyclusstappen voor een persoon',
 };

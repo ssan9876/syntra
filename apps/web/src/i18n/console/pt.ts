@@ -204,4 +204,8 @@ export const catalog: ConsoleCatalog = {
   'sweeps.end_held': 'Encerrar acessos retidos',
   'sweeps.end_held_done': 'Os acessos retidos terminam em até 5 minutos',
   'sweeps.end_held_failed': 'Acessos retidos não liberados. Tente novamente.',
+
+  // Settings, Webhooks.
+  'webhooks.group_lifecycle_alerts': 'Alertas do ciclo de vida',
+  'webhooks.group_lifecycle_steps': 'Etapas do ciclo de vida para uma pessoa',
 };

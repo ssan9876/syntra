@@ -306,6 +306,30 @@ export const WEBHOOK_EVENT_GROUPS = {
       'auth.break_glass_refused',
     ],
   },
+  /**
+   * Lifecycle work that failed, is blocked, overdue or escalated: the alerts
+   * `lifecycle/management.ts` mails to the operation's owner.
+   */
+  'lifecycle-alerts': {
+    label: 'Lifecycle alerts',
+    source: 'template',
+    description: 'Joiner, mover or leaver work failed, is blocked, overdue or escalated.',
+    templates: ['lifecycle-failed', 'lifecycle-access-blocked', 'lifecycle-overdue', 'lifecycle-escalated'],
+  },
+  /**
+   * A lifecycle step that waits for a person, for a ticket system to pick up.
+   *
+   * `source: 'event'`: the entry is neither a mail template nor an audit
+   * action. `lifecycle/handoff-event.ts` writes the delivery directly, once
+   * per step, and the receiver closes it with
+   * `POST /api/admin/lifecycle-operations/:id/steps/:stepId/outcome`.
+   */
+  'lifecycle-steps': {
+    label: 'Lifecycle steps for a person',
+    source: 'event',
+    description: 'A joiner, mover or leaver step waits for somebody to check the target by hand.',
+    templates: ['lifecycle-step-manual'],
+  },
 } as const;
 
 export type WebhookEventGroup = keyof typeof WEBHOOK_EVENT_GROUPS;

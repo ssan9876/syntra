@@ -86,6 +86,8 @@ nav:
       - Grant access for hours: guides/access-for-hours.md
       - Run your first access review: guides/first-access-review.md
       - Back up and copy backups off the host: guides/backups-off-host.md
+      - Hand lifecycle steps to Jira: guides/jira-lifecycle-steps.md
+      - Hand lifecycle steps to ServiceNow: guides/servicenow-lifecycle-steps.md
   - Reference:
       - Configure: configure.md
       - Connector SDK: connector-sdk.md

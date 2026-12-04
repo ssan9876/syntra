@@ -130,6 +130,24 @@ describe('WebhooksTab', () => {
     );
   });
 
+  it('offers the lifecycle steps a ticket system picks up', async () => {
+    const user = userEvent.setup();
+    const sent = mockApi({
+      endpoints: [endpoint({ events: ['lifecycle-steps'] })],
+      post: () => json({ endpoint: endpoint(), secret: 'whsec_abc' }, 201),
+    });
+    renderPage();
+
+    expect(await screen.findByText('Lifecycle steps for a person')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /new endpoint/i }));
+    await user.type(screen.getByLabelText(/^name$/i), 'Jira');
+    await user.type(screen.getByLabelText(/address/i), 'https://automation.atlassian.com/x');
+    await user.click(screen.getByLabelText('Lifecycle steps for a person'));
+    await user.click(screen.getByRole('button', { name: /create and show secret/i }));
+
+    await waitFor(() => expect((sent[0]!.body as { events: string[] }).events).toEqual(['lifecycle-steps']));
+  });
+
   it('shows the secret once, after creating', async () => {
     const user = userEvent.setup();
     mockApi({ post: () => json({ endpoint: endpoint(), secret: 'whsec_abc' }, 201) });

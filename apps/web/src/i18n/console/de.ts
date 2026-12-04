@@ -201,4 +201,8 @@ export const catalog: ConsoleCatalog = {
   'sweeps.end_held': 'Angehaltene Berechtigungen beenden',
   'sweeps.end_held_done': 'Angehaltene Berechtigungen enden innerhalb von 5 Minuten',
   'sweeps.end_held_failed': 'Angehaltene Berechtigungen nicht freigegeben. Erneut versuchen.',
+
+  // Settings, Webhooks.
+  'webhooks.group_lifecycle_alerts': 'Lebenszyklus-Warnungen',
+  'webhooks.group_lifecycle_steps': 'Lebenszyklusschritte für eine Person',
 };

@@ -225,6 +225,10 @@ export const consoleEn = {
   'sweeps.end_held': 'End held grants',
   'sweeps.end_held_done': 'Held grants end within 5 minutes',
   'sweeps.end_held_failed': 'Held grants not released. Try again.',
+
+  // Settings, Webhooks.
+  'webhooks.group_lifecycle_alerts': 'Lifecycle alerts',
+  'webhooks.group_lifecycle_steps': 'Lifecycle steps for a person',
 } as const;
 
 export type ConsoleKey = keyof typeof consoleEn;

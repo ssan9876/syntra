@@ -203,4 +203,8 @@ export const catalog: ConsoleCatalog = {
   'sweeps.end_held': 'Mettre fin aux accès suspendus',
   'sweeps.end_held_done': 'Les accès suspendus prennent fin d’ici 5 minutes',
   'sweeps.end_held_failed': 'Accès suspendus non libérés. Réessayez.',
+
+  // Settings, Webhooks.
+  'webhooks.group_lifecycle_alerts': 'Alertes de cycle de vie',
+  'webhooks.group_lifecycle_steps': 'Étapes de cycle de vie pour une personne',
 };
