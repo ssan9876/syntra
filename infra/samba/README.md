@@ -8,7 +8,7 @@ connector does: `sAMAccountName` uniqueness, `userAccountControl`,
 
 ## The image is pinned, and the pin matters
 
-`nowsci/samba-domain:20260801025201` — a dated, immutable tag, pull-verified
+`nowsci/samba-domain:20261101025201` — a dated, immutable tag, pull-verified
 (`sha256:898cca89c3a229bcfa496fcad9cbe0e1d13b9c0ecd1716af78dd40bdadb70061`)
 before it was written into the compose file.
 

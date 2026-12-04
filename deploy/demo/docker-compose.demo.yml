@@ -74,14 +74,13 @@ services:
 
   maildev:
     restart: unless-stopped
-    image: maildev/maildev:2.1.0
+    image: maildev/maildev:3.0.0
     # The web UI on loopback only: it shows every message the demo sends,
     # including password-reset links. SMTP (1025) is not published at all.
     ports: ['127.0.0.1:${MAILDEV_PORT:-1080}:1080']
-    # The image's own check asks for localhost, which resolves to ::1 where
-    # MailDev is not listening, so it never turns healthy.
+    # MailDev 3 moved its health endpoint from /healthz to /api/healthz.
     healthcheck:
-      test: ['CMD-SHELL', 'wget -qO /dev/null http://127.0.0.1:1080/healthz || exit 1']
+      test: ['CMD-SHELL', 'wget -qO /dev/null http://127.0.0.1:1080/api/healthz || exit 1']
       interval: 10s
       timeout: 2s
       retries: 5
