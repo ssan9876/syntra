@@ -390,6 +390,24 @@ const auth = z.discriminatedUnion('type', [
       ),
   }),
   /**
+   * A Google service account with domain-wide delegation: a JWT signed with
+   * the service account's key, exchanged at the key's `token_uri` for a token
+   * that acts as `subject`. See `google-service-account.ts`.
+   *
+   * The vault credential is the whole JSON key file. The token endpoint comes
+   * from that key, so nothing here names a URL a credential is posted to.
+   */
+  z.object({
+    type: z.literal('google_service_account'),
+    /** The admin the service account acts as, e.g. `admin@example.com`. */
+    subject: trimmed.max(320),
+    /** OAuth scopes, each authorized for the client ID under domain-wide delegation. */
+    scopes: z
+      .array(trimmed.max(500).refine((v) => !/\s/.test(v), { message: 'One scope per entry, without spaces' }))
+      .min(1)
+      .max(50),
+  }),
+  /**
    * The credential as a query parameter, e.g. `?api_key=...`. Only for an API
    * that accepts nothing else: a URL ends up in proxy and server logs.
    */

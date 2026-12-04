@@ -35,7 +35,7 @@ be edited there.
 |---|---|---|---|
 | Snipe-IT (REST API v1) | Preview | An in-memory Snipe-IT that follows the API reference, and Snipe-IT 8.7.2 in the maintainer's lab: create, update (including job title) and SAML sign-in of the provisioned users. | Users only: no groups, permissions, departments, locations or companies. No delete or archive; leavers are deactivated. |
 | Mattermost (REST API v4) | Preview | An in-memory Mattermost that follows the API v4 reference, and Mattermost 11.11.1 in the maintainer's lab: create, update, adopting existing users, and switching existing users to SAML sign-in, followed by a SAML sign-in. | Users and team membership. No channels, archive or delete. SAML sign-in switch needs Mattermost Enterprise. |
-| Google Workspace (Admin SDK Directory API) | Untested | Not yet verified against a real tenant. | The `oauth2` type cannot do service-account JWT with domain-wide delegation; use a bearer token refreshed outside Syntra. No archive: suspension only. |
+| Google Workspace (Admin SDK Directory API) | Untested | Unit tests against a mocked token endpoint and API. Not yet verified against a real tenant. | Signs in as a service account with domain-wide delegation (`google_service_account`). No archive: suspension only. |
 | Microsoft Entra ID (document) | Preview | As REST API. | Superseded by the native connector; a document target converts in place. |
 
 For Snipe-IT and Mattermost, the docs ask for one real create, change and

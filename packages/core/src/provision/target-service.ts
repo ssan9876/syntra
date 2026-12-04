@@ -17,10 +17,12 @@ import { z } from 'zod';
 import {
   MAX_CONDITION_DEPTH,
   MAX_CONDITION_NODES,
+  TARGET_CREDENTIAL_MAX,
   conditionBoundsProblem,
   cronExpression,
 } from '@syntra/contracts';
 import { currentTenant } from '../tenant-context.js';
+import { assertSavableTargetConfig } from './target-document.js';
 import { recordEvent } from '../audit/audit-service.js';
 import { recordConnectorCredentialChanged } from '../audit/credential-events.js';
 import { deleteSecret, getSecret, putSecret } from '../vault/vault-service.js';
@@ -462,6 +464,7 @@ export async function createTarget(
   const scalars = createScalarsSchema.parse(input);
   const config = targetConfigSchemaFor(scalars.type).parse(input.config) as Record<string, unknown>;
   assertEncryptedTransport(scalars.type, config);
+  assertSavableTargetConfig(scalars.type, config);
   assertCredentialShape(scalars.type, scalars.bindPassword);
 
   const created = await withTenant(tenantId, async (tx) => {
@@ -592,6 +595,7 @@ export async function updateTarget(
     const effectiveType = input.type ?? existing.type;
     config = targetConfigSchemaFor(effectiveType).parse(input.config) as Record<string, unknown>;
     assertEncryptedTransport(effectiveType, config);
+    assertSavableTargetConfig(effectiveType, config);
   }
   // Every scalar is optional on an update, so the create schema is reused
   // partially rather than restated. `.partial()` keeps the same bounds.
@@ -968,7 +972,7 @@ const testScalarsSchema = z.object({
    * the only caller a service is entitled to expect, and this is the only
    * exported function in the file that was trusting one.
    */
-  bindPassword: z.string().min(1).max(1024).optional(),
+  bindPassword: z.string().min(1).max(TARGET_CREDENTIAL_MAX).optional(),
   borrowFromTargetId: z.string().uuid().optional(),
 });
 
@@ -1001,8 +1005,10 @@ export function sameHttpCredentialDestination(saved: unknown, requested: unknown
   const b = documentOf(requested);
   if (typeof a?.baseUrl !== 'string' || typeof b?.baseUrl !== 'string') return false;
   if (!sameOrigin(a.baseUrl, b.baseUrl)) return false;
-  const keys = ['type', 'tokenUrl', 'clientId', 'clientAuth', 'username', 'header', 'prefix', 'param'];
-  return keys.every((key) => (a.auth?.[key] ?? null) === (b.auth?.[key] ?? null));
+  // `subject` and `scopes`: a borrowed Google service-account key must not be
+  // used to act as a different admin, or with wider scopes, than it was saved for.
+  const keys = ['type', 'tokenUrl', 'clientId', 'clientAuth', 'username', 'header', 'prefix', 'param', 'subject', 'scopes'];
+  return keys.every((key) => JSON.stringify(a.auth?.[key] ?? null) === JSON.stringify(b.auth?.[key] ?? null));
 }
 
 export async function testTargetConfiguration(
