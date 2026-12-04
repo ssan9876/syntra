@@ -97,7 +97,7 @@ upsert keyed by the application; removed only with the application.
   works. `POST /groups/{id}/reactivate` answers `409 name-taken`, naming the
   group, while another active group has the name.
 - C9: `name` is unique among active groups (a partial unique index,
-  migration `20261204010000_group_name_unique_active`). `GET /groups?q=<name>` searches; the provider
+  migration `20261205020000_group_name_unique_active`). `GET /groups?q=<name>` searches; the provider
   pages through and keeps the exact match.
 - C8: `ruleEvaluatedAt` changes on the hourly rule pass. It is `readOnly` and
   never in configuration, so it causes no diff.
@@ -143,7 +143,7 @@ units or people; `404` after).
 - C7: every `PUT` replaces the grants, so a grant's `id` changes. The provider
   models grants as a set without ids.
 - C9: `slug` is unique among products that are not retired (a partial unique
-  index, migration `20261204020000_product_slug_unique_unretired`);
+  index, migration `20261205030000_product_slug_unique_unretired`);
   `GET /automate/products` returns every product.
 
 **Target system.** `POST /targets` (answers `{ id }`), `GET /targets/{id}`,
@@ -228,7 +228,7 @@ The gaps the audit left for a product decision, as decided.
    holds `access.delete` and the token's own scopes name it; an empty scope
    list does not count. Console sessions are unchanged: `access.manage`, a
    step-up and the name typed back. Built-in roles that hold `access.manage`
-   are given `access.delete` by migration `20261204000000_access_delete_backfill`.
+   are given `access.delete` by migration `20261205010000_access_delete_backfill`.
 2. **Groups.** Still deactivated, never deleted, but a deactivated group holds
    no name: the name is unique among active groups only. Reactivating a group
    whose name an active group now has answers `409 name-taken`.
