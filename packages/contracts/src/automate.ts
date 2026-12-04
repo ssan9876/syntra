@@ -404,6 +404,8 @@ export const settingsBody = z.object({
   maxDelegationDays: z.number().int().positive().max(365).optional(),
   maxApprovers: z.number().int().positive().max(100).optional(),
   delegatedBulkLimit: z.number().int().positive().max(1000).optional(),
+  /** More grants than this due in one pass, and at least `sweepThresholdPercent` of those in force, are held. */
+  grantExpiryHoldMinimum: z.number().int().min(1).max(100000).optional(),
 });
 
 /** The path parameter on every delegated portal act. Delegable types only. */

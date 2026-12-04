@@ -197,4 +197,10 @@ export const catalog: ConsoleCatalog = {
   'runs.family_people': 'Personas',
   'products.default_duration': 'Duración predeterminada',
   'products.max_duration': 'Duración máxima',
+  'sweeps.expiry_held_title': 'Vencimiento de accesos retenido',
+  'sweeps.expiry_held_one': '{count} acceso ha pasado su fin y sigue vigente. Revíselo y luego finalícelo.',
+  'sweeps.expiry_held_other': '{count} accesos han pasado su fin y siguen vigentes. Revíselos y luego finalícelos.',
+  'sweeps.end_held': 'Finalizar accesos retenidos',
+  'sweeps.end_held_done': 'Los accesos retenidos terminan en 5 minutos',
+  'sweeps.end_held_failed': 'Accesos retenidos no liberados. Inténtelo de nuevo.',
 };

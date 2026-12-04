@@ -195,4 +195,10 @@ export const catalog: ConsoleCatalog = {
   'runs.family_people': 'Personen',
   'products.default_duration': 'Standarddauer',
   'products.max_duration': 'Höchstdauer',
+  'sweeps.expiry_held_title': 'Ablauf von Berechtigungen angehalten',
+  'sweeps.expiry_held_one': '{count} Berechtigung ist abgelaufen und noch wirksam. Prüfen Sie sie und beenden Sie sie dann.',
+  'sweeps.expiry_held_other': '{count} Berechtigungen sind abgelaufen und noch wirksam. Prüfen Sie sie und beenden Sie sie dann.',
+  'sweeps.end_held': 'Angehaltene Berechtigungen beenden',
+  'sweeps.end_held_done': 'Angehaltene Berechtigungen enden innerhalb von 5 Minuten',
+  'sweeps.end_held_failed': 'Angehaltene Berechtigungen nicht freigegeben. Erneut versuchen.',
 };

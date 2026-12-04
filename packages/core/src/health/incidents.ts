@@ -1,5 +1,6 @@
 import { scrubText } from '@syntra/connectors';
 import type { TenantClient } from '@syntra/db';
+import { currentTenant } from '../tenant-context.js';
 import type { MailSinkWarning } from '../notify/mail-check.js';
 import type { InsecureDefault } from './insecure-defaults.js';
 import type { BackupProblem } from '../backup/health.js';
@@ -36,7 +37,9 @@ export type IncidentKind =
   | 'task_failing'
   | 'credential_expired'
   | 'backups_failing'
-  | 'siem_export_failing';
+  | 'siem_export_failing'
+  | 'grant_expiry_held'
+  | 'expiry_removal_waiting';
 
 export type IncidentSeverity = 'critical' | 'warning';
 
@@ -114,6 +117,8 @@ export const INCIDENT_KINDS: readonly IncidentKind[] = [
   'credential_expired',
   'backups_failing',
   'siem_export_failing',
+  'grant_expiry_held',
+  'expiry_removal_waiting',
 ];
 
 export const RESOLVABLE_INCIDENTS: readonly IncidentKind[] = [
@@ -134,6 +139,8 @@ const FAILED_ACTION_STATUSES = ['failed', 'conflict', 'refused'];
 const WEEK_MS = 7 * 86_400_000;
 const ITEM_LIMIT = 10;
 const DETAIL_MAX = 300;
+/** How long a target may owe a removal run before it is listed: one tick and a margin. */
+const EXPIRY_RUN_GRACE_MS = 15 * 60_000;
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
@@ -379,6 +386,7 @@ export async function listIncidents(
       consecutiveSkippedRuns: true,
       lastSkippedAt: true,
       lastSkipReason: true,
+      expiryRunRequestedAt: true,
     },
   });
   const targetName = new Map(targets.map((t) => [t.id, t.name]));
@@ -399,6 +407,57 @@ export async function listIncidents(
         at: t.lastSkippedAt,
         href: `/admin/targets/${t.id}`,
       })),
+    });
+  }
+
+  // --- Expired access not yet removed at a target --------------------------
+  // A condition: the five-minute pass ended a grant and the run that removes
+  // it has not started, usually because another run is waiting for review.
+  // The grace keeps a run that is merely queued off the list.
+  const owing = targets.filter(
+    (t) =>
+      t.expiryRunRequestedAt !== null &&
+      now.getTime() - t.expiryRunRequestedAt.getTime() >= EXPIRY_RUN_GRACE_MS,
+  );
+  if (owing.length > 0) {
+    drafts.push({
+      kind: 'expiry_removal_waiting',
+      severity: 'warning',
+      title: 'Expired access not removed',
+      detail: `Run to remove expired access on "${owing[0]!.name}" has not started since ${shortDate(owing[0]!.expiryRunRequestedAt!)}. Apply or cancel the run waiting for review.`,
+      count: owing.length,
+      lastAt: latest(owing.map((t) => t.expiryRunRequestedAt)),
+      href: '/admin/targets',
+      items: owing.map((t) => ({
+        label: t.name,
+        detail: scrub(t.lastSkipReason),
+        at: t.expiryRunRequestedAt,
+        href: `/admin/targets/${t.id}`,
+      })),
+    });
+  }
+
+  // --- A mass expiry held for a person ------------------------------------
+  const tenantId = await currentTenant(tx);
+  const automate = await tx.automateSettings.findUnique({
+    where: { tenantId },
+    select: { grantExpiryHeldAt: true, grantExpiryHeldCount: true },
+  });
+  if (automate?.grantExpiryHeldAt != null) {
+    const held = automate.grantExpiryHeldCount ?? 0;
+    const tenant = await tx.tenant.findUnique({
+      where: { id: tenantId },
+      select: { name: true },
+    });
+    drafts.push({
+      kind: 'grant_expiry_held',
+      severity: 'critical',
+      title: 'Grant expiry held',
+      detail: `${held} ${plural(held, 'grant', 'grants')} in ${tenant?.name ?? 'this tenant'} are past their end and still in force. Check them, then End held grants on Requests → Expiry sweeps.`,
+      count: held,
+      lastAt: automate.grantExpiryHeldAt,
+      href: '/admin/requests?tab=sweeps',
+      items: [],
     });
   }
 

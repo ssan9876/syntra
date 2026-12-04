@@ -194,4 +194,10 @@ export const catalog: ConsoleCatalog = {
   'runs.family_people': 'Personen',
   'products.default_duration': 'Standaardduur',
   'products.max_duration': 'Maximale duur',
+  'sweeps.expiry_held_title': 'Beëindigen van toegang aangehouden',
+  'sweeps.expiry_held_one': '{count} toekenning is verlopen en nog van kracht. Controleer haar en beëindig haar dan.',
+  'sweeps.expiry_held_other': '{count} toekenningen zijn verlopen en nog van kracht. Controleer ze en beëindig ze dan.',
+  'sweeps.end_held': 'Aangehouden toekenningen beëindigen',
+  'sweeps.end_held_done': 'Aangehouden toekenningen eindigen binnen 5 minuten',
+  'sweeps.end_held_failed': 'Aangehouden toekenningen niet vrijgegeven. Probeer het opnieuw.',
 };

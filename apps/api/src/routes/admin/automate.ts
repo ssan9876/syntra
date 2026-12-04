@@ -38,6 +38,7 @@ import {
   listAllProducts,
   previewAudience,
   previewExpirySweep,
+  releaseHeldGrantExpiry,
   previewWorkflowResolution,
   recordDecision,
   revokeGrant,
@@ -595,6 +596,12 @@ export async function registerAdminAutomateRoutes(
         publicUrl: options.publicUrl,
       });
     },
+  );
+
+  app.post(
+    '/automate/grant-expiry/release',
+    { preHandler: requirePermission(PERMISSIONS.AUTOMATE_MANAGE) },
+    async (request) => releaseHeldGrantExpiry(request.tenantId, request.session.userId),
   );
 
   app.get(

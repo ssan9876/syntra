@@ -743,6 +743,7 @@ const SETTING_KEYS = [
   'maxDelegationDays',
   'maxApprovers',
   'delegatedBulkLimit',
+  'grantExpiryHoldMinimum',
 ] as const;
 
 /**
@@ -768,6 +769,7 @@ const SETTING_BOUNDS: Record<string, { min: number; max: number }> = {
   maxDelegationDays: { min: 1, max: 365 },
   maxApprovers: { min: 1, max: 100 },
   delegatedBulkLimit: { min: 1, max: 1000 },
+  grantExpiryHoldMinimum: { min: 1, max: 100000 },
 };
 
 /** Structural equality, because two of these settings are arrays. */
