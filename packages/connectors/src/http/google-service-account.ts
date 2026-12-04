@@ -1,5 +1,6 @@
 import { createHash, createPrivateKey, sign, type KeyObject } from 'node:crypto';
 import { guardedFetch } from '../net/guarded-fetch.js';
+import { EMAIL_LOCAL_PART_MAX_LENGTH, EMAIL_MAX_LENGTH } from '../naming.js';
 import { retryAfterMs } from '../net/retry.js';
 import { TokenRequestError, tokenFailure } from './token-error.js';
 
@@ -158,12 +159,23 @@ function nextStep(code: string | undefined, key: ServiceAccountKey, auth: Servic
   }
 }
 
-/** A plain email address; a placeholder left in the document is not one. */
-const EMAIL = /^[^\s@{}]+@[^\s@{}]+\.[^\s@{}]+$/;
+/** Whitespace or a brace: neither belongs in an address, and braces mark a placeholder. */
+const FORBIDDEN = /[\s{}]/;
 
-/** Whether `subject` can be impersonated: an email address, not a placeholder. */
+/**
+ * Whether `subject` can be impersonated: a plain email address, not a
+ * placeholder. Split and scanned rather than matched by one pattern: a
+ * pattern with adjacent repeated classes backtracks polynomially on
+ * input such as `!@!.!.!.…` (CodeQL js/polynomial-redos).
+ */
 export function isServiceAccountSubject(subject: string): boolean {
-  return EMAIL.test(subject);
+  if (subject.length > EMAIL_MAX_LENGTH || FORBIDDEN.test(subject)) return false;
+  const parts = subject.split('@');
+  if (parts.length !== 2) return false;
+  const [local, domain] = parts as [string, string];
+  if (local === '' || local.length > EMAIL_LOCAL_PART_MAX_LENGTH) return false;
+  const dot = domain.lastIndexOf('.');
+  return dot > 0 && dot < domain.length - 1;
 }
 
 /**

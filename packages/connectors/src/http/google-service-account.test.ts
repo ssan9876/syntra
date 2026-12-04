@@ -4,7 +4,7 @@ import { googleWorkspaceDocument } from './documents/index.js';
 import { httpConnectorDocument, type HttpConnectorDocument } from './document.js';
 import { httpTargetConnector } from './connector.js';
 import { forgetAccessTokens, readRetry } from './client.js';
-import { parseServiceAccountKey, serviceAccountAssertion } from './google-service-account.js';
+import { isServiceAccountSubject, parseServiceAccountKey, serviceAccountAssertion } from './google-service-account.js';
 
 /**
  * `guardedFetch` is replaced at the module boundary, as in `connector.test.ts`,
@@ -286,6 +286,38 @@ describe('the key in the vault', () => {
       'Admin to impersonate "{adminEmail}" is not an email address. Set auth.subject to a Google Workspace admin.',
     );
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe('isServiceAccountSubject', () => {
+  it.each(['admin@acme.test', 'first.last@mail.acme.test', 'a+b@x.io'])('accepts %j', (subject) => {
+    expect(isServiceAccountSubject(subject)).toBe(true);
+  });
+
+  it.each([
+    '{adminEmail}',
+    'admin',
+    'admin@',
+    '@acme.test',
+    'admin@acme',
+    'admin@.test',
+    'admin@acme.',
+    'a@b@acme.test',
+    'admin @acme.test',
+    'admin@acme.test ',
+    ' ',
+    '',
+    `${'a'.repeat(65)}@acme.test`,
+    `admin@${'a'.repeat(250)}.test`,
+  ])('refuses %j', (subject) => {
+    expect(isServiceAccountSubject(subject)).toBe(false);
+  });
+
+  it('answers an adversarial string at once', () => {
+    const started = performance.now();
+    expect(isServiceAccountSubject('!@!.' + '!.'.repeat(50_000))).toBe(false);
+    expect(isServiceAccountSubject('a'.repeat(100_000) + '@')).toBe(false);
+    expect(performance.now() - started).toBeLessThan(50);
   });
 });
 
