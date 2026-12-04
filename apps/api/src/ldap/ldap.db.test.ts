@@ -1,0 +1,257 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { Client, InvalidCredentialsError, NoSuchObjectError } from 'ldapts';
+import { prisma, withTenant } from '@syntra/db';
+import { resetDatabase, verifyTestEmailDomains } from '@syntra/db/src/test-support.js';
+import {
+  addMember,
+  assignApplication,
+  createAppPassword,
+  createApplication,
+  createGroup,
+  createUser,
+  hashPassword,
+  prepareAppPassword,
+  revokeAppPassword,
+  setLdapPrimaryPasswordAllowed,
+  setPasswordHash,
+  upsertLdapConfig,
+  DEFAULT_LDAP_ATTRIBUTE_MAPPING,
+} from '@syntra/core';
+import { LdapServer } from '@syntra/protocols/ldap';
+import { testTlsMaterial } from '@syntra/protocols/ldap/test-tls';
+import { createLdapBackend, type LdapIdentity } from './backend.js';
+import { defaultLdapBackendDeps } from './wiring.js';
+
+/**
+ * The LDAP listener end to end: ldapts against the real listener, the real
+ * `authorize()`, and the database. Needs DATABASE_URL like every DB suite.
+ */
+
+let server: LdapServer<LdapIdentity>;
+let port: number;
+const logs: string[] = [];
+
+interface World {
+  acme: { tenantId: string; appId: string; jane: string; john: string; mallory: string; svc: string; janePw: string; svcPw: string };
+  globex: { tenantId: string; appId: string; bob: string; bobPw: string };
+}
+let world: World;
+
+beforeAll(async () => {
+  server = new LdapServer({
+    backend: createLdapBackend({
+      ...defaultLdapBackendDeps({ rateLimit: null, limits: { perAddress: 1000, perTenant: 1000 }, log: (_l, _f, m) => logs.push(m) }),
+      snapshotTtlMs: 0,
+    }),
+    tls: await testTlsMaterial(),
+  });
+  port = await server.listenTls(0, '127.0.0.1');
+});
+afterAll(() => server.close());
+
+async function tenantWithLdapApp(slug: string) {
+  const tenant = await prisma.tenant.create({ data: { name: slug, slug } });
+  await verifyTestEmailDomains(tenant.id);
+  const app = await withTenant(tenant.id, async (tx) => {
+    const created = await createApplication(tx, { name: `${slug} LDAP`, slug: 'ldap', type: 'ldap' });
+    await upsertLdapConfig(tx, created.id, {
+      baseDn: `dc=${slug},dc=syntra`,
+      baseDnNormalized: `dc=${slug},dc=syntra`,
+      attributeMapping: DEFAULT_LDAP_ATTRIBUTE_MAPPING,
+    });
+    return created;
+  });
+  return { tenantId: tenant.id, appId: app.id };
+}
+
+async function appPassword(tenantId: string, userId: string, applicationId: string, expiresAt: Date | null = null) {
+  const { password, hash } = await prepareAppPassword();
+  const row = await withTenant(tenantId, (tx) =>
+    createAppPassword(tx, { userId, applicationId, name: 'test', hash, expiresAt, createdBy: userId }),
+  );
+  return { password, id: row.id };
+}
+
+beforeEach(async () => {
+  await resetDatabase();
+  const acme = await tenantWithLdapApp('acme');
+  const globex = await tenantWithLdapApp('globex');
+
+  const a = await withTenant(acme.tenantId, async (tx) => {
+    const jane = await createUser(tx, { login: 'jane', email: 'jane@acme.test', displayName: 'Jane Doe' });
+    const john = await createUser(tx, { login: 'john', email: 'john@acme.test', displayName: 'John Smith' });
+    const mallory = await createUser(tx, { login: 'mallory', email: 'mallory@acme.test', displayName: 'Mallory' });
+    const svc = await createUser(tx, { login: 'svc-jenkins', email: 'svc@acme.test', displayName: 'Jenkins', kind: 'service' });
+    const admins = await createGroup(tx, 'Admins');
+    await addMember(tx, admins.id, jane.id);
+    await addMember(tx, admins.id, mallory.id);
+    await assignApplication(tx, acme.appId, { type: 'user', id: jane.id });
+    await assignApplication(tx, acme.appId, { type: 'user', id: john.id });
+    return { jane: jane.id, john: john.id, mallory: mallory.id, svc: svc.id };
+  });
+  const janeHash = await hashPassword('jane-primary-password');
+  await withTenant(acme.tenantId, (tx) => setPasswordHash(tx, a.jane, janeHash));
+
+  const g = await withTenant(globex.tenantId, async (tx) => {
+    const bob = await createUser(tx, { login: 'bob', email: 'bob@example.test', displayName: 'Bob' });
+    await assignApplication(tx, globex.appId, { type: 'user', id: bob.id });
+    return { bob: bob.id };
+  });
+
+  world = {
+    acme: {
+      ...acme,
+      ...a,
+      janePw: (await appPassword(acme.tenantId, a.jane, acme.appId)).password,
+      svcPw: (await appPassword(acme.tenantId, a.svc, acme.appId)).password,
+    },
+    globex: { ...globex, ...g, bobPw: (await appPassword(globex.tenantId, g.bob, globex.appId)).password },
+  };
+});
+
+const client = () => new Client({ url: `ldaps://127.0.0.1:${port}`, tlsOptions: { rejectUnauthorized: false }, timeout: 10_000 });
+const JANE = 'uid=jane,ou=people,dc=acme,dc=syntra';
+
+async function bindFails(dn: string, password: string) {
+  const c = client();
+  try {
+    await expect(c.bind(dn, password)).rejects.toBeInstanceOf(InvalidCredentialsError);
+  } finally {
+    await c.unbind();
+  }
+}
+
+const ldapBindEvents = (tenantId: string) =>
+  withTenant(tenantId, (tx) => tx.auditEvent.findMany({ where: { action: 'ldap.bind' }, orderBy: { sequence: 'asc' } }));
+
+describe('bind', () => {
+  it('accepts an app password and audits it', async () => {
+    const c = client();
+    await c.bind(JANE, world.acme.janePw);
+    await c.unbind();
+    const events = await ldapBindEvents(world.acme.tenantId);
+    expect(events.at(-1)).toMatchObject({ outcome: 'success', actorUserId: world.acme.jane, targetId: world.acme.appId });
+    const row = await withTenant(world.acme.tenantId, (tx) => tx.appPassword.findFirstOrThrow({ where: { userId: world.acme.jane } }));
+    expect(row.lastUsedAt).not.toBeNull();
+  });
+
+  it('refuses a wrong password, audits it and counts it toward lockout', async () => {
+    await withTenant(world.acme.tenantId, (tx) =>
+      tx.tenant.update({ where: { id: world.acme.tenantId }, data: { lockoutThreshold: 2, lockoutWindowMinutes: 15, lockoutDurationMinutes: 15 } }),
+    );
+    await bindFails(JANE, 'wrong-1');
+    await bindFails(JANE, 'wrong-2');
+    // Locked now: even the right app password is refused.
+    await bindFails(JANE, world.acme.janePw);
+    const events = await ldapBindEvents(world.acme.tenantId);
+    expect(events.map((e) => (e.payload as { reason?: string }).reason)).toEqual(['invalid_credentials', 'invalid_credentials', 'account_locked']);
+    expect(logs).toContain('ldap bind failed: login is locked out');
+  });
+
+  it('refuses a person not assigned to the application', async () => {
+    const { password } = await withTenant(world.acme.tenantId, async (tx) => {
+      // An app password made directly, as if assignment had been removed after.
+      const prepared = await prepareAppPassword();
+      await tx.appPassword.create({
+        data: { tenantId: world.acme.tenantId, userId: world.acme.mallory, applicationId: world.acme.appId, name: 'x', hash: prepared.hash },
+      });
+      return prepared;
+    });
+    await bindFails('uid=mallory,ou=people,dc=acme,dc=syntra', password);
+    const events = await ldapBindEvents(world.acme.tenantId);
+    expect((events.at(-1)!.payload as { reason: string }).reason).toBe('not_assigned');
+  });
+
+  it('refuses a revoked app password', async () => {
+    const { password, id } = await appPassword(world.acme.tenantId, world.acme.john, world.acme.appId);
+    await withTenant(world.acme.tenantId, (tx) => revokeAppPassword(tx, { id, userId: world.acme.john, actorUserId: world.acme.john }));
+    await bindFails('uid=john,ou=people,dc=acme,dc=syntra', password);
+  });
+
+  it('refuses an expired app password', async () => {
+    const { password } = await appPassword(world.acme.tenantId, world.acme.john, world.acme.appId, new Date(Date.now() + 1000));
+    await new Promise((r) => setTimeout(r, 1200));
+    await bindFails('uid=john,ou=people,dc=acme,dc=syntra', password);
+  });
+
+  it('refuses the primary password by default, and accepts it once the policy allows', async () => {
+    await bindFails(JANE, 'jane-primary-password');
+    await withTenant(world.acme.tenantId, (tx) => setLdapPrimaryPasswordAllowed(tx, world.acme.appId, true));
+    const c = client();
+    await c.bind(JANE, 'jane-primary-password');
+    await c.unbind();
+  });
+
+  it('refuses a deactivated person', async () => {
+    await withTenant(world.acme.tenantId, (tx) => tx.user.update({ where: { id: world.acme.jane }, data: { status: 'inactive' } }));
+    await bindFails(JANE, world.acme.janePw);
+  });
+
+  it('refuses when the sign-in policy denies the LDAP application', async () => {
+    await withTenant(world.acme.tenantId, async (tx) => {
+      const policy = await tx.authPolicy.upsert({
+        where: { tenantId: world.acme.tenantId },
+        create: { tenantId: world.acme.tenantId },
+        update: {},
+      });
+      await tx.authPolicyRule.create({
+        data: { tenantId: world.acme.tenantId, policyId: policy.id, position: 0, name: 'No LDAP', outcome: 'deny', applicationIds: [world.acme.appId] },
+      });
+    });
+    await bindFails(JANE, world.acme.janePw);
+  });
+
+  it('a person DN cannot bind a service account, nor the reverse', async () => {
+    await bindFails('uid=svc-jenkins,ou=people,dc=acme,dc=syntra', world.acme.svcPw);
+    await bindFails('uid=jane,ou=services,dc=acme,dc=syntra', world.acme.janePw);
+  });
+});
+
+describe('search', () => {
+  it('shows only assigned people, as inetOrgPerson with memberOf', async () => {
+    const c = client();
+    await c.bind(JANE, world.acme.janePw);
+    const { searchEntries } = await c.search('ou=people,dc=acme,dc=syntra', { filter: '(objectClass=inetOrgPerson)', attributes: ['*', '+'] });
+    expect(searchEntries.map((e) => e.uid).sort()).toEqual(['jane', 'john']);
+    const jane = searchEntries.find((e) => e.uid === 'jane')!;
+    expect(jane).toMatchObject({ cn: 'Jane Doe', mail: 'jane@acme.test', memberOf: 'cn=Admins,ou=groups,dc=acme,dc=syntra', entryUUID: world.acme.jane });
+    await c.unbind();
+  });
+
+  it('shows groups with visible members only', async () => {
+    const c = client();
+    await c.bind(JANE, world.acme.janePw);
+    const { searchEntries } = await c.search('ou=groups,dc=acme,dc=syntra', { scope: 'one', filter: '(objectClass=groupOfNames)' });
+    expect(searchEntries).toEqual([
+      expect.objectContaining({ cn: 'Admins', member: 'uid=jane,ou=people,dc=acme,dc=syntra' }),
+    ]);
+    await c.unbind();
+  });
+
+  it('a service account binds from ou=services and searches the subtree', async () => {
+    const c = client();
+    await c.bind('uid=svc-jenkins,ou=services,dc=acme,dc=syntra', world.acme.svcPw);
+    const { searchEntries } = await c.search('dc=acme,dc=syntra', { filter: '(uid=jane)' });
+    expect(searchEntries.map((e) => e.dn)).toEqual([JANE]);
+    await c.unbind();
+  });
+
+  it('tenant A cannot see tenant B', async () => {
+    await bindFails('uid=bob,ou=people,dc=acme,dc=syntra', world.globex.bobPw);
+    await bindFails('uid=jane,ou=people,dc=globex,dc=syntra', world.acme.janePw);
+    const c = client();
+    await c.bind(JANE, world.acme.janePw);
+    await expect(c.search('dc=globex,dc=syntra', {})).rejects.toBeInstanceOf(NoSuchObjectError);
+    const { searchEntries } = await c.search('dc=acme,dc=syntra', { filter: '(uid=bob)' });
+    expect(searchEntries).toEqual([]);
+    await c.unbind();
+  });
+
+  it('an unassigned bound person stops seeing the directory', async () => {
+    const c = client();
+    await c.bind('uid=john,ou=people,dc=acme,dc=syntra', (await appPassword(world.acme.tenantId, world.acme.john, world.acme.appId)).password);
+    await withTenant(world.acme.tenantId, (tx) => tx.appAssignment.deleteMany({ where: { userId: world.acme.john } }));
+    await expect(c.search('dc=acme,dc=syntra', { scope: 'base' })).rejects.toBeInstanceOf(NoSuchObjectError);
+    await c.unbind();
+  });
+});
