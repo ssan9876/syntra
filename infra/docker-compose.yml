@@ -151,7 +151,7 @@ services:
       retries: 20
 
   maildev:
-    image: maildev/maildev:2.1.0
+    image: maildev/maildev:3.0.0
     ports: ['1080:1080', '1025:1025']
 
   openldap:
