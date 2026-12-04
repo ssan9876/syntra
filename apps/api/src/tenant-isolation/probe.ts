@@ -197,6 +197,7 @@ export const PARAM_KINDS: ReadonlyMap<string, Kind | StaticParam | DerivedParam>
   ['managed-resources/:type/:id', 'group'],
   // ---- privileged access (change control, break-glass) ------------------------
   ['change-control/requests/:id', 'privilegedChange'],
+  ['change-requests/:id', 'privilegedChange'],
   // Keyed by the emergency account's USER id.
   ['accounts/:userId', 'breakGlassUser'],
   ['activations/:id', 'breakGlassActivation'],

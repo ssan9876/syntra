@@ -38,6 +38,35 @@ export class ProductConfigurationError extends Error {
   }
 }
 
+/**
+ * A slug another product that is not retired already holds. Slugs are unique
+ * among products that are not retired (a partial unique index); this is the
+ * readable half, naming the product that has it.
+ */
+export class ProductSlugTakenError extends Error {
+  constructor(
+    readonly slug: string,
+    readonly holder: string,
+  ) {
+    super(`Product "${holder}" already uses slug "${slug}".`);
+    this.name = 'ProductSlugTakenError';
+  }
+}
+
+/** Refuses a slug held by another product that is not retired. A retired product holds none. */
+async function assertSlugFree(tx: TenantClient, input: ProductInput, productId: string | null): Promise<void> {
+  if (input.status === 'retired') return;
+  const clash = await tx.product.findFirst({
+    where: {
+      slug: input.slug,
+      status: { not: 'retired' },
+      ...(productId === null ? {} : { id: { not: productId } }),
+    },
+    select: { name: true },
+  });
+  if (clash) throw new ProductSlugTakenError(input.slug, clash.name);
+}
+
 export interface ProductGrantInput {
   resourceType: ResourceType;
   resourceId: string;
@@ -207,6 +236,7 @@ export async function createProduct(
 ): Promise<{ id: string }> {
   return withTenant(tenantId, async (tx) => {
     await validateProduct(tx, input);
+    await assertSlugFree(tx, input, null);
     const created = await tx.product.create({ data: productData(input, tenantId) });
     await tx.productGrant.createMany({
       data: input.grants.map((grant) => ({
@@ -260,6 +290,7 @@ export async function updateProduct(
     if (before === null) {
       throw new ProductConfigurationError('not-found', 'That product does not exist.');
     }
+    await assertSlugFree(tx, input, productId);
 
     await tx.product.update({ where: { id: productId }, data: productData(input, tenantId) });
     await tx.productGrant.deleteMany({ where: { productId } });

@@ -22,6 +22,7 @@ import {
   FormMissingInputError,
   PERMISSIONS,
   ProductConfigurationError,
+  ProductSlugTakenError,
   UnknownActionError,
   createTask,
   deleteTask,
@@ -72,6 +73,11 @@ export interface AdminAutomateRouteOptions {
  * can put the message against the field that caused it.
  */
 function asProblem(cause: unknown): never {
+  if (cause instanceof ProductSlugTakenError) {
+    throw new ProblemError(409, 'slug-taken', 'Slug already in use', cause.message, {
+      errors: [{ path: 'slug', message: cause.message }],
+    });
+  }
   if (
     cause instanceof ProductConfigurationError ||
     cause instanceof WorkflowConfigurationError ||

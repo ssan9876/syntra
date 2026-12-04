@@ -9,7 +9,7 @@ export type AssignmentSubject =
 
 /**
  * Grants an application to one subject. Idempotent: the same grant twice is one
- * assignment.
+ * assignment, and both calls answer with it.
  *
  * Not an upsert. Prisma cannot address a compound unique key holding a null,
  * and for good reason — SQL treats NULL as distinct from NULL, so a compound
@@ -21,7 +21,7 @@ export async function assignApplication(
   tx: TenantClient,
   applicationId: string,
   subject: AssignmentSubject,
-): Promise<void> {
+) {
   const where = {
     applicationId,
     userId: subject.type === 'user' ? subject.id : null,
@@ -30,15 +30,20 @@ export async function assignApplication(
   };
 
   const existing = await tx.appAssignment.findFirst({ where });
-  if (existing) return;
+  if (existing) return existing;
   // The subject is looked up in THIS tenant before it is granted anything: the
   // foreign key would accept another tenant's user. See tenant-reference.ts.
   await assertReferenceInTenant(tx, subject.type, subject.id, 'id');
 
   const tenantId = await currentTenant(tx);
-  await tx.appAssignment.create({
+  return tx.appAssignment.create({
     data: { tenantId, subjectType: subject.type, ...where },
   });
+}
+
+/** One assignment OF THIS APPLICATION, or null. Scoped like `unassignApplication`. */
+export async function findAssignment(tx: TenantClient, applicationId: string, assignmentId: string) {
+  return tx.appAssignment.findFirst({ where: { id: assignmentId, applicationId } });
 }
 
 /**

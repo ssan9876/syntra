@@ -2259,9 +2259,11 @@ and case-sensitively; the server compares it too.
 `DELETE /api/admin/applications/:id` with `{ "confirm": "<name>" }`:
 
 - needs `access.manage` **and** a console session elevated within the step-up
-  window (`403 step-up-required`; the console offers to elevate). API tokens
-  are refused (`403 token-not-accepted`) — only this operation; reading and
-  editing applications stay open to tokens;
+  window (`403 step-up-required`; the console offers to elevate). An API
+  token cannot elevate: it deletes only when its account holds
+  `access.delete` **and** the token's scopes name it (an empty scope list
+  does not count), and is refused with `403 forbidden` otherwise. The name
+  is typed back either way;
 - `400 confirm-mismatch` when the name does not match; `404` for an
   application that is not there, including a second delete;
 - `409 application-in-use` while a catalog **product grants** the application
@@ -2885,14 +2887,16 @@ error:
 | Extension | Meaning |
 | --- | --- |
 | `x-syntra-permission` | The permissions the operation checks. **All** of them are required. Read from the route's own guards when the document is generated, so it cannot disagree with the server. |
-| `x-syntra-token-allowed` | `false` where a bearer token is refused whatever it holds — setting a password or minting a password link, issuing tokens, the tenant-wide session revoke, tenant deletion, change control, break-glass, a privacy case's erasure, *Send login info*, and deleting an application — with `403 token-not-accepted`. |
+| `x-syntra-token-allowed` | `false` where a bearer token is refused whatever it holds — setting a password or minting a password link, issuing tokens, the tenant-wide session revoke, tenant deletion, change control, break-glass, a privacy case's erasure, *Send login info*, and hard-deleting a person — with `403 token-not-accepted`. Deleting an application takes a token whose scopes name `access.delete`. |
 | `x-syntra-paginated` | The operation takes `page` and `pageSize` and returns the paging envelope below. |
 | `x-syntra-rate-limit` | A per-route limit, where the route has one. |
 | `x-syntra-deprecation` | `since`, `sunset` and, when there is one, `replacement`. |
+| `x-syntra-held-for-approval` | The write can be held for a second administrator (Change control): `202` with `HeldChange`, or `409 change-approval-required` without an `X-Syntra-Change-Reason` header. |
+| `x-syntra-returned-once` | On a response field: a secret this answer carries and no read returns again. Store it. |
 
 ### Versioning and deprecation
 
-The contract's version is `info.version` (1.0.0 today), semantically versioned,
+The contract's version is `info.version` (1.1.0 today), semantically versioned,
 and it is the version of the **API**, not of the product. **Within major version
 1 only additive changes ship**: a new operation, a new optional request field or
 query parameter, a new response field, a new enum value in a response, a new
