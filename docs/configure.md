@@ -74,7 +74,7 @@ supported, working configuration.
 | `SYNTRA_ALLOW_RESET` | unset | Tests only. The exact name of the database `pnpm db:reset` may empty. Refuses anything that is not a scratch `syntra_test_*` database unless this names the database in `DATABASE_URL` exactly — typing the name out is the point, so nobody pastes a truthy flag into the wrong shell. |
 | `SYNTRA_TEST_WORKERS` | cores − 1, capped at 8 | Tests only. How many vitest workers/scratch databases the suite provisions. Force it to 1 to bisect a suspected ordering dependency, or match whatever CI pins it to. |
 | `GOVERN_BUDGET_MS` | `2500` (CI: `4500`) | Tests only. The transaction-budget check's ceiling in milliseconds, for a runner slower than the machine it was calibrated on. Anything under Prisma's 5000ms interactive-transaction ceiling keeps the check meaningful. |
-| `OUTBOUND_ALLOW_PRIVATE` | `false` | Whether outbound fetches to an administrator-supplied address (SAML metadata import, upstream OIDC discovery, the HR feed's SFTP connector) may resolve to anything other than ordinary public unicast: loopback, link-local, private, unique-local, carrier-grade NAT, documentation and other reserved ranges. Only the exact value `true` opens it. Off by default as an SSRF guard; the SFTP integration test opens it on purpose because it connects to a container on a private address. Never set outside tests unless self-hosting an on-premises upstream identity provider genuinely needs it. Provisioning targets have their own per-target switch instead (`allowPrivateAddresses`, below). |
+| `OUTBOUND_ALLOW_PRIVATE` | `false` | Whether outbound fetches to an administrator-supplied address (SAML metadata import, upstream OIDC discovery, the HR feed's SFTP connector) may resolve to anything other than ordinary public unicast: loopback, link-local, private, unique-local, carrier-grade NAT, documentation and other reserved ranges. Only the exact value `true` opens it. Off by default as an SSRF guard; the SFTP integration test opens it on purpose because it connects to a container on a private address. Never set outside tests unless self-hosting an on-premises upstream identity provider genuinely needs it. Provisioning targets have their own per-target switch instead (`allowPrivateAddresses`, below). LDAP and Active Directory sources and targets reach private, unique-local and carrier-grade NAT addresses without it; they need it only for a directory on loopback (`localhost`) or a link-local address. See [Directory addresses](#directory-addresses). |
 | `NODE_EXTRA_CA_CERTS` | unset | Node's own variable, not Syntra's, and the only way to make Syntra trust a private certificate authority — an Active Directory enterprise CA for LDAPS, or the CA in front of Vault. **Node ignores the system CA store**: `update-ca-certificates` satisfies `openssl` and `curl` and does nothing for Node, so LDAPS fails with *unable to verify the first certificate* while `openssl s_client` against the same host verifies cleanly. Point it at the CA's PEM file. |
 | `SFTP_INTEGRATION` | unset | Tests only. The HR feed's SFTP integration test is skipped unless this is exactly `1`, so `pnpm test` stays hermetic. Bring the fixture up first with `pnpm sftp:up && pnpm sftp:wait`. |
 | `SFTP_PORT` | `2222` | Which port the SFTP integration test connects to, if 2222 is taken. |
@@ -714,6 +714,22 @@ which the same page flags. The mode and the scheme have to agree: an
 `ldaps://` URL with any other mode is refused rather than quietly
 reinterpreted.
 
+### Directory addresses
+
+LDAP and Active Directory connections (sources, write-back, Active Directory
+targets and their connection tests) resolve the server's name, check every
+address it resolves to, and connect to the checked address. TLS still
+verifies the certificate against the name in the URL.
+
+| Address | Allowed |
+|---|---|
+| Public, private (10/8, 172.16/12, 192.168/16), carrier-grade NAT (100.64/10), unique-local (fc00::/7) | Yes |
+| Loopback (127/8, ::1), link-local (169.254/16, fe80::/10), cloud metadata (169.254.169.254, fd00:ec2::254, 100.100.100.200), other reserved ranges | Only with `OUTBOUND_ALLOW_PRIVATE=true` |
+
+A refused connection fails with `<host> resolves to a private network address.
+Set OUTBOUND_ALLOW_PRIVATE=true to allow it.` A name that resolves to an
+allowed and a refused address is refused.
+
 Sources are created and edited from **Sources** in the console (directory
 sources and HR feeds share that page).
 **New source** opens an editor for the connection, the search bases and
@@ -1039,7 +1055,7 @@ back to the rules on the next run, through the guard like any other change.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `url` | required | `ldaps://dc.example.local:636`, or `ldap://…:389` with StartTLS. The hostname the certificate names, with no DN after it. `ldaps://` to port 389 is reset (`read ECONNRESET`), as is any TLS connection to a DC without a certificate: see [Prepare Active Directory](guides/prepare-active-directory.md#4-give-the-domain-controller-a-certificate). |
+| `url` | required | `ldaps://dc.example.local:636`, or `ldap://…:389` with StartTLS. The hostname the certificate names, with no DN after it. `ldaps://` to port 389 is reset (`read ECONNRESET`), as is any TLS connection to a DC without a certificate: see [Prepare Active Directory](guides/prepare-active-directory.md#4-give-the-domain-controller-a-certificate). A loopback or link-local address needs `OUTBOUND_ALLOW_PRIVATE=true`: see [Directory addresses](#directory-addresses). |
 | `tlsMode` | required | `ldaps` or `starttls`; it has to agree with the URL's scheme. `plain` does not exist here: Active Directory refuses a password write over an unencrypted connection. |
 | `rejectUnauthorized` | `true` | Verify the server certificate. Trust a private CA with `NODE_EXTRA_CA_CERTS` rather than turning this off. |
 | `bindDn` | required | The service account. |

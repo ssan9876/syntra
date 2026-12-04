@@ -1,6 +1,7 @@
 import { lookup } from 'node:dns/promises';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
+import type { LookupFunction } from 'node:net';
 import ipaddr from 'ipaddr.js';
 import { scrubUrl } from '../observability/redact.js';
 
@@ -22,15 +23,48 @@ import { scrubUrl } from '../observability/redact.js';
  * Anything that will not parse is blocked, not allowed. A classifier that
  * fails open is not a control.
  */
-export function classifyAddress(address: string): 'allowed' | 'blocked' {
+export function classifyAddress(
+  address: string,
+  scope: AddressScope = 'public',
+): 'allowed' | 'blocked' {
   let parsed: ReturnType<typeof ipaddr.process>;
   try {
     parsed = ipaddr.process(address);
   } catch {
     return 'blocked';
   }
+  if (scope === 'directory') {
+    if (METADATA_ADDRESSES.has(parsed.toNormalizedString())) return 'blocked';
+    return DIRECTORY_RANGES.has(parsed.range()) ? 'allowed' : 'blocked';
+  }
   return parsed.range() === 'unicast' ? 'allowed' : 'blocked';
 }
+
+/**
+ * Which address space a connection may reach without `OUTBOUND_ALLOW_PRIVATE`.
+ *
+ * - `public`: ordinary public unicast only. Every HTTP connection.
+ * - `directory`: public unicast plus the private ranges a domain controller or
+ *   LDAP server sits on (10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7).
+ *   Loopback, link-local, the cloud metadata addresses and every other special
+ *   range stay refused. LDAP and Active Directory connections, which reached
+ *   private addresses unchecked before this scope existed.
+ */
+export type AddressScope = 'public' | 'directory';
+
+const DIRECTORY_RANGES = new Set(['unicast', 'private', 'uniqueLocal', 'carrierGradeNat']);
+
+/**
+ * Cloud instance metadata services that sit inside a range `directory`
+ * allows: AWS's IPv6 endpoint (unique-local) and Alibaba's (carrier-grade
+ * NAT). 169.254.169.254 is link-local and refused by range already; it is
+ * listed so the set reads as complete.
+ */
+const METADATA_ADDRESSES = new Set(
+  ['169.254.169.254', 'fd00:ec2::254', '100.100.100.200'].map((a) =>
+    ipaddr.parse(a).toNormalizedString(),
+  ),
+);
 
 /**
  * The refusal for a name that resolves somewhere it may not go.
@@ -52,6 +86,65 @@ export function privateAddressRefusal(hostname: string): Error {
  */
 export function shownUrl(url: URL): string {
   return `${url.origin}${url.pathname}`;
+}
+
+/** One resolved address, as `dns.lookup` returns it. */
+export interface ResolvedAddress {
+  address: string;
+  family: number;
+}
+
+export type AddressResolver = (host: string) => Promise<ResolvedAddress[]>;
+
+const systemResolver: AddressResolver = (host) => lookup(host, { all: true });
+
+/**
+ * Resolves a host, checks EVERY address it resolves to, and returns the one
+ * the connection must then be pinned to (see `pinnedLookup`).
+ *
+ * Every address, not the first: a name answering with one public and one
+ * internal address is refused, because which of them a socket would pick is
+ * not this function's to decide.
+ */
+export async function resolveOutboundAddress(
+  host: string,
+  options: {
+    allowPrivateAddresses?: boolean | undefined;
+    scope?: AddressScope | undefined;
+    resolve?: AddressResolver | undefined;
+  } = {},
+): Promise<ResolvedAddress> {
+  const resolved = await (options.resolve ?? systemResolver)(host);
+  if (resolved.length === 0) {
+    throw new Error(`${host} resolves to no address`);
+  }
+  if (!options.allowPrivateAddresses) {
+    for (const entry of resolved) {
+      if (classifyAddress(entry.address, options.scope) === 'blocked') {
+        throw privateAddressRefusal(host);
+      }
+    }
+  }
+  return resolved[0]!;
+}
+
+/**
+ * A `lookup` for `net.connect`, `tls.connect` or `http.request` that answers
+ * with the address `resolveOutboundAddress` checked and nothing else.
+ *
+ * The socket's `host` stays the original name, so TLS SNI and the
+ * certificate's name check still use it; only the address the socket dials is
+ * fixed. Handles both shapes Node asks for: a single answer, and `all: true`,
+ * which `autoSelectFamily` uses.
+ */
+export function pinnedLookup(pinned: ResolvedAddress): LookupFunction {
+  return (_hostname, lookupOptions, callback) => {
+    if (lookupOptions.all) {
+      callback(null, [{ address: pinned.address, family: pinned.family }]);
+      return;
+    }
+    callback(null, pinned.address, pinned.family);
+  };
 }
 
 export interface OutboundOptions {
@@ -164,19 +257,8 @@ export async function fetchExternalDocument(
   }
   const shown = shownUrl(url);
 
-  const resolved = await lookup(url.hostname, { all: true });
-  if (resolved.length === 0) {
-    throw new Error(`${url.hostname} resolves to no address`);
-  }
-
-  if (!options.allowPrivateAddresses) {
-    for (const entry of resolved) {
-      if (classifyAddress(entry.address) === 'blocked') throw privateAddressRefusal(url.hostname);
-    }
-  }
-
   // The first resolved address, and the connection is pinned to it.
-  const address = resolved[0]!.address;
+  const { address } = await resolveOutboundAddress(url.hostname, options);
   const secure = url.protocol === 'https:';
   const send = secure ? httpsRequest : httpRequest;
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
