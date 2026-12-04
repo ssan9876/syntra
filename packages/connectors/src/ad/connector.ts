@@ -39,6 +39,7 @@ import type {
 } from '../types.js';
 import { classifyWritebackError } from '../ldap/writeback.js';
 import { ldapFault, type LdapFault } from '../ldap/errors.js';
+import { pinnedTransport } from '../ldap/connection.js';
 import {
   adTargetConfigSchema,
   type AdTargetConfig,
@@ -104,6 +105,7 @@ async function connect(config: Resolved): Promise<Client> {
   // startTLS() below.
   const client = new Client({
     url: config.url,
+    ...(await pinnedTransport(config.url)),
     connectTimeout: config.connectTimeoutMs,
     timeout: config.timeoutMs,
     ...(config.tlsMode === 'ldaps' ? { tlsOptions } : {}),

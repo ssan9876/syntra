@@ -105,6 +105,10 @@ export default defineConfig({
       // do-not-provision branch every time and never shard at all. Absent when
       // that branch is genuinely correct, which is what switches sharding off.
       ...(database.name === null ? {} : { SYNTRA_TEST_DB_BASE: database.name }),
+      // The LDAP (1389) and Samba (1637) fixtures are on loopback, which the
+      // LDAP and Active Directory connectors refuse without this. Tests of the
+      // refusal itself set and restore it.
+      OUTBOUND_ALLOW_PRIVATE: 'true',
     },
     pool: 'forks',
     maxWorkers: shards,
