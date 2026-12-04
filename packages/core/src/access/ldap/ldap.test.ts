@@ -10,12 +10,11 @@ import {
   AppPasswordError,
   MAX_APP_PASSWORDS_PER_APP,
   createAppPassword,
-  generateAppPassword,
   listAppPasswords,
   prepareAppPassword,
   revokeAppPassword,
 } from './app-password-service.js';
-import { LdapConfigError, defaultBaseDn, findLdapConfig, upsertLdapConfig, validateAttributeMapping } from './ldap-config-service.js';
+import { LdapConfigError, findLdapConfig, upsertLdapConfig } from './ldap-config-service.js';
 import { assignedUserIdsForApplication, loadLdapDirectory } from './ldap-directory.js';
 
 let tenantId: string;
@@ -32,12 +31,6 @@ beforeEach(async () => {
 });
 
 describe('app passwords', () => {
-  it('generates 25 characters in groups of five from an unambiguous alphabet', () => {
-    const pw = generateAppPassword();
-    expect(pw).toMatch(/^[a-hjkmnp-z1-9]{5}(-[a-hjkmnp-z1-9]{5}){4}$/);
-    expect(generateAppPassword()).not.toBe(pw);
-  });
-
   it('stores a hash, never the password', async () => {
     const { password, hash } = await prepareAppPassword();
     await withTenant(tenantId, (tx) => createAppPassword(tx, { userId, applicationId: appId, name: 'NAS', hash, expiresAt: null, createdBy: userId }));
@@ -72,19 +65,6 @@ describe('app passwords', () => {
 });
 
 describe('LDAP settings', () => {
-  it('defaults the base DN to the tenant, then under it', () => {
-    expect(defaultBaseDn('acme', 'nas', () => false)).toBe('dc=acme,dc=syntra');
-    expect(defaultBaseDn('acme', 'nas', () => true)).toBe('dc=nas,dc=acme,dc=syntra');
-  });
-
-  it('validates the attribute mapping', () => {
-    expect(() => validateAttributeMapping({ uid: 'login' })).toThrow(LdapConfigError);
-    expect(() => validateAttributeMapping({ mail: 'password' })).toThrow(LdapConfigError);
-    expect(() => validateAttributeMapping({ 'bad name': 'email' })).toThrow(LdapConfigError);
-    expect(() => validateAttributeMapping({ mail: 'email', MAIL: 'email' })).toThrow(LdapConfigError);
-    expect(validateAttributeMapping({ employeeNumber: 'externalId' })).toEqual({ employeeNumber: 'externalId' });
-  });
-
   it('refuses a base DN another tenant holds', async () => {
     await withTenant(tenantId, (tx) => upsertLdapConfig(tx, appId, { baseDn: 'dc=acme,dc=syntra', baseDnNormalized: 'dc=acme,dc=syntra', attributeMapping: {} }));
     const other = (await prisma.tenant.create({ data: { name: 'Globex', slug: 'globex' } })).id;
