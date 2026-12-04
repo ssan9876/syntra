@@ -12,7 +12,7 @@ import {
   type Permission,
 } from '@syntra/core';
 import { buildTestApp, TEST_HOST } from '../test-support.js';
-import { routeRefusesTokens } from './bearer-token.js';
+import { routeRefusesTokens, UNKNOWN_TOKEN_LIMIT } from './bearer-token.js';
 
 let ctx: Awaited<ReturnType<typeof buildTestApp>>;
 
@@ -124,6 +124,34 @@ describe('presenting a token', () => {
 
   it('is unauthenticated when the token is unknown', async () => {
     expect((await call('GET', '/api/admin/users', 'syntra_pat_nope')).statusCode).toBe(401);
+  });
+
+  it('limits unknown tokens per address and audits them once per window, not once per request', async () => {
+    const from = (address: string, token: string) =>
+      ctx.app.inject({
+        method: 'GET',
+        url: '/api/admin/users',
+        headers: { host: TEST_HOST, authorization: `Bearer ${token}` },
+        remoteAddress: address,
+      });
+
+    const codes: number[] = [];
+    for (let i = 0; i < 30; i++) codes.push((await from('203.0.113.50', `syntra_pat_guess${i}`)).statusCode);
+    expect(codes.slice(0, UNKNOWN_TOKEN_LIMIT).every((c) => c === 401)).toBe(true);
+    expect(codes.slice(UNKNOWN_TOKEN_LIMIT).every((c) => c === 429)).toBe(true);
+
+    const denied = await withTenant(ctx.tenantId, (tx) =>
+      tx.auditEvent.findMany({ where: { action: 'auth.token_denied' }, orderBy: { sequence: 'asc' } }),
+    );
+    expect(denied.map((e) => (e.payload as { failuresThisMinute: number }).failuresThisMinute)).toEqual([
+      1,
+      UNKNOWN_TOKEN_LIMIT,
+    ]);
+
+    // Another address is not affected, and nor is a real token from the first.
+    expect((await from('198.51.100.8', 'syntra_pat_other')).statusCode).toBe(401);
+    const { token } = await serviceAccount([PERMISSIONS.DIRECTORY_READ]);
+    expect((await from('203.0.113.50', token)).statusCode).toBe(200);
   });
 
   it('ignores a bearer value that is not one of ours', async () => {

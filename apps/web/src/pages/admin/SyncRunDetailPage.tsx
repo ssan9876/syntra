@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   Alert,
@@ -14,6 +14,7 @@ import {
 } from '@syntra/ui';
 import type { SyncRunSummary } from '@syntra/contracts';
 import { ApiError, api } from '../../session/api.js';
+import { usePoll } from '../../session/use-poll.js';
 import { useApiResource } from './hooks.js';
 import { PageFacts, PageHeader } from './PageHeader.js';
 import { ActionState, RunState } from './run-states.js';
@@ -81,7 +82,7 @@ const summarise = (value: Record<string, unknown> | null) =>
 export function SyncRunDetailPage() {
   const { id } = useParams();
   const [page, setPage] = useState(1);
-  const { data, error, reload } = useApiResource<RunDetail>(
+  const { data, error, reload, reloadInBackground } = useApiResource<RunDetail>(
     `/api/admin/sync-runs/${id}?page=${page}&pageSize=${CHANGE_PAGE_SIZE}`,
   );
   // Fetched alongside the run rather than joined server-side: the source is
@@ -112,15 +113,11 @@ export function SyncRunDetailPage() {
     inFlight ||
     applying ||
     (data !== null && (data.status === 'applying' || cancelPending(data)));
-  useEffect(() => {
-    if (!following) return;
-    // Two seconds, and only while in flight. A directory read takes as long as
-    // it takes; polling it faster does not make it finish sooner, and polling
-    // a settled run forever is a request per viewer per interval for a row
-    // that will never change again.
-    const timer = setInterval(reload, 2000);
-    return () => clearInterval(timer);
-  }, [following, reload]);
+  // Two seconds, and only while in flight. A directory read takes as long as
+  // it takes; polling it faster does not make it finish sooner, and polling
+  // a settled run forever is a request per viewer per interval for a row
+  // that will never change again.
+  usePoll(reloadInBackground, 2000, [], following, { immediate: false });
 
   const [applyError, setApplyError] = useState<string | null>(null);
   // Deliberately not persisted and not defaulted from anything: the tick is

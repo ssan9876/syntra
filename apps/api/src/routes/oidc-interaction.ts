@@ -8,7 +8,7 @@ import {
 } from '@syntra/core';
 import { SYNTRA_DECISION_KEY } from '@syntra/protocols';
 import { ProblemError } from '../plugins/problem-json.js';
-import { perTenantRateLimit } from '../plugins/rate-limit.js';
+import { authRateLimit } from '../plugins/rate-limit.js';
 import { SESSION_COOKIE } from '../plugins/require-session.js';
 import { tenantRelyingParty } from './relying-party.js';
 import { challengeRedirect } from './session-reply.js';
@@ -37,8 +37,11 @@ export async function registerOidcInteractionRoutes(
     {
       // A launch evaluates policy and can mint an attempt, so both dimensions,
       // as at every other authorize() entry point.
-      config: { rateLimit: { max: options.authRateLimitMax, timeWindow: '1 minute' } },
-      onRequest: perTenantRateLimit(app, options.authRateLimitTenantMax, 'oidc-interaction'),
+      ...authRateLimit(
+        app,
+        { perAddress: options.authRateLimitMax, perTenant: options.authRateLimitTenantMax },
+        'oidc-interaction',
+      ),
     },
     async (request, reply) => {
       const provider = await oidcProviderFor(request, options);

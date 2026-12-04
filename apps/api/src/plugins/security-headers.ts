@@ -45,7 +45,7 @@ const isAutoPostPath = (url: string): boolean => {
  * the clickjacking control, and it is why `X-Frame-Options` below is only a
  * fallback for browsers that predate it.
  */
-const CONSOLE_CSP = [
+export const CONSOLE_CSP = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",

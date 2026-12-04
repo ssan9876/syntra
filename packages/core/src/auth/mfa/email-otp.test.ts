@@ -90,6 +90,29 @@ describe('verifyEmailOtp', () => {
     expect(await verify(real)).toMatchObject({ ok: false, reason: 'no_code' });
   });
 
+  it('checks no more than the allowed number of concurrent guesses', async () => {
+    // Read-then-write let every parallel guess see `attempts = 0`. Twenty
+    // concurrent wrong guesses must spend the budget, not ignore it.
+    const minted = await mint();
+    const real = (minted as { code: string }).code;
+    const wrongs = Array.from({ length: 20 }, (_, i) => String((Number(real) + i + 1) % 1_000_000).padStart(6, '0'));
+
+    const results = await Promise.all(wrongs.map((code) => verify(code)));
+
+    const checked = results.filter((r) => !r.ok && r.reason === 'invalid_code');
+    expect(checked.length).toBe(EMAIL_OTP_MAX_ATTEMPTS);
+    expect(await verify(real)).toMatchObject({ ok: false });
+  });
+
+  it('accepts the right code once when it is submitted twice at the same moment', async () => {
+    const minted = await mint();
+    const code = (minted as { code: string }).code;
+
+    const results = await Promise.all([verify(code), verify(code), verify(code)]);
+
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+  });
+
   it('never stores the code itself', async () => {
     const minted = await mint();
     const code = (minted as { code: string }).code;

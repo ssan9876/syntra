@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Alert, Button, Empty, Panel, SkeletonRows, Table, useToast } from '@syntra/ui';
 import { api } from '../../session/api.js';
+import { usePoll } from '../../session/use-poll.js';
 import { PageHeader } from './PageHeader.js';
 import { ActionState, RunState } from './run-states.js';
 import {
@@ -68,10 +69,10 @@ export function PersonImportRunDetailPage() {
   const [busy, setBusy] = useState(false);
   const toast = useToast();
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (init?: RequestInit) => {
     if (!id) return;
     try {
-      setPayload(await api<RunPayload>(`/api/admin/person-import-runs/${id}`));
+      setPayload(await api<RunPayload>(`/api/admin/person-import-runs/${id}`, init));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     }
@@ -83,12 +84,9 @@ export function PersonImportRunDetailPage() {
 
   // Followed while this page's own apply POST is open, too: that is when the
   // run reads `applying`, and when Cancel is worth offering.
-  useEffect(() => {
-    if (!payload) return;
-    if (!busy && !RUNNING.has(payload.run.status) && !cancelPending(payload.run)) return;
-    const timer = setInterval(() => void load(), 2000);
-    return () => clearInterval(timer);
-  }, [payload, load, busy]);
+  const following =
+    payload !== null && (busy || RUNNING.has(payload.run.status) || cancelPending(payload.run));
+  usePoll(load, 2000, [load], following, { immediate: false });
 
   async function apply(confirm: boolean) {
     if (!id) return;

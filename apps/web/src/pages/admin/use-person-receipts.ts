@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useToast } from '@syntra/ui';
 import { ApiError, api } from '../../session/api.js';
+import { usePoll } from '../../session/use-poll.js';
 import { isInFlight } from './lifecycle-verdict.js';
 import type { PersonProvisionReceipt } from './provision-on-create.js';
 
@@ -39,40 +40,42 @@ export function usePersonReceipts(personId: string): PersonReceipts {
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [polling, setPolling] = useState(false);
+  // The person this hook is showing now, so a late answer for another is dropped.
+  const shown = useRef(personId);
+  shown.current = personId;
+
+  const load = useCallback(async (init?: RequestInit) => {
+    const id = personId;
+    setRefreshing(true);
+    let keepPolling = true;
+    try {
+      const data = await api<{ receipts: PersonProvisionReceipt[] }>(`/api/admin/persons/${id}/provision-receipts`, init);
+      if (shown.current !== id) return;
+      const rows = Array.isArray(data.receipts) ? data.receipts : [];
+      setReceipts(rows);
+      setProblem(null);
+      setUpdatedAt(new Date());
+      keepPolling = rows.some((row) => isInFlight(row.status));
+    } catch (cause) {
+      if (shown.current !== id) return;
+      if (cause instanceof ApiError && cause.problem.status === 403) {
+        setForbidden(true);
+        keepPolling = false;
+      } else {
+        setProblem('Could not load provisioning receipts.');
+      }
+    } finally {
+      if (shown.current === id) setRefreshing(false);
+    }
+    if (shown.current === id) setPolling(keepPolling);
+  }, [personId]);
 
   useEffect(() => {
-    let current = true;
-    async function load() {
-      setRefreshing(true);
-      let keepPolling = true;
-      try {
-        const data = await api<{ receipts: PersonProvisionReceipt[] }>(`/api/admin/persons/${personId}/provision-receipts`);
-        if (!current) return;
-        const rows = Array.isArray(data.receipts) ? data.receipts : [];
-        setReceipts(rows);
-        setProblem(null);
-        setUpdatedAt(new Date());
-        keepPolling = rows.some((row) => isInFlight(row.status));
-      } catch (cause) {
-        if (!current) return;
-        if (cause instanceof ApiError && cause.problem.status === 403) {
-          setForbidden(true);
-          keepPolling = false;
-        } else {
-          setProblem('Could not load provisioning receipts.');
-        }
-      } finally {
-        if (current) setRefreshing(false);
-      }
-      if (current && keepPolling) timer.current = setTimeout(() => { void load(); }, POLL_MS);
-    }
     void load();
-    return () => {
-      current = false;
-      if (timer.current) clearTimeout(timer.current);
-    };
-  }, [personId, nonce]);
+  }, [load, nonce]);
+
+  usePoll(load, POLL_MS, [], polling, { immediate: false });
 
   const reload = useCallback(() => setNonce((n) => n + 1), []);
 

@@ -1,5 +1,13 @@
 import type { FastifyRequest } from 'fastify';
-import { API_TOKEN_PREFIX, authorize, resolveApiToken, touchApiToken } from '@syntra/core';
+import {
+  API_TOKEN_PREFIX,
+  authorize,
+  recordEvent,
+  resolveApiToken,
+  touchApiToken,
+} from '@syntra/core';
+import { ProblemError } from './problem-json.js';
+import { tenantAndIpKey } from './rate-limit.js';
 import type { RequestPrincipal } from './require-session.js';
 
 /**
@@ -70,6 +78,19 @@ export const TOKEN_DENIED_ROUTES: readonly string[] = [
 export const TOKEN_DENIED_OPERATIONS: readonly { method: string; url: string }[] = [
   // Hard-deleting a person needs a fresh step-up, which a token cannot perform.
   { method: 'DELETE', url: '/api/admin/persons/:id' },
+  // Backups and updates act on every tenant. Reading their state stays
+  // token-callable for monitoring; changing anything, or taking a copy, is a
+  // person's act, and the destructive ones need a fresh step-up.
+  { method: 'POST', url: '/api/admin/backups' },
+  { method: 'PUT', url: '/api/admin/backups/schedule' },
+  { method: 'POST', url: '/api/admin/backups/:name/verify' },
+  { method: 'POST', url: '/api/admin/backups/offsite/test' },
+  { method: 'DELETE', url: '/api/admin/backups/:name' },
+  { method: 'POST', url: '/api/admin/backups/:name/download' },
+  { method: 'POST', url: '/api/admin/backups/upload' },
+  { method: 'POST', url: '/api/admin/backups/:name/restore' },
+  { method: 'POST', url: '/api/admin/update' },
+  { method: 'POST', url: '/api/admin/update/rollback' },
 ];
 
 export function routeRefusesTokens(routePattern: string | undefined, method?: string): boolean {
@@ -110,6 +131,20 @@ export async function resolveBearerPrincipal(
   const token = bearerToken(request);
   if (token === null) return null;
 
+  // Looked up first, so a token that matches nothing is refused here: counted
+  // per address, and audited once at the start of a window and once when the
+  // limit is reached, rather than written to the audit chain on every request
+  // by anyone who can send a header. A token that does exist still goes
+  // through `authorize()`, which is the only thing that can allow it.
+  //
+  // Also where the id and scopes come from: `authorize` deliberately answers
+  // with a decision and not with the credential behind it.
+  const resolved = await request.db((tx) => resolveApiToken(tx, token));
+  if (resolved === null) {
+    await refuseUnknownToken(request);
+    return null;
+  }
+
   const decision = await authorize(request.tenantId, {
     kind: 'token',
     token,
@@ -117,12 +152,6 @@ export async function resolveBearerPrincipal(
   });
 
   if (decision.status !== 'allow') return null;
-
-  // Read again for the id and scopes. `authorize` deliberately answers with a
-  // decision and not with the credential behind it -- widening its result to
-  // carry token fields would put an API concern in the chokepoint's contract.
-  const resolved = await request.db((tx) => resolveApiToken(tx, token));
-  if (resolved === null) return null;
 
   // AFTER the decision, never before: a token that was refused has not been
   // used, and recording it as used would make a rejected credential look
@@ -138,4 +167,57 @@ export async function resolveBearerPrincipal(
     viaToken: true,
     tokenScopes: resolved.scopes,
   };
+}
+
+/** Unknown tokens one address may present to one tenant per minute. */
+export const UNKNOWN_TOKEN_LIMIT = 10;
+
+const unknownTokenLimiters = new WeakMap<object, ReturnType<FastifyRequest['server']['createRateLimit']>>();
+
+/**
+ * Counts an unknown token against its address, and refuses with 429 past
+ * `UNKNOWN_TOKEN_LIMIT` a minute. Audits the first in each window and the one
+ * that reaches the limit; the rest are only counted.
+ */
+async function refuseUnknownToken(request: FastifyRequest): Promise<void> {
+  const create = request.server.createRateLimit;
+  let limit = unknownTokenLimiters.get(create);
+  if (!limit) {
+    limit = create({
+      max: UNKNOWN_TOKEN_LIMIT,
+      timeWindow: '1 minute',
+      keyGenerator: (r) => `token-unknown|${tenantAndIpKey(r)}`,
+    });
+    unknownTokenLimiters.set(create, limit);
+  }
+
+  const outcome = await limit(request);
+  // `isAllowed` is the allow-list answer, and this limiter has no allow-list.
+  if (outcome.isAllowed) return;
+  if (outcome.isExceeded) {
+    throw new ProblemError(
+      429,
+      'rate-limited',
+      'Too many requests',
+      `Too many unknown API tokens from this address. Try again in ${outcome.ttlInSeconds} seconds.`,
+    );
+  }
+
+  const failures = UNKNOWN_TOKEN_LIMIT - outcome.remaining;
+  if (failures !== 1 && failures !== UNKNOWN_TOKEN_LIMIT) return;
+  await request.db((tx) =>
+    recordEvent(tx, {
+      actorUserId: null,
+      action: 'auth.token_denied',
+      targetType: 'ApiToken',
+      targetId: null,
+      outcome: 'failure',
+      sourceIp: request.ip,
+      payload: {
+        reason: 'invalid_credentials',
+        failuresThisMinute: failures,
+        ...(failures === UNKNOWN_TOKEN_LIMIT ? { limitReached: true } : {}),
+      },
+    }),
+  );
 }

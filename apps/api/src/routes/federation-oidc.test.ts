@@ -465,7 +465,15 @@ describe('upstream OIDC federation', () => {
   });
 
   it('never redirects off-origin after federation', async () => {
-    for (const bad of ['https://attacker.test/', '//attacker.test/', '/\\attacker.test']) {
+    for (const bad of [
+      'https://attacker.test/',
+      '//attacker.test/',
+      '/\\attacker.test',
+      // A browser strips the tab or newline and reads `//attacker.test`.
+      '/\t/attacker.test',
+      '/\n/attacker.test',
+      '/\t\\attacker.test',
+    ]) {
       const start = await startLogin('jdoe@acme.test', `&next=${encodeURIComponent(bad)}`);
       const authUrl = new URL(start.headers.location as string);
       signedNonce = authUrl.searchParams.get('nonce');

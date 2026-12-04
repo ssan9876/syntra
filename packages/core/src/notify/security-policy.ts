@@ -109,7 +109,13 @@ export const SECURITY_NOTIFICATION_CATEGORIES = {
     label: 'Suspicious authentication',
     description:
       "An account was locked out or unlocked, an administrator removed somebody's second factor, or a token was requested with no authorization decision behind it.",
-    actions: ['auth.lockout', 'auth.lockout_cleared', 'mfa.removed', 'oidc.decision_missing'],
+    actions: [
+      'auth.lockout',
+      'auth.factor_lockout',
+      'auth.lockout_cleared',
+      'mfa.removed',
+      'oidc.decision_missing',
+    ],
     mailedBy: 'audit',
   },
   credential_expiry: {
@@ -151,6 +157,7 @@ const EVENT_LABELS: Record<string, string> = {
   'provision.target.external_writes.resume': 'Writes to a target were resumed',
   'provision.target.external_writes.expire': 'A target write stop expired',
   'auth.lockout': 'An account was locked out',
+  'auth.factor_lockout': "An account's second factor was locked",
   'auth.lockout_cleared': 'An account lockout was cleared',
   'mfa.removed': "An administrator removed a user's second factor",
   'oidc.decision_missing': 'A token was requested with no authorization decision',

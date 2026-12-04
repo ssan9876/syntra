@@ -23,6 +23,7 @@ import {
 import { registerProblemJson } from './plugins/problem-json.js';
 import { registerWebApp } from './plugins/web-app.js';
 import { registerSecurityHeaders } from './plugins/security-headers.js';
+import { refuseCrossSiteWrites } from './plugins/cross-site.js';
 import { perProcessKey, tenantAndIpKey } from './plugins/rate-limit.js';
 import {
   postgresRateLimitCounter,
@@ -267,6 +268,10 @@ export async function buildApp(
     app,
     web ? { unknownHostPage: web.unknownHostPage, setupPending: () => firstRunSetup.pending() } : {},
   );
+
+  // CSRF: a write carrying the session cookie must come from this host.
+  // After tenant resolution, so a refusal is logged with its tenant.
+  app.addHook('onRequest', refuseCrossSiteWrites);
 
   // LIVENESS. Deliberately a constant, and deliberately cheap: it answers "is
   // a process listening", which is the question the tunnel and `deploy.sh`

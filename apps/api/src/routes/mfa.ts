@@ -34,7 +34,7 @@ import {
 } from '@syntra/core';
 import { ProblemError } from '../plugins/problem-json.js';
 import { requireSession } from '../plugins/require-session.js';
-import { perTenantRateLimit } from '../plugins/rate-limit.js';
+import { authRateLimit } from '../plugins/rate-limit.js';
 import { assertWebAuthnUsable, tenantRelyingParty } from './relying-party.js';
 import { issueSession, renewReply } from './session-reply.js';
 import { clientFacts } from '../plugins/client-facts.js';
@@ -201,10 +201,11 @@ export async function registerMfaRoutes(
   // does not consume the attempt, so the per-tenant ceiling is what stands
   // between a twenty-bit code and an attacker with a thousand addresses.
   const LIMIT = {
-    config: {
-      rateLimit: { max: options.authRateLimitMax, timeWindow: '1 minute' },
-    },
-    onRequest: perTenantRateLimit(app, options.authRateLimitTenantMax, 'mfa'),
+    ...authRateLimit(
+      app,
+      { perAddress: options.authRateLimitMax, perTenant: options.authRateLimitTenantMax },
+      'mfa',
+    ),
   };
 
   // ---- The step-up half of a sign-in. No session yet, so no session guard.
@@ -242,6 +243,24 @@ export async function registerMfaRoutes(
           'code-already-used-for-setup',
           'Code already used',
           'That code finished your setup. Wait for the next code.',
+        );
+      }
+      // Named for the same reason: both need a live attempt, so only somebody
+      // holding the password sees them.
+      if (result.reason === 'factor_locked') {
+        throw new ProblemError(
+          401,
+          'factor-locked',
+          'Second factor locked',
+          'Too many wrong codes for this account. Try again later, or ask an administrator to unlock it.',
+        );
+      }
+      if (result.reason === 'attempt_exhausted') {
+        throw new ProblemError(
+          401,
+          'attempt-invalid',
+          'Sign-in stopped',
+          'Five wrong codes. Start signing in again.',
         );
       }
       // Everything else collapses into one response. A bad code, an unknown

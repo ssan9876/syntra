@@ -62,6 +62,7 @@ An erasure finds rows through each table's *subject links* and then, per table, 
 | `DriftFinding` | account: `accountId` | pseudonymize | The detail (target attribute values) is cleared. |
 | `EmailDomain` | user: `createdById` | retain | An organisation's own domain and who added it. Configuration, not data about a person; the administrator reference is kept as evidence of who claimed the domain, like the audit event it mirrors. |
 | `EmailOtpCredential` | user: `userId` | delete | Credential material. |
+| `FactorLockout` | user: `userId` | delete | Transient authentication state. |
 | `GovernFinding` | person: `ownerPersonId` | retain | Identifiers only. |
 | `GroupMembership` | user: `userId` | retain | Identifiers only. Once the account is pseudonymised, the membership says only that an erased account was a member. |
 | `Holding` | person: `personId` | retain | Access-review evidence frozen in a snapshot; removed with the snapshot by the Govern snapshot retention. |
@@ -368,6 +369,21 @@ Linked to a data subject by user: `userId`. Erasure: **delete** -- Credential ma
 
 Not personal data: `tenantId`.
 
+#### `FactorLockout`
+
+Linked to a data subject by user: `userId`. Erasure: **delete** -- Transient authentication state.
+
+| Column | Category | Erasure | Notes |
+| --- | --- | --- | --- |
+| `id` | identity | row deleted |  |
+| `userId` | identity | row deleted |  |
+| `failedCount` | authentication | row deleted |  |
+| `lastFailedAt` | authentication | row deleted |  |
+| `lockedUntil` | authentication | row deleted |  |
+| `updatedAt` | operational | row deleted |  |
+
+Not personal data: `tenantId`.
+
 #### `LoginLockout`
 
 Linked to a data subject by user: `userId`. Erasure: **delete** -- Transient authentication state.
@@ -559,6 +575,7 @@ Linked to a data subject by user: `userId`. Erasure: **pseudonymize** -- Kept un
 | `ruleId` | authentication | retained |  |
 | `expiresAt` | authentication | retained |  |
 | `consumedAt` | authentication | retained |  |
+| `factorTries` | authentication | retained |  |
 | `createdAt` | operational | retained |  |
 
 Not personal data: `tenantId`.
@@ -2491,7 +2508,7 @@ Not personal data: `id`, `tenantId`, `name`, `type`, `config`, `secretName`, `pa
 
 #### `Tenant`
 
-No personal data. Columns: `id`, `name`, `slug`, `primaryDomain`, `additionalDomains`, `status`, `adminMfaRequired`, `passwordMinLength`, `selfEnrolmentEnabled`, `lockoutThreshold`, `personPurgeAfterDays`, `lockoutWindowMinutes`, `lockoutDurationMinutes`, `passwordMaxAgeDays`, `passwordHistoryDepth`, `emailOtpEnabled`, `portalSessionIdleMinutes`, `portalSessionAbsoluteMinutes`, `adminSessionIdleMinutes`, `adminSessionAbsoluteMinutes`, `adminWebauthnRequired`, `brandName`, `brandLogo`, `brandPrimary`, `brandAccent`, `brandSupportUrl`, `brandSupportLabel`, `oidcConfigGeneration`, `privilegedChangeClasses`, `breakGlassActivationDelayMinutes`, `securityEmailCategories`, `credentialAlertDays`, `createdAt`.
+No personal data. Columns: `id`, `name`, `slug`, `primaryDomain`, `additionalDomains`, `status`, `adminMfaRequired`, `passwordMinLength`, `selfEnrolmentEnabled`, `lockoutThreshold`, `personPurgeAfterDays`, `lockoutWindowMinutes`, `lockoutDurationMinutes`, `passwordMaxAgeDays`, `passwordHistoryDepth`, `emailOtpEnabled`, `portalSessionIdleMinutes`, `portalSessionAbsoluteMinutes`, `adminSessionIdleMinutes`, `adminSessionAbsoluteMinutes`, `adminWebauthnRequired`, `brandName`, `brandLogo`, `brandPrimary`, `brandAccent`, `brandSupportUrl`, `brandSupportLabel`, `oidcConfigGeneration`, `privilegedChangeClasses`, `breakGlassActivationDelayMinutes`, `securityEmailCategories`, `credentialAlertDays`, `operator`, `createdAt`.
 
 #### `TenantDeletionRequest`
 

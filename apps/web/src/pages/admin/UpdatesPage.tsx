@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Alert, Button, Panel, SkeletonRows, StateBadge, Status } from '@syntra/ui';
 import { ApiError, api } from '../../session/api.js';
+import { usePoll } from '../../session/use-poll.js';
 import { PageHeader } from './PageHeader.js';
+import { StepUpAlert, stepUpDetail } from './StepUpAlert.js';
 
 interface Progress {
   step: string;
@@ -85,6 +87,7 @@ export function UpdatesPage() {
   const [data, setData] = useState<Availability | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [stepUp, setStepUp] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   /** True once the API has stopped answering — i.e. the restart has begun. */
@@ -101,7 +104,7 @@ export function UpdatesPage() {
   const [checking, setChecking] = useState(false);
   const [preflightError, setPreflightError] = useState<string | null>(null);
 
-  const load = useCallback(async (quiet = false) => {
+  const load = useCallback(async (quiet = false, init?: RequestInit) => {
     try {
       // The QUIET path asks the cheap route. `/api/admin/update` re-queries
       // the forge every time; at one poll every three seconds that is a
@@ -111,6 +114,7 @@ export function UpdatesPage() {
       if (quiet) {
         const { progress } = await api<{ progress: Progress | null }>(
           '/api/admin/update/status',
+          init,
         );
         setData((previous) => (previous ? { ...previous, progress } : previous));
         setRestarting(false);
@@ -118,12 +122,12 @@ export function UpdatesPage() {
           setLaunched(false);
           // One full read, now that it is over: the running version has
           // changed and the availability with it.
-          void load();
+          void load(false, init);
         }
         return;
       }
 
-      const next = await api<Availability>('/api/admin/update');
+      const next = await api<Availability>('/api/admin/update', init);
       setData(next);
       setRestarting(false);
       setError(null);
@@ -158,11 +162,9 @@ export function UpdatesPage() {
   // absence as "finished" and stopped -- leaving the page static, with the
   // button live, while the server restarted underneath it.
   const running = data?.progress?.running ?? false;
-  useEffect(() => {
-    if (!running && !restarting && !launched) return;
-    const timer = setInterval(() => void load(true), 3000);
-    return () => clearInterval(timer);
-  }, [running, restarting, launched, load]);
+  usePoll((init) => load(true, init), 3000, [], running || restarting || launched, {
+    immediate: false,
+  });
 
   const offered = data?.updateAvailable ? (data.latest?.version ?? null) : null;
 
@@ -188,6 +190,7 @@ export function UpdatesPage() {
   async function start(version: string) {
     setBusy(true);
     setError(null);
+    setStepUp(null);
     try {
       await api('/api/admin/update', {
         method: 'POST',
@@ -202,6 +205,12 @@ export function UpdatesPage() {
       // yet written cleared the interval for good. The first poll is three
       // seconds away and knows more than this one would.
     } catch (cause) {
+      const detail = stepUpDetail(cause);
+      if (detail) {
+        setConfirming(false);
+        setStepUp(detail);
+        return;
+      }
       setError(
         cause instanceof ApiError
           ? (cause.problem.detail ?? cause.problem.title)
@@ -224,6 +233,12 @@ export function UpdatesPage() {
       {error && (
         <div className="mb-4">
           <Alert tone="danger">{error}</Alert>
+        </div>
+      )}
+
+      {stepUp && (
+        <div className="mb-4">
+          <StepUpAlert detail={stepUp} />
         </div>
       )}
 

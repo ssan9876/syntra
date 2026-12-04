@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { BackupsPage, type BackupRow, type BackupsResponse } from './BackupsPage.js';
 
 const json = (body: unknown, status = 200) =>
@@ -193,5 +193,40 @@ describe('BackupsPage', () => {
     await vi.waitFor(() =>
       expect(fetch).toHaveBeenCalledWith('/api/admin/backups/syntra-20261005T020000Z/verify', expect.objectContaining({ method: 'POST' })),
     );
+  });
+
+  it('offers to elevate when a delete needs a recent sign-in, and returns to the page', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation((_input, init) => {
+      if (init?.method === 'DELETE') {
+        return Promise.resolve(
+          json(
+            {
+              type: 'https://syntra.dev/problems/step-up-required',
+              title: 'Confirm it is you first',
+              status: 403,
+              detail: 'Deleting a backup needs a console session from the last 10 minutes. Elevate again, then retry.',
+            },
+            403,
+          ),
+        );
+      }
+      return Promise.resolve(json(configured([row()])));
+    });
+    render(
+      <MemoryRouter initialEntries={['/admin/backups']}>
+        <Routes>
+          <Route path="/admin/backups" element={<BackupsPage />} />
+          <Route path="/elevate" element={<p>Elevate page</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const table = await screen.findByRole('table', { name: 'Backups' });
+    await userEvent.click(within(table).getByRole('button', { name: 'Delete' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    expect(await within(dialog).findByText(/needs a console session from the last 10 minutes/)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm it is you' }));
+    expect(await screen.findByText('Elevate page')).toBeInTheDocument();
   });
 });

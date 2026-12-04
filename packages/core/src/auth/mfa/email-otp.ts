@@ -165,26 +165,45 @@ export async function verifyEmailOtp(
   if (row.expiresAt <= now) return { ok: false, reason: 'expired' };
   if (row.attempts >= EMAIL_OTP_MAX_ATTEMPTS) return { ok: false, reason: 'too_many_attempts' };
 
+  // Claim an attempt BEFORE comparing. A conditional increment is atomic, so
+  // concurrent guesses each spend one of the five; reading `attempts` and
+  // writing `attempts + 1` let a burst of parallel guesses all see 0.
+  // Tied to this code's hash, so a code re-sent meanwhile is not charged.
+  const claimed = await tx.emailOtpCredential.updateMany({
+    where: {
+      userId,
+      codeHash: row.codeHash,
+      expiresAt: { gt: now },
+      attempts: { lt: EMAIL_OTP_MAX_ATTEMPTS },
+    },
+    data: { attempts: { increment: 1 } },
+  });
+  if (claimed.count === 0) {
+    // Lost to a concurrent request: say what it left behind.
+    const current = await tx.emailOtpCredential.findUnique({ where: { userId } });
+    if (current?.codeHash !== row.codeHash) return { ok: false, reason: 'no_code' };
+    if (!current.expiresAt || current.expiresAt <= now) return { ok: false, reason: 'expired' };
+    return { ok: false, reason: 'too_many_attempts' };
+  }
+
   const expected = Buffer.from(row.codeHash, 'utf8');
   const given = Buffer.from(hash(code), 'utf8');
   const matches = expected.length === given.length && timingSafeEqual(expected, given);
 
   if (!matches) {
-    const attempts = row.attempts + 1;
-    await tx.emailOtpCredential.update({
-      where: { userId },
-      data:
-        attempts >= EMAIL_OTP_MAX_ATTEMPTS
-          ? // Spent. The code is destroyed rather than left sitting at its
-            // limit, so a stolen database row carries nothing to grind.
-            { attempts, codeHash: null, expiresAt: null }
-          : { attempts },
+    // Spent at the limit. The code is destroyed rather than left sitting
+    // there, so a stolen database row carries nothing to grind.
+    await tx.emailOtpCredential.updateMany({
+      where: { userId, codeHash: row.codeHash, attempts: { gte: EMAIL_OTP_MAX_ATTEMPTS } },
+      data: { codeHash: null, expiresAt: null },
     });
     return { ok: false, reason: 'invalid_code' };
   }
 
-  await tx.emailOtpCredential.update({
-    where: { userId },
+  // Consumed only if it is still this code: two concurrent submissions of the
+  // right code produce one success.
+  const consumed = await tx.emailOtpCredential.updateMany({
+    where: { userId, codeHash: row.codeHash },
     data: {
       codeHash: null,
       expiresAt: null,
@@ -195,6 +214,7 @@ export async function verifyEmailOtp(
       confirmedAt: row.confirmedAt ?? now,
     },
   });
+  if (consumed.count === 0) return { ok: false, reason: 'no_code' };
   return { ok: true };
 }
 

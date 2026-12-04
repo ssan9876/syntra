@@ -1757,6 +1757,14 @@ somebody's factor when they lose a phone, over
 button for each enrolled factor that calls it
 (`apps/web/src/pages/admin/AccountDetailPage.tsx`).
 
+**Wrong second factors are counted.** One sign-in accepts five wrong codes,
+then answers *Sign-in stopped* and must be started again. Ten wrong factors in
+a row for one user, across sign-ins, lock factor verification for 15 minutes;
+each further ten doubles the lock, up to 24 hours (`auth.factor_lockout`). A
+correct password does not lift it. A correct factor resets the count, and
+**Unlock** on the account lifts it at once. This is always on, unlike the
+password lockout.
+
 **A policy that requires a factor the user does not hold offers enrolment
 rather than refusing.** The password has already been accepted at that point;
 the token they receive buys exactly one thing — enrolling a factor of the
@@ -1820,6 +1828,13 @@ that never opens the form behaves exactly as before.
 | `portalSessionAbsoluteMinutes` | 720 (12 hours) | 60 – 43,200 (30 days) |
 | `adminSessionIdleMinutes` | 15 | 5 – 60 |
 | `adminSessionAbsoluteMinutes` | 120 (2 hours) | 15 – 720 (12 hours) |
+
+The idle clock moves only for requests a person makes. The console's
+own checks do not count: the once-a-minute banners and work badge, and the
+pages that follow a running backup, update, restore, export, sync,
+provisioning or import run. A console left open in a tab still signs out after
+its idle timeout. These checks also stop while the tab is hidden. Activity is
+recorded at most once a minute.
 
 Two relations hold as well: an idle timeout may not exceed the absolute
 lifetime of its scope, and a console session may not outlive a portal one. The
@@ -2692,7 +2707,7 @@ payload — and is never held for a daily digest.
 | Privileged role grants | `rbac.role_assigned`, mailed only when the role carries `tenant.manage`, `rbac.manage`, `secrets.write`, `token.manage`, `deployment.manage`, `policy.manage`, `access.manage`, `provision.manage`, `sync.manage`, `directory.delete` or `govern.accept_risk` | Configuration changes | opt-in |
 | Data exports | `export.request` (download and revocation reach webhooks only) | Data exports | opt-in |
 | Emergency write stops | `provision.{tenant,target}.external_writes.{pause,resume,expire}` | Emergency write stops | opt-in |
-| Suspicious authentication | `auth.lockout`, `auth.lockout_cleared`, `mfa.removed` (mailed only when an administrator removed it), `oidc.decision_missing` | Sign-in security, Credentials | opt-in |
+| Suspicious authentication | `auth.lockout`, `auth.factor_lockout`, `auth.lockout_cleared`, `mfa.removed` (mailed only when an administrator removed it), `oidc.decision_missing` | Sign-in security, Credentials | opt-in |
 | Credential expiry | `credential.expiring`, `credential.expired` | Credentials | owner always; administrators opt-in, or when there is no owner |
 
 **Break-glass use.** Designated emergency accounts are described under

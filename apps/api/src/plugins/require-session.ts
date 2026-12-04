@@ -1,4 +1,5 @@
 import type { FastifyRequest } from 'fastify';
+import { BACKGROUND_REQUEST_HEADER } from '@syntra/contracts';
 import {
   resolveSession,
   type ResolvedSession,
@@ -72,7 +73,9 @@ export function requireSession(required: SessionScope) {
       throw new ProblemError(401, 'unauthenticated', 'Unauthenticated');
     }
 
-    const session = await request.db((tx) => resolveSession(tx, cookie));
+    // A console poll is not activity, so it does not extend the idle timeout.
+    const background = request.headers[BACKGROUND_REQUEST_HEADER] !== undefined;
+    const session = await request.db((tx) => resolveSession(tx, cookie, { background }));
     if (!session) {
       throw new ProblemError(401, 'unauthenticated', 'Unauthenticated');
     }

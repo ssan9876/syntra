@@ -388,6 +388,34 @@ describe('rate limiting', () => {
     expect(codes.slice(0, 5)).toEqual([401, 401, 401, 401, 401]);
     expect(codes.slice(5)).toEqual([429, 429, 429]);
   });
+
+  it('does not let one address spend the tenant ceiling on requests it refused', async () => {
+    // The tenant ceiling ran before the per-address limit and counted every
+    // request, including the ones refused per address: one address could lock
+    // the whole tenant out of signing in.
+    ctx = await buildTestApp({
+      env: { AUTH_RATE_LIMIT_MAX: '2', AUTH_RATE_LIMIT_TENANT_MAX: '5' },
+    });
+    await ctx.app.ready();
+    await seedUser();
+
+    const fromAddress = (address: string, password = 'wrong') =>
+      ctx.app.inject({
+        method: 'POST',
+        url: '/api/auth/login',
+        headers: { host: ctx.host },
+        remoteAddress: address,
+        payload: { login: 'jdoe', password },
+      });
+
+    const flood: number[] = [];
+    for (let i = 0; i < 200; i++) flood.push((await fromAddress('203.0.113.9')).statusCode);
+    expect(flood.slice(0, 2)).toEqual([401, 401]);
+    expect(flood.slice(2).every((code) => code === 429)).toBe(true);
+
+    const other = await fromAddress('198.51.100.7', PASSWORD);
+    expect(other.statusCode).toBe(200);
+  });
 });
 
 describe('the source address', () => {

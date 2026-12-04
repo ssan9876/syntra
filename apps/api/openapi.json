@@ -8918,15 +8918,12 @@
           "Backups"
         ],
         "summary": "Take a backup now",
-        "description": "Accepted, not finished; poll `GET /api/admin/backups/jobs/{id}`. `409 backup-busy` while another backup or restore runs.\n\nRequires `deployment.manage`.",
+        "description": "Accepted, not finished; poll `GET /api/admin/backups/jobs/{id}`. `409 backup-busy` while another backup or restore runs.\n\nRequires `deployment.manage`. API tokens are refused here (`403 token-not-accepted`); sign in as a person.",
         "x-syntra-permission": [
           "deployment.manage"
         ],
-        "x-syntra-token-allowed": true,
+        "x-syntra-token-allowed": false,
         "security": [
-          {
-            "bearerToken": []
-          },
           {
             "sessionCookie": []
           }
@@ -8965,15 +8962,12 @@
           "Backups"
         ],
         "summary": "Delete a backup",
-        "description": "Requires `deployment.manage`.",
+        "description": "Requires `deployment.manage`. API tokens are refused here (`403 token-not-accepted`); sign in as a person.",
         "x-syntra-permission": [
           "deployment.manage"
         ],
-        "x-syntra-token-allowed": true,
+        "x-syntra-token-allowed": false,
         "security": [
-          {
-            "bearerToken": []
-          },
           {
             "sessionCookie": []
           }
@@ -9020,15 +9014,12 @@
           "Backups"
         ],
         "summary": "Download a backup, encrypted under a passphrase",
-        "description": "The body is the backup file: the manifest and the `pg_dump` archive, encrypted with AES-256-GCM under a key derived from the passphrase with scrypt. The same passphrase is needed to upload it. Recorded as `deployment.backup_downloaded`.\n\nRequires `deployment.manage`.",
+        "description": "The body is the backup file: the manifest and the `pg_dump` archive, encrypted with AES-256-GCM under a key derived from the passphrase with scrypt. The same passphrase is needed to upload it. Recorded as `deployment.backup_downloaded`.\n\nRequires `deployment.manage`. API tokens are refused here (`403 token-not-accepted`); sign in as a person.",
         "x-syntra-permission": [
           "deployment.manage"
         ],
-        "x-syntra-token-allowed": true,
+        "x-syntra-token-allowed": false,
         "security": [
-          {
-            "bearerToken": []
-          },
           {
             "sessionCookie": []
           }
@@ -9100,15 +9091,12 @@
           "Backups"
         ],
         "summary": "Restore a backup over the whole installation",
-        "description": "Accepted, not finished. A backup of the current state is taken first; the API restarts twice and comes back held until somebody resumes it. `422 key-mismatch` for a backup taken under a different master key, `422 backup-newer` for one from a newer release.\n\nRequires `deployment.manage`.",
+        "description": "Accepted, not finished. A backup of the current state is taken first; the API restarts twice and comes back held until somebody resumes it. `422 key-mismatch` for a backup taken under a different master key, `422 backup-newer` for one from a newer release.\n\nRequires `deployment.manage`. API tokens are refused here (`403 token-not-accepted`); sign in as a person.",
         "x-syntra-permission": [
           "deployment.manage"
         ],
-        "x-syntra-token-allowed": true,
+        "x-syntra-token-allowed": false,
         "security": [
-          {
-            "bearerToken": []
-          },
           {
             "sessionCookie": []
           }
@@ -9178,15 +9166,12 @@
           "Backups"
         ],
         "summary": "Test that a backup restores",
-        "description": "Accepted, not finished. Restores the backup into a scratch database, counts its tables and rows, and drops it; the live database is not touched. A pass is recorded on the backup as `verifiedAt`.\n\nRequires `deployment.manage`.",
+        "description": "Accepted, not finished. Restores the backup into a scratch database, counts its tables and rows, and drops it; the live database is not touched. A pass is recorded on the backup as `verifiedAt`.\n\nRequires `deployment.manage`. API tokens are refused here (`403 token-not-accepted`); sign in as a person.",
         "x-syntra-permission": [
           "deployment.manage"
         ],
-        "x-syntra-token-allowed": true,
+        "x-syntra-token-allowed": false,
         "security": [
-          {
-            "bearerToken": []
-          },
           {
             "sessionCookie": []
           }
@@ -9298,15 +9283,12 @@
           "Backups"
         ],
         "summary": "Check the off-site bucket",
-        "description": "Writes and deletes a small object in BACKUP_S3_BUCKET. `422 backup-refused` with what the bucket answered when it fails, or when no bucket is configured.\n\nRequires `deployment.manage`.",
+        "description": "Writes and deletes a small object in BACKUP_S3_BUCKET. `422 backup-refused` with what the bucket answered when it fails, or when no bucket is configured.\n\nRequires `deployment.manage`. API tokens are refused here (`403 token-not-accepted`); sign in as a person.",
         "x-syntra-permission": [
           "deployment.manage"
         ],
-        "x-syntra-token-allowed": true,
+        "x-syntra-token-allowed": false,
         "security": [
-          {
-            "bearerToken": []
-          },
           {
             "sessionCookie": []
           }
@@ -9345,15 +9327,12 @@
           "Backups"
         ],
         "summary": "Set how often restore points are taken",
-        "description": "Hours between restore points, taken on the hour in UTC: 0 (off), 1, 2, 3, 4, 6, 8, 12 or 24. Replaces BACKUP_INTERVAL_HOURS from then on. Recorded as `deployment.backup_schedule_changed`.\n\nRequires `deployment.manage`.",
+        "description": "Hours between restore points, taken on the hour in UTC: 0 (off), 1, 2, 3, 4, 6, 8, 12 or 24. Replaces BACKUP_INTERVAL_HOURS from then on. Recorded as `deployment.backup_schedule_changed`.\n\nRequires `deployment.manage`. API tokens are refused here (`403 token-not-accepted`); sign in as a person.",
         "x-syntra-permission": [
           "deployment.manage"
         ],
-        "x-syntra-token-allowed": true,
+        "x-syntra-token-allowed": false,
         "security": [
-          {
-            "bearerToken": []
-          },
           {
             "sessionCookie": []
           }
@@ -9412,15 +9391,12 @@
           "Backups"
         ],
         "summary": "Upload a backup file",
-        "description": "Send the file as `application/octet-stream` with the passphrase in `X-Backup-Passphrase`. Stored as an uploaded restore point; `422 backup-wrong-passphrase`, `backup-incomplete` or `backup-damaged` when it cannot be read.\n\nRequires `deployment.manage`.",
+        "description": "Send the file as `application/octet-stream` with the passphrase in `X-Backup-Passphrase`. Stored as an uploaded restore point; `422 backup-wrong-passphrase`, `backup-incomplete` or `backup-damaged` when it cannot be read.\n\nRequires `deployment.manage`. API tokens are refused here (`403 token-not-accepted`); sign in as a person.",
         "x-syntra-permission": [
           "deployment.manage"
         ],
-        "x-syntra-token-allowed": true,
+        "x-syntra-token-allowed": false,
         "security": [
-          {
-            "bearerToken": []
-          },
           {
             "sessionCookie": []
           }
@@ -37678,15 +37654,12 @@
           "Deployment updates"
         ],
         "summary": "Start updating the deployment to a newer release",
-        "description": "Accepted, not finished: the updater runs outside this process and restarts the server, so poll `GET /api/admin/update/status`. Refused with `409 update-in-progress` while an update runs, `409 updates-not-configured` without release configuration, and `422 not-newer` for a version that is not newer.\n\nRequires `deployment.manage`.",
+        "description": "Accepted, not finished: the updater runs outside this process and restarts the server, so poll `GET /api/admin/update/status`. Refused with `409 update-in-progress` while an update runs, `409 updates-not-configured` without release configuration, and `422 not-newer` for a version that is not newer.\n\nRequires `deployment.manage`. API tokens are refused here (`403 token-not-accepted`); sign in as a person.",
         "x-syntra-permission": [
           "deployment.manage"
         ],
-        "x-syntra-token-allowed": true,
+        "x-syntra-token-allowed": false,
         "security": [
-          {
-            "bearerToken": []
-          },
           {
             "sessionCookie": []
           }
@@ -37792,15 +37765,12 @@
           "Deployment updates"
         ],
         "summary": "Roll the deployment back to the previous release",
-        "description": "Accepted, not finished; poll `GET /api/admin/update/status`. Refused with `409 update-in-progress` while an update runs.\n\nRequires `deployment.manage`.",
+        "description": "Accepted, not finished; poll `GET /api/admin/update/status`. Refused with `409 update-in-progress` while an update runs.\n\nRequires `deployment.manage`. API tokens are refused here (`403 token-not-accepted`); sign in as a person.",
         "x-syntra-permission": [
           "deployment.manage"
         ],
-        "x-syntra-token-allowed": true,
+        "x-syntra-token-allowed": false,
         "security": [
-          {
-            "bearerToken": []
-          },
           {
             "sessionCookie": []
           }

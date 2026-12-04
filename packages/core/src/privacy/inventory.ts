@@ -312,7 +312,21 @@ const RAW = {
     breakGlassActivationDelayMinutes: 'none',
     securityEmailCategories: 'none',
     credentialAlertDays: 'none',
+    operator: 'none',
     createdAt: 'none',
+  }),
+  FactorLockout: table('authentication', {
+    id: 'identity',
+    tenantId: 'none',
+    userId: 'identity',
+    failedCount: 'authentication',
+    lastFailedAt: 'authentication',
+    lockedUntil: 'authentication',
+    updatedAt: 'operational',
+  }, {
+    links: {user: ['userId']},
+    erasure: 'delete',
+    why: "Transient authentication state.",
   }),
   LoginLockout: table('authentication', {
     id: 'identity',
@@ -897,6 +911,7 @@ const RAW = {
     ruleId: 'authentication',
     expiresAt: 'authentication',
     consumedAt: 'authentication',
+    factorTries: 'authentication',
     createdAt: 'operational',
   }, {
     links: {user: ['userId']},

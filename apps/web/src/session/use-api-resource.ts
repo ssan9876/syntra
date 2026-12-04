@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from './api.js';
 import { useT } from '../i18n/LocaleProvider.js';
 import type { MessageKey } from '../i18n/catalog.js';
+import { BACKGROUND_HEADERS } from './use-poll.js';
 
 export interface Resource<T> {
   data: T | null;
@@ -14,6 +15,11 @@ export interface Resource<T> {
    */
   updatedAt: Date | null;
   reload(): void;
+  /**
+   * `reload()` for a poll: the request is marked as background, so it does
+   * not count as session activity.
+   */
+  reloadInBackground(): void;
 }
 
 /**
@@ -83,6 +89,7 @@ export function useApiResource<T>(path: string | null): Resource<T> {
   const [failed, setFailed] = useState<Failed | null>(null);
   const [inFlight, setInFlight] = useState(path !== null);
   const [nonce, setNonce] = useState(0);
+  const background = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -97,7 +104,11 @@ export function useApiResource<T>(path: string | null): Resource<T> {
     setInFlight(true);
     setFailed(null);
 
-    api<T>(path)
+    const request = background.current
+      ? api<T>(path, { headers: { ...BACKGROUND_HEADERS } })
+      : api<T>(path);
+    background.current = false;
+    request
       .then((value) => {
         if (cancelled) return;
         setLoaded({ path, data: value, updatedAt: new Date() });
@@ -123,6 +134,10 @@ export function useApiResource<T>(path: string | null): Resource<T> {
   }, [path, nonce]);
 
   const reload = useCallback(() => setNonce((n) => n + 1), []);
+  const reloadInBackground = useCallback(() => {
+    background.current = true;
+    setNonce((n) => n + 1);
+  }, []);
 
   const current = loaded !== null && loaded.path === path ? loaded : null;
   const error = failed !== null && failed.path === path ? (failed.detail ?? t(failed.key)) : null;
@@ -136,5 +151,6 @@ export function useApiResource<T>(path: string | null): Resource<T> {
     loading,
     updatedAt: current?.updatedAt ?? null,
     reload,
+    reloadInBackground,
   };
 }

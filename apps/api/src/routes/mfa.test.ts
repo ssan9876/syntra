@@ -299,6 +299,31 @@ describe('the step-up round trip', () => {
     expect(cookieOf(verified)).toBeUndefined();
   });
 
+  it('stops the sign-in at the fifth wrong code', async () => {
+    await seedUser();
+    await enrolTotp();
+    await withTenant(ctx.tenantId, (tx) => addRule(tx, { name: 'MFA', outcome: 'require_mfa' }));
+    const challenge = await login();
+    const attemptToken = challenge.json().attemptToken;
+
+    const answers = [];
+    for (let i = 0; i < 5; i += 1) {
+      answers.push(
+        await call('POST', '/api/auth/mfa/verify', {
+          payload: { type: 'totp', attemptToken, code: '000000' },
+        }),
+      );
+    }
+    expect(answers.slice(0, 4).map((a) => a.json().type)).toEqual(
+      Array(4).fill(expect.stringContaining('invalid-credentials')),
+    );
+    expect(answers[4]!.statusCode).toBe(401);
+    expect(answers[4]!.json()).toMatchObject({
+      title: 'Sign-in stopped',
+      detail: 'Five wrong codes. Start signing in again.',
+    });
+  });
+
   it('answers an unknown attempt token identically to a bad code', async () => {
     await seedUser();
     await enrolTotp();

@@ -14,6 +14,10 @@ describe('safeReturnTo', () => {
       '//evil.test',
       '///evil.test',
       String.raw`/\evil.test`,
+      // A browser strips tabs and newlines before parsing, leaving `//evil.test`.
+      '/\t/evil.test',
+      '/\n/evil.test',
+      '/\t\\evil.test',
       'https://evil.test',
       'javascript:alert(1)',
       '',

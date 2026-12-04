@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Alert } from '@syntra/ui';
 import { api } from '../../session/api.js';
+import { usePoll } from '../../session/use-poll.js';
 import { useConsoleT } from '../../i18n/console/index.js';
 import { useLocale } from '../../i18n/LocaleProvider.js';
 
@@ -36,15 +37,10 @@ export function BreakGlassBanner() {
   const when = (iso: string | null) => (iso ? format.dateTime(iso) : '—');
   const [status, setStatus] = useState<BreakGlassStatus | null>(null);
 
-  useEffect(() => {
-    let alive = true;
-    const load = () => api<BreakGlassStatus>('/api/admin/break-glass/status')
-      .then((next) => { if (alive) setStatus(next); })
-      .catch(() => undefined);
-    void load();
-    const timer = setInterval(() => void load(), POLL_MS);
-    return () => { alive = false; clearInterval(timer); };
-  }, []);
+  usePoll(
+    (init) => api<BreakGlassStatus>('/api/admin/break-glass/status', init).then(setStatus),
+    POLL_MS,
+  );
 
   if (!status || (status.activations.length === 0 && status.reviewsDue === 0)) return null;
 

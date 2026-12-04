@@ -54,7 +54,7 @@ import {
   SIGN_OUT_CLEANUP as WSFED_SIGN_OUT_CLEANUP,
 } from '@syntra/protocols';
 import { ProblemError } from '../plugins/problem-json.js';
-import { perTenantRateLimit } from '../plugins/rate-limit.js';
+import { authRateLimit } from '../plugins/rate-limit.js';
 import { SESSION_COOKIE } from '../plugins/require-session.js';
 import { assertProtocolHost, tenantProtocolIdentity } from './protocol-identity.js';
 import { challengeRedirect } from './session-reply.js';
@@ -371,8 +371,11 @@ export async function registerSamlIdpRoutes(
     // it on an unauthenticated *un*rate-limited one, because `app.ts` registers
     // `@fastify/rate-limit` with `global: false` and these two routes named no
     // limit of their own.
-    config: { rateLimit: { max: options.authRateLimitMax, timeWindow: '1 minute' } },
-    onRequest: perTenantRateLimit(app, options.authRateLimitTenantMax, 'saml-idp'),
+    ...authRateLimit(
+      app,
+      { perAddress: options.authRateLimitMax, perTenant: options.authRateLimitTenantMax },
+      'saml-idp',
+    ),
   };
 
   /**

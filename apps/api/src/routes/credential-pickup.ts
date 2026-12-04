@@ -10,7 +10,7 @@ import {
   type MasterKeyProvider,
 } from '@syntra/core';
 import { ProblemError } from '../plugins/problem-json.js';
-import { perTenantRateLimit } from '../plugins/rate-limit.js';
+import { authRateLimit } from '../plugins/rate-limit.js';
 
 export interface CredentialPickupRouteOptions {
   keyProvider: MasterKeyProvider;
@@ -44,10 +44,11 @@ export async function registerCredentialPickupRoutes(
   options: CredentialPickupRouteOptions,
 ): Promise<void> {
   const LIMIT = {
-    config: {
-      rateLimit: { max: options.authRateLimitMax, timeWindow: '1 minute' },
-    },
-    onRequest: perTenantRateLimit(app, options.authRateLimitTenantMax, 'credential-pickup'),
+    ...authRateLimit(
+      app,
+      { perAddress: options.authRateLimitMax, perTenant: options.authRateLimitTenantMax },
+      'credential-pickup',
+    ),
   };
 
   app.get('/:token', { ...LIMIT }, async (request, reply) => {

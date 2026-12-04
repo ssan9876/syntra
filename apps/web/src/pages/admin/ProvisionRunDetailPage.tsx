@@ -13,6 +13,7 @@ import {
   useToast,
 } from '@syntra/ui';
 import { ApiError, api, problemMessage } from '../../session/api.js';
+import { usePoll } from '../../session/use-poll.js';
 import { PageFacts, PageHeader } from './PageHeader.js';
 import { ActionState, RunState } from './run-states.js';
 import { SAFETY_THRESHOLDS_ANCHOR, isFirstRunHold, thresholdHints } from './threshold-hints.js';
@@ -284,9 +285,9 @@ export function ProvisionRunDetailPage() {
   // runs - cannot land after the newer pair's response and overwrite it.
   const requestSeq = useRef(0);
 
-  const reload = () => {
+  const fetchRun = (init?: RequestInit) => {
     const seq = ++requestSeq.current;
-    void api<Run>(`/api/admin/targets/${id}/runs/${runId}`)
+    void api<Run>(`/api/admin/targets/${id}/runs/${runId}`, init)
       .then((loaded) => {
         if (seq !== requestSeq.current) return;
         setRun(loaded);
@@ -332,6 +333,7 @@ export function ProvisionRunDetailPage() {
     setDriftProblem(null);
     void api<{ findings: Drift[] }>(
       `/api/admin/targets/${id}/drift?status=open`,
+      init,
     )
       .then((body) => {
         if (seq !== requestSeq.current) return;
@@ -343,6 +345,9 @@ export function ProvisionRunDetailPage() {
         setDriftProblem('Drift not loaded. It is unknown, not zero.');
       });
   };
+  const reload = () => fetchRun();
+  // `fetchRun` is recreated each render and closes over the ids only.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(reload, [id, runId]);
 
   /**
@@ -356,13 +361,7 @@ export function ProvisionRunDetailPage() {
     busy ||
     (run !== null &&
       (run.status === 'running' || run.status === 'applying' || cancelPending(run)));
-  useEffect(() => {
-    if (!following) return;
-    const timer = setInterval(reload, 2000);
-    return () => clearInterval(timer);
-    // `reload` is recreated each render and closes over the ids only.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [following, id, runId]);
+  usePoll(fetchRun, 2000, [id, runId], following, { immediate: false });
 
   async function apply() {
     setBusy(true);

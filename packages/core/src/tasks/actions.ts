@@ -2,6 +2,7 @@ import { withTenant, type TenantClient } from '@syntra/db';
 import { recordEvent } from '../audit/audit-service.js';
 import { permissionsForUser } from '../rbac/rbac-service.js';
 import { clearLockout } from '../auth/login-lockout.js';
+import { clearFactorLockout } from '../auth/factor-lockout.js';
 import { requestPasswordReset } from '../auth/password-reset.js';
 import { addMember, removeMember } from '../directory/group-service.js';
 import type { Transport } from '../notify/notification-service.js';
@@ -97,7 +98,10 @@ export const ACTIONS: Record<ActionKey, ActionDefinition> = {
       const userId = str(values, 'user');
       // Idempotent: clearing a lock that is not there is what somebody whose
       // colleague already unlocked them means.
-      await withTenant(context.tenantId, (tx) => clearLockout(tx, userId));
+      await withTenant(context.tenantId, async (tx) => {
+        await clearLockout(tx, userId);
+        await clearFactorLockout(tx, userId);
+      });
       // The same action the admin route writes when an administrator unlocks
       // somebody by hand, so one search finds every unlock however it was
       // done — and the runner is named on it either way.

@@ -11,13 +11,16 @@ import type {
 import { isAdministrator } from '../rbac/rbac-service.js';
 import { breakGlassStanding } from '../privileged/break-glass.js';
 import {
+  claimFactorTry,
   consumeAttempt,
   findAttempt,
   issueAttempt,
+  spendIfOutOfTries,
   type AttemptPurpose,
   type ResolvedAttempt,
 } from './attempt-service.js';
 import { resolveApiToken } from './api-token-service.js';
+import { clearFactorLockout, factorLockedUntil, recordFactorFailure } from './factor-lockout.js';
 import { authenticate } from './login-service.js';
 import { isServiceAccount, mustRenewPassword } from './password-ageing.js';
 import { readSession, type SessionScope } from './session-service.js';
@@ -188,6 +191,13 @@ export type DenyReason =
    * and an explained one is a sentence.
    */
   | 'factor_used_for_enrolment'
+  /**
+   * Too many wrong second factors for this user, across sign-ins. Reached only
+   * with a live attempt, so only by somebody who supplied the password.
+   */
+  | 'factor_locked'
+  /** The fifth wrong factor on one attempt: the attempt is spent. */
+  | 'attempt_exhausted'
   | 'attempt_invalid';
 
 export type AuthorizeResult =
@@ -1024,6 +1034,26 @@ async function continueAttempt(
     return { status: 'deny', reason: 'user_inactive' };
   }
 
+  // Before the factor is verified: a locked user's factor is not checked at
+  // all, and each verification spends one of the attempt's tries first, so
+  // concurrent guesses cannot share one.
+  const claim = await withTenant(tenantId, async (tx) => {
+    const lockedUntil = await factorLockedUntil(tx, attempt.userId, now);
+    if (lockedUntil !== null) {
+      await audit(tx, {
+        userId: attempt.userId,
+        action: 'auth.mfa_failed',
+        outcome: 'failure',
+        sourceIp: request.sourceIp,
+        payload: { reason: 'factor_locked', lockedUntil: lockedUntil.toISOString() },
+      });
+      return 'locked' as const;
+    }
+    return (await claimFactorTry(tx, attempt.id, now)) ? ('claimed' as const) : ('spent' as const);
+  });
+  if (claim === 'locked') return { status: 'deny', reason: 'factor_locked' };
+  if (claim === 'spent') return { status: 'deny', reason: 'attempt_invalid' };
+
   // Phase 2 — verify. Outside any transaction: this is crypto and, for
   // WebAuthn, possibly a network read.
   const verification = await verifyFactor(
@@ -1034,15 +1064,25 @@ async function continueAttempt(
   );
 
   if (!verification.ok) {
-    await withTenant(tenantId, (tx) =>
-      audit(tx, {
+    const after = await withTenant(tenantId, async (tx) => {
+      await audit(tx, {
         userId: attempt.userId,
         action: 'auth.mfa_failed',
         outcome: 'failure',
         sourceIp: request.sourceIp,
         payload: { reason: verification.reason, factor: request.factor.type },
-      }),
-    );
+      });
+      const lockedUntil = await recordFactorFailure(tx, {
+        tenantId,
+        userId: attempt.userId,
+        sourceIp: request.sourceIp,
+        now,
+      });
+      const spent = await spendIfOutOfTries(tx, attempt.id, now);
+      return { lockedUntil, spent };
+    });
+    if (after.lockedUntil !== null) return { status: 'deny', reason: 'factor_locked' };
+    if (after.spent) return { status: 'deny', reason: 'attempt_exhausted' };
     // One verifier reason is surfaced rather than collapsed: the code that
     // completed enrolment is refused by the replay watermark, and a user
     // looking at a correct-looking code on their phone needs to be told that
@@ -1060,6 +1100,7 @@ async function continueAttempt(
   const consumed = await withTenant(tenantId, async (tx) => {
     const ok = await consumeAttempt(tx, attempt.id, now);
     if (ok) {
+      await clearFactorLockout(tx, attempt.userId);
       await audit(tx, {
         userId: attempt.userId,
         action: 'auth.mfa_verified',

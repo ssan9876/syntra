@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@syntra/ui';
 import { api } from '../../session/api.js';
+import { usePoll } from '../../session/use-poll.js';
 import {
   ATTENTION_TAB,
   ATTENTION_URL,
@@ -56,15 +57,7 @@ export function AttentionBanner() {
   const [summary, setSummary] = useState<AttentionSummary | null>(null);
   const [dismissed, setDismissed] = useState<string | null>(() => readDismissed());
 
-  useEffect(() => {
-    let alive = true;
-    const load = () => api<AttentionSummary>(ATTENTION_URL)
-      .then((next) => { if (alive) setSummary(next); })
-      .catch(() => undefined);
-    void load();
-    const timer = setInterval(() => void load(), POLL_MS);
-    return () => { alive = false; clearInterval(timer); };
-  }, []);
+  usePoll((init) => api<AttentionSummary>(ATTENTION_URL, init).then(setSummary), POLL_MS);
 
   if (!summary || summary.total === 0) return null;
   const signature = attentionSignature(summary);

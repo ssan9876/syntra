@@ -16,7 +16,7 @@ import {
 } from '@syntra/core';
 import { ProblemError } from '../plugins/problem-json.js';
 import { passwordRejectionMessage } from './password-rejection.js';
-import { perTenantRateLimit } from '../plugins/rate-limit.js';
+import { authRateLimit } from '../plugins/rate-limit.js';
 import { tenantRelyingParty } from './relying-party.js';
 
 export interface PasswordResetRouteOptions {
@@ -38,10 +38,11 @@ export async function registerPasswordResetRoutes(
   // the request form is a free outbound-mail button for anyone who finds it.
   // Both get the rate the password endpoints already use.
   const LIMIT = {
-    config: {
-      rateLimit: { max: options.authRateLimitMax, timeWindow: '1 minute' },
-    },
-    onRequest: perTenantRateLimit(app, options.authRateLimitTenantMax, 'password-reset'),
+    ...authRateLimit(
+      app,
+      { perAddress: options.authRateLimitMax, perTenant: options.authRateLimitTenantMax },
+      'password-reset',
+    ),
   };
 
   app.post('/request', { ...LIMIT }, async (request, reply) => {

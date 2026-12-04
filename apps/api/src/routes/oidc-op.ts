@@ -1,6 +1,6 @@
 import type { IncomingHttpHeaders, IncomingMessage } from 'node:http';
 import { PassThrough } from 'node:stream';
-import { createPrivateKey } from 'node:crypto';
+import { createPrivateKey, randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type Provider from 'oidc-provider';
 import { exportJWK } from 'jose';
@@ -44,8 +44,70 @@ export const OIDC_MOUNT = '/oidc';
  * Exported so `oidc-token.ts` substitutes exactly what `loadClients` below
  * registered. Two literals that had to agree would eventually stop agreeing,
  * and the symptom would be `invalid_client` on every token exchange.
+ *
+ * Random per process, never a constant in the source: anyone who knows it can
+ * authenticate as any client at an endpoint oidc-provider serves itself. It
+ * never needs to agree across hosts. Each process substitutes it only into
+ * requests it hands its own cached Provider, and oidc-provider keeps static
+ * client metadata in memory, not in the adapter, so no stored record carries
+ * it. Nothing derives keys from it either: signing is RS256 only and
+ * `client_secret_jwt` is not an auth method a client can register.
  */
-export const PROVIDER_CLIENT_SECRET = 'syntra-verified';
+export const PROVIDER_CLIENT_SECRET = randomBytes(32).toString('base64url');
+
+/**
+ * The oidc-provider routes the catch-all may hand over, by method.
+ *
+ * oidc-provider's router matches case-insensitively and drops one trailing
+ * slash (`lib/helpers/router.js`); Fastify's does neither. Without this list,
+ * `POST /oidc/token/` or `/oidc/Token` missed Syntra's own route, fell through
+ * to the catch-all and reached oidc-provider's token endpoint directly, past
+ * every check `oidc-token.ts` makes. The same was true of revocation,
+ * introspection and `GET /session/end`.
+ *
+ * Every path Syntra serves itself is absent, so a variant of one is a 404.
+ * `/request` is pushed authorization: it only stores a request that `/auth`
+ * then runs through the interaction like any other.
+ */
+const PROVIDER_ROUTES: ReadonlyArray<{ path: RegExp; methods: ReadonlySet<string> }> = [
+  { path: /^\/auth$/, methods: new Set(['GET', 'HEAD']) },
+  { path: /^\/auth\/[A-Za-z0-9_-]+$/, methods: new Set(['GET', 'HEAD']) },
+  { path: /^\/me$/, methods: new Set(['GET', 'HEAD', 'POST', 'OPTIONS']) },
+  {
+    path: /^\/\.well-known\/(openid-configuration|oauth-authorization-server)$/,
+    methods: new Set(['GET', 'HEAD', 'OPTIONS']),
+  },
+  { path: /^\/session\/end\/confirm$/, methods: new Set(['POST']) },
+  { path: /^\/session\/end\/success$/, methods: new Set(['GET', 'HEAD']) },
+  { path: /^\/request$/, methods: new Set(['POST', 'OPTIONS']) },
+  // CORS preflight only. The POSTs themselves are Syntra's routes.
+  {
+    path: /^\/(token|token\/revocation|token\/introspection|jwks)$/,
+    methods: new Set(['OPTIONS']),
+  },
+];
+
+/**
+ * Whether the catch-all may hand this request to oidc-provider.
+ *
+ * `path` is normalised the way oidc-provider's router will see it: mount
+ * prefix and query removed, one trailing slash dropped, ASCII case folded. A
+ * path with a percent sign or a non-ASCII character is refused outright, since
+ * the two routers decode and fold those differently.
+ */
+export function isProviderRoute(method: string, rawUrl: string): boolean {
+  const pathname = (rawUrl.split('?')[0] ?? '').split('#')[0] ?? '';
+  if (!pathname.startsWith(`${OIDC_MOUNT}/`)) return false;
+  if (/[%\\\u0000-\u001f\u007f-￿]/.test(pathname)) return false;
+  let path = pathname.slice(OIDC_MOUNT.length);
+  if (path.length > 1 && path.endsWith('/')) path = path.slice(0, -1);
+  path = path.toLowerCase();
+  // Case-folded, so the uid pattern above sees lower case only; that is fine,
+  // it is a shape check, and oidc-provider looks the uid up itself.
+  return PROVIDER_ROUTES.some(
+    (route) => route.methods.has(method.toUpperCase()) && route.path.test(path),
+  );
+}
 
 /**
  * The request object `oidc-provider` is handed.
@@ -317,6 +379,10 @@ export async function registerOidcRoutes(
   );
 
   app.all('/*', async (request: FastifyRequest, reply: FastifyReply) => {
+    // Before the tenant lookup: a refused path costs nothing.
+    if (!isProviderRoute(request.method, request.raw.url ?? '/')) {
+      return reply.callNotFound();
+    }
     const provider = await oidcProviderFor(request, options);
     reply.hijack();
     await provider.callback()(requestForProvider(request.raw, null), reply.raw);

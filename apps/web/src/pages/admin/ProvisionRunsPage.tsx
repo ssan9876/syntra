@@ -12,6 +12,7 @@ import {
   TableToolbar,
 } from '@syntra/ui';
 import { ApiError, api } from '../../session/api.js';
+import { usePoll } from '../../session/use-poll.js';
 import { PageHeader } from './PageHeader.js';
 import { RunState } from './run-states.js';
 import { formatNow } from '../../i18n/format-now.js';
@@ -70,10 +71,10 @@ export function ProvisionRunsPage() {
   // function every render, so the effects below could not honestly list it as
   // a dependency -- and the poll effect that calls it would have restarted its
   // timer on every render if they had.
-  const reload = useCallback(() => {
+  const fetchRuns = useCallback((init?: RequestInit) => {
     const seq = ++requestSeq.current;
     setRefreshing(true);
-    void api<{ runs: Run[] }>(`/api/admin/targets/${id}/runs`)
+    void api<{ runs: Run[] }>(`/api/admin/targets/${id}/runs`, init)
       .then((body) => {
         if (seq !== requestSeq.current) return;
         setRuns(body.runs);
@@ -93,6 +94,7 @@ export function ProvisionRunsPage() {
         setRefreshing(false);
       });
   }, [id]);
+  const reload = useCallback(() => fetchRuns(), [fetchRuns]);
   useEffect(reload, [reload]);
 
   /**
@@ -102,14 +104,16 @@ export function ProvisionRunsPage() {
    * while, then left to the Refresh button: a page that spins forever is a
    * page that lies about what it knows.
    */
-  useEffect(() => {
-    if (waiting === 0) return;
-    const timer = setTimeout(() => {
-      reload();
+  usePoll(
+    (init) => {
+      fetchRuns(init);
       setWaiting((n) => (n >= POLL_LIMIT ? 0 : n + 1));
-    }, POLL_MS);
-    return () => clearTimeout(timer);
-  }, [waiting, reload]);
+    },
+    POLL_MS,
+    [fetchRuns],
+    waiting > 0,
+    { immediate: false },
+  );
 
   async function onRun() {
     setBusy(true);
