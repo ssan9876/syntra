@@ -155,6 +155,8 @@ services:
     ports: ['1080:1080', '1025:1025']
 
   openldap:
+    # Held at 1.x: 2.x is a rewrite that rejects --copy-service and is
+    # configured through OPENLDAP_BOOTSTRAP_* variables, not the ones below.
     image: osixia/openldap:1.5.0
     command: ['--copy-service']
     environment:
