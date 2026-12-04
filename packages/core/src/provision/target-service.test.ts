@@ -1013,6 +1013,18 @@ describe('testTargetConfiguration', () => {
         bindPassword: key,
       });
 
+    it('refuses to save a target whose admin to impersonate is a placeholder', async () => {
+      const placeholder = { document: { ...document, auth: { ...document.auth, subject: '{adminEmail}' } } };
+      await expect(
+        createTarget(tenantId, provider, null, { type: 'httpJson', name: 'Google', config: placeholder, bindPassword: key }),
+      ).rejects.toThrow(/Admin to impersonate must be an email address/);
+
+      const { id } = await save();
+      await expect(updateTarget(tenantId, provider, null, id, { config: placeholder })).rejects.toThrow(
+        /Admin to impersonate must be an email address/,
+      );
+    });
+
     it('stores the whole key file in the vault', async () => {
       const { id } = await save();
       const loaded = await withTenant(tenantId, (tx) => targetWithCredential(tx, provider, id));

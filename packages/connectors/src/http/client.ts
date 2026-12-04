@@ -417,6 +417,7 @@ export function errorFailure(
 
 export { readRetry, retryAfterMs } from '../net/retry.js';
 export { TokenRequestError } from './token-error.js';
+export { isServiceAccountSubject } from './google-service-account.js';
 
 /**
  * A GET, tried again while the target answers `throttled` or `transient` or

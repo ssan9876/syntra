@@ -10,7 +10,7 @@ import type { HttpConnectorDocument } from '../document.js';
  * JSON key file. `subject` is the admin the service account acts as, and the
  * two scopes must be authorized for the key's client ID under Security > API
  * controls > Domain-wide delegation in the Google Admin console. Replace
- * `{adminEmail}` before the first connection test.
+ * `{adminEmail}`: a target is not saved with it.
  *
  * **There is no `archive`.** The Directory API's removal is
  * `DELETE /users/{key}`, which this connector cannot express. Suspension is

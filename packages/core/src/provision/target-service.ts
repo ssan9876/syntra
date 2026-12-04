@@ -22,6 +22,7 @@ import {
   cronExpression,
 } from '@syntra/contracts';
 import { currentTenant } from '../tenant-context.js';
+import { assertSavableTargetConfig } from './target-document.js';
 import { recordEvent } from '../audit/audit-service.js';
 import { recordConnectorCredentialChanged } from '../audit/credential-events.js';
 import { deleteSecret, getSecret, putSecret } from '../vault/vault-service.js';
@@ -463,6 +464,7 @@ export async function createTarget(
   const scalars = createScalarsSchema.parse(input);
   const config = targetConfigSchemaFor(scalars.type).parse(input.config) as Record<string, unknown>;
   assertEncryptedTransport(scalars.type, config);
+  assertSavableTargetConfig(scalars.type, config);
   assertCredentialShape(scalars.type, scalars.bindPassword);
 
   const created = await withTenant(tenantId, async (tx) => {
@@ -593,6 +595,7 @@ export async function updateTarget(
     const effectiveType = input.type ?? existing.type;
     config = targetConfigSchemaFor(effectiveType).parse(input.config) as Record<string, unknown>;
     assertEncryptedTransport(effectiveType, config);
+    assertSavableTargetConfig(effectiveType, config);
   }
   // Every scalar is optional on an update, so the create schema is reused
   // partially rather than restated. `.partial()` keeps the same bounds.

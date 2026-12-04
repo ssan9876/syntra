@@ -161,6 +161,11 @@ function nextStep(code: string | undefined, key: ServiceAccountKey, auth: Servic
 /** A plain email address; a placeholder left in the document is not one. */
 const EMAIL = /^[^\s@{}]+@[^\s@{}]+\.[^\s@{}]+$/;
 
+/** Whether `subject` can be impersonated: an email address, not a placeholder. */
+export function isServiceAccountSubject(subject: string): boolean {
+  return EMAIL.test(subject);
+}
+
 /**
  * An access token for `auth`, from the cache while it has more than a minute
  * left, otherwise from the key's token endpoint through `guardedFetch`.
@@ -170,7 +175,7 @@ export async function serviceAccountToken(
   credential: string,
   allowPrivateAddresses: boolean,
 ): Promise<string> {
-  if (!EMAIL.test(auth.subject)) {
+  if (!isServiceAccountSubject(auth.subject)) {
     throw new TokenRequestError(
       `Admin to impersonate "${auth.subject.slice(0, 100)}" is not an email address. Set auth.subject to a Google Workspace admin.`,
       'rejected',

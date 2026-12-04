@@ -1429,7 +1429,8 @@ Status: Untested. It has not been verified against a real tenant yet.
 6. In Syntra, add a target from the **Google Workspace** document. In
    **Configure connector → Sign-in**, set **Admin to impersonate** to a
    Google Workspace admin who can manage users and groups
-   (`auth.subject`; the document ships with `{adminEmail}`).
+   (`auth.subject`). The document ships with `{adminEmail}`; a target is
+   not saved until it is an email address.
 7. Paste the whole JSON key file into **Service account key (JSON)** and run
    **Test connection**.
 
