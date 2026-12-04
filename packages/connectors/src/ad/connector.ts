@@ -15,6 +15,7 @@ import {
   withProvenanceNote,
 } from './provenance.js';
 import { objectSidRid } from './sid.js';
+import { assertOutboundAllowedInDemo, hostOf } from '../net/demo.js';
 import { escapeDnValue, escapeFilterValue, splitDn, unescapeDnValue } from '../ldap/dn.js';
 
 // Re-exported so moving this next to `escapeDnValue` -- where its own comment
@@ -96,6 +97,7 @@ function change(
  * ordinary bind without TLS.
  */
 async function connect(config: Resolved): Promise<Client> {
+  assertOutboundAllowedInDemo(hostOf(config.url));
   const tlsOptions = { rejectUnauthorized: config.rejectUnauthorized };
   // ldapts treats the mere presence of `tlsOptions` as a request for implicit
   // TLS, independent of the URL scheme, so it is only passed for `ldaps`; a

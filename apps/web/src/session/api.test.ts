@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, ChangeHeldError, api, onSessionExpired } from './api.js';
+import { ApiError, ChangeHeldError, api, localizeProblem, onSessionExpired } from './api.js';
 import { baseValue } from '../i18n/LocaleProvider.js';
 import { setActiveTranslate } from '../i18n/format-now.js';
 
@@ -197,5 +197,58 @@ describe('a 401 that means the session died', () => {
     await expect(api('/api/admin/users')).rejects.toBeInstanceOf(ApiError);
     expect(expired).not.toHaveBeenCalled();
     off();
+  });
+});
+
+describe('demo mode refusals', () => {
+  afterEach(() => setActiveTranslate(baseValue('en').t));
+
+  const DEMO = 'https://syntra.dev/problems/demo-mode';
+  const ACTIONS = ['break_glass', 'update', 'backup', 'credential', 'api_token'];
+
+  it('shows the refusal in the reader’s language', async () => {
+    setActiveTranslate(baseValue('de').t);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          type: DEMO,
+          title: 'Turned off in this demo',
+          status: 403,
+          detail: 'Backups and restores are turned off in this demo.',
+          action: 'backup',
+        }),
+        { status: 403, headers: { 'content-type': 'application/problem+json' } },
+      ) as never,
+    );
+
+    const error = await api('/api/admin/backups', { method: 'POST', body: '{}' }).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).kind).toBe('demo-mode');
+    expect((error as ApiError).problem.title).toBe('In dieser Demo deaktiviert');
+    expect((error as ApiError).problem.detail).toBe(
+      'Sicherungen und Wiederherstellungen sind in dieser Demo deaktiviert.',
+    );
+  });
+
+  it('has a translated title and detail for every refused action in all six languages', () => {
+    const shown = (locale: 'en' | 'nl' | 'de' | 'fr' | 'es' | 'pt', action: string) => {
+      setActiveTranslate(baseValue(locale).t);
+      return localizeProblem({ type: DEMO, title: 'x', status: 403, action });
+    };
+    for (const action of ACTIONS) {
+      const english = shown('en', action);
+      expect(english.detail, action).toMatch(/demo\.$/);
+      for (const locale of ['nl', 'de', 'fr', 'es', 'pt'] as const) {
+        const translated = shown(locale, action);
+        expect(translated.title, `${locale} title`).not.toBe(english.title);
+        expect(translated.detail, `${locale} ${action}`).not.toBe(english.detail);
+      }
+    }
+  });
+
+  it('leaves any other problem as the server wrote it', () => {
+    const problem = { type: 'https://syntra.dev/problems/forbidden', title: 'Forbidden', status: 403, detail: 'Requires x' };
+    expect(localizeProblem(problem)).toBe(problem);
   });
 });

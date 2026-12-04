@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import { Client, type ConnectConfig } from 'ssh2';
 import { classifyAddress } from '../../net/outbound.js';
+import { assertOutboundAllowedInDemo } from '../../net/demo.js';
 import type { SftpDelimitedConfig, SftpDelimitedCredential } from './config.js';
 
 /** As OpenSSH prints it: `SHA256:` then base64 with the padding stripped. */
@@ -40,6 +41,7 @@ export async function assertAddressAllowed(
   host: string,
   allowPrivate: boolean,
 ): Promise<string> {
+  assertOutboundAllowedInDemo(host);
   const resolved = await lookup(host, { all: true });
   if (resolved.length === 0) {
     throw new Error(`"${host}" resolves to no address`);

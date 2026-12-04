@@ -1,7 +1,7 @@
 import { lookup } from 'node:dns/promises';
 import { connect as tcpConnect, isIP, type Socket } from 'node:net';
 import { connect as tlsConnect } from 'node:tls';
-import { classifyAddress } from '../net/outbound.js';
+import { assertOutboundAllowedInDemo, classifyAddress } from '../net/outbound.js';
 
 /**
  * Sends syslog messages over TCP, with TLS (RFC 5425) unless told otherwise.
@@ -66,6 +66,7 @@ export function syslogSender(options: { allowPrivateAddresses: boolean; timeoutM
 }
 
 async function resolve(host: string, allowPrivate: boolean): Promise<string> {
+  assertOutboundAllowedInDemo(host);
   const addresses = isIP(host) ? [host] : (await lookup(host, { all: true }).catch(() => [])).map((a) => a.address);
   if (addresses.length === 0) throw new Error(`${host} resolves to no address`);
   if (!allowPrivate) {
