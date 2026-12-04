@@ -40,6 +40,7 @@ export const automateOpenApi = describeAdminRoutes('Automate', {
   },
   'POST /automate/products': {
     summary: 'Create a requestable access product',
+    description: 'A `slug` another product that is not retired already has is refused with `409 slug-taken`. A retired product holds no slug.',
     body: productBody,
     response: createdIdResponse,
     readOnly: ['id'],
@@ -47,6 +48,7 @@ export const automateOpenApi = describeAdminRoutes('Automate', {
   },
   'PUT /automate/products/:id': {
     summary: 'Replace a requestable access product',
+    description: '`status: retired` takes it out of the catalog and frees its slug. Bringing it back while another product has the slug is refused with `409 slug-taken`.',
     body: productBody,
     params: idParam,
     status: 204,

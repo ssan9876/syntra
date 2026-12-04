@@ -287,3 +287,28 @@ export const targetSystemResponse = z.object({
   /** Whether the connector places accounts in containers (OUs). */
   placesAccountsInContainers: z.boolean(),
 });
+
+// ---- Held changes (Change control) -----------------------------------------
+
+/**
+ * `GET /change-requests/:id`: a held change, as its requester follows it.
+ * Never the proposed body nor the stored result: `objectId` is what a client
+ * needs once the change is applied.
+ */
+export const changeRequestStatusResponse = z.object({
+  id: uuid,
+  changeClass: z.string(),
+  operation: z.string(),
+  targetType: z.string(),
+  /** The object the change is about; null for a create. */
+  targetId: z.string().nullable(),
+  summary: z.string(),
+  status: z.enum(['pending', 'applied', 'rejected', 'withdrawn', 'expired', 'invalidated']),
+  requestedAt: timestamp,
+  expiresAt: timestamp,
+  decidedAt: nullableTimestamp,
+  closedReason: z.string().nullable(),
+  /** Once `applied`: the id of the object changed or created. Null before. */
+  objectId: z.string().nullable(),
+});
+export type ChangeRequestStatusResponse = z.infer<typeof changeRequestStatusResponse>;

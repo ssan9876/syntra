@@ -68,8 +68,11 @@ describe('routeRefusesTokens', () => {
   });
 
   it('refuses a single operation without refusing its path', () => {
-    // Deleting an application needs step-up; reading and editing it do not.
-    expect(routeRefusesTokens('/api/admin/applications/:id', 'DELETE')).toBe(true);
+    // Hard-deleting a person needs step-up; reading and editing them do not.
+    expect(routeRefusesTokens('/api/admin/persons/:id', 'DELETE')).toBe(true);
+    expect(routeRefusesTokens('/api/admin/persons/:id', 'GET')).toBe(false);
+    // Deleting an application is decided in the route (`access.delete`).
+    expect(routeRefusesTokens('/api/admin/applications/:id', 'DELETE')).toBe(false);
     expect(routeRefusesTokens('/api/admin/applications/:id', 'PUT')).toBe(false);
     expect(routeRefusesTokens('/api/admin/applications/:id/assignments/:assignmentId', 'DELETE')).toBe(false);
   });

@@ -27,6 +27,7 @@ export const groupsOpenApi = describeAdminRoutes('Groups', {
   },
   'POST /groups/:id/reactivate': {
     summary: 'Reactivate a deactivated group',
+    description: 'Refused with `409 name-taken` while another active group has its name.',
     params: idParam,
     response: groupResponse,
     readOnly: GROUP_READ_ONLY,
@@ -35,7 +36,7 @@ export const groupsOpenApi = describeAdminRoutes('Groups', {
   'GET /groups/:id': { summary: 'Get a group', params: idParam, response: groupResponse, readOnly: GROUP_READ_ONLY },
   'POST /groups': {
     summary: 'Create a group',
-    description: 'A `name` another group already has is refused with `409 conflict`.',
+    description: 'A `name` another active group already has is refused with `409 conflict`. A deactivated group holds no name.',
     body: createGroupRequest,
     response: groupResponse,
     readOnly: GROUP_READ_ONLY,
@@ -70,7 +71,7 @@ export const groupsOpenApi = describeAdminRoutes('Groups', {
   },
   'PATCH /groups/:id': {
     summary: 'Update a group',
-    description: 'A group read from a directory source is refused with `409 source-owned`.',
+    description: 'A group read from a directory source is refused with `409 source-owned`; a `name` another active group has, with `409 conflict`.',
     body: patchGroupRequest,
     params: idParam,
     response: groupResponse,

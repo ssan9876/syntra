@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import {
   containerListResponse,
@@ -192,6 +192,25 @@ export const TARGET_FIELDS = {
  * Not merely a type assertion: the keys really are deleted, so an absent field
  * cannot arrive at a Prisma `data` as an explicit `undefined` either.
  */
+/**
+ * 409 for a name another target already has. `(tenantId, name)` is unique in
+ * the database; this is the readable half, naming the field and the value.
+ */
+async function refuseTakenTargetName(request: FastifyRequest, name: string, exceptId: string | null): Promise<void> {
+  const clash = await request.db((tx) =>
+    tx.targetSystem.findFirst({
+      where: { name, ...(exceptId === null ? {} : { id: { not: exceptId } }) },
+      select: { id: true },
+    }),
+  );
+  if (!clash) return;
+  const message = `Target "${name}" already exists.`;
+  throw new ProblemError(409, 'name-taken', 'Name already in use', message, {
+    errors: [{ path: 'name', message }],
+    targetSystemId: clash.id,
+  });
+}
+
 type Defined<T> = { [K in keyof T]: Exclude<T[K], undefined> };
 function defined<T extends object>(value: T): Defined<T> {
   return Object.fromEntries(
@@ -799,6 +818,7 @@ export async function registerAdminTargetRoutes(
     { preHandler: requirePermission(PERMISSIONS.PROVISION_MANAGE) },
     async (request, reply) => {
       const body = createTargetRequestSchema.parse(request.body);
+      await refuseTakenTargetName(request, body.name, null);
       let created;
       try {
         created = await createTarget(
@@ -855,6 +875,7 @@ export async function registerAdminTargetRoutes(
       const { thresholds, ladder, maintenanceWindow, ...scalars } = updateTargetRequestSchema.parse(
         request.body,
       );
+      if (scalars.name !== undefined) await refuseTakenTargetName(request, scalars.name, id);
       const startedAt = Date.now();
       try {
         await updateTarget(

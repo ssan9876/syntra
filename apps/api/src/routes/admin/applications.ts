@@ -33,6 +33,7 @@ import {
   ensureActiveKey,
   findApplication,
   findAssignment,
+  hasPermission,
   isRecentElevation,
   type MasterKeyProvider,
   listCatalogWithTemplates,
@@ -376,7 +377,8 @@ export async function registerAdminApplicationRoutes(
    *    console session that could press this is an outage for one application
    *    on demand, and the freshly re-run password and factors are the proof it
    *    is the administrator;
-   *  - never a machine token (`TOKEN_DENIED_OPERATIONS`), which cannot elevate;
+   *  - a machine token, which cannot elevate, only when its account holds
+   *    `access.delete` and its own scopes name it explicitly;
    *  - the application's NAME typed back (`deleteApplicationRequest`).
    *
    * `status: 'inactive'` (Retire) is the reversible option and stays the one
@@ -395,9 +397,35 @@ export async function registerAdminApplicationRoutes(
       const { id } = idParam.parse(request.params);
       const body = deleteApplicationRequest.parse(request.body ?? {});
 
-      // Belt to `TOKEN_DENIED_OPERATIONS`' braces: a principal that got here by
-      // a token has no elevation to be recent.
-      if (request.session.viaToken || !isRecentElevation(request.session)) {
+      // A TOKEN cannot step up. It deletes only when its account holds
+      // `access.delete` AND its own scopes name it: an empty scope list (the
+      // account's full authority) does not count for this one operation, so
+      // a token minted for reads and edits never gains it by accident.
+      if (request.session.viaToken) {
+        const scoped = request.session.tokenScopes.includes(PERMISSIONS.ACCESS_DELETE);
+        const held = scoped && (await request.db((tx) => hasPermission(tx, request.session.userId, PERMISSIONS.ACCESS_DELETE)));
+        if (!held) {
+          await request.db(async (tx) => {
+            const existing = await findApplication(tx, id);
+            if (!existing) return;
+            await recordEvent(tx, {
+              actorUserId: request.session.userId,
+              action: 'application.deleted',
+              targetType: 'Application',
+              targetId: id,
+              outcome: 'failure',
+              sourceIp: request.ip,
+              payload: { reason: 'token_scope_missing', name: existing.name },
+            });
+          });
+          throw new ProblemError(
+            403,
+            'forbidden',
+            'Forbidden',
+            `API token lacks the ${PERMISSIONS.ACCESS_DELETE} scope.`,
+          );
+        }
+      } else if (!isRecentElevation(request.session)) {
         await request.db(async (tx) => {
           const existing = await findApplication(tx, id);
           if (!existing) return;

@@ -495,9 +495,21 @@ const COMPONENTS = {
     HeldChange: {
       type: 'object',
       description: 'The answer to a write held for a second administrator. Nothing has changed yet.',
-      required: ['status', 'changeRequest'],
+      required: ['status', 'changeRequestId', 'links', 'changeRequest'],
       properties: {
         status: { const: 'pending_approval' },
+        changeRequestId: { type: 'string', format: 'uuid', readOnly: true },
+        links: {
+          type: 'object',
+          required: ['self'],
+          properties: {
+            self: {
+              type: 'string',
+              readOnly: true,
+              description: '`GET` it to follow the change (`/api/admin/change-requests/{id}`). Also sent as `Location`.',
+            },
+          },
+        },
         changeRequest: { $ref: '#/components/schemas/ChangeRequest' },
       },
     },
@@ -538,7 +550,13 @@ const COMPONENTS = {
     },
     HeldForApproval: {
       description:
-        'Held for a second administrator (Change control); nothing has changed. Sent when the tenant holds this change class and the request carried `X-Syntra-Change-Reason`.',
+        'Held for a second administrator (Change control); nothing has changed. Sent when the tenant holds this change class and the request carried `X-Syntra-Change-Reason`. Follow it at `links.self`.',
+      headers: {
+        Location: {
+          description: 'The held change: `/api/admin/change-requests/{id}`.',
+          schema: { type: 'string' },
+        },
+      },
       content: { 'application/json': { schema: { $ref: '#/components/schemas/HeldChange' } } },
     },
     ApprovalRequired: {

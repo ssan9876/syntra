@@ -134,8 +134,28 @@ export async function registerAdminWebhookRoutes(
     return webhookEndpointResponse.parse((await withHealth(request, [endpoint]))[0]);
   });
 
+  /**
+   * 409 for a name another endpoint already has. `(tenantId, name)` is unique
+   * in the database; this is the readable half, naming the field and value.
+   */
+  const refuseTakenName = async (request: FastifyRequest, name: string, exceptId: string | null) => {
+    const clash = await request.db((tx) =>
+      tx.webhookEndpoint.findFirst({
+        where: { name, ...(exceptId === null ? {} : { id: { not: exceptId } }) },
+        select: { id: true },
+      }),
+    );
+    if (!clash) return;
+    const message = `Webhook endpoint "${name}" already exists.`;
+    throw new ProblemError(409, 'name-taken', 'Name already in use', message, {
+      errors: [{ path: 'name', message }],
+      endpointId: clash.id,
+    });
+  };
+
   app.post('/webhooks', manage, async (request, reply) => {
     const body = webhookCreateRequest.parse(request.body);
+    await refuseTakenName(request, body.name, null);
 
     // SEPARATION OF DUTIES: where webhook endpoints are held for a second
     // administrator, the address is checked now -- so the requester hears
@@ -187,6 +207,7 @@ export async function registerAdminWebhookRoutes(
   app.put('/webhooks/:id', manage, async (request, reply) => {
     const { id } = idParam.parse(request.params);
     const body = webhookUpdateRequest.parse(request.body);
+    if (body.name !== undefined) await refuseTakenName(request, body.name, id);
 
     const held = await request.db(async (tx) => {
       if (!(await isChangeClassHeld(tx, 'webhook_endpoint'))) return null;

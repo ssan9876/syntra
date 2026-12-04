@@ -571,6 +571,22 @@ export async function registerAdminProtocolRoutes(
     const application = await request.db((tx) => findApplication(tx, id));
     if (!application) throw new ProblemError(404, 'not-found', 'No such application');
 
+    // `(applicationId, protocol, claimName)` is unique in the database; this
+    // is the readable half, naming the claim and the application.
+    const taken = await request.db((tx) =>
+      tx.claimMapping.findFirst({
+        where: { applicationId: id, protocol: body.protocol, claimName: body.claimName },
+        select: { id: true },
+      }),
+    );
+    if (taken) {
+      const message = `Claim "${body.claimName}" (${body.protocol}) is already mapped on "${application.name}".`;
+      throw new ProblemError(409, 'claim-taken', 'Claim already mapped', message, {
+        errors: [{ path: 'claimName', message }],
+        claimMappingId: taken.id,
+      });
+    }
+
     const created = await request.db(async (tx) => {
       const mapping = await createClaimMapping(tx, id, body);
       await recordEvent(tx, {

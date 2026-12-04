@@ -2258,9 +2258,11 @@ and case-sensitively; the server compares it too.
 `DELETE /api/admin/applications/:id` with `{ "confirm": "<name>" }`:
 
 - needs `access.manage` **and** a console session elevated within the step-up
-  window (`403 step-up-required`; the console offers to elevate). API tokens
-  are refused (`403 token-not-accepted`) — only this operation; reading and
-  editing applications stay open to tokens;
+  window (`403 step-up-required`; the console offers to elevate). An API
+  token cannot elevate: it deletes only when its account holds
+  `access.delete` **and** the token's scopes name it (an empty scope list
+  does not count), and is refused with `403 forbidden` otherwise. The name
+  is typed back either way;
 - `400 confirm-mismatch` when the name does not match; `404` for an
   application that is not there, including a second delete;
 - `409 application-in-use` while a catalog **product grants** the application
@@ -2884,7 +2886,7 @@ error:
 | Extension | Meaning |
 | --- | --- |
 | `x-syntra-permission` | The permissions the operation checks. **All** of them are required. Read from the route's own guards when the document is generated, so it cannot disagree with the server. |
-| `x-syntra-token-allowed` | `false` where a bearer token is refused whatever it holds — setting a password or minting a password link, issuing tokens, the tenant-wide session revoke, tenant deletion, change control, break-glass, a privacy case's erasure, *Send login info*, and deleting an application — with `403 token-not-accepted`. |
+| `x-syntra-token-allowed` | `false` where a bearer token is refused whatever it holds — setting a password or minting a password link, issuing tokens, the tenant-wide session revoke, tenant deletion, change control, break-glass, a privacy case's erasure, *Send login info*, and hard-deleting a person — with `403 token-not-accepted`. Deleting an application takes a token whose scopes name `access.delete`. |
 | `x-syntra-paginated` | The operation takes `page` and `pageSize` and returns the paging envelope below. |
 | `x-syntra-rate-limit` | A per-route limit, where the route has one. |
 | `x-syntra-deprecation` | `since`, `sunset` and, when there is one, `replacement`. |

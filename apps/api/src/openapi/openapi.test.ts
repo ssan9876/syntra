@@ -172,6 +172,9 @@ describe('the document', () => {
       // administrator sees why their scheduled runs stopped. Resuming is
       // guarded by deployment.manage.
       'get /api/admin/restore-hold',
+      // A held change, read by the account that requested it and nobody
+      // else: the handler scopes the read to the caller.
+      'get /api/admin/change-requests/{id}',
     ]);
     for (const [path, methods] of Object.entries(document.paths)) {
       for (const [method, operation] of Object.entries(methods)) {
@@ -202,10 +205,12 @@ describe('the document', () => {
     expect(
       document.paths['/api/admin/users/{id}/tokens']!.post!['x-syntra-token-allowed'],
     ).toBe(false);
-    // So is deleting an application -- and ONLY deleting it: reading and
-    // editing the same path stay open to an integration.
-    expect(document.paths['/api/admin/applications/{id}']!.delete!['x-syntra-token-allowed']).toBe(false);
-    expect(document.paths['/api/admin/applications/{id}']!.put!['x-syntra-token-allowed']).toBe(true);
+    // So is hard-deleting a person -- and ONLY deleting: reading the same
+    // path stays open to an integration.
+    expect(document.paths['/api/admin/persons/{id}']!.delete!['x-syntra-token-allowed']).toBe(false);
+    expect(document.paths['/api/admin/persons/{id}']!.get!['x-syntra-token-allowed']).toBe(true);
+    // Deleting an application is open to a token that names access.delete.
+    expect(document.paths['/api/admin/applications/{id}']!.delete!['x-syntra-token-allowed']).toBe(true);
     // So is sending somebody's one-time password link.
     expect(
       document.paths['/api/admin/targets/{id}/accounts/{personId}/send-login-info']!.post![
@@ -291,7 +296,7 @@ describe('the document', () => {
  * What an infrastructure-as-code client (the Terraform provider, see
  * docs/api-terraform-readiness.md) needs from each resource it manages:
  * create, read by id, update and delete, with ids and server-set fields
- * published as such. `null` is an open gap, listed under "Open" in the doc.
+ * published as such. `null` means the resource has no such operation.
  */
 const MANAGED_RESOURCES: Record<
   string,
@@ -333,8 +338,8 @@ const MANAGED_RESOURCES: Record<
     create: 'post /api/admin/groups',
     read: 'get /api/admin/groups/{id}',
     update: 'patch /api/admin/groups/{id}',
-    // Open: groups are deactivated, never deleted.
-    delete: null,
+    // Groups are deactivated, never deleted; an inactive group holds no name.
+    delete: 'post /api/admin/groups/{id}/deactivate',
   },
   group_membership_rule: {
     create: 'put /api/admin/groups/{id}/rule',
@@ -359,8 +364,8 @@ const MANAGED_RESOURCES: Record<
     create: 'post /api/admin/automate/products',
     read: 'get /api/admin/automate/products/{id}',
     update: 'put /api/admin/automate/products/{id}',
-    // Open: a product is retired (`status: retired`), never deleted.
-    delete: null,
+    // Retired (`status: retired`), never deleted; a retired product holds no slug.
+    delete: 'put /api/admin/automate/products/{id}',
   },
   target_system: {
     create: 'post /api/admin/targets',
@@ -468,9 +473,18 @@ describe('what a Terraform provider needs', () => {
     );
     expect(flagged.sort()).toEqual([...held].sort());
     expect(document.components.schemas!.HeldChange).toMatchObject({
-      required: ['status', 'changeRequest'],
+      required: ['status', 'changeRequestId', 'links', 'changeRequest'],
       properties: { status: { const: 'pending_approval' } },
     });
+  });
+
+  it('lets a token follow a held change it requested', () => {
+    const operation = operationAt('get /api/admin/change-requests/{id}');
+    expect(operation['x-syntra-token-allowed']).toBe(true);
+    expect(successSchema('get /api/admin/change-requests/{id}').properties).toHaveProperty('objectId');
+    // Deciding stays session-only.
+    expect(operationAt('post /api/admin/change-control/requests/{id}/approve')['x-syntra-token-allowed']).toBe(false);
+    expect(operationAt('get /api/admin/change-control')['x-syntra-token-allowed']).toBe(false);
   });
 });
 

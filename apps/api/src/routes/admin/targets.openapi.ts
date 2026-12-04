@@ -159,6 +159,7 @@ export const targetsOpenApi = describeAdminRoutes('Target systems', {
   },
   'POST /targets': {
     summary: 'Create a target system',
+    description: 'A `name` another target already has is refused with `409 name-taken`.',
     body: createTargetRequestSchema,
     response: createdIdResponse,
     writeOnly: ['bindPassword'],
@@ -167,7 +168,7 @@ export const targetsOpenApi = describeAdminRoutes('Target systems', {
   },
   'PATCH /targets/:id': {
     summary: 'Update a target system',
-    description: 'Fields left out are left as they are. `config` is replaced whole. `bindPassword` rotates the credential.',
+    description: 'Fields left out are left as they are. `config` is replaced whole. `bindPassword` rotates the credential. A `name` another target already has is refused with `409 name-taken`.',
     body: updateTargetRequestSchema,
     params: idParam,
     writeOnly: ['bindPassword'],

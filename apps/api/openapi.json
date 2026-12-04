@@ -1057,12 +1057,15 @@
           "Applications"
         ],
         "summary": "Delete an application",
-        "description": "Permanent. Removes the application with its SAML and OIDC configuration (freeing the entity ID, client_id and slug for reuse), claim mappings, assignments and logo, and revokes what was issued to it: OIDC access and refresh tokens, codes and grants, single-logout sessions and sign-ins in flight. Users lose single sign-on to it immediately. The tenant's signing keys, users and groups are not touched. `confirm` must be the application's name (`400 confirm-mismatch` otherwise). Needs a console session elevated within the step-up window (`403 step-up-required` otherwise); API tokens are refused. Answers `409 application-in-use` while a catalog product grants it or a live access grant holds it. A second delete is `404`. Setting `status: inactive` (retire) is the reversible alternative.\n\nRequires `access.manage`. API tokens are refused here (`403 token-not-accepted`); sign in as a person.",
+        "description": "Permanent. Removes the application with its SAML and OIDC configuration (freeing the entity ID, client_id and slug for reuse), claim mappings, assignments and logo, and revokes what was issued to it: OIDC access and refresh tokens, codes and grants, single-logout sessions and sign-ins in flight. Users lose single sign-on to it immediately. The tenant's signing keys, users and groups are not touched. `confirm` must be the application's name (`400 confirm-mismatch` otherwise). From the console: a session elevated within the step-up window (`403 step-up-required` otherwise). With an API token: the account must hold `access.delete` and the token scopes must name it; an empty scope list does not count (`403 forbidden` otherwise). Answers `409 application-in-use` while a catalog product grants it or a live access grant holds it. A second delete is `404`. Setting `status: inactive` (retire) is the reversible alternative.\n\nRequires `access.manage`.",
         "x-syntra-permission": [
           "access.manage"
         ],
-        "x-syntra-token-allowed": false,
+        "x-syntra-token-allowed": true,
         "security": [
+          {
+            "bearerToken": []
+          },
           {
             "sessionCookie": []
           }
@@ -2047,7 +2050,7 @@
           "Protocol applications"
         ],
         "summary": "Add a claim mapping to an application",
-        "description": "A mapping has no update: change one by removing it and adding the new one.\n\nRequires `access.manage`.",
+        "description": "A mapping has no update: change one by removing it and adding the new one. A claim already mapped for the same protocol is refused with `409 claim-taken`.\n\nRequires `access.manage`.",
         "x-syntra-permission": [
           "access.manage"
         ],
@@ -5714,7 +5717,7 @@
           "Automate"
         ],
         "summary": "Create a requestable access product",
-        "description": "Requires `automate.manage`.",
+        "description": "A `slug` another product that is not retired already has is refused with `409 slug-taken`. A retired product holds no slug.\n\nRequires `automate.manage`.",
         "x-syntra-permission": [
           "automate.manage"
         ],
@@ -6276,7 +6279,7 @@
           "Automate"
         ],
         "summary": "Replace a requestable access product",
-        "description": "Requires `automate.manage`.",
+        "description": "`status: retired` takes it out of the catalog and frees its slug. Bringing it back while another product has the slug is refused with `409 slug-taken`.\n\nRequires `automate.manage`.",
         "x-syntra-permission": [
           "automate.manage"
         ],
@@ -10529,6 +10532,164 @@
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/admin/change-requests/{id}": {
+      "get": {
+        "operationId": "getChangeRequestsById",
+        "tags": [
+          "Change control"
+        ],
+        "summary": "Read a held change you requested",
+        "description": "What the `202` of a held write links to (`links.self`, `Location`). Only the account that requested the change may read it; any other id answers `404`. A pending request past `expiresAt` reads as `expired`. Once `status` is `applied`, `objectId` is the id of the object the change created or changed. Poll it; there is no list for tokens.\n\nRequires an administrative session; no further permission.",
+        "x-syntra-permission": [],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "readOnly": true
+                    },
+                    "changeClass": {
+                      "type": "string",
+                      "readOnly": true
+                    },
+                    "operation": {
+                      "type": "string",
+                      "readOnly": true
+                    },
+                    "targetType": {
+                      "type": "string",
+                      "readOnly": true
+                    },
+                    "targetId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "readOnly": true
+                    },
+                    "summary": {
+                      "type": "string",
+                      "readOnly": true
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "pending",
+                        "applied",
+                        "rejected",
+                        "withdrawn",
+                        "expired",
+                        "invalidated"
+                      ],
+                      "readOnly": true
+                    },
+                    "requestedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                      "readOnly": true
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                      "readOnly": true
+                    },
+                    "decidedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "readOnly": true
+                    },
+                    "closedReason": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "readOnly": true
+                    },
+                    "objectId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "readOnly": true
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "changeClass",
+                    "operation",
+                    "targetType",
+                    "targetId",
+                    "summary",
+                    "status",
+                    "requestedAt",
+                    "expiresAt",
+                    "decidedAt",
+                    "closedReason",
+                    "objectId"
+                  ]
+                }
               }
             }
           },
@@ -16558,7 +16719,7 @@
           "Groups"
         ],
         "summary": "Create a group",
-        "description": "A `name` another group already has is refused with `409 conflict`.\n\nRequires `directory.write`.",
+        "description": "A `name` another active group already has is refused with `409 conflict`. A deactivated group holds no name.\n\nRequires `directory.write`.",
         "x-syntra-permission": [
           "directory.write"
         ],
@@ -16931,7 +17092,7 @@
           "Groups"
         ],
         "summary": "Update a group",
-        "description": "A group read from a directory source is refused with `409 source-owned`.\n\nRequires `directory.write`.",
+        "description": "A group read from a directory source is refused with `409 source-owned`; a `name` another active group has, with `409 conflict`.\n\nRequires `directory.write`.",
         "x-syntra-permission": [
           "directory.write"
         ],
@@ -17565,7 +17726,7 @@
           "Groups"
         ],
         "summary": "Reactivate a deactivated group",
-        "description": "Requires `directory.write`.",
+        "description": "Refused with `409 name-taken` while another active group has its name.\n\nRequires `directory.write`.",
         "x-syntra-permission": [
           "directory.write"
         ],
@@ -30160,7 +30321,7 @@
           "Target systems"
         ],
         "summary": "Create a target system",
-        "description": "Requires `provision.manage`.",
+        "description": "A `name` another target already has is refused with `409 name-taken`.\n\nRequires `provision.manage`.",
         "x-syntra-permission": [
           "provision.manage"
         ],
@@ -31014,7 +31175,7 @@
           "Target systems"
         ],
         "summary": "Update a target system",
-        "description": "Fields left out are left as they are. `config` is replaced whole. `bindPassword` rotates the credential.\n\nRequires `provision.manage`.",
+        "description": "Fields left out are left as they are. `config` is replaced whole. `bindPassword` rotates the credential. A `name` another target already has is refused with `409 name-taken`.\n\nRequires `provision.manage`.",
         "x-syntra-permission": [
           "provision.manage"
         ],
@@ -39224,7 +39385,7 @@
           "Webhooks"
         ],
         "summary": "Create a webhook endpoint",
-        "description": "The response carries the signing secret. It is shown once and cannot be read back. Where the tenant holds this change class for a second administrator (Change control), the change is not applied: the answer is `202` with the stored change request, given a reason in the `X-Syntra-Change-Reason` header, or `409 change-approval-required` without one. On approval the secret goes to the approver.\n\nRequires `tenant.manage`.",
+        "description": "The response carries the signing secret. It is shown once and cannot be read back. Where the tenant holds this change class for a second administrator (Change control), the change is not applied: the answer is `202` with the stored change request, given a reason in the `X-Syntra-Change-Reason` header, or `409 change-approval-required` without one. On approval the secret goes to the approver. A `name` another endpoint already has is refused with `409 name-taken`.\n\nRequires `tenant.manage`.",
         "x-syntra-permission": [
           "tenant.manage"
         ],
@@ -39534,7 +39695,7 @@
           "Webhooks"
         ],
         "summary": "Update a webhook endpoint",
-        "description": "Where the tenant holds this change class for a second administrator (Change control), the change is not applied: the answer is `202` with the stored change request, given a reason in the `X-Syntra-Change-Reason` header, or `409 change-approval-required` without one.\n\nRequires `tenant.manage`.",
+        "description": "Where the tenant holds this change class for a second administrator (Change control), the change is not applied: the answer is `202` with the stored change request, given a reason in the `X-Syntra-Change-Reason` header, or `409 change-approval-required` without one. A `name` another endpoint already has is refused with `409 name-taken`.\n\nRequires `tenant.manage`.",
         "x-syntra-permission": [
           "tenant.manage"
         ],
@@ -40645,11 +40806,31 @@
         "description": "The answer to a write held for a second administrator. Nothing has changed yet.",
         "required": [
           "status",
+          "changeRequestId",
+          "links",
           "changeRequest"
         ],
         "properties": {
           "status": {
             "const": "pending_approval"
+          },
+          "changeRequestId": {
+            "type": "string",
+            "format": "uuid",
+            "readOnly": true
+          },
+          "links": {
+            "type": "object",
+            "required": [
+              "self"
+            ],
+            "properties": {
+              "self": {
+                "type": "string",
+                "readOnly": true,
+                "description": "`GET` it to follow the change (`/api/admin/change-requests/{id}`). Also sent as `Location`."
+              }
+            }
           },
           "changeRequest": {
             "$ref": "#/components/schemas/ChangeRequest"
@@ -40733,7 +40914,15 @@
         }
       },
       "HeldForApproval": {
-        "description": "Held for a second administrator (Change control); nothing has changed. Sent when the tenant holds this change class and the request carried `X-Syntra-Change-Reason`.",
+        "description": "Held for a second administrator (Change control); nothing has changed. Sent when the tenant holds this change class and the request carried `X-Syntra-Change-Reason`. Follow it at `links.self`.",
+        "headers": {
+          "Location": {
+            "description": "The held change: `/api/admin/change-requests/{id}`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        },
         "content": {
           "application/json": {
             "schema": {

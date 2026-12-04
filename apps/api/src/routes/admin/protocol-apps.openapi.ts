@@ -71,7 +71,7 @@ export const protocolAppsOpenApi = describeAdminRoutes('Protocol applications', 
   },
   'POST /applications/:id/claims': {
     summary: 'Add a claim mapping to an application',
-    description: 'A mapping has no update: change one by removing it and adding the new one.',
+    description: 'A mapping has no update: change one by removing it and adding the new one. A claim already mapped for the same protocol is refused with `409 claim-taken`.',
     body: claimMappingRequest,
     params: idParam,
     response: claimMappingResponse,

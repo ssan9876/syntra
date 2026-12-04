@@ -68,7 +68,7 @@ export const applicationsOpenApi = describeAdminRoutes('Applications', {
       'Permanent. Removes the application with its SAML and OIDC configuration (freeing the entity ID, client_id and slug for reuse), claim mappings, assignments and logo,',
       'and revokes what was issued to it: OIDC access and refresh tokens, codes and grants, single-logout sessions and sign-ins in flight. Users lose single sign-on to it immediately.',
       "The tenant's signing keys, users and groups are not touched. `confirm` must be the application's name (`400 confirm-mismatch` otherwise).",
-      'Needs a console session elevated within the step-up window (`403 step-up-required` otherwise); API tokens are refused.',
+      'From the console: a session elevated within the step-up window (`403 step-up-required` otherwise). With an API token: the account must hold `access.delete` and the token scopes must name it; an empty scope list does not count (`403 forbidden` otherwise).',
       'Answers `409 application-in-use` while a catalog product grants it or a live access grant holds it. A second delete is `404`.',
       'Setting `status: inactive` (retire) is the reversible alternative.',
     ].join(' '),
