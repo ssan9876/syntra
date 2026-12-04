@@ -220,6 +220,18 @@ const schema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((v) => v === 'true'),
+  /**
+   * Demo mode, for a public demo where every visitor is an administrator.
+   * Refuses every outbound connection a visitor can point somewhere (targets,
+   * sources, webhooks, audit streams, back-channel logout, federation
+   * metadata, upstream sign-in) and the actions in `apps/api/src/demo-mode.ts`:
+   * break-glass, console updates, backups and restores, credential changes
+   * and API token creation. Mail still goes to SMTP_URL.
+   */
+  SYNTRA_DEMO: z.preprocess(
+    blankToUndefined,
+    z.enum(['1', '0', 'true', 'false']).default('0').transform((v) => v === '1' || v === 'true'),
+  ),
 }).superRefine((v, ctx) => {
   // Which variables are required depends on which transport was chosen, so it
   // is checked here rather than per field -- and every missing one is named at
@@ -426,6 +438,8 @@ export interface Config {
   /** false, or a comma-separated list of trusted proxies. Never a hop count. */
   trustProxy: false | string;
   outboundAllowPrivate: boolean;
+  /** SYNTRA_DEMO. See the schema comment. */
+  demo: boolean;
   /** Absolute path to the built web application, or null to serve the API alone. */
   webRoot: string | null;
   /** Null disables the update button entirely rather than offering a broken one. */
@@ -516,6 +530,7 @@ export function loadConfig(
     rateLimitStore: v.RATE_LIMIT_STORE,
     trustProxy,
     outboundAllowPrivate: v.OUTBOUND_ALLOW_PRIVATE,
+    demo: v.SYNTRA_DEMO,
     // Resolved here rather than where it is used, so the value the rest of the
     // process sees does not depend on the working directory at the moment it
     // is read.

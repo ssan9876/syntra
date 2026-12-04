@@ -18,6 +18,16 @@ describe('loadConfig', () => {
     expect(config.masterKey).toHaveLength(32);
   });
 
+  it('reads SYNTRA_DEMO, off unless set to 1 or true', () => {
+    expect(loadConfig(valid).demo).toBe(false);
+    expect(loadConfig({ ...valid, SYNTRA_DEMO: '' }).demo).toBe(false);
+    expect(loadConfig({ ...valid, SYNTRA_DEMO: '0' }).demo).toBe(false);
+    expect(loadConfig({ ...valid, SYNTRA_DEMO: 'false' }).demo).toBe(false);
+    expect(loadConfig({ ...valid, SYNTRA_DEMO: '1' }).demo).toBe(true);
+    expect(loadConfig({ ...valid, SYNTRA_DEMO: 'true' }).demo).toBe(true);
+    expect(() => loadConfig({ ...valid, SYNTRA_DEMO: 'yes' })).toThrow(/SYNTRA_DEMO/);
+  });
+
   it('rejects a session secret shorter than 32 characters', () => {
     expect(() => loadConfig({ ...valid, SESSION_SECRET: 'short' })).toThrow(
       /SESSION_SECRET/,

@@ -80,6 +80,12 @@ export const nl: Catalog = {
   'api.request_failed': 'Verzoek mislukt (HTTP {status})',
   'api.change_held_title': 'Ter goedkeuring verstuurd',
   'api.change_held': 'Wacht op een tweede beheerder: {summary}. Keur het goed onder Instellingen → Change control.',
+  'api.demo_title': 'Uitgeschakeld in deze demo',
+  'api.demo_break_glass': 'Noodtoegang is uitgeschakeld in deze demo.',
+  'api.demo_update': 'Updates zijn uitgeschakeld in deze demo.',
+  'api.demo_backup': 'Back-ups en herstel zijn uitgeschakeld in deze demo.',
+  'api.demo_credential': 'Wijzigingen aan inloggegevens zijn uitgeschakeld in deze demo.',
+  'api.demo_api_token': 'Nieuwe API-tokens zijn uitgeschakeld in deze demo.',
 
   'login.title': 'Aanmelden',
   'login.login': 'Gebruikersnaam',

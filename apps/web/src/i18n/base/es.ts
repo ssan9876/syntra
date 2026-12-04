@@ -79,6 +79,12 @@ export const es: Catalog = {
   'api.request_failed': 'La solicitud ha fallado (HTTP {status})',
   'api.change_held_title': 'Enviado para aprobación',
   'api.change_held': 'Pendiente de un segundo administrador: {summary}. Apruébalo en Configuración → Change control.',
+  'api.demo_title': 'Desactivado en esta demo',
+  'api.demo_break_glass': 'El acceso de emergencia está desactivado en esta demo.',
+  'api.demo_update': 'Las actualizaciones están desactivadas en esta demo.',
+  'api.demo_backup': 'Las copias de seguridad y restauraciones están desactivadas en esta demo.',
+  'api.demo_credential': 'Los cambios de credenciales están desactivados en esta demo.',
+  'api.demo_api_token': 'Los nuevos tokens de API están desactivados en esta demo.',
 
   'login.title': 'Iniciar sesión',
   'login.login': 'Usuario',

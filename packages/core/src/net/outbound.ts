@@ -4,8 +4,12 @@
  * ranges it refused; these re-exports keep every core import path working.
  */
 export {
+  assertOutboundAllowedInDemo,
   assertOutboundUrl,
   classifyAddress,
+  DemoOutboundRefusedError,
+  outboundDemoMode,
+  setOutboundDemoMode,
   fetchExternalDocument,
   type OutboundOptions,
 } from '@syntra/connectors';
