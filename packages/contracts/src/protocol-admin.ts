@@ -439,3 +439,57 @@ export const setupApplicationResponse = z.object({
   clientId: z.string().optional(),
   clientSecret: z.string().optional(),
 });
+
+/** Person fields an LDAP attribute can be filled from. Mirrors `LDAP_SOURCE_FIELDS` in core. */
+export const ldapSourceField = z.enum(['login', 'email', 'displayName', 'givenName', 'familyName', 'externalId']);
+
+/**
+ * An LDAP application's settings. `baseDn` absent keeps the current one, or
+ * on first save takes the default (`dc=<tenant-slug>,dc=syntra`).
+ */
+export const ldapConfigRequest = z
+  .object({
+    baseDn: z.string().trim().min(1).max(512).optional(),
+    attributeMapping: z.record(z.string().max(64), ldapSourceField).optional(),
+    primaryPasswordAllowed: z.boolean().optional(),
+  })
+  .strict();
+export type LdapConfigRequest = z.input<typeof ldapConfigRequest>;
+
+export const ldapConfigResponse = z.object({
+  applicationId: z.string().uuid(),
+  baseDn: z.string(),
+  attributeMapping: z.record(z.string(), ldapSourceField),
+  primaryPasswordAllowed: z.boolean(),
+  /** The bind DN a person uses, with `{login}` where their login goes. */
+  personBindDn: z.string(),
+  /** The bind DN a service account uses, with `{login}` where its login goes. */
+  serviceBindDn: z.string(),
+});
+export type LdapConfigResponse = z.infer<typeof ldapConfigResponse>;
+
+export const appPasswordCreateRequest = z
+  .object({
+    applicationId: z.string().uuid(),
+    name: z.string().trim().min(1).max(100),
+    /** ISO date-time, or null for none. */
+    expiresAt: z.string().datetime({ offset: true }).nullable().default(null),
+  })
+  .strict();
+export type AppPasswordCreateRequest = z.input<typeof appPasswordCreateRequest>;
+
+export const appPasswordView = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  applicationId: z.string().uuid(),
+  applicationName: z.string(),
+  createdAt: z.string(),
+  lastUsedAt: z.string().nullable(),
+  expiresAt: z.string().nullable(),
+  revokedAt: z.string().nullable(),
+});
+export type AppPasswordView = z.infer<typeof appPasswordView>;
+
+/** Returned once, on creation. Nothing reads `password` back. */
+export const appPasswordCreated = appPasswordView.extend({ password: z.string(), bindDn: z.string() });
+export type AppPasswordCreated = z.infer<typeof appPasswordCreated>;

@@ -84,6 +84,7 @@ import { configuredCheckpointSigner } from './govern-signer.js';
 import { registerPortalRoutes } from './routes/portal.js';
 import { registerAutomatePortalRoutes } from './routes/automate-portal.js';
 import { registerGovernPortalRoutes } from './routes/govern-portal.js';
+import { registerAdminLdapRoutes, registerPortalAppPasswordRoutes } from './routes/ldap.js';
 import { registerSamlIdpRoutes } from './routes/saml-idp.js';
 import { registerOidcRoutes } from './routes/oidc-op.js';
 import { registerOidcInteractionRoutes } from './routes/oidc-interaction.js';
@@ -703,6 +704,10 @@ export async function buildApp(
   // permission at all — review authority comes from resolution, not from a
   // right anybody holds.
   await app.register(registerGovernPortalRoutes, { prefix: '/api/portal' });
+  // LDAP application settings and app passwords. Plugins of their own for the
+  // same reason as the two above: each needs its own session hook.
+  await app.register(registerAdminLdapRoutes, { prefix: '/api/admin' });
+  await app.register(registerPortalAppPasswordRoutes, { prefix: '/api/portal' });
 
   await app.register(registerSamlIdpRoutes, {
     prefix: '/saml',
