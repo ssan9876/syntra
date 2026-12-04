@@ -65,7 +65,7 @@ describe('the event groups', () => {
     // Without this, a group added with no `source` would silently fall out of
     // the check above rather than failing it.
     for (const key of WEBHOOK_EVENT_GROUP_KEYS) {
-      expect(['template', 'audit']).toContain(WEBHOOK_EVENT_GROUPS[key].source);
+      expect(['template', 'audit', 'event']).toContain(WEBHOOK_EVENT_GROUPS[key].source);
     }
   });
 

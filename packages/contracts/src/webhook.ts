@@ -9,9 +9,10 @@ import { z } from "zod";
  * drift silently -- and it did its job when the three security groups were
  * added, failing before anything shipped.
  *
- * The first six carry notification templates; the last five carry audit
- * action names. `source` on the core map is what records the difference; here
- * they are simply the values the console may write.
+ * The first six and `lifecycle-alerts` carry notification templates; the
+ * six security groups carry audit action names; `lifecycle-steps` carries one
+ * event written directly by the lifecycle code. `source` on the core map is what records the difference;
+ * here they are simply the values the console may write.
  */
 export const webhookEventGroups = [
   "access-requests",
@@ -26,6 +27,8 @@ export const webhookEventGroups = [
   "write-stops",
   "data-exports",
   "privileged-access",
+  "lifecycle-alerts",
+  "lifecycle-steps",
 ] as const;
 
 /**

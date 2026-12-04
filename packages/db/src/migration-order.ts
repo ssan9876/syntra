@@ -170,6 +170,7 @@ export const KNOWN_MIGRATIONS: readonly string[] = [
   '20261122000000_remote_target_transport',
   '20261202200000_delivery_claims',
   '20261202300000_provision_action_revocation_order_index',
+  '20261204000000_lifecycle_step_handoff',
 ];
 
 /**

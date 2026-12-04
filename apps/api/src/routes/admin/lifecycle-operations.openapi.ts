@@ -1,4 +1,4 @@
-import { assignmentRequest, bulkLifecycleRequest, caseNoteRequest, caseReopenRequest, caseResolutionRequest, decisionRequest, idParams, legalHoldQuery, legalHoldRequest, listQuery, moverApplyRequest, moverPreviewRequest, observationRequest, onboardingRequest, plannedSimulationRequest, simulationRequest } from './lifecycle-operations.js';
+import { assignmentRequest, bulkLifecycleRequest, caseNoteRequest, caseReopenRequest, caseResolutionRequest, decisionRequest, idParams, legalHoldQuery, legalHoldRequest, listQuery, moverApplyRequest, moverPreviewRequest, observationRequest, onboardingRequest, plannedSimulationRequest, simulationRequest, stepOutcomeParams, stepOutcomeRequest, stepOutcomeResponse } from './lifecycle-operations.js';
 import { lifecyclePolicyUpdateSchema } from '@syntra/core';
 import { describeAdminRoutes } from '../../openapi/describe.js';
 
@@ -103,6 +103,14 @@ export const lifecycleOperationsOpenApi = describeAdminRoutes('Lifecycle operati
     description: 'How an unknown or unverified target outcome is settled, including by an operator confirming it by hand.',
     body: observationRequest,
     params: idParams,
+  },
+  'POST /lifecycle-operations/:id/steps/:stepId/outcome': {
+    summary: 'Complete or fail a lifecycle step that waits for a person',
+    description:
+      'For a ticket system closing the ticket a `lifecycle-step-manual` webhook opened. `completed` sets the step to `manual`, as **Confirm by hand** does in the console; `failed` fails it. Send `attempt` from the webhook: an outcome for an earlier attempt is refused with `409 step-outcome-conflict`, and `attempt` in the answer is the current one. IDEMPOTENT: repeating the outcome the step already has answers `200` with `changed: false` and writes no audit event. The other outcome, or a step that is not waiting for a person, is refused with `409 step-outcome-conflict`.',
+    body: stepOutcomeRequest,
+    params: stepOutcomeParams,
+    response: stepOutcomeResponse,
   },
   'PATCH /lifecycle-operations/:id/assignment': {
     summary: 'Assign an owner, priority and due date to a lifecycle case',

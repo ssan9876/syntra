@@ -2664,6 +2664,12 @@ model LifecycleStep {
   responseCategory String?
   startedAt        DateTime?
   completedAt      DateTime?
+  /// The operation attempt the `lifecycle-step-manual` webhook event was last
+  /// written for, and when. One event per (step, attempt): a second receipt
+  /// update in the same attempt finds it set; a retry, which increments the
+  /// operation's attempt, may announce the step again.
+  handoffAttempt   Int?
+  handoffAt        DateTime?
   createdAt        DateTime           @default(now())
   updatedAt        DateTime           @updatedAt
 
