@@ -59,6 +59,7 @@ Where people and accounts come from. Every run is previewed before it applies.
 | SAML 2.0 identity provider | Supported | Single logout ends the session at Syntra only; it is not propagated to other service providers. LogoutResponse is not signed. Metadata is unsigned (served over TLS). No SOAP binding. |
 | OpenID Connect provider | Supported | Back-channel logout supported. Client credentials grant off unless turned on per client. |
 | WS-Federation (passive) | Supported | Turned on per SAML application (**Also accept WS-Federation**). Not yet verified against a real relying party. |
+| LDAP (read-only, Syntra as the directory) | Untested | Built to RFC 4511 and tested with the `ldapts` client; not yet verified against Jenkins, Proxmox VE, Nextcloud or a NAS. Simple bind with an app password (primary password only when allowed per application). No SASL, no writes, no compare. `>=`, `<=` and extensible filters match nothing. Search results are cached for up to 10 seconds. See [Sign in to LDAP-only applications](guides/ldap.md). |
 | Upstream SAML or OIDC identity provider | Preview | API only, no console form. Groups asserted upstream grant nothing. HS256 `id_token`s are refused. |
 
 ## Application catalog

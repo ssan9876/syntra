@@ -89,5 +89,11 @@ backup:
   persistence:
     storageClass: encrypted-ssd
 
+ldap:
+  enabled: true
+  service:
+    type: LoadBalancer
+  allowFrom: [10.0.0.0/8]
+
 apiRolloutRestart:
   enabled: true

@@ -461,6 +461,33 @@ backup:
       memory: 512Mi
 
 # -----------------------------------------------------------------------------
+# The read-only LDAP listener, for applications that only speak LDAP (Jenkins,
+# Proxmox, Nextcloud, NAS boxes). OFF by default. See docs/guides/ldap.md.
+# Runs the api image as its own Deployment; the Service answers on 389
+# (StartTLS) and, with a certificate, 636 (LDAPS).
+# -----------------------------------------------------------------------------
+ldap:
+  enabled: false
+  replicaCount: 1
+  tls:
+    # A kubernetes.io/tls Secret. Empty: the first ingress.tls secretName.
+    # Without either, only 389 listens and every password bind is refused.
+    secretName: ""
+  service:
+    # LoadBalancer or NodePort to reach it from outside the cluster.
+    type: ClusterIP
+    annotations: {}
+  # With networkPolicy.enabled: the CIDRs that may connect. Empty: any.
+  allowFrom: []
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: "1"
+      memory: 384Mi
+
+# -----------------------------------------------------------------------------
 # Scheduled rolling restart of the API. OFF by default, and optional: it was a
 # workaround for replicas that kept signing with a rotated-out key, and every
 # replica now rebuilds its cached OIDC provider on its next request after a
