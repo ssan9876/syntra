@@ -107,7 +107,7 @@ export const lifecycleOperationsOpenApi = describeAdminRoutes('Lifecycle operati
   'POST /lifecycle-operations/:id/steps/:stepId/outcome': {
     summary: 'Complete or fail a lifecycle step that waits for a person',
     description:
-      'For a ticket system closing the ticket a `lifecycle-step-manual` webhook opened. `completed` sets the step to `manual`, as **Confirm by hand** does in the console; `failed` fails it. IDEMPOTENT: repeating the outcome the step already has answers `200` with `changed: false` and writes no audit event. The other outcome, or a step that is not waiting for a person, is refused with `409 step-outcome-conflict`.',
+      'For a ticket system closing the ticket a `lifecycle-step-manual` webhook opened. `completed` sets the step to `manual`, as **Confirm by hand** does in the console; `failed` fails it. Send `attempt` from the webhook: an outcome for an earlier attempt is refused with `409 step-outcome-conflict`, and `attempt` in the answer is the current one. IDEMPOTENT: repeating the outcome the step already has answers `200` with `changed: false` and writes no audit event. The other outcome, or a step that is not waiting for a person, is refused with `409 step-outcome-conflict`.',
     body: stepOutcomeRequest,
     params: stepOutcomeParams,
     response: stepOutcomeResponse,

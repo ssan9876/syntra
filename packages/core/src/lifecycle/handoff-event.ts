@@ -56,6 +56,7 @@ export interface LifecycleStepManualData {
   operationKind: string;
   /** The stored kind: `onboard`, `move`, `offboard`. */
   lifecycleKind: string;
+  /** The operation attempt this ticket is for. Send it back with the outcome. */
   attempt: number;
   stepId: string;
   stepKey: string;
@@ -71,18 +72,20 @@ export interface LifecycleStepManualData {
   /** The service-level deadline, when the lifecycle policy set one. */
   dueAt: string | null;
   consoleUrl: string;
-  /** Where to POST `{ "outcome": "completed" | "failed" }`. */
+  /** Where to POST `{ "outcome": "completed" | "failed", "attempt": <attempt> }`. */
   outcomeUrl: string;
 }
 
 /**
- * Writes the `lifecycle-step-manual` delivery for a step, once.
+ * Writes the `lifecycle-step-manual` delivery for a step, once per attempt.
  *
  * Called inside the transaction that moved the step, so the step update and
- * the delivery commit together. The claim is the `handoffAt` column, set
- * with a conditional update: a second transition into the same state, a
- * retry of the operation or two workers racing all find it set and write
- * nothing. Returns whether this call wrote it.
+ * the delivery commit together. The claim is the `handoffAttempt` column,
+ * set with a conditional update: a second transition into the same state in
+ * the same attempt, or two workers racing, find it already at this attempt
+ * and write nothing. A retry increments the operation's attempt, so a step
+ * that needs a person again opens a new ticket. Returns whether this call
+ * wrote it.
  */
 export async function announceStepNeedsPerson(
   tx: TenantClient,
@@ -92,8 +95,11 @@ export async function announceStepNeedsPerson(
 ): Promise<boolean> {
   const now = options.now ?? new Date();
   const claimed = await tx.lifecycleStep.updateMany({
-    where: { id: step.id, handoffAt: null },
-    data: { handoffAt: now },
+    where: {
+      id: step.id,
+      OR: [{ handoffAttempt: null }, { handoffAttempt: { lt: operation.attempt } }],
+    },
+    data: { handoffAttempt: operation.attempt, handoffAt: now },
   });
   if (claimed.count === 0) return false;
 

@@ -1,8 +1,11 @@
 -- Lifecycle steps handed to a ticket system.
 --
--- `handoffAt` records when the `lifecycle-step-manual` webhook event was
--- written for a step. It is set once, in the same transaction as the step
--- update that made the step wait for a person, and never cleared.
+-- `handoffAttempt` is the operation attempt the `lifecycle-step-manual`
+-- webhook event was last written for, and `handoffAt` when. Both are set in
+-- the same transaction as the step update that made the step wait for a
+-- person, with a conditional update on the attempt: one event per step per
+-- attempt.
+ALTER TABLE "LifecycleStep" ADD COLUMN "handoffAttempt" INTEGER;
 ALTER TABLE "LifecycleStep" ADD COLUMN "handoffAt" TIMESTAMP(3);
 
 -- ---- `lifecycle.steps` reaches deployments that already exist --------------

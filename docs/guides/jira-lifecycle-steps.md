@@ -5,6 +5,15 @@ the change, the target step waits for a person to check the target by hand.
 This guide opens a Jira issue for each such step and closes the step in
 Syntra when the issue is resolved.
 
+!!! warning "Not yet checked against a live Jira Cloud instance"
+    The Jira Cloud steps, field names and script APIs in this guide have not
+    been checked on a live instance yet. Check each one on yours.
+
+**Set `PUBLIC_URL` on the Syntra API** to the address people and the ticket
+system reach it on, for example `https://id.contoso.com`. Without it,
+`consoleUrl` and `outcomeUrl` in the webhook are relative paths
+(`/admin/lifecycle-operations/…`) and the links in the ticket do not work.
+
 **You need:** Jira Cloud with Automation, a Jira project to hold the issues,
 `rbac.manage`, `token.manage` and `tenant.manage` in Syntra, and somewhere to
 run a small relay (a container, a function or a VM) that Syntra can reach.
@@ -12,7 +21,9 @@ run a small relay (a container, a function or a VM) that Syntra can reach.
 ## How it fits together
 
 1. The step starts waiting. Syntra sends one `lifecycle-step-manual` webhook
-   for it, once, signed with the endpoint's secret.
+   for it, signed with the endpoint's secret: once per attempt. A retry of
+   the operation that leaves the step waiting again sends a new one, with
+   the next `attempt`.
 2. The relay checks the signature and forwards the body to a Jira Automation
    incoming webhook, which creates the issue.
 3. Somebody checks the target and resolves the issue. A second automation rule
@@ -71,11 +82,10 @@ if somebody widens the role later.
       lifecycle policy sets no service level).
     - A short-text custom field **Syntra outcome URL**:
       `{{webhookData.data.outcomeUrl}}`.
+    - A number custom field **Syntra attempt**:
+      `{{webhookData.data.attempt}}`. Syntra refuses an outcome without the
+      attempt the ticket was opened for.
 4. Name the rule `Syntra: open lifecycle step` and turn it on.
-
-`outcomeUrl` is absolute only when `PUBLIC_URL` is set on the Syntra API.
-Without it, store `{{webhookData.data.operationId}}` and
-`{{webhookData.data.stepId}}` instead and build the URL in step 4.
 
 ## 3. The relay that checks the signature
 
@@ -143,8 +153,8 @@ changes the bytes and the signature no longer matches.
 Syntra retries a delivery that fails with a network error, a 3xx, 408, 429 or
 5xx after 30 s, 2 min, 10 min, 1 h and 6 h, then gives up and records
 `notify.webhook_abandoned`. A 4xx other than 408 and 429 stops it at once.
-A retry has the same `X-Syntra-Delivery`; Syntra sends one event per step, so
-a relay that sees the same id twice can drop the second.
+A retried delivery has the same `X-Syntra-Delivery`, so a relay that sees
+the same id twice can drop the second.
 
 Run the relay where Syntra can reach it over HTTPS.
 
@@ -168,7 +178,7 @@ Run the relay where Syntra can reach it over HTTPS.
     - **Web request body**: *Custom data*:
 
         ```json
-        {"outcome": "completed", "note": "{{issue.key}} resolved by {{initiator.displayName}}"}
+        {"outcome": "completed", "attempt": {{issue.Syntra attempt}}, "note": "{{issue.key}} resolved by {{initiator.displayName}}"}
         ```
 
     - Tick **Delay execution of subsequent rule actions until we've received
@@ -176,7 +186,7 @@ Run the relay where Syntra can reach it over HTTPS.
 4. Name it `Syntra: close lifecycle step` and turn it on.
 
 For an issue resolved as *Won't do*, add a second rule, or a branch on the
-resolution, that sends `{"outcome": "failed", "note": "…"}`. A failed step
+resolution, that sends `{"outcome": "failed", "attempt": …, "note": "…"}`. A failed step
 fails the operation and its owner is told.
 
 Atlassian calls Syntra from its own cloud, so the Syntra API has to be
@@ -190,6 +200,7 @@ reachable from the internet for this rule, at least for
 | `200`, `"changed": true` | Step settled. The operation's **Case history** shows the note; **Activity** shows `lifecycle.step.completed` or `lifecycle.step.failed` |
 | `200`, `"changed": false` | The step already had this outcome. Nothing was written. Safe to repeat |
 | `409 step-outcome-conflict` | The step was settled the other way, in the console or by a later read-back, or is not waiting. `outcome` in the answer says which |
+| `409 step-outcome-conflict` with `attempt` | The ticket is for an earlier attempt. The operation was retried and a new ticket was opened for the current attempt; close this one without calling Syntra |
 | `403` | The token lacks `lifecycle.steps`, or its account's role does |
 | `404` | No such step in this tenant |
 

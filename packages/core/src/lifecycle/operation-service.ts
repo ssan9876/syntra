@@ -358,9 +358,10 @@ export async function transitionLifecycleStepIn(
   if (terminal.has(status)) {
     await recordAttempt(tx, tenantId, operation, updated);
   }
-  // The first time the step waits for a person, a ticket system subscribed
-  // to `lifecycle-step-manual` hears about it, in this transaction.
-  if (stepNeedsPerson(updated) && updated.handoffAt === null) {
+  // The first time in this attempt the step waits for a person, a ticket
+  // system subscribed to `lifecycle-step-manual` hears about it, in this
+  // transaction.
+  if (stepNeedsPerson(updated) && updated.handoffAttempt !== operation.attempt) {
     await announceStepNeedsPerson(tx, operation, updated, { now });
   }
   const steps = await tx.lifecycleStep.findMany({

@@ -306,6 +306,16 @@ export const WEBHOOK_EVENT_GROUPS = {
     ],
   },
   /**
+   * Lifecycle work that failed, is blocked, overdue or escalated: the alerts
+   * `lifecycle/management.ts` mails to the operation's owner.
+   */
+  'lifecycle-alerts': {
+    label: 'Lifecycle alerts',
+    source: 'template',
+    description: 'Joiner, mover or leaver work failed, is blocked, overdue or escalated.',
+    templates: ['lifecycle-failed', 'lifecycle-access-blocked', 'lifecycle-overdue', 'lifecycle-escalated'],
+  },
+  /**
    * A lifecycle step that waits for a person, for a ticket system to pick up.
    *
    * `source: 'event'`: the entry is neither a mail template nor an audit

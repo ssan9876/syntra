@@ -78,19 +78,27 @@ const audited = (action: string) =>
   withTenant(tenantId, (tx) => tx.auditEvent.count({ where: { action } }));
 
 describe('the lifecycle-step-manual event', () => {
-  it('is written once per step, not on a repeat transition or a retry', async () => {
+  it('is written once per attempt, again after a retry, and not on a repeat within an attempt', async () => {
     await withTenant(tenantId, async (tx) => {
       await tx.webhookEndpoint.create({ data: { tenantId, name: 'Jira', url: 'https://jira.example.com/hook', enabled: true, events: ['lifecycle-steps'] } });
       await tx.webhookEndpoint.create({ data: { tenantId, name: 'Approvals', url: 'https://other.example.com/hook', enabled: true, events: ['approvals'] } });
     });
     const { operationId, stepId } = await moverWaitingForPerson();
 
-    // A second receipt update, then a retry and the same state again.
+    // A second receipt update in the same attempt: nothing new.
     await waitForPerson(tenantId, operationId);
+    expect(await deliveries()).toHaveLength(1);
+
+    // A retry starts attempt 2; the step needs a person again: a new ticket.
     await retryLifecycleOperation(tenantId, operationId);
     await waitForPerson(tenantId, operationId);
+    await waitForPerson(tenantId, operationId);
+    const attempts = (await deliveries())
+      .map((row) => (row.payload as { data: { attempt: number } }).data.attempt)
+      .sort();
+    expect(attempts).toEqual([1, 2]);
 
-    const rows = await deliveries();
+    const rows = (await deliveries()).filter((row) => (row.payload as { data: { attempt: number } }).data.attempt === 1);
     expect(rows).toHaveLength(1);
     expect(rows[0]!.endpoint.name).toBe('Jira');
     const payload = rows[0]!.payload as { tenantId: string; requestId: string; data: Record<string, unknown> };
@@ -109,6 +117,7 @@ describe('the lifecycle-step-manual event', () => {
     expect(payload.data.consoleUrl).toContain(`/admin/lifecycle-operations/${operationId}`);
 
     const step = await withTenant(tenantId, (tx) => tx.lifecycleStep.findUniqueOrThrow({ where: { id: stepId } }));
+    expect(step.handoffAttempt).toBe(2);
     expect(step.handoffAt).not.toBeNull();
   });
 
@@ -153,10 +162,16 @@ describe('the lifecycle-step-manual event', () => {
 });
 
 describe('recordLifecycleStepOutcome', () => {
-  const complete = (ids: { operationId: string; stepId: string }, outcome: 'completed' | 'failed' = 'completed', tenant = tenantId) =>
+  const complete = (
+    ids: { operationId: string; stepId: string },
+    outcome: 'completed' | 'failed' = 'completed',
+    tenant = tenantId,
+    attempt = 1,
+  ) =>
     recordLifecycleStepOutcome(tenant, {
       ...ids,
       outcome,
+      attempt,
       note: 'Checked in Contoso AD. Ticket ITSM-1042.',
       actorUserId,
       sourceIp: null,
@@ -195,6 +210,24 @@ describe('recordLifecycleStepOutcome', () => {
     expect(failed).toMatchObject({ changed: true, stepStatus: 'failed', operationStatus: 'failed' });
     expect((await complete(ids, 'failed')).changed).toBe(false);
     expect(await audited('lifecycle.step.failed')).toBe(1);
+  });
+
+  it("refuses an earlier attempt's ticket and settles the current one", async () => {
+    const ids = await moverWaitingForPerson();
+    await complete(ids, 'failed');
+    await retryLifecycleOperation(tenantId, ids.operationId);
+    await waitForPerson(tenantId, ids.operationId);
+
+    const stale = complete(ids, 'completed', tenantId, 1);
+    await expect(stale).rejects.toBeInstanceOf(LifecycleStepOutcomeConflictError);
+    await expect(stale).rejects.toMatchObject({
+      message: 'Outcome is for attempt 1 of step "Reconcile and verify target access"; attempt 2 is current.',
+      current: { attempt: 2, status: 'running' },
+    });
+    // The same outcome as attempt 1 had is refused too: it is a different ticket.
+    await expect(complete(ids, 'failed', tenantId, 1)).rejects.toBeInstanceOf(LifecycleStepOutcomeConflictError);
+
+    expect(await complete(ids, 'completed', tenantId, 2)).toMatchObject({ changed: true, attempt: 2, stepStatus: 'manual' });
   });
 
   it('refuses a step that was never handed off', async () => {

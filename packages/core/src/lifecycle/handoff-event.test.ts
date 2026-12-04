@@ -108,20 +108,36 @@ describe('announceStepNeedsPerson', () => {
     });
   });
 
-  it('writes nothing when the step was already announced', async () => {
-    // The claim is the `handoffAt` column. A retry of the operation, or a
-    // second receipt update, finds it set and the update matches no row.
+  it('writes nothing when the step was already announced in this attempt', async () => {
+    // The claim is the `handoffAttempt` column. A second receipt update in
+    // the same attempt finds it set and the update matches no row.
     const tx = fakeTx({ claimed: 0 });
     expect(await announceStepNeedsPerson(tx, operation, step)).toBe(false);
     expect(enqueueWebhooks).not.toHaveBeenCalled();
   });
 
-  it('claims only a step with no handoff yet', async () => {
+  it('claims a step not yet announced in this attempt, and records the attempt', async () => {
     const tx = fakeTx({ claimed: 1 });
-    await announceStepNeedsPerson(tx, operation, step);
+    const retried = { ...operation, attempt: 2 };
+    await announceStepNeedsPerson(tx, retried, step);
     expect((tx as unknown as { lifecycleStep: { updateMany: ReturnType<typeof vi.fn> } }).lifecycleStep.updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: step.id, handoffAt: null } }),
+      expect.objectContaining({
+        where: { id: step.id, OR: [{ handoffAttempt: null }, { handoffAttempt: { lt: 2 } }] },
+        data: expect.objectContaining({ handoffAttempt: 2 }),
+      }),
     );
+    const [, events] = enqueueWebhooks.mock.calls[0] as unknown as [unknown, { data: Record<string, unknown> }[]];
+    expect(events[0]!.data.attempt).toBe(2);
+  });
+});
+
+describe('the lifecycle-alerts group', () => {
+  it('holds the four alert templates and not the step event', () => {
+    for (const template of ['lifecycle-failed', 'lifecycle-access-blocked', 'lifecycle-overdue', 'lifecycle-escalated']) {
+      expect(eventMatches(['lifecycle-alerts'], template)).toBe(true);
+    }
+    expect(eventMatches(['lifecycle-alerts'], LIFECYCLE_STEP_MANUAL_EVENT)).toBe(false);
+    expect(eventMatches(['lifecycle-alerts'], 'lifecycle-assigned')).toBe(false);
   });
 });
 

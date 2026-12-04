@@ -94,6 +94,10 @@ const GROUPS = [
   },
   // Through the catalog. The labels above are not converted yet.
   {
+    key: 'lifecycle-alerts',
+    labelKey: 'webhooks.group_lifecycle_alerts',
+  },
+  {
     key: 'lifecycle-steps',
     labelKey: 'webhooks.group_lifecycle_steps',
   },

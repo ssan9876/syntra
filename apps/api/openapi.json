@@ -17476,7 +17476,7 @@
           "Lifecycle operations"
         ],
         "summary": "Complete or fail a lifecycle step that waits for a person",
-        "description": "For a ticket system closing the ticket a `lifecycle-step-manual` webhook opened. `completed` sets the step to `manual`, as **Confirm by hand** does in the console; `failed` fails it. IDEMPOTENT: repeating the outcome the step already has answers `200` with `changed: false` and writes no audit event. The other outcome, or a step that is not waiting for a person, is refused with `409 step-outcome-conflict`.\n\nRequires `lifecycle.steps`.",
+        "description": "For a ticket system closing the ticket a `lifecycle-step-manual` webhook opened. `completed` sets the step to `manual`, as **Confirm by hand** does in the console; `failed` fails it. Send `attempt` from the webhook: an outcome for an earlier attempt is refused with `409 step-outcome-conflict`, and `attempt` in the answer is the current one. IDEMPOTENT: repeating the outcome the step already has answers `200` with `changed: false` and writes no audit event. The other outcome, or a step that is not waiting for a person, is refused with `409 step-outcome-conflict`.\n\nRequires `lifecycle.steps`.",
         "x-syntra-permission": [
           "lifecycle.steps"
         ],
@@ -17525,6 +17525,11 @@
                       "failed"
                     ]
                   },
+                  "attempt": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
                   "note": {
                     "type": "string",
                     "minLength": 1,
@@ -17532,7 +17537,8 @@
                   }
                 },
                 "required": [
-                  "outcome"
+                  "outcome",
+                  "attempt"
                 ],
                 "additionalProperties": false
               }
@@ -17570,6 +17576,11 @@
                         "failed"
                       ]
                     },
+                    "attempt": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
                     "changed": {
                       "type": "boolean"
                     }
@@ -17580,6 +17591,7 @@
                     "stepId",
                     "stepStatus",
                     "outcome",
+                    "attempt",
                     "changed"
                   ]
                 }

@@ -5,6 +5,15 @@ the change, the target step waits for a person to check the target by hand.
 This guide opens a ServiceNow task for each such step and closes the step in
 Syntra when the task is closed.
 
+!!! warning "Not yet checked against a live ServiceNow instance"
+    The ServiceNow steps, field names and script APIs in this guide have not
+    been checked on a live instance yet. Check each one on yours.
+
+**Set `PUBLIC_URL` on the Syntra API** to the address people and the ticket
+system reach it on, for example `https://id.contoso.com`. Without it,
+`consoleUrl` and `outcomeUrl` in the webhook are relative paths
+(`/admin/lifecycle-operations/…`) and the links in the ticket do not work.
+
 **You need:** a ServiceNow instance where you can create a Scripted REST API
 and a business rule (`admin`), `rbac.manage`, `token.manage` and
 `tenant.manage` in Syntra, and a network path from Syntra to the instance and
@@ -13,9 +22,11 @@ back.
 ## How it fits together
 
 1. The step starts waiting. Syntra sends one `lifecycle-step-manual` webhook
-   for it, once, signed with the endpoint's secret.
+   for it, signed with the endpoint's secret: once per attempt. A retry of
+   the operation that leaves the step waiting again sends a new one, with
+   the next `attempt`.
 2. A Scripted REST API on the instance checks the signature and creates an
-   incident with `correlation_id` set to the operation and step.
+   incident with `correlation_id` set to the operation, step and attempt.
 3. Somebody checks the target and resolves the incident. A business rule
    calls `POST /api/admin/lifecycle-operations/:id/steps/:stepId/outcome`.
 4. Syntra sets the step to **Manual work** (`manual`), as **Confirm by hand**
@@ -110,10 +121,10 @@ The resource script:
 
   var delivery = JSON.parse(body);
   var d = delivery.data;
-  var correlation = d.operationId + ':' + d.stepId;
+  var correlation = d.operationId + ':' + d.stepId + ':' + d.attempt;
 
-  // One incident per step. Syntra sends one event per step; a retried
-  // delivery after a lost answer lands here and finds the incident.
+  // One incident per step and attempt. A retried delivery after a lost
+  // answer lands here and finds the incident.
   var existing = new GlideRecord('incident');
   existing.addQuery('correlation_id', correlation);
   existing.query();
@@ -193,7 +204,7 @@ bad signature is not retried.
 ```js
 (function executeRule(current, previous) {
   var ids = String(current.correlation_id).split(':');
-  if (ids.length !== 2) return;
+  if (ids.length !== 3) return;
   var base = gs.getProperty('syntra.base_url');
   // A resolution code your instance uses for "could not be done" fails the step.
   var failed = String(current.close_code) === 'Not Solved (Not Reproducible)';
@@ -205,6 +216,7 @@ bad signature is not retried.
   call.setRequestHeader('Content-Type', 'application/json');
   call.setRequestBody(JSON.stringify({
     outcome: failed ? 'failed' : 'completed',
+    attempt: parseInt(ids[2], 10),
     note: current.number + ' ' + (current.close_notes || '').substring(0, 1500),
   }));
   var answer = call.execute();
@@ -230,6 +242,7 @@ same condition and a **REST** step with the same URL, header and body.
 | `200`, `"changed": true` | Step settled. The operation's **Case history** shows the note; **Activity** shows `lifecycle.step.completed` or `lifecycle.step.failed` |
 | `200`, `"changed": false` | The step already had this outcome. Nothing was written. Safe to repeat |
 | `409 step-outcome-conflict` | The step was settled the other way, in the console or by a later read-back, or is not waiting. `outcome` in the answer says which |
+| `409 step-outcome-conflict` with `attempt` | The ticket is for an earlier attempt. The operation was retried and a new ticket was opened for the current attempt; close this one without calling Syntra |
 | `403` | The token lacks `lifecycle.steps`, or its account's role does |
 | `404` | No such step in this tenant |
 

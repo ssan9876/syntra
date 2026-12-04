@@ -176,6 +176,8 @@ export const caseReopenRequest = z.object({ reason: z.string().trim().min(1).max
 export const stepOutcomeParams = z.object({ id: z.string().uuid(), stepId: z.string().uuid() });
 export const stepOutcomeRequest = z.object({
   outcome: z.enum(lifecycleStepOutcomes),
+  /** `attempt` from the webhook the ticket was opened from. */
+  attempt: z.number().int().positive(),
   note: z.string().trim().min(1).max(2000).optional(),
 }).strict();
 export const stepOutcomeResponse = z.object({
@@ -184,6 +186,7 @@ export const stepOutcomeResponse = z.object({
   stepId: z.string().uuid(),
   stepStatus: z.string(),
   outcome: z.enum(lifecycleStepOutcomes),
+  attempt: z.number().int(),
   changed: z.boolean(),
 });
 export const bulkLifecycleRequest = z.object({
@@ -573,6 +576,7 @@ export async function registerAdminLifecycleOperationRoutes(
           operationId: id,
           stepId,
           outcome: body.outcome,
+          attempt: body.attempt,
           note: body.note ?? null,
           actorUserId: request.session.userId,
           sourceIp: request.ip,
@@ -586,6 +590,7 @@ export async function registerAdminLifecycleOperationRoutes(
           throw new ProblemError(409, 'step-outcome-conflict', 'Step outcome conflict', error.message, {
             status: error.current.status,
             outcome: error.current.outcome,
+            attempt: error.current.attempt,
           });
         }
         translate(error);

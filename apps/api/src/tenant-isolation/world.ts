@@ -305,6 +305,7 @@ async function seed(tx: TenantClient, tenantId: string, tag: string): Promise<Re
       position: 0,
       status: 'running',
       responseCategory: 'read_back_incomplete',
+      handoffAttempt: 1,
       handoffAt: new Date(),
     },
   });

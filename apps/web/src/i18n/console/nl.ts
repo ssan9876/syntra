@@ -194,5 +194,6 @@ export const catalog: ConsoleCatalog = {
   'runs.family_people': 'Personen',
 
   // Settings, Webhooks.
+  'webhooks.group_lifecycle_alerts': 'Levenscycluswaarschuwingen',
   'webhooks.group_lifecycle_steps': 'Levenscyclusstappen voor een persoon',
 };

@@ -26,7 +26,7 @@ export class LifecycleStepNotFoundError extends Error {
 export class LifecycleStepOutcomeConflictError extends Error {
   constructor(
     message: string,
-    readonly current: { status: string; outcome: LifecycleStepOutcome | null },
+    readonly current: { status: string; outcome: LifecycleStepOutcome | null; attempt: number },
   ) {
     super(message);
     this.name = 'LifecycleStepOutcomeConflictError';
@@ -37,6 +37,8 @@ export interface RecordLifecycleStepOutcomeInput {
   operationId: string;
   stepId: string;
   outcome: LifecycleStepOutcome;
+  /** The operation attempt the ticket was opened for: `attempt` in the webhook. */
+  attempt: number;
   note: string | null;
   actorUserId: string;
   sourceIp: string | null;
@@ -50,6 +52,7 @@ export interface LifecycleStepOutcomeResult {
   stepId: string;
   stepStatus: string;
   outcome: LifecycleStepOutcome;
+  attempt: number;
   /** False when the step already had this outcome and nothing was written. */
   changed: boolean;
 }
@@ -70,6 +73,10 @@ function outcomeOf(status: string): LifecycleStepOutcome | null {
  * Asking for the OTHER outcome is refused; the step was settled another way,
  * in the console or by a later read-back, and the ticket is out of date.
  *
+ * Acts on the operation's current attempt only. A ticket opened for an
+ * earlier attempt is refused: a retry reset the step, and if it needs a
+ * person again a new ticket was opened for the new attempt.
+ *
  * The step row is locked first, so two identical callbacks arriving together
  * write one transition and one audit row between them.
  */
@@ -85,25 +92,33 @@ export async function recordLifecycleStepOutcome(
     if (locked.length === 0) throw new LifecycleStepNotFoundError();
     const step = await tx.lifecycleStep.findUniqueOrThrow({
       where: { id: input.stepId },
-      include: { operation: { select: { status: true } } },
+      include: { operation: { select: { status: true, attempt: true } } },
     });
     const current = outcomeOf(step.status);
+    const attempt = step.operation.attempt;
+    const state = { status: step.status, outcome: current, attempt };
     const unchanged = (): LifecycleStepOutcomeResult => ({
       operationId: input.operationId,
       operationStatus: step.operation.status,
       stepId: step.id,
       stepStatus: step.status,
       outcome: input.outcome,
+      attempt,
       changed: false,
     });
 
-    // Only a step Syntra handed off can be closed from outside. Anything else
-    // is a step no ticket was opened for.
-    if (step.handoffAt === null) {
-      throw new LifecycleStepOutcomeConflictError(`Step "${step.title}" is not waiting for a person.`, {
-        status: step.status,
-        outcome: current,
-      });
+    // A ticket for an earlier attempt is out of date: the retry that started
+    // this attempt reset the step.
+    if (input.attempt !== attempt) {
+      throw new LifecycleStepOutcomeConflictError(
+        `Outcome is for attempt ${input.attempt} of step "${step.title}"; attempt ${attempt} is current.`,
+        state,
+      );
+    }
+    // Only a step Syntra handed off in this attempt can be closed from
+    // outside. Anything else is a step no ticket was opened for.
+    if (step.handoffAttempt !== attempt) {
+      throw new LifecycleStepOutcomeConflictError(`Step "${step.title}" is not waiting for a person.`, state);
     }
     if (!stepNeedsPerson(step)) {
       if (current === input.outcome) return unchanged();
@@ -111,7 +126,7 @@ export async function recordLifecycleStepOutcome(
         current === null
           ? `Step "${step.title}" is not waiting for a person. Its status is ${step.status}.`
           : `Step "${step.title}" is already ${current}.`,
-        { status: step.status, outcome: current },
+        state,
       );
     }
 
@@ -125,6 +140,7 @@ export async function recordLifecycleStepOutcome(
         : {}),
       handoff: {
         outcome: input.outcome,
+        attempt,
         note: input.note,
         actorUserId: input.actorUserId,
         tokenId: input.tokenId ?? null,
@@ -145,7 +161,7 @@ export async function recordLifecycleStepOutcome(
         kind: 'step_outcome',
         actorUserId: input.actorUserId,
         message,
-        metadata: { stepId: step.id, stepKey: step.key, outcome: input.outcome },
+        metadata: { stepId: step.id, stepKey: step.key, outcome: input.outcome, attempt },
       },
     });
     await recordEvent(tx, {
@@ -159,6 +175,7 @@ export async function recordLifecycleStepOutcome(
         stepId: step.id,
         stepKey: step.key,
         outcome: input.outcome,
+        attempt,
         note: input.note,
         tokenId: input.tokenId ?? null,
       },
@@ -170,6 +187,7 @@ export async function recordLifecycleStepOutcome(
       stepId: step.id,
       stepStatus: updated?.status ?? step.status,
       outcome: input.outcome,
+      attempt,
       changed: true,
     };
   });

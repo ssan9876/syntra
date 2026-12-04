@@ -7,6 +7,7 @@ import {
   createRole,
   createUser,
   issueApiToken,
+  retryLifecycleOperation,
   transitionLifecycleStep,
   type Permission,
 } from '@syntra/core';
@@ -69,18 +70,18 @@ describe('POST /lifecycle-operations/:id/steps/:stepId/outcome', () => {
     const token = await ticketSystem([PERMISSIONS.LIFECYCLE_STEPS], [PERMISSIONS.LIFECYCLE_STEPS]);
     const ids = await waitingStep(ctx.tenantId);
 
-    const res = await outcome(ids, token, { outcome: 'completed', note: 'Disabled in AD. ITSM-1042.' });
+    const res = await outcome(ids, token, { outcome: 'completed', attempt: 1, note: 'Disabled in AD. ITSM-1042.' });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toMatchObject({ ...ids, outcome: 'completed', changed: true, stepStatus: 'manual', operationStatus: 'completed' });
+    expect(res.json()).toMatchObject({ ...ids, outcome: 'completed', attempt: 1, changed: true, stepStatus: 'manual', operationStatus: 'completed' });
     expect(await audited()).toBe(1);
   });
 
   it('answers a repeat with success and writes no second audit event', async () => {
     const token = await ticketSystem([PERMISSIONS.LIFECYCLE_STEPS], [PERMISSIONS.LIFECYCLE_STEPS]);
     const ids = await waitingStep(ctx.tenantId);
-    await outcome(ids, token, { outcome: 'completed' });
+    await outcome(ids, token, { outcome: 'completed', attempt: 1 });
 
-    const again = await outcome(ids, token, { outcome: 'completed' });
+    const again = await outcome(ids, token, { outcome: 'completed', attempt: 1 });
     expect(again.statusCode).toBe(200);
     expect(again.json()).toMatchObject({ changed: false, stepStatus: 'manual' });
     expect(await audited()).toBe(1);
@@ -89,12 +90,31 @@ describe('POST /lifecycle-operations/:id/steps/:stepId/outcome', () => {
   it('refuses the conflicting outcome', async () => {
     const token = await ticketSystem([PERMISSIONS.LIFECYCLE_STEPS], [PERMISSIONS.LIFECYCLE_STEPS]);
     const ids = await waitingStep(ctx.tenantId);
-    await outcome(ids, token, { outcome: 'completed' });
+    await outcome(ids, token, { outcome: 'completed', attempt: 1 });
 
-    const conflict = await outcome(ids, token, { outcome: 'failed', note: 'Could not reach AD.' });
+    const conflict = await outcome(ids, token, { outcome: 'failed', attempt: 1, note: 'Could not reach AD.' });
     expect(conflict.statusCode).toBe(409);
     expect(conflict.json()).toMatchObject({ type: expect.stringMatching(/step-outcome-conflict$/), status: 409, outcome: 'completed' });
     expect(await audited()).toBe(1);
+  });
+
+  it("refuses an earlier attempt's ticket and names the current attempt", async () => {
+    const token = await ticketSystem([PERMISSIONS.LIFECYCLE_STEPS], [PERMISSIONS.LIFECYCLE_STEPS]);
+    const ids = await waitingStep(ctx.tenantId);
+    await outcome(ids, token, { outcome: 'failed', attempt: 1 });
+    await retryLifecycleOperation(ctx.tenantId, ids.operationId);
+    await transitionLifecycleStep(ctx.tenantId, ids.operationId, 'targets', 'running', {
+      responseCategory: 'read_back_incomplete',
+    });
+
+    const stale = await outcome(ids, token, { outcome: 'completed', attempt: 1 });
+    expect(stale.statusCode).toBe(409);
+    expect(stale.json()).toMatchObject({
+      type: expect.stringMatching(/step-outcome-conflict$/),
+      detail: 'Outcome is for attempt 1 of step "Revoke and verify target access"; attempt 2 is current.',
+      attempt: 2,
+    });
+    expect((await outcome(ids, token, { outcome: 'completed', attempt: 2 })).json()).toMatchObject({ changed: true, attempt: 2 });
   });
 
   it('refuses a token without the lifecycle.steps scope', async () => {
@@ -102,7 +122,7 @@ describe('POST /lifecycle-operations/:id/steps/:stepId/outcome', () => {
     const token = await ticketSystem([PERMISSIONS.LIFECYCLE_STEPS, PERMISSIONS.PROVISION_MANAGE], [PERMISSIONS.PROVISION_MANAGE]);
     const ids = await waitingStep(ctx.tenantId);
 
-    const res = await outcome(ids, token, { outcome: 'completed' });
+    const res = await outcome(ids, token, { outcome: 'completed', attempt: 1 });
     expect(res.statusCode).toBe(403);
     expect(res.json().detail).toBe(`Requires ${PERMISSIONS.LIFECYCLE_STEPS}`);
     expect(await audited()).toBe(0);
@@ -111,7 +131,7 @@ describe('POST /lifecycle-operations/:id/steps/:stepId/outcome', () => {
   it('refuses an account whose role lacks lifecycle.steps', async () => {
     const token = await ticketSystem([PERMISSIONS.PROVISION_READ], [PERMISSIONS.LIFECYCLE_STEPS]);
     const ids = await waitingStep(ctx.tenantId);
-    expect((await outcome(ids, token, { outcome: 'completed' })).statusCode).toBe(403);
+    expect((await outcome(ids, token, { outcome: 'completed', attempt: 1 })).statusCode).toBe(403);
   });
 
   it("answers 404 for another tenant's step and leaves it alone", async () => {
@@ -119,7 +139,7 @@ describe('POST /lifecycle-operations/:id/steps/:stepId/outcome', () => {
     const other = (await prisma.tenant.create({ data: { name: 'Fabrikam', slug: 'fabrikam' } })).id;
     const theirs = await waitingStep(other);
 
-    const res = await outcome(theirs, token, { outcome: 'completed' });
+    const res = await outcome(theirs, token, { outcome: 'completed', attempt: 1 });
     expect(res.statusCode).toBe(404);
     const step = await withTenant(other, (tx) => tx.lifecycleStep.findUniqueOrThrow({ where: { id: theirs.stepId } }));
     expect(step.status).toBe('running');
@@ -128,6 +148,6 @@ describe('POST /lifecycle-operations/:id/steps/:stepId/outcome', () => {
   it('refuses an outcome it does not know', async () => {
     const token = await ticketSystem([PERMISSIONS.LIFECYCLE_STEPS], [PERMISSIONS.LIFECYCLE_STEPS]);
     const ids = await waitingStep(ctx.tenantId);
-    expect((await outcome(ids, token, { outcome: 'done' })).statusCode).toBe(400);
+    expect((await outcome(ids, token, { outcome: 'done', attempt: 1 })).statusCode).toBe(400);
   });
 });
