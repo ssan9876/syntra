@@ -14,5 +14,7 @@ background are in [Configure](../configure.md) and [Operate](../operate.md).
 | [Leave one person out of a target](leave-person-out.md) | 5 min | `provision.manage` |
 | [Run your first access review](first-access-review.md) | 20 min, plus the review period | People with managers or owners recorded |
 | [Back up Syntra and copy backups off the host](backups-off-host.md) | 20 min | The release layout, root on the host |
+| [Hand lifecycle steps to Jira](jira-lifecycle-steps.md) | 45 min | Jira Cloud Automation, a host for a small relay |
+| [Hand lifecycle steps to ServiceNow](servicenow-lifecycle-steps.md) | 45 min | `admin` on the ServiceNow instance |
 
 The times are estimates for a first attempt.
