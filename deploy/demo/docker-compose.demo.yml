@@ -41,6 +41,10 @@ services:
       SMTP_URL: smtp://maildev:1025
       MAIL_FROM: Syntra demo <demo@syntra.invalid>
       NODE_ENV: production
+      # Demo mode: no outbound connections except mail to MailDev, and no
+      # break-glass, updates, backups, credential changes or new API tokens.
+      # See docs/operate.md, "Demo mode".
+      SYNTRA_DEMO: '1'
       # The docker bridge ranges nginx (`web`) connects from; see the root
       # docker-compose.yml. Add the address of your own proxy if it sets
       # X-Forwarded-For and is not on this host's docker network.

@@ -55,6 +55,13 @@ export const PERMISSIONS = {
   SYNC_MANAGE: 'sync.manage',
   ACCESS_READ: 'access.read',
   ACCESS_MANAGE: 'access.manage',
+  /**
+   * Deleting an application with an API token. A console session deletes
+   * with `access.manage`, a fresh step-up and the name typed back; a token
+   * cannot step up, so it needs this permission on its account AND named in
+   * its own scopes. An empty scope list does not stand in for it.
+   */
+  ACCESS_DELETE: 'access.delete',
   POLICY_READ: 'policy.read',
   POLICY_MANAGE: 'policy.manage',
   /**

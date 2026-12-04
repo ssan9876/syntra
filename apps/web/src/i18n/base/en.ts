@@ -39,6 +39,12 @@ export const en = {
   'api.request_failed': 'Request failed (HTTP {status})',
   'api.change_held_title': 'Sent for approval',
   'api.change_held': 'Waiting for a second administrator: {summary}. Approve it under Settings → Change control.',
+  'api.demo_title': 'Turned off in this demo',
+  'api.demo_break_glass': 'Break-glass is turned off in this demo.',
+  'api.demo_update': 'Updates are turned off in this demo.',
+  'api.demo_backup': 'Backups and restores are turned off in this demo.',
+  'api.demo_credential': 'Credential changes are turned off in this demo.',
+  'api.demo_api_token': 'New API tokens are turned off in this demo.',
 
   'login.title': 'Sign in',
   'login.login': 'Login',

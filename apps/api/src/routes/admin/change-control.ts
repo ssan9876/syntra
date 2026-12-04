@@ -29,6 +29,7 @@ import {
   changeReason,
   heldReply,
   presentChangeRequest,
+  presentChangeRequestStatus,
 } from '../../privileged-changes.js';
 
 export const changeRequestParams = z.object({ id: z.string().uuid() });
@@ -68,9 +69,11 @@ const approverGuard = declareGuardPermissions(async function approverGuard(reque
  * Separation of duties for privileged administrative changes: the policy and
  * the queue of held changes. See `packages/core/src/privileged/change-control.ts`.
  *
- * Every route is refused to machine tokens (`TOKEN_DENIED_ROUTES`): a second
- * pair of eyes that could be a script is not one, and approval needs a
- * stepped-up session a token can never have.
+ * Every `/change-control` route is refused to machine tokens
+ * (`TOKEN_DENIED_ROUTES`): a second pair of eyes that could be a script is not
+ * one, and approval needs a stepped-up session a token can never have.
+ * `GET /change-requests/:id` is the exception: a requester, token or person,
+ * follows its OWN held change there, and nothing else.
  */
 export async function registerAdminChangeControlRoutes(
   app: FastifyInstance,
@@ -167,6 +170,22 @@ export async function registerAdminChangeControlRoutes(
       return { changeRequest: presentChangeRequest(row) };
     },
   );
+
+  /**
+   * One held change, for the account that requested it: what a `202` links
+   * to, so an integration can wait for approval. Another account's request
+   * answers 404, the same as one that does not exist, so its existence is not
+   * disclosed. No permission beyond an administrative session: the request
+   * was this account's own act, and the answer carries no proposed body.
+   */
+  app.get('/change-requests/:id', async (request) => {
+    const { id } = changeRequestParams.parse(request.params);
+    const row = await request.db((tx) =>
+      tx.privilegedChangeRequest.findFirst({ where: { id, requestedByUserId: request.session.userId } }),
+    );
+    if (!row) throw new ProblemError(404, 'not-found', 'Change request not found');
+    return presentChangeRequestStatus(row);
+  });
 
   /** Only the requester. Withdrawal applies nothing and decides nothing. */
   app.post(

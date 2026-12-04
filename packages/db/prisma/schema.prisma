@@ -446,7 +446,9 @@ model Group {
 
   memberships GroupMembership[]
 
-  @@unique([tenantId, name])
+  /// `name` is unique among ACTIVE groups only: a partial unique index in
+  /// migration `20261205020000_group_name_unique_active`, which Prisma has no
+  /// syntax for. The routes pre-check it so the caller gets a 409.
   @@unique([tenantId, sourceId, sourceAnchor])
   @@index([tenantId])
 }
@@ -3536,7 +3538,10 @@ model Product {
   grants   ProductGrant[]
   requests AccessRequest[]
 
-  @@unique([tenantId, slug])
+  /// `slug` is unique among products that are not retired: a partial unique
+  /// index in migration `20261205030000_product_slug_unique_unretired`, which
+  /// Prisma has no syntax for. The service pre-checks it so the caller gets a
+  /// 409.
   @@index([tenantId])
   @@index([tenantId, status])
   @@index([workflowId])

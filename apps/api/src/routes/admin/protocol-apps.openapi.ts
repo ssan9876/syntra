@@ -1,4 +1,4 @@
-import { claimMappingRequest, claimMappingSetRequest, idParam, oidcClientRequest, samlConfigRequest, setupApplicationRequest, spMetadataImportRequest } from '@syntra/contracts';
+import { claimMappingListResponse, claimMappingRequest, claimMappingResponse, claimMappingSetRequest, idParam, oidcClientRequest, oidcClientResponse, oidcClientWriteResponse, samlConfigRequest, samlConfigResponse, setupApplicationRequest, spMetadataImportRequest } from '@syntra/contracts';
 import { applyClaimSetRequest, claimParams } from './protocol-apps.js';
 import { describeAdminRoutes } from '../../openapi/describe.js';
 
@@ -9,8 +9,16 @@ export const protocolAppsOpenApi = describeAdminRoutes('Protocol applications', 
     description: 'Establishes the tenant\'s SAML signing key if it has none. An entity ID another application already holds is refused.',
     body: samlConfigRequest,
     params: idParam,
+    response: samlConfigResponse,
+    readOnly: ['id', 'applicationId'],
   },
-  'GET /applications/:id/saml': { summary: 'Get an application\'s SAML configuration', params: idParam },
+  'GET /applications/:id/saml': {
+    summary: 'Get an application\'s SAML configuration',
+    description: '`404` when the application has no SAML configuration.',
+    params: idParam,
+    response: samlConfigResponse,
+    readOnly: ['id', 'applicationId'],
+  },
   'POST /applications/setup': {
     summary: 'Create an application with its sign-in configuration',
     description: 'The tile, its SAML (from metadata, or entity ID and ACS URLs) or OpenID Connect configuration, and its claims, in one transaction. An OpenID Connect client secret is returned once.',
@@ -25,10 +33,22 @@ export const protocolAppsOpenApi = describeAdminRoutes('Protocol applications', 
   },
   'PUT /applications/:id/oidc': {
     summary: 'Configure an application as an OpenID Connect client',
+    description:
+      'Creates the client, or replaces its settings. `clientSecret` is returned when the client is created and when `rotateSecret` is true, and is null otherwise; no read returns it.',
     body: oidcClientRequest,
     params: idParam,
+    response: oidcClientWriteResponse,
+    writeOnly: ['rotateSecret'],
+    readOnly: ['id', 'applicationId'],
+    returnedOnce: ['clientSecret'],
   },
-  'GET /applications/:id/oidc': { summary: 'Get an application\'s OpenID Connect configuration', params: idParam },
+  'GET /applications/:id/oidc': {
+    summary: 'Get an application\'s OpenID Connect configuration',
+    description: '`404` when the application has no OpenID Connect configuration. Never the client secret.',
+    params: idParam,
+    response: oidcClientResponse,
+    readOnly: ['id', 'tenantId', 'applicationId', 'createdAt', 'updatedAt'],
+  },
   'GET /claim-sets': { summary: 'List reusable claim mapping sets' },
   'POST /claim-sets': { summary: 'Create a claim mapping set', body: claimMappingSetRequest, status: 201 },
   'DELETE /claim-sets/:id': { summary: 'Delete a claim mapping set', params: idParam, status: 204 },
@@ -38,11 +58,24 @@ export const protocolAppsOpenApi = describeAdminRoutes('Protocol applications', 
     body: applyClaimSetRequest,
     params: idParam,
   },
-  'GET /applications/:id/claims': { summary: 'List an application\'s claim mappings', params: idParam },
+  'GET /applications/:id/claims': {
+    summary: 'List an application\'s claim mappings',
+    params: idParam,
+    response: claimMappingListResponse,
+  },
+  'GET /applications/:id/claims/:claimId': {
+    summary: 'Get one of an application\'s claim mappings',
+    params: claimParams,
+    response: claimMappingResponse,
+    readOnly: ['id'],
+  },
   'POST /applications/:id/claims': {
     summary: 'Add a claim mapping to an application',
+    description: 'A mapping has no update: change one by removing it and adding the new one. A claim already mapped for the same protocol is refused with `409 claim-taken`.',
     body: claimMappingRequest,
     params: idParam,
+    response: claimMappingResponse,
+    readOnly: ['id'],
     status: 201,
   },
   'DELETE /applications/:id/claims/:claimId': {

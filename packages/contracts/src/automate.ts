@@ -102,6 +102,11 @@ type DurationTriple = {
 /**
  * One duration from up to three fields. Absent fields are ignored; the ones
  * given must agree once in minutes. Null (no end date) when none is given.
+ *
+ * A deprecated day field sent as null beside a value in another field is
+ * ignored rather than read as a disagreement: a read answers `null` days for
+ * a 4-hour duration, and sending a read straight back (GET, then PUT, as a
+ * Terraform provider does) must not be refused.
  */
 function oneDuration(
   value: DurationTriple,
@@ -113,7 +118,8 @@ function oneDuration(
   if (value.hours !== undefined) {
     given.push({ name: names.hours, minutes: value.hours === null ? null : value.hours * 60 });
   }
-  if (value.days !== undefined) {
+  const otherValue = given.some((g) => g.minutes !== null);
+  if (value.days !== undefined && !(value.days === null && otherValue)) {
     given.push({ name: names.days, minutes: value.days === null ? null : value.days * 1440 });
   }
   const first = given[0];

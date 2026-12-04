@@ -1,6 +1,7 @@
 export * from './types.js';
 export * from './net/outbound.js';
 export * from './net/guarded-fetch.js';
+export * from './net/demo.js';
 export * from './scim/config.js';
 export * from './scim/client.js';
 export * from './scim/connector.js';

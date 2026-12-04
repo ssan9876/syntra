@@ -58,6 +58,22 @@ describe('durations in the automate contracts', () => {
     expect(result.error?.issues[0]?.path).toEqual(['requestedDurationDays']);
   });
 
+  it('takes a product read straight back: null days beside a 4-hour duration', () => {
+    const parsed = productBody.parse({
+      ...PRODUCT,
+      defaultDurationMinutes: 240,
+      defaultDurationDays: null,
+      maxDurationMinutes: 2880,
+      maxDurationDays: 2,
+    });
+    expect(parsed.defaultDurationMinutes).toBe(240);
+    expect(parsed.maxDurationMinutes).toBe(2880);
+    // A day value that is not null still has to agree.
+    expect(
+      productBody.safeParse({ ...PRODUCT, maxDurationMinutes: 2880, maxDurationDays: 3 }).success,
+    ).toBe(false);
+  });
+
   it('reads a product default and cap in hours', () => {
     const parsed = productBody.parse({ ...PRODUCT, defaultDurationHours: 4, maxDurationHours: 8 });
     expect(parsed.defaultDurationMinutes).toBe(240);

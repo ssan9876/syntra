@@ -24,3 +24,4 @@ export * from './http.js';
 export * from './rbac.js';
 export * from './person-deletion.js';
 export * from './setup.js';
+export * from './admin-resources.js';

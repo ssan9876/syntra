@@ -28,6 +28,26 @@ export class ApiError extends Error {
   }
 }
 
+const DEMO_DETAIL = {
+  break_glass: 'api.demo_break_glass',
+  update: 'api.demo_update',
+  backup: 'api.demo_backup',
+  credential: 'api.demo_credential',
+  api_token: 'api.demo_api_token',
+} as const;
+
+/**
+ * A `403 demo-mode` refusal (`SYNTRA_DEMO=1`), in the reader's language. The
+ * server's English detail is replaced by the catalog's, keyed on its `action`
+ * member; every other problem is returned as it came.
+ */
+export function localizeProblem(problem: Problem): Problem {
+  if (!problem.type?.endsWith('/demo-mode')) return problem;
+  const t = translateNow();
+  const key = DEMO_DETAIL[problem.action as keyof typeof DEMO_DETAIL];
+  return { ...problem, title: t('api.demo_title'), ...(key ? { detail: t(key) } : {}) };
+}
+
 /**
  * What to show for a failed request: the server's own detail, else its title,
  * else `fallback` (already translated by the caller) for anything that is not a
@@ -179,7 +199,7 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
     if (response.status === 401 && !path.startsWith(CREDENTIAL_PATHS)) {
       expiredHandler?.();
     }
-    throw new ApiError(problem);
+    throw new ApiError(localizeProblem(problem));
   }
 
   if (response.status === 204) return undefined as T;
