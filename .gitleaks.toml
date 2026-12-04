@@ -11,6 +11,7 @@ useDefault = true
 description = "Test fixtures with fake credentials"
 paths = [
   '''^apps/web/src/pages/Setup\.test\.tsx$''',
+  '''^apps/web/src/pages/security/AppPasswordsPanel\.test\.tsx$''',
   '''^docs/superpowers/plans/2026-08-16-syntra-provision\.md$''',
   '''^ops/syntra-backup\.test\.sh$''',
   '''^ops/syntra-update\.test\.sh$''',
