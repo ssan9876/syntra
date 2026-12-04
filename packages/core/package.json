@@ -16,7 +16,7 @@
     "@syntra/connectors": "workspace:*",
     "@syntra/contracts": "workspace:*",
     "@syntra/db": "workspace:*",
-    "argon2": "^0.45.1",
+    "argon2": "^0.45.2",
     "asn1js": "4.1.0",
     "ipaddr.js": "2.5.0",
     "jose": "6.2.12",
