@@ -217,6 +217,10 @@ export const consoleEn = {
   'runs.col_status': 'Status',
   'runs.family_directory': 'Directory',
   'runs.family_people': 'People',
+
+  // Settings, Webhooks.
+  'webhooks.group_lifecycle_alerts': 'Lifecycle alerts',
+  'webhooks.group_lifecycle_steps': 'Lifecycle steps for a person',
 } as const;
 
 export type ConsoleKey = keyof typeof consoleEn;
