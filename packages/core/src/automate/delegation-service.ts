@@ -14,6 +14,7 @@ import { audienceAdmits, type AudienceCondition } from './audience.js';
 import { fulfilRequest, revokeGrant, type FulfilOptions } from './fulfil.js';
 import { displayNames, enqueueOutbox, recipientsForPersons } from './notify.js';
 import { LIVE_GRANT_STATUSES, type ResourceType } from './types.js';
+import { durationLengthProblem, wholeDays } from './duration.js';
 
 export class DelegationRefusedError extends Error {
   constructor(
@@ -431,11 +432,15 @@ export async function delegatedGrant(
     resourceId: string;
     subjectPersonIds: string[];
     justification: string;
-    durationDays: number | null;
+    /** In minutes. Null for a permanent grant. */
+    durationMinutes: number | null;
   },
   options: FulfilOptions = {},
 ): Promise<{ requestIds: string[] }> {
   const now = options.now ?? new Date();
+  const durationProblem =
+    input.durationMinutes === null ? null : durationLengthProblem(input.durationMinutes);
+  if (durationProblem !== null) throw new DelegationRefusedError('duration', durationProblem);
 
   const requestIds = await withTenant(tenantId, async (tx) => {
     const settings = await automateSettings(tx);
@@ -535,7 +540,8 @@ export async function delegatedGrant(
           resourceType: input.resourceType,
           resourceId: input.resourceId,
           justification: input.justification,
-          requestedDurationDays: input.durationDays,
+          requestedDurationMinutes: input.durationMinutes,
+          requestedDurationDays: wholeDays(input.durationMinutes),
           status: 'approved',
           decidedAt: now,
         },

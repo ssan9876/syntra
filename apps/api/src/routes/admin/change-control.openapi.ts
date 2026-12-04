@@ -1,12 +1,22 @@
 import { changeControlPolicyBody, changeDecisionBody, changeRequestParams } from './change-control.js';
+import { changeRequestStatusResponse } from '@syntra/contracts';
 import { describeAdminRoutes } from '../../openapi/describe.js';
 
 /**
- * The OpenAPI description of the routes in `change-control.ts`. Published
- * session-only: a token is refused at every one (`TOKEN_DENIED_ROUTES`), and
- * approval needs a recently stepped-up session a token can never be.
+ * The OpenAPI description of the routes in `change-control.ts`. The
+ * `/change-control` routes are published session-only: a token is refused at
+ * every one (`TOKEN_DENIED_ROUTES`), and approval needs a recently stepped-up
+ * session a token can never be. `GET /change-requests/:id` is open to tokens.
  */
 export const changeControlOpenApi = describeAdminRoutes('Change control', {
+  'GET /change-requests/:id': {
+    summary: 'Read a held change you requested',
+    description:
+      'What the `202` of a held write links to (`links.self`, `Location`). Only the account that requested the change may read it; any other id answers `404`. A pending request past `expiresAt` reads as `expired`. Once `status` is `applied`, `objectId` is the id of the object the change created or changed. Poll it; there is no list for tokens.',
+    params: changeRequestParams,
+    response: changeRequestStatusResponse,
+    readOnly: Object.keys(changeRequestStatusResponse.shape),
+  },
   'GET /change-control': {
     summary: 'Get the privileged change policy and the queue of held changes',
     description: 'Lists which privileged change classes the tenant holds for a second administrator, the class catalogue, and recent change requests (pending ones past their 72-hour window are closed as expired first).',
@@ -15,6 +25,7 @@ export const changeControlOpenApi = describeAdminRoutes('Change control', {
     summary: 'Set which privileged change classes are held for a second administrator',
     description: 'Turning a class on applies at once. Turning one off is itself held: the response is `202` with the change request, and needs a reason in the `X-Syntra-Change-Reason` header (URI-encoded) — without one the answer is `409 change-approval-required`.',
     body: changeControlPolicyBody,
+    heldForApproval: true,
   },
   'POST /change-control/requests/:id/approve': {
     summary: 'Approve and apply a held privileged change',

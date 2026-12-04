@@ -196,6 +196,14 @@ export const catalog: ConsoleCatalog = {
   'runs.col_status': 'Status',
   'runs.family_directory': 'Diretório',
   'runs.family_people': 'Pessoas',
+  'products.default_duration': 'Duração predefinida',
+  'products.max_duration': 'Duração máxima',
+  'sweeps.expiry_held_title': 'Expiração de acessos retida',
+  'sweeps.expiry_held_one': '{count} acesso passou do fim e continua em vigor. Verifique-o e depois encerre-o.',
+  'sweeps.expiry_held_other': '{count} acessos passaram do fim e continuam em vigor. Verifique-os e depois encerre-os.',
+  'sweeps.end_held': 'Encerrar acessos retidos',
+  'sweeps.end_held_done': 'Os acessos retidos terminam em até 5 minutos',
+  'sweeps.end_held_failed': 'Acessos retidos não liberados. Tente novamente.',
 
   // Settings, Webhooks.
   'webhooks.group_lifecycle_alerts': 'Alertas do ciclo de vida',

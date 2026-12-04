@@ -316,7 +316,7 @@ async function grantLeaverAccess(browser: import('@playwright/test').Browser): P
         data: {
           subjectPersonIds: [fixture.leaverPersonId],
           justification: 'covering nights',
-          durationDays: null,
+          durationMinutes: null,
         },
       },
     );

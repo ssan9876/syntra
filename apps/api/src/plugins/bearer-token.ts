@@ -60,20 +60,14 @@ export const TOKEN_DENIED_ROUTES: readonly string[] = [
 
 /**
  * Single OPERATIONS a machine token is refused at: one method on one exact
- * route pattern, where the prefix list above would be far too wide.
+ * route pattern, where the prefix list above would be far too wide. Exact,
+ * and per method, so the reads and edits on the same path stay
+ * token-callable.
  *
- * `/api/admin/applications/:id` is the example that needed it. Deleting an
- * application demands a freshly stepped-up session, which a token cannot have
- * -- but listing it above as a prefix would also refuse the token every read
- * and every edit under `/applications/:id/...`, which integrations use. Exact,
- * and per method, so `GET` and `PUT` on the same path stay token-callable.
- *
- * - DELETING AN APPLICATION -- every user assigned it loses single sign-on
- *   the moment it commits, and its relying party's tokens die with it. A
- *   leaked token that could press it would be an outage on demand.
+ * Deleting an application is NOT here any more: a token may do it when its
+ * account holds `access.delete` and its own scopes name it (see the route).
  */
 export const TOKEN_DENIED_OPERATIONS: readonly { method: string; url: string }[] = [
-  { method: 'DELETE', url: '/api/admin/applications/:id' },
   // Hard-deleting a person needs a fresh step-up, which a token cannot perform.
   { method: 'DELETE', url: '/api/admin/persons/:id' },
 ];

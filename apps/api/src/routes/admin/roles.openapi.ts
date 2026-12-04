@@ -19,6 +19,7 @@ export const rolesOpenApi = describeAdminRoutes('Roles', {
     description: 'Refused with `would-strand-rbac` if nobody would be left holding `rbac.manage`, `422 restricted-permission` for `person.purge` on any role but Data deletion, and `409 system-role-permissions` for a change to the permissions of the Data deletion role. Adding a privileged permission is a privileged role grant. Where the tenant holds this change class for a second administrator (Change control), the change is not applied: the answer is `202` with the stored change request, given a reason in the `X-Syntra-Change-Reason` header, or `409 change-approval-required` without one.',
     body: patchRoleBody,
     params: idParam,
+    heldForApproval: true,
     status: 204,
   },
   'DELETE /roles/:id': {
@@ -32,6 +33,7 @@ export const rolesOpenApi = describeAdminRoutes('Roles', {
     description: 'Only a tenant-wide Owner may assign the Data deletion role (`403 owner-only`). Assigning a role that carries a privileged permission is a privileged role grant. Where the tenant holds this change class for a second administrator (Change control), the change is not applied: the answer is `202` with the stored change request, given a reason in the `X-Syntra-Change-Reason` header, or `409 change-approval-required` without one.',
     body: roleAssignmentBody,
     params: idParam,
+    heldForApproval: true,
     status: 204,
   },
   'DELETE /roles/:id/assignments/:userId': {

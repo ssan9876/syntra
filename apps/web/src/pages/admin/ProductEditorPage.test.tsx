@@ -23,8 +23,8 @@ const product = {
   workflowId: '11111111-1111-4111-8111-111111111111',
   formSchema: [{ key: 'code', type: 'text', label: 'Company code', required: true }],
   durationMode: 'fixed',
-  defaultDurationDays: 90,
-  maxDurationDays: 365,
+  defaultDurationMinutes: 90 * 1440,
+  maxDurationMinutes: 365 * 1440,
   ownerPersonId: null,
   ownerGroupId: null,
   status: 'active',
@@ -103,8 +103,8 @@ describe('the product editor loads what it edits', () => {
       category: 'Finance',
       requestInstructions: 'Say which company code you need.',
       durationMode: 'fixed',
-      defaultDurationDays: 90,
-      maxDurationDays: 365,
+      defaultDurationMinutes: 90 * 1440,
+      maxDurationMinutes: 365 * 1440,
       status: 'active',
       formSchema: product.formSchema,
       grants: [
@@ -149,5 +149,25 @@ describe('the product editor loads what it edits', () => {
     // product 400, and the Select carried no `error` prop, so the reader got
     // "That could not be saved." and no indication of which control was wrong.
     expect(sent[0]!.body).toMatchObject({ durationMode: 'requesterChoice' });
+  });
+
+  it('takes a duration in hours and sends minutes', async () => {
+    const sent = mockApi();
+    renderEditor('/admin/automate/products/p1');
+    await screen.findByDisplayValue('AP approve');
+    const amount = screen.getByLabelText('Default duration');
+    expect(amount).toHaveValue(90);
+
+    await userEvent.clear(amount);
+    await userEvent.type(amount, '4');
+    await userEvent.selectOptions(screen.getAllByLabelText('Unit')[0]!, 'hours');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toMatchObject({
+      defaultDurationMinutes: 240,
+      maxDurationMinutes: 365 * 1440,
+    });
+    expect(sent[0]!.body).not.toHaveProperty('defaultDurationDays');
   });
 });

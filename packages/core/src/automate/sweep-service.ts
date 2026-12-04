@@ -165,19 +165,10 @@ export function classifySweep(input: SweepInput): SweepClassification {
       continue;
     }
 
-    if (grant.endsAt !== null && input.now >= grant.endsAt) {
-      actions.push({
-        grantId: grant.grantId,
-        kind: 'expire',
-        subjectPersonId: grant.subjectPersonId,
-        productId: grant.productId,
-        resourceType: grant.resourceType,
-        resourceId: grant.resourceId,
-        targetSystemId: grant.targetSystemId,
-        message: `Grant ended on ${grant.endsAt.toISOString().slice(0, 10)}.`,
-      });
-      continue;
-    }
+    // Past its end: the five-minute pass ends it (`grant-expiry.ts`), with
+    // its own hold. The sweep no longer proposes `expire`, so a grant is never
+    // ended twice, and ending access does not depend on a sweep schedule.
+    if (grant.endsAt !== null && input.now >= grant.endsAt) continue;
 
     // A mover: the grant survives and is flagged, once.
     if (grant.needsReview || grant.productId === null) continue;
@@ -685,6 +676,19 @@ export async function applyExpirySweep(
             data: { status: 'failed', message: 'Grant no longer exists.' },
           });
           batchFailed += 1;
+          continue;
+        }
+        // Ended since the preview: by the five-minute pass when its time was
+        // up, or handed back or extended. Ending it again would write a second
+        // end and a second notice.
+        if (
+          !(IN_FORCE_GRANT_STATUSES as readonly string[]).includes(grant.status) ||
+          grant.supersededByGrantId !== null
+        ) {
+          await tx.sweepAction.update({
+            where: { id: action.id },
+            data: { status: 'skipped', message: `Grant already ${grant.status}.` },
+          });
           continue;
         }
 

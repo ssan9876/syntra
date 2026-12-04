@@ -152,6 +152,11 @@ export const TEMPLATES = {
     text: 'Hello {{displayName}},\n\n{{subjectName}} holds {{productName}} until {{endsAt}}.\n\nTo keep it, ask for an extension before then:\n{{extendUrl}}',
     html: '<p>Hello {{displayName}},</p><p>{{subjectName}} holds <strong>{{productName}}</strong> until {{endsAt}}.</p><p>To keep it, ask for an extension before then:</p><p><a href="{{extendUrl}}">Extend</a></p>',
   },
+  'automate-expiry-warning-short': {
+    subject: '{{productName}} at {{tenantName}} ends in {{minutes}} minutes',
+    text: 'Hello {{displayName}},\n\n{{productName}} ends at {{endsAt}}.\n\nTo keep it, ask for an extension now:\n{{extendUrl}}',
+    html: '<p>Hello {{displayName}},</p><p><strong>{{productName}}</strong> ends at {{endsAt}}.</p><p>To keep it, ask for an extension now:</p><p><a href="{{extendUrl}}">Extend</a></p>',
+  },
   'automate-expired': {
     subject: '{{productName}} at {{tenantName}} has ended',
     text: 'Hello {{displayName}},\n\n{{productName}} ended on {{endsAt}} and has been removed.\n\n{{stillHeldNote}}\n\nTo ask for it again: {{catalogUrl}}',

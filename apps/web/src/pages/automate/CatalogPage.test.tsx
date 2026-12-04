@@ -44,7 +44,7 @@ describe('CatalogPage', () => {
         category: null,
         kind: 'application',
         durationMode: 'permanent',
-        maxDurationDays: null,
+        maxDurationMinutes: null,
         needsApproval: false,
       },
     ]);
@@ -62,7 +62,7 @@ describe('CatalogPage', () => {
         category: 'Finance',
         kind: 'targetEntitlement',
         durationMode: 'requesterChoice',
-        maxDurationDays: 90,
+        maxDurationMinutes: 90 * 1440,
         needsApproval: true,
       },
     ]);
@@ -84,7 +84,7 @@ describe('CatalogPage', () => {
         category: null,
         kind: 'targetEntitlement',
         durationMode: 'permanent',
-        maxDurationDays: null,
+        maxDurationMinutes: null,
         needsApproval: true,
         sodWarning: {
           violations: [
@@ -133,7 +133,7 @@ describe('CatalogPage', () => {
         category: null,
         kind: 'application',
         durationMode: 'permanent',
-        maxDurationDays: null,
+        maxDurationMinutes: null,
         needsApproval: false,
         sodWarning: null,
       },
@@ -164,7 +164,7 @@ describe('CatalogPage', () => {
         category: null,
         kind: 'application',
         durationMode: 'permanent',
-        maxDurationDays: null,
+        maxDurationMinutes: null,
         needsApproval: false,
       },
     ]);
