@@ -272,18 +272,19 @@ describe('following a held change with a token', () => {
         .statusCode,
     ).toBe(403);
 
-    // Once applied, the created object's id. Approval itself needs a
-    // stepped-up second administrator; change-control.test.ts covers it.
-    const endpointId = '11111111-1111-4111-8111-111111111111';
-    await withTenant(ctx.tenantId, (tx) =>
-      tx.privilegedChangeRequest.update({
-        where: { id: body.changeRequestId },
-        data: { status: 'applied', decidedAt: new Date(), result: { endpointId } },
-      }),
+    // Approved by a second administrator (the console session in `cookie`,
+    // stepped up in beforeEach), through the real route: the token's read
+    // then names the endpoint the approval created.
+    const approved = await call('POST', `/api/admin/change-control/requests/${body.changeRequestId}/approve`, {});
+    expect(approved.statusCode).toBe(200);
+    const created = await withTenant(ctx.tenantId, (tx) =>
+      tx.webhookEndpoint.findFirstOrThrow({ where: { name: 'Ticketing' }, select: { id: true } }),
     );
+    const endpointId = created.id;
     const applied = changeRequestStatusResponse
       .strict()
       .parse((await asToken(token, 'GET', body.links.self)).json());
     expect(applied).toMatchObject({ status: 'applied', objectId: endpointId });
+    expect((await asToken(token, 'GET', `/api/admin/webhooks/${endpointId}`)).statusCode).toBe(200);
   });
 });
