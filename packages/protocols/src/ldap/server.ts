@@ -307,7 +307,10 @@ class Connection<I> {
         return;
       }
       if (request.op === 'abandon') {
-        this.abandoned.add(request.targetId);
+        // Only an operation that is running or queued can be abandoned, so
+        // the set cannot be grown by abandoning ids that never existed.
+        const target = request.targetId;
+        if (this.running === target || this.queue.some((m) => m.messageId === target)) this.abandoned.add(target);
         continue;
       }
       if (this.queue.length >= this.options.maxQueuedRequests) {

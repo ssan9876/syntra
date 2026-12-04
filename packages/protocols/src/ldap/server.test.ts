@@ -14,7 +14,7 @@ import {
 import { LdapServer, type LdapBackend } from './server.js';
 import type { DirectoryEntry } from './entry.js';
 import { testTlsMaterial } from './test-tls.js';
-import { CONSTRUCTED, CONTEXT, TAG_SEQUENCE, constructed, encodeInteger, encodeString, tlv } from './ber.js';
+import { CONSTRUCTED, CONTEXT, TAG_SEQUENCE, constructed, decodeInteger, encodeBoolean, encodeEnumerated, encodeInteger, encodeString, readChildren, readElement, tlv } from './ber.js';
 import { Op } from './protocol.js';
 
 const BASE = 'dc=acme,dc=syntra';
@@ -340,6 +340,45 @@ describe('malformed input', () => {
     const buf = await reply;
     // resultCode 12, unavailableCriticalExtension.
     expect(buf.includes(Buffer.from([0x0a, 0x01, 0x0c]))).toBe(true);
+    socket.destroy();
+  });
+});
+
+describe('abandon', () => {
+  const rootSearch = (id: number) =>
+    constructed(TAG_SEQUENCE, [
+      encodeInteger(id),
+      constructed(Op.searchRequest, [
+        encodeString(''),
+        encodeEnumerated(0),
+        encodeEnumerated(0),
+        encodeInteger(0),
+        encodeInteger(0),
+        encodeBoolean(false),
+        tlv(CONTEXT | 7, Buffer.from('objectClass')),
+        constructed(TAG_SEQUENCE, []),
+      ]),
+    ]);
+
+  it('drops a queued search abandoned before it runs', async () => {
+    const socket = await rawConnect(insecurePort);
+    const ids: number[] = [];
+    let buffer = Buffer.alloc(0);
+    const done = new Promise<void>((resolve) => {
+      socket.on('data', (chunk: Buffer) => {
+        buffer = Buffer.concat([buffer, chunk]);
+        while (buffer.length > 0) {
+          const el = readElement(buffer);
+          const [id, op] = readChildren(el);
+          if (op!.tag === Op.searchResultDone) ids.push(decodeInteger(id!));
+          buffer = buffer.subarray(el.end);
+        }
+        if (ids.includes(4)) resolve();
+      });
+    });
+    socket.write(Buffer.concat([rootSearch(2), rootSearch(3), tlv(TAG_SEQUENCE, Buffer.concat([encodeInteger(9), tlv(Op.abandonRequest, Buffer.from([3]))])), rootSearch(4)]));
+    await done;
+    expect(ids).toEqual([2, 4]);
     socket.destroy();
   });
 });
