@@ -193,6 +193,18 @@ export const catalog: ConsoleCatalog = {
   'runs.col_status': 'Status',
   'runs.family_directory': 'Verzeichnis',
   'runs.family_people': 'Personen',
+  'products.default_duration': 'Standarddauer',
+  'products.max_duration': 'Höchstdauer',
+  'sweeps.expiry_held_title': 'Ablauf von Berechtigungen angehalten',
+  'sweeps.expiry_held_one': '{count} Berechtigung ist abgelaufen und noch wirksam. Prüfen Sie sie und beenden Sie sie dann.',
+  'sweeps.expiry_held_other': '{count} Berechtigungen sind abgelaufen und noch wirksam. Prüfen Sie sie und beenden Sie sie dann.',
+  'sweeps.end_held': 'Angehaltene Berechtigungen beenden',
+  'sweeps.end_held_done': 'Angehaltene Berechtigungen enden innerhalb von 5 Minuten',
+  'sweeps.end_held_failed': 'Angehaltene Berechtigungen nicht freigegeben. Erneut versuchen.',
+
+  // Settings, Webhooks.
+  'webhooks.group_lifecycle_alerts': 'Lebenszyklus-Warnungen',
+  'webhooks.group_lifecycle_steps': 'Lebenszyklusschritte für eine Person',
   'ldap.title': 'LDAP',
   'ldap.base_dn': 'Basis-DN',
   'ldap.person_bind_dn': 'Bind-DN für Personen',

@@ -9,7 +9,7 @@ import {
   masterKeyProviderFor,
   waitForRestoreRelease,
 } from '@syntra/core';
-import { setOperationalLog } from '@syntra/connectors';
+import { setOperationalLog, setOutboundDemoMode } from '@syntra/connectors';
 import { startTelemetry } from './telemetry.js';
 import { buildApp } from './app.js';
 import { startSyncScheduler } from './scheduler.js';
@@ -17,6 +17,10 @@ import { shutdownHandler } from './shutdown.js';
 import { schedulerRecovery } from './scheduler-recovery.js';
 
 const config = loadConfig(process.env);
+
+// Before anything can dial out: the scheduler's first job, a route's first
+// request. See `net/demo.ts` in @syntra/connectors.
+setOutboundDemoMode(config.demo);
 
 // Before `buildApp`, because the HTTP hooks decide at registration whether to
 // open spans and Prisma instrumentation must precede the first query. A no-op
@@ -133,6 +137,7 @@ void waitForRestoreRelease({
 // gate that keeps traffic away until it answers. Nothing here logs a key: the
 // check wraps and unwraps a random canary and reports only pass or the cause.
 app.log.info({ provider: config.keyManagement.provider }, 'master-key provider configured');
+if (config.demo) app.log.warn('demo mode on: outbound connections, break-glass, updates, backups, credential changes and new API tokens are refused');
 for (const warning of keyManagementWarnings(config.keyManagement)) app.log.warn(warning);
 // MailDev and its peers accept every message and deliver none, so nothing
 // else in the log would ever say that mail is going nowhere.

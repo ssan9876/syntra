@@ -1,12 +1,25 @@
-import { createOrgUnitRequest, deactivateOrgUnitRequest, idParam, materialiseOrgUnitRequest, patchOrgUnitRequest } from '@syntra/contracts';
+import { createOrgUnitRequest, deactivateOrgUnitRequest, idParam, materialiseOrgUnitRequest, orgUnitDetailResponse, orgUnitResponse, patchOrgUnitRequest } from '@syntra/contracts';
 import { targetParam } from './org-units.js';
 import { describeAdminRoutes } from '../../openapi/describe.js';
+
+const ORG_UNIT_READ_ONLY = ['id', 'tenantId', 'sourceId', 'sourceAnchor', 'status', 'statusReason'];
 
 /** The OpenAPI description of the routes in `org-units.ts`. See openapi/describe.ts. */
 export const orgUnitsOpenApi = describeAdminRoutes('Organizational units', {
   'GET /org-units': { summary: 'List organizational units' },
-  'GET /org-units/:id': { summary: 'Get an organizational unit and its contents', params: idParam },
-  'POST /org-units': { summary: 'Create an organizational unit', body: createOrgUnitRequest, status: 201 },
+  'GET /org-units/:id': {
+    summary: 'Get an organizational unit and its contents',
+    params: idParam,
+    response: orgUnitDetailResponse,
+    readOnly: [...ORG_UNIT_READ_ONLY, 'parent', 'users', 'children'],
+  },
+  'POST /org-units': {
+    summary: 'Create an organizational unit',
+    body: createOrgUnitRequest,
+    response: orgUnitResponse,
+    readOnly: ORG_UNIT_READ_ONLY,
+    status: 201,
+  },
   'POST /org-units/:id/deactivate': {
     summary: 'Deactivate an organizational unit',
     description: 'Deactivation records the reason and can be reversed with reactivate.',
@@ -47,7 +60,10 @@ export const orgUnitsOpenApi = describeAdminRoutes('Organizational units', {
   'POST /org-units/:id/reactivate': { summary: 'Reactivate a deactivated organizational unit', params: idParam },
   'PATCH /org-units/:id': {
     summary: 'Rename or move an organizational unit',
+    description: 'A unit read from a directory source is refused with `409 source-owned`.',
     body: patchOrgUnitRequest,
     params: idParam,
+    response: orgUnitResponse,
+    readOnly: ORG_UNIT_READ_ONLY,
   },
 });

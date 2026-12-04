@@ -279,7 +279,11 @@ describe('workflows', () => {
 
 describe('sweeps', () => {
   /**
-   * A person with a contract, and one grant that has already ended.
+   * A leaver holding a grant, and a colleague still employed.
+   *
+   * A leaver rather than a grant past its end date: those are ended by the
+   * five-minute pass and the sweep no longer proposes them. The colleague
+   * keeps the guard's population check from refusing the sweep outright.
    *
    * Without it the tenant has nothing to remove: the sweep previews with zero
    * actions, `requiresConfirmation` is false, and the FIRST call -- the one
@@ -300,6 +304,19 @@ describe('sweeps', () => {
           sequence: 1,
           isPrimary: true,
           startDate: new Date('2020-01-01T00:00:00Z'),
+          endDate: new Date('2024-06-01T00:00:00Z'),
+        },
+      });
+      const colleague = await tx.person.create({
+        data: { tenantId: ctx.tenantId, givenName: 'Bo', familyName: 'Berg' },
+      });
+      await tx.contract.create({
+        data: {
+          tenantId: ctx.tenantId,
+          personId: colleague.id,
+          sequence: 1,
+          isPrimary: true,
+          startDate: new Date('2020-01-01T00:00:00Z'),
         },
       });
       await tx.accessGrant.create({
@@ -309,7 +326,6 @@ describe('sweeps', () => {
           resourceType: 'application',
           resourceId: person.id,
           startsAt: new Date('2024-01-01T00:00:00Z'),
-          endsAt: new Date('2024-06-01T00:00:00Z'),
           status: 'active',
         },
       });

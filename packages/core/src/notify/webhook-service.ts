@@ -127,6 +127,11 @@ export async function listEndpoints(tx: TenantClient): Promise<EndpointView[]> {
   return rows.map(view);
 }
 
+export async function findEndpoint(tx: TenantClient, id: string): Promise<EndpointView | null> {
+  const row = await tx.webhookEndpoint.findUnique({ where: { id } });
+  return row ? view(row) : null;
+}
+
 export async function updateEndpoint(
   tx: TenantClient,
   _provider: MasterKeyProvider,

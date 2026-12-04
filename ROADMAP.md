@@ -14,8 +14,9 @@ ones you need. Nothing here has a date.
 
 ## Next
 
-- Verify more connectors against real systems: Google Workspace, Mattermost and
-  Snipe-IT.
+- Verify Google Workspace against a real tenant, signing in as a service
+  account with domain-wide delegation.
+- Verify more connectors against real systems: Mattermost and Snipe-IT.
 - Translate emails, API errors and the SAML, WS-Fed and OIDC pages, with a
   language setting per tenant and person.
 - Connector SDK: publish `@syntra/connector-sdk` to npm, and add container

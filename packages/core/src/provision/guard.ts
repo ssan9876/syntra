@@ -55,6 +55,16 @@ export interface GuardInput {
   /** Null on a first run; the test is skipped then. */
   previousPersonsWithActiveContract: number | null;
   hasEverApplied: boolean;
+  /**
+   * Actions in `actions` that remove only what an expired access grant
+   * created (`grant-expiry.ts`). The one exemption this guard has, and a
+   * narrow one: these are left out of every threshold's count and do not on
+   * their own call for the first-run review. Every other action is measured
+   * exactly as before, and every hard refusal -- an unreachable target, a
+   * collapsed person population, a missing denominator -- still applies to
+   * the whole run. Absent means none.
+   */
+  grantExpiryRemovals?: ReadonlySet<PlannedAction>;
 }
 
 export type GuardVerdict =
@@ -264,7 +274,9 @@ const isCount = (value: number): boolean => Number.isFinite(value) && value >= 0
  * and `autoApply` does not override it — there is deliberately no input by
  * which a caller could waive it, because an unattended schedule is exactly the
  * case it exists for. Confirmation is per run, by a person who has read the
- * numbers; the scheduler never confirms anything.
+ * numbers; the scheduler never confirms anything. The one narrowing is
+ * `grantExpiryRemovals`, which takes specific ACTIONS out of the arithmetic
+ * (see its field) and never switches off a check for the rest of the plan.
  *
  * It fails closed everywhere. Every refusal in here is reachable by a run that
  * would otherwise apply, and the failure direction of every branch is "refuse"
@@ -373,8 +385,20 @@ export function evaluateProvisionGuard(input: GuardInput): GuardVerdict {
    */
   const unmeasurable: string[] = [];
 
+  /**
+   * What the thresholds measure: the plan without its grant-expiry removals.
+   * The denominators are untouched -- they are what the target holds -- so
+   * leaving these out can only make the other actions' shares what they
+   * would have been in a run without the expiry.
+   */
+  const exempt = input.grantExpiryRemovals;
+  const counted =
+    exempt === undefined || exempt.size === 0
+      ? input.actions
+      : input.actions.filter((action) => !exempt.has(action));
+
   for (const population of POPULATIONS) {
-    const count = input.actions.filter(
+    const count = counted.filter(
       (a) =>
         a.actionType === population.actionType &&
         (population.matches === undefined || population.matches(a)),
@@ -433,7 +457,7 @@ export function evaluateProvisionGuard(input: GuardInput): GuardVerdict {
    * none of it, because accounts land under the containers that made the cut
    * and go unprocessable under the ones that did not.
    */
-  const containerCreates = input.actions.filter(
+  const containerCreates = counted.filter(
     (a) => a.actionType === 'create_container',
   ).length;
   if (containerCreates > input.thresholds.maxContainerCreatesPerRun) {
@@ -460,7 +484,7 @@ export function evaluateProvisionGuard(input: GuardInput): GuardVerdict {
    * does not have. A held run is confirmable from its own page whatever the
    * target's settings -- the precedent the container-create cap set.
    */
-  const containerMoves = input.actions.filter(
+  const containerMoves = counted.filter(
     (a) => a.actionType === 'move_container',
   ).length;
   if (containerMoves > 0) {
@@ -475,7 +499,7 @@ export function evaluateProvisionGuard(input: GuardInput): GuardVerdict {
   // 40,000 holdings across 300 groups, emptying one group of its 90 members
   // is 0.2% of the total.
   const revocationsByEntitlement = new Map<string, number>();
-  for (const action of input.actions) {
+  for (const action of counted) {
     if (action.actionType !== 'revoke_entitlement') continue;
     // Nothing produces one, and a null id belongs to no denominator. It must
     // not become a bucket of its own keyed on "null".
@@ -551,7 +575,11 @@ export function evaluateProvisionGuard(input: GuardInput): GuardVerdict {
    * stated reason was that no threshold could say anything — when the
    * threshold could have said 100%.
    */
-  if (!input.hasEverApplied) {
+  // A plan made of nothing but grant-expiry removals is not held for the
+  // first-run review. One with anything else in it is, and the removals wait
+  // with it: confirmation is per run.
+  const onlyGrantExpiry = input.actions.length > 0 && counted.length === 0;
+  if (!input.hasEverApplied && !onlyGrantExpiry) {
     return {
       blocked: true,
       requiresConfirmation: true,

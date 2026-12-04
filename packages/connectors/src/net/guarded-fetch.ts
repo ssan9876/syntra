@@ -1,15 +1,15 @@
-import { lookup } from 'node:dns/promises';
 import { request as httpRequest, type IncomingHttpHeaders } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import {
-  classifyAddress,
   deadlineFor,
   DEFAULT_MAX_BYTES,
   DEFAULT_TIMEOUT_MS,
-  privateAddressRefusal,
+  pinnedLookup,
+  resolveOutboundAddress,
   shownUrl,
 } from './outbound.js';
 import { traceFetch } from '../observability/tracing.js';
+import { assertOutboundAllowedInDemo } from './demo.js';
 
 export interface GuardedFetchOptions {
   /** Lifts the private-address refusal. From `OUTBOUND_ALLOW_PRIVATE`. */
@@ -106,23 +106,15 @@ export function guardedFetch(options: GuardedFetchOptions = {}): GuardedFetch {
     // the query string would have it in every error.
     const shown = shownUrl(url);
 
+    // Before the name is resolved: in demo mode not even the lookup happens.
+    assertOutboundAllowedInDemo(url.hostname);
     if (url.protocol !== 'http:' && url.protocol !== 'https:') {
       throw new Error(
         `only http and https addresses may be fetched, not ${url.protocol}`,
       );
     }
 
-    const resolved = await lookup(url.hostname, { all: true });
-    if (resolved.length === 0) {
-      throw new Error(`${url.hostname} resolves to no address`);
-    }
-    if (!options.allowPrivateAddresses) {
-      for (const entry of resolved) {
-        if (classifyAddress(entry.address) === 'blocked') throw privateAddressRefusal(url.hostname);
-      }
-    }
-
-    const pinned = resolved[0]!;
+    const pinned = await resolveOutboundAddress(url.hostname, options);
     const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
     const body = hasBody ? Buffer.from(await request.arrayBuffer()) : undefined;
 
@@ -148,13 +140,7 @@ export function guardedFetch(options: GuardedFetchOptions = {}): GuardedFetch {
           timeout: timeoutMs,
           // The pin. The socket connects to the address the guard just
           // classified, and to no address a second lookup might produce.
-          lookup: (_hostname, lookupOptions, callback) => {
-            if (lookupOptions.all) {
-              callback(null, [{ address: pinned.address, family: pinned.family }]);
-              return;
-            }
-            callback(null, pinned.address, pinned.family);
-          },
+          lookup: pinnedLookup(pinned),
         },
         (res) => {
           const status = res.statusCode ?? 0;

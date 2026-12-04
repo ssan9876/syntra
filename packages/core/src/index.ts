@@ -347,6 +347,8 @@ export * from './lifecycle/simulation-service.js';
 export * from './lifecycle/retention.js';
 export * from './lifecycle/legal-hold.js';
 export * from './lifecycle/case-management.js';
+export * from './lifecycle/handoff-event.js';
+export * from './lifecycle/handoff.js';
 export * from './provision/desired-state-loader.js';
 // Member by member, not `export *`, and for the same reason as
 // `provision/types.js` and `provision/guard.js` above: `policy/impact.js`
@@ -435,6 +437,7 @@ export * from './automate/decision-service.js';
 export * from './automate/reflect.js';
 export * from './automate/sweep-guard.js';
 export * from './automate/sweep-service.js';
+export * from './automate/grant-expiry.js';
 export * from './automate/delegation-service.js';
 export * from './automate/jobs.js';
 

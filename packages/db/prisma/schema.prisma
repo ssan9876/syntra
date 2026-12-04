@@ -449,7 +449,9 @@ model Group {
 
   memberships GroupMembership[]
 
-  @@unique([tenantId, name])
+  /// `name` is unique among ACTIVE groups only: a partial unique index in
+  /// migration `20261205020000_group_name_unique_active`, which Prisma has no
+  /// syntax for. The routes pre-check it so the caller gets a 409.
   @@unique([tenantId, sourceId, sourceAnchor])
   @@index([tenantId])
 }
@@ -2342,6 +2344,10 @@ model TargetSystem {
   consecutiveSkippedRuns Int       @default(0)
   lastSkippedAt          DateTime?
   lastSkipReason         String?
+  /// An access grant on this target expired and a run to remove it has not
+  /// started yet. Set by the five-minute pass, cleared when a run starts; the
+  /// pass queues the run again while it is set, and the console lists it.
+  expiryRunRequestedAt   DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -2721,6 +2727,12 @@ model LifecycleStep {
   responseCategory String?
   startedAt        DateTime?
   completedAt      DateTime?
+  /// The operation attempt the `lifecycle-step-manual` webhook event was last
+  /// written for, and when. One event per (step, attempt): a second receipt
+  /// update in the same attempt finds it set; a retry, which increments the
+  /// operation's attempt, may announce the step again.
+  handoffAttempt   Int?
+  handoffAt        DateTime?
   createdAt        DateTime           @default(now())
   updatedAt        DateTime           @updatedAt
 
@@ -3449,6 +3461,18 @@ model AutomateSettings {
   lastAppliedSweepAt                   DateTime?
   personsWithActiveContractAtLastSweep Int?
 
+  /// The five-minute pass ends grants past their end. When more than this
+  /// many are due at once AND they are at least `sweepThresholdPercent` of
+  /// the grants in force, it ends none of them and holds them for a person.
+  grantExpiryHoldMinimum     Int       @default(25)
+  /// Set while a mass expiry is held; the console's `grant_expiry_held`
+  /// incident reads these two.
+  grantExpiryHeldAt          DateTime?
+  grantExpiryHeldCount       Int?
+  /// "End held grants": grants that ended at or before this are ended without
+  /// the hold check.
+  grantExpiryReleasedThrough DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -3550,8 +3574,15 @@ model Product {
   formSchema          Json             @default("[]")
   /// 'permanent' | 'fixed' | 'requesterChoice'
   durationMode        String           @default("permanent")
+  /// Deprecated: read `defaultDurationMinutes`. Written beside it while the
+  /// value is a whole number of days, null otherwise.
   defaultDurationDays Int?
+  /// Deprecated: read `maxDurationMinutes`. Same rule.
   maxDurationDays     Int?
+  /// At least 60. CHECK `product_duration_is_coherent` holds the duration
+  /// rules on these two columns.
+  defaultDurationMinutes Int?
+  maxDurationMinutes     Int?
   ownerPersonId       String?          @db.Uuid
   ownerGroupId        String?          @db.Uuid
   /// 'draft' | 'active' | 'retired'. Never hard-deleted while any grant or
@@ -3564,7 +3595,10 @@ model Product {
   grants   ProductGrant[]
   requests AccessRequest[]
 
-  @@unique([tenantId, slug])
+  /// `slug` is unique among products that are not retired: a partial unique
+  /// index in migration `20261205030000_product_slug_unique_unretired`, which
+  /// Prisma has no syntax for. The service pre-checks it so the caller gets a
+  /// 409.
   @@index([tenantId])
   @@index([tenantId, status])
   @@index([workflowId])
@@ -3672,7 +3706,11 @@ model AccessRequest {
   resourceId            String?   @db.Uuid
   justification         String?
   formValues            Json      @default("{}")
+  /// Deprecated: read `requestedDurationMinutes`. Written beside it while the
+  /// value is a whole number of days, null otherwise.
   requestedDurationDays Int?
+  /// Null for a permanent grant. At least 60.
+  requestedDurationMinutes Int?
   /// The grant this request would replace, for an extension. Task 9 sets
   /// `supersededByGrantId` on the old grant when the new one lands, so a
   /// naive implementation cannot expire the old one, revoke at the target and
@@ -3798,7 +3836,12 @@ model ApprovalDecision {
   /// support call and a request the person will simply raise again.
   comment            String?
   /// An approver may SHORTEN a duration when deciding. Never lengthen it.
+  /// Deprecated: read `shortenedToMinutes`, and this only where that is null
+  /// (decisions made before minutes existed; the table is append-only, so
+  /// they were not backfilled).
   shortenedToDays    Int?
+  /// At least 60.
+  shortenedToMinutes Int?
   /// 'selector' | 'delegate' | 'escalation' | 'fallback' | 'administrator'
   via                String
   onBehalfOfPersonId String?      @db.Uuid

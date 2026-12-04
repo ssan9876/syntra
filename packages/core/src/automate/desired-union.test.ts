@@ -598,3 +598,85 @@ describe('explainPersonAccess', () => {
     expect(stats?.requestId).not.toBeNull();
   });
 });
+
+describe('the run after a grant expires', () => {
+  /**
+   * Anna holds Finance by rule and Stats by request, applied. Removing Stats
+   * revokes 1 of 1 holders and 1 of 2 holdings: over both the per-entitlement
+   * (50%) and the revoke (10%) threshold, so any revocation of it is held for
+   * confirmation -- unless an expired grant is what it removes.
+   */
+  async function heldThenEnded(status: 'expired' | 'revoked') {
+    const created = await grant(statsEntitlementId);
+    await runAndApply();
+    await withTenant(tenantId, (tx) =>
+      tx.accessGrant.update({
+        where: { id: created.id },
+        data: { status, endsAt: day('2026-06-14'), endedAt: NOW },
+      }),
+    );
+    return previewProvisionRun(tenantId, provider, targetId, {
+      now: NOW,
+      connector: target as never,
+    });
+  }
+
+  const revocationsOf = (runId: string) =>
+    withTenant(tenantId, (tx) =>
+      tx.provisionAction.findMany({ where: { runId, actionType: 'revoke_entitlement' } }),
+    );
+
+  it('is not held by the thresholds for removing what the expired grant created', async () => {
+    const run = await heldThenEnded('expired');
+    expect(run).toMatchObject({ status: 'previewed', requiresConfirmation: false });
+    const revocations = await revocationsOf(run.id);
+    expect(revocations.map((a) => a.entitlementId)).toEqual([statsEntitlementId]);
+    expect(revocations[0]?.message).toBe(
+      'Access grant expired at 2026-06-14 00:00 UTC. Not counted toward the thresholds.',
+    );
+  });
+
+  it('is not held for the first-run review when that removal is all it does', async () => {
+    const created = await grant(statsEntitlementId);
+    await runAndApply();
+    await withTenant(tenantId, async (tx) => {
+      await tx.accessGrant.update({
+        where: { id: created.id },
+        data: { status: 'expired', endsAt: day('2026-06-14'), endedAt: NOW },
+      });
+      // As if nothing had ever been applied here.
+      await tx.targetSystem.update({ where: { id: targetId }, data: { lastAppliedRunAt: null } });
+    });
+    const run = await previewProvisionRun(tenantId, provider, targetId, {
+      now: NOW,
+      connector: target as never,
+    });
+    expect(run).toMatchObject({ status: 'previewed', requiresConfirmation: false });
+  });
+
+  it('is held as before when the grant was handed back rather than expired', async () => {
+    const run = await heldThenEnded('revoked');
+    expect(run).toMatchObject({ status: 'blocked', requiresConfirmation: true });
+  });
+
+  it('still holds every other change in the same run, the removal included', async () => {
+    const created = await grant(statsEntitlementId);
+    await runAndApply();
+    await withTenant(tenantId, async (tx) => {
+      await tx.accessGrant.update({
+        where: { id: created.id },
+        data: { status: 'expired', endsAt: day('2026-06-14'), endedAt: NOW },
+      });
+      // The rule stops granting Finance: Finance is revoked too, and that
+      // revocation counts. The rule still grants the account.
+      await tx.ruleEntitlement.deleteMany({ where: { ruleId } });
+    });
+    const run = await previewProvisionRun(tenantId, provider, targetId, {
+      now: NOW,
+      connector: target as never,
+    });
+    expect(run).toMatchObject({ status: 'blocked', requiresConfirmation: true });
+    expect(run.blockedReason).toContain('"Finance"');
+    expect(run.blockedReason).not.toContain('"Stats"');
+  });
+});

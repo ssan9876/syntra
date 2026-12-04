@@ -19,6 +19,14 @@ const directory: { entries: Entry[]; deleted: string[]; searchBases: string[]; d
 
 const within = (dn: string, base: string) => dn.toLowerCase().endsWith(`,${base.toLowerCase()}`);
 
+// The stubbed client never resolves anything, but the address check before
+// it does: a private address, which an Active Directory target may reach.
+vi.mock('node:dns/promises', async (importOriginal) =>
+  (await import('../testing/stub-dns.js')).stubDns(await importOriginal(), {
+    'dc.acme.test': [{ address: '10.0.0.5', family: 4 }],
+  }),
+);
+
 vi.mock('ldapts', async (importOriginal) => {
   const original = await importOriginal<typeof import('ldapts')>();
   class Client {

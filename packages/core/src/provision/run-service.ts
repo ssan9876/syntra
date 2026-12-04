@@ -22,6 +22,12 @@ import { loadRevocationOrders } from '../govern/revocation-service.js';
 import { sodImpact, type PersonHolding } from '../govern/sod.js';
 import { loadSodFactsIfEvaluable } from '../govern/sod-service.js';
 import { planActions } from './plan.js';
+import {
+  grantExpiryMessage,
+  grantExpiryRemovals,
+  grantKey,
+  loadLatestGrants,
+} from './grant-expiry.js';
 import { baseDnOf, syncMirroredContainers } from './org-unit-mirror.js';
 import { reconcile, unprocessableScope } from './reconcile.js';
 import { conditionSchema } from './condition.js';
@@ -960,6 +966,26 @@ export async function previewProvisionRun(
      */
     const sodFacts = await withTenant(tenantId, (tx) => loadSodFactsIfEvaluable(tx));
 
+    /**
+     * Phase 5b. The newest access grant behind each holding a request
+     * created, so phase 6 can tell a removal an expired grant caused from any
+     * other (`grant-expiry.ts`). Its own short read, bounded by those
+     * holdings; nothing is read on a target with none.
+     */
+    const latestGrants = await withTenant(tenantId, (tx) =>
+      loadLatestGrants(
+        tx,
+        targetSystemId,
+        snapshot.accounts.flatMap((account) =>
+          account.personId === null
+            ? []
+            : account.entitlements
+                .filter((h) => h.origin === 'request')
+                .map((h) => ({ personId: account.personId!, entitlementId: h.entitlementId })),
+        ),
+      ),
+    );
+
     const syntraUserByPerson = new Map<string, SyntraUserFacts[]>();
     for (const user of snapshot.users) {
       // Excluded by the `where` above as well. Kept because it is what narrows
@@ -1336,6 +1362,23 @@ export async function previewProvisionRun(
       (_, index) => !refusalByIndex.has(index) && !withheldByIndex.has(index),
     );
 
+    /**
+     * Removals of what an expired access grant created. The guard leaves them
+     * out of the first-run review and the thresholds; everything else in this
+     * plan is measured as before. The action's message says so, so the
+     * preview shows why a revocation was not counted.
+     */
+    const expiryRemovals = grantExpiryRemovals({
+      actions,
+      holdingsByAccount: new Map(known.map((account) => [account.id, account.holdings])),
+      latestGrants,
+    });
+    for (const action of expiryRemovals) {
+      action.message = grantExpiryMessage(
+        latestGrants.get(grantKey(action.personId!, action.entitlementId!))?.endsAt ?? null,
+      );
+    }
+
     const personsWithActiveContract = snapshot.persons.filter((p) =>
       p.contracts.some(
         (c) =>
@@ -1394,6 +1437,7 @@ export async function previewProvisionRun(
       personsWithActiveContract,
       previousPersonsWithActiveContract: snapshot.previousPersons,
       hasEverApplied: snapshot.hasEverApplied,
+      grantExpiryRemovals: expiryRemovals,
     });
 
     /**

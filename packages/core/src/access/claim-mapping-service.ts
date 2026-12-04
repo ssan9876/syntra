@@ -32,6 +32,16 @@ export async function listClaimMappings(
   return rows.map(toSpec);
 }
 
+/** One mapping OF THIS APPLICATION, or null. Scoped like `deleteClaimMapping`. */
+export async function findClaimMapping(
+  tx: TenantClient,
+  applicationId: string,
+  id: string,
+): Promise<ClaimMappingSpec | null> {
+  const row = await tx.claimMapping.findFirst({ where: { id, applicationId } });
+  return row ? toSpec(row) : null;
+}
+
 export async function createClaimMapping(
   tx: TenantClient,
   applicationId: string,

@@ -176,6 +176,9 @@ export function HttpConnectorFields({
   // connection test.
   const hostPlaceholder =
     typeof parsed?.baseUrl === 'string' && parsed.baseUrl.includes('{instance}');
+  // The shipped Google Workspace document cannot know the domain's admin.
+  const subjectPlaceholder =
+    (parsed?.auth as { subject?: unknown } | undefined)?.subject === '{adminEmail}';
 
   // Checked against the connector's own schema while the document is open,
   // so each problem shows beside its field before Save.
@@ -267,6 +270,12 @@ export function HttpConnectorFields({
         <Alert tone="warning">
           Replace <code>{'{instance}'}</code> in <code>baseUrl</code> with your{' '}
           {typeof parsed?.name === 'string' ? parsed.name : 'server'} host.
+        </Alert>
+      )}
+
+      {subjectPlaceholder && (
+        <Alert tone="warning">
+          Replace <code>{'{adminEmail}'}</code> in <code>auth.subject</code> with a Google Workspace admin.
         </Alert>
       )}
 

@@ -2474,6 +2474,41 @@ receiver that is down gets the same events when it is back, never a gap.
 `GET /api/admin/audit/stream?after=<sequence>&limit=500` returns events oldest
 first in the same shape, and `nextAfter` for the next call.
 
+## Demo mode
+
+`SYNTRA_DEMO=1` is for a public demo where anyone can sign in as an
+administrator ([`deploy/demo`](../deploy/demo/README.md) sets it). Sign-in and
+every read work as usual.
+
+**Outbound connections are refused**, before the name is resolved and
+whatever `OUTBOUND_ALLOW_PRIVATE` or a target's *allow private addresses*
+says:
+
+- target writes and connection tests: SCIM, REST, Entra ID, Active Directory,
+  connector services
+- directory sources (LDAP, Active Directory) and SFTP HR imports
+- webhook deliveries, back-channel logout deliveries
+- audit streams, over HTTPS and syslog
+- SAML metadata import, upstream OIDC sign-in and discovery
+- Entra credential-expiry discovery and the console's release check
+
+The run, test or delivery fails with
+`Connection to <host> refused: outbound connections are off in this demo.`
+Mail is the exception: it goes to `SMTP_URL`, which only the operator sets.
+
+**These actions answer `403 demo-mode`**, and the console shows
+*Turned off in this demo*:
+
+| Action | Routes |
+|---|---|
+| Break-glass | settings, accounts, activation, approve, end, review |
+| Updates | install, roll back |
+| Backups | take, schedule, verify, download, upload, delete, restore, off-site test, resume after a restore |
+| Credentials | owner and expiry on Credentials, rotations, webhook signing secret |
+| API tokens | issue (revoking still works) |
+
+The API logs `demo mode on: ...` at start-up.
+
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on every pull request, every push to `main`,

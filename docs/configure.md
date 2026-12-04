@@ -74,7 +74,8 @@ supported, working configuration.
 | `SYNTRA_ALLOW_RESET` | unset | Tests only. The exact name of the database `pnpm db:reset` may empty. Refuses anything that is not a scratch `syntra_test_*` database unless this names the database in `DATABASE_URL` exactly — typing the name out is the point, so nobody pastes a truthy flag into the wrong shell. |
 | `SYNTRA_TEST_WORKERS` | cores − 1, capped at 8 | Tests only. How many vitest workers/scratch databases the suite provisions. Force it to 1 to bisect a suspected ordering dependency, or match whatever CI pins it to. |
 | `GOVERN_BUDGET_MS` | `2500` (CI: `4500`) | Tests only. The transaction-budget check's ceiling in milliseconds, for a runner slower than the machine it was calibrated on. Anything under Prisma's 5000ms interactive-transaction ceiling keeps the check meaningful. |
-| `OUTBOUND_ALLOW_PRIVATE` | `false` | Whether outbound fetches to an administrator-supplied address (SAML metadata import, upstream OIDC discovery, the HR feed's SFTP connector) may resolve to anything other than ordinary public unicast: loopback, link-local, private, unique-local, carrier-grade NAT, documentation and other reserved ranges. Only the exact value `true` opens it. Off by default as an SSRF guard; the SFTP integration test opens it on purpose because it connects to a container on a private address. Never set outside tests unless self-hosting an on-premises upstream identity provider genuinely needs it. Provisioning targets have their own per-target switch instead (`allowPrivateAddresses`, below). |
+| `OUTBOUND_ALLOW_PRIVATE` | `false` | Whether outbound fetches to an administrator-supplied address (SAML metadata import, upstream OIDC discovery, the HR feed's SFTP connector) may resolve to anything other than ordinary public unicast: loopback, link-local, private, unique-local, carrier-grade NAT, documentation and other reserved ranges. Only the exact value `true` opens it. Off by default as an SSRF guard; the SFTP integration test opens it on purpose because it connects to a container on a private address. Never set outside tests unless self-hosting an on-premises upstream identity provider genuinely needs it. Provisioning targets have their own per-target switch instead (`allowPrivateAddresses`, below). LDAP and Active Directory sources and targets reach private, unique-local and carrier-grade NAT addresses without it; they need it only for a directory on loopback (`localhost`) or a link-local address. See [Directory addresses](#directory-addresses). |
+| `SYNTRA_DEMO` | unset | `1` (or `true`) turns on demo mode, for a public demo where every visitor is an administrator. Every outbound connection a visitor can configure is refused, whatever `OUTBOUND_ALLOW_PRIVATE` or a target's own switch says; mail still goes to `SMTP_URL`. Break-glass, updates, backups and restores, credential changes and new API tokens answer `403 demo-mode`. See [Demo mode](operate.md#demo-mode). |
 | `NODE_EXTRA_CA_CERTS` | unset | Node's own variable, not Syntra's, and the only way to make Syntra trust a private certificate authority — an Active Directory enterprise CA for LDAPS, or the CA in front of Vault. **Node ignores the system CA store**: `update-ca-certificates` satisfies `openssl` and `curl` and does nothing for Node, so LDAPS fails with *unable to verify the first certificate* while `openssl s_client` against the same host verifies cleanly. Point it at the CA's PEM file. |
 | `SFTP_INTEGRATION` | unset | Tests only. The HR feed's SFTP integration test is skipped unless this is exactly `1`, so `pnpm test` stays hermetic. Bring the fixture up first with `pnpm sftp:up && pnpm sftp:wait`. |
 | `SFTP_PORT` | `2222` | Which port the SFTP integration test connects to, if 2222 is taken. |
@@ -714,6 +715,22 @@ which the same page flags. The mode and the scheme have to agree: an
 `ldaps://` URL with any other mode is refused rather than quietly
 reinterpreted.
 
+### Directory addresses
+
+LDAP and Active Directory connections (sources, write-back, Active Directory
+targets and their connection tests) resolve the server's name, check every
+address it resolves to, and connect to the checked address. TLS still
+verifies the certificate against the name in the URL.
+
+| Address | Allowed |
+|---|---|
+| Public, private (10/8, 172.16/12, 192.168/16), carrier-grade NAT (100.64/10), unique-local (fc00::/7) | Yes |
+| Loopback (127/8, ::1), link-local (169.254/16, fe80::/10), cloud metadata (169.254.169.254, fd00:ec2::254, 100.100.100.200), other reserved ranges | Only with `OUTBOUND_ALLOW_PRIVATE=true` |
+
+A refused connection fails with `<host> resolves to a private network address.
+Set OUTBOUND_ALLOW_PRIVATE=true to allow it.` A name that resolves to an
+allowed and a refused address is refused.
+
 Sources are created and edited from **Sources** in the console (directory
 sources and HR feeds share that page).
 **New source** opens an editor for the connection, the search bases and
@@ -1039,7 +1056,7 @@ back to the rules on the next run, through the guard like any other change.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `url` | required | `ldaps://dc.example.local:636`, or `ldap://…:389` with StartTLS. The hostname the certificate names, with no DN after it. `ldaps://` to port 389 is reset (`read ECONNRESET`), as is any TLS connection to a DC without a certificate: see [Prepare Active Directory](guides/prepare-active-directory.md#4-give-the-domain-controller-a-certificate). |
+| `url` | required | `ldaps://dc.example.local:636`, or `ldap://…:389` with StartTLS. The hostname the certificate names, with no DN after it. `ldaps://` to port 389 is reset (`read ECONNRESET`), as is any TLS connection to a DC without a certificate: see [Prepare Active Directory](guides/prepare-active-directory.md#4-give-the-domain-controller-a-certificate). A loopback or link-local address needs `OUTBOUND_ALLOW_PRIVATE=true`: see [Directory addresses](#directory-addresses). |
 | `tlsMode` | required | `ldaps` or `starttls`; it has to agree with the URL's scheme. `plain` does not exist here: Active Directory refuses a password write over an unencrypted connection. |
 | `rejectUnauthorized` | `true` | Verify the server certificate. Trust a private CA with `NODE_EXTRA_CA_CERTS` rather than turning this off. |
 | `bindDn` | required | The service account. |
@@ -1343,7 +1360,11 @@ shows the same document as text; keys the form has no control for are kept.
   `https://` token URL, client id and scope in the document, the client secret
   in the vault). `oauth2` takes `clientAuth: "basic"` for a token endpoint
   that wants the client id and secret as HTTP Basic, and `tokenParams` for
-  extra fields such as Auth0's `audience`. The credential never appears in the
+  extra fields such as Auth0's `audience`. `google_service_account` signs in
+  as a Google service account with domain-wide delegation: the document names
+  the admin to impersonate (`subject`) and the `scopes`, and the vault holds
+  the service account's JSON key file. See
+  [Google Workspace](#google-workspace). The credential never appears in the
   document.
 - **Paging** is `none`, `cursor` (a next-page URL or token in the body),
   `offset` (`limit`/`offset`), `page` (numbered pages; `firstPage` 0 or 1,
@@ -1385,8 +1406,8 @@ shows the same document as text; keys the form has no control for are kept.
   document with its path, e.g. `account.list.paging.style`.
 - **A saved credential is reused by Test connection** only while the
   document's `baseUrl` host and its authentication (type, token URL, client
-  id, header or parameter name) are unchanged. Changing either needs the
-  credential typed again.
+  id, header or parameter name, Google subject and scopes) are unchanged.
+  Changing either needs the credential typed again.
 - **Naming**: without a `naming` block a correlation key follows Active
   Directory's rule — letters, digits, `.` and `-`, 20 characters. A document
   may allow an email-shaped key instead (Snipe-IT's does).
@@ -1394,18 +1415,56 @@ shows the same document as text; keys the form has no control for are kept.
   create adopts only its own account; without one the connector refuses to
   create.
 
-**Google Workspace** (Admin SDK Directory API; scopes
-`admin.directory.user` and `admin.directory.group.member`) comes with a caveat
-worth reading first: Google's service accounts authenticate with a signed JWT
-and domain-wide delegation, not the `client_id`/`client_secret` post the
-`oauth2` type performs, so its token URL works only where an OAuth client with
-a secret has been set up for the domain. Otherwise use `bearer` with a token
-refreshed outside Syntra. There is no archive: suspension is what archiving
-means there.
-
 **Microsoft Entra ID** as a document still works; the
 [native connector](#microsoft-entra-id) is the better choice, and an existing
 document target can be converted in place.
+
+### Google Workspace
+
+The shipped Google Workspace document provisions users, group memberships and
+org units through the Admin SDK Directory API. It signs in as a service
+account with domain-wide delegation (`google_service_account`): Syntra signs a
+JWT with the service account's key, exchanges it at Google's token endpoint
+for a token that acts as an admin, and refreshes it a minute before it
+expires. There is no archive: suspension is what archiving means there.
+
+Status: Untested. It has not been verified against a real tenant yet.
+
+1. In the Google Cloud console, pick or create a project and enable the
+   **Admin SDK API**.
+2. Under **IAM & Admin → Service accounts**, create a service account. It
+   needs no IAM roles.
+3. On the service account, **Keys → Add key → Create new key → JSON**. Keep
+   the downloaded file; Google does not show it again.
+4. Copy the service account's **Unique ID** (its OAuth client ID; also
+   `client_id` in the key file).
+5. In the Google Admin console, **Security → Access and data control → API
+   controls → Manage domain-wide delegation → Add new**. Enter the client ID
+   and these scopes, comma-separated:
+   - `https://www.googleapis.com/auth/admin.directory.user`
+   - `https://www.googleapis.com/auth/admin.directory.group.member`
+6. In Syntra, add a target from the **Google Workspace** document. In
+   **Configure connector → Sign-in**, set **Admin to impersonate** to a
+   Google Workspace admin who can manage users and groups
+   (`auth.subject`). The document ships with `{adminEmail}`; a target is
+   not saved until it is an email address.
+7. Paste the whole JSON key file into **Service account key (JSON)** and run
+   **Test connection**.
+
+The token endpoint is the key file's `token_uri` and must be `https://`. The
+JWT names the key's `client_email` as its issuer and is signed with its
+`private_key`, which never leaves Syntra.
+Errors name the service account and Google's error code:
+
+| Message contains | Do |
+| --- | --- |
+| `(unauthorized_client)` | Authorize the client ID for both scopes (step 5). Changes can take a few minutes to apply. |
+| `(invalid_grant)` | Check that the admin to impersonate is an active user and that the key was not deleted. |
+| `is missing from the vault`, `is not valid JSON`, `has no "private_key"` | Save the whole JSON key file as the credential again. |
+
+A refused token (`400`, `401`, `403`) fails the action and is not retried; a
+`429` or `5xx` from the token endpoint is retried like any other throttled
+or failed request.
 
 ### Snipe-IT
 
@@ -2258,9 +2317,11 @@ and case-sensitively; the server compares it too.
 `DELETE /api/admin/applications/:id` with `{ "confirm": "<name>" }`:
 
 - needs `access.manage` **and** a console session elevated within the step-up
-  window (`403 step-up-required`; the console offers to elevate). API tokens
-  are refused (`403 token-not-accepted`) — only this operation; reading and
-  editing applications stay open to tokens;
+  window (`403 step-up-required`; the console offers to elevate). An API
+  token cannot elevate: it deletes only when its account holds
+  `access.delete` **and** the token's scopes name it (an empty scope list
+  does not count), and is refused with `403 forbidden` otherwise. The name
+  is typed back either way;
 - `400 confirm-mismatch` when the name does not match; `404` for an
   application that is not there, including a second delete;
 - `409 application-in-use` while a catalog **product grants** the application
@@ -2884,14 +2945,16 @@ error:
 | Extension | Meaning |
 | --- | --- |
 | `x-syntra-permission` | The permissions the operation checks. **All** of them are required. Read from the route's own guards when the document is generated, so it cannot disagree with the server. |
-| `x-syntra-token-allowed` | `false` where a bearer token is refused whatever it holds — setting a password or minting a password link, issuing tokens, the tenant-wide session revoke, tenant deletion, change control, break-glass, a privacy case's erasure, *Send login info*, and deleting an application — with `403 token-not-accepted`. |
+| `x-syntra-token-allowed` | `false` where a bearer token is refused whatever it holds — setting a password or minting a password link, issuing tokens, the tenant-wide session revoke, tenant deletion, change control, break-glass, a privacy case's erasure, *Send login info*, and hard-deleting a person — with `403 token-not-accepted`. Deleting an application takes a token whose scopes name `access.delete`. |
 | `x-syntra-paginated` | The operation takes `page` and `pageSize` and returns the paging envelope below. |
 | `x-syntra-rate-limit` | A per-route limit, where the route has one. |
 | `x-syntra-deprecation` | `since`, `sunset` and, when there is one, `replacement`. |
+| `x-syntra-held-for-approval` | The write can be held for a second administrator (Change control): `202` with `HeldChange`, or `409 change-approval-required` without an `X-Syntra-Change-Reason` header. |
+| `x-syntra-returned-once` | On a response field: a secret this answer carries and no read returns again. Store it. |
 
 ### Versioning and deprecation
 
-The contract's version is `info.version` (1.0.0 today), semantically versioned,
+The contract's version is `info.version` (1.1.0 today), semantically versioned,
 and it is the version of the **API**, not of the product. **Within major version
 1 only additive changes ship**: a new operation, a new optional request field or
 query parameter, a new response field, a new enum value in a response, a new

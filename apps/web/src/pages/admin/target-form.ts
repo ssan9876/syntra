@@ -311,6 +311,8 @@ export function credentialLabel(document: Record<string, unknown> | null): strin
       return 'API key';
     case 'oauth2':
       return 'Client secret';
+    case 'google_service_account':
+      return 'Service account key (JSON)';
     default:
       return 'API token';
   }

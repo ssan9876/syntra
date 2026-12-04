@@ -22,6 +22,7 @@ import {
   readPath,
   readRequest,
   retryAfterMs,
+  TokenRequestError,
 } from './client.js';
 import {
   httpTargetConfigSchema,
@@ -494,189 +495,208 @@ export const httpTargetConnector: TargetConnector<Config> & {
 
   async write(raw, op: WriteOperation): Promise<WriteResult> {
     const config = normalise(raw);
-    const account = config.document.account;
-    const entitlement = config.document.entitlement;
-
-    switch (op.op) {
-      // Moved exactly as it is created: not at all, there being no containers.
-      case 'move_container':
-      case 'create_container':
-        // A document-driven HTTP target describes account and entitlement
-        // operations only. There is no container document to POST, and
-        // inventing one from the account document would write an account
-        // shape to an endpoint that expects none.
+    try {
+      return await writeOperation(config, op);
+    } catch (cause) {
+      // A refused credential or a malformed key is the same on the next
+      // attempt; `safeWrite` would read the throw as `transient`.
+      if (cause instanceof TokenRequestError) {
         return {
           ok: false,
-          message:
-            'This target has no containers. Nothing to create.',
-          failure: 'rejected',
+          message: cause.message,
+          failure: cause.failure,
+          ...(cause.retryAfterMs === undefined ? {} : { retryAfterMs: cause.retryAfterMs }),
         };
-
-      case 'create_account': {
-        if (
-          account.create === undefined ||
-          account.correlationAt === undefined ||
-          account.provenance === undefined
-        ) {
-          return {
-            ok: false,
-            message:
-              'Cannot create accounts: the connector document must declare create, correlationAt and provenance read-back.',
-            failure: 'rejected',
-          };
-        }
-        const followWithDisable = !op.enabled && account.createsEnabled;
-        if (followWithDisable && account.disable === undefined) {
-          return {
-            ok: false,
-            message: `Not created: ${op.correlationKey} is to start disabled, and the connector document declares no disable.`,
-            failure: 'rejected',
-          };
-        }
-        // A target whose create always enables gets the disable straight
-        // after, and again on an adopting retry: the first attempt may have
-        // created the account and never got as far as disabling it.
-        const settle = async (created: WriteResult): Promise<WriteResult> => {
-          if (!created.ok) return created;
-          const followUps = account.followUps.filter((spec) => hasValue(op.attributes, spec.when));
-          if (!followWithDisable && followUps.length === 0) return created;
-          if (created.anchor === undefined) {
-            return { ok: false, message: `Created ${op.correlationKey}, but the target returned no id to write to.`, failure: 'rejected' };
-          }
-          const followed = await runFollowUps(config, followUps, {
-            actionId: op.actionId,
-            anchor: created.anchor,
-            attributes: op.attributes,
-          });
-          if (!followed.ok) {
-            return { ...followed, message: `Created ${op.correlationKey}, but ${followed.message}` };
-          }
-          if (!followWithDisable) return created;
-          const disabled = await runWrite(
-            config,
-            account.disable,
-            { actionId: op.actionId, anchor: created.anchor, enabled: false },
-            'disable an account',
-          );
-          return disabled.ok
-            ? created
-            : { ...disabled, message: `Created ${op.correlationKey}, but disabling it failed: ${disabled.message}` };
-        };
-
-        const existing = await findCreateCollision(config, op.correlationKey);
-        if (existing !== undefined) {
-          const anchor = asValues(readPath(existing, account.anchorAt))?.[0];
-          if (anchor !== undefined && provenanceValues(existing, account.provenance).includes(op.actionId)) {
-            return settle({
-              ok: true,
-              message: 'adopted the account this action already created',
-              anchor,
-            });
-          }
-          return {
-            ok: false,
-            message: `Account ${op.correlationKey} already exists and was not created by Syntra.`,
-            failure: 'conflict',
-          };
-        }
-        return settle(
-          await runWrite(
-            config,
-            account.create,
-            {
-              actionId: op.actionId,
-              correlationKey: op.correlationKey,
-              attributes: op.attributes,
-              enabled: op.enabled,
-              initialPassword: op.initialPassword,
-            },
-            'create an account',
-          ),
-        );
       }
-
-      case 'update_account': {
-        const vars = { actionId: op.actionId, anchor: op.anchor, attributes: op.attributes };
-        const updated = await runWrite(config, account.update, vars, 'update an account');
-        if (!updated.ok) return updated;
-        const followed = await runFollowUps(
-          config,
-          account.followUps.filter((spec) => hasValue(op.attributes, spec.when)),
-          vars,
-        );
-        return followed.ok ? updated : { ...followed, message: `Updated the account, but ${followed.message}` };
-      }
-
-      case 'enable_account':
-        return runWrite(
-          config,
-          account.enable,
-          { actionId: op.actionId, anchor: op.anchor, enabled: true },
-          'enable an account',
-        );
-
-      case 'disable_account':
-        return runWrite(
-          config,
-          account.disable,
-          { actionId: op.actionId, anchor: op.anchor, enabled: false, reason: op.reason },
-          'disable an account',
-        );
-
-      case 'archive_account': {
-        // The entitlements come off FIRST, and a failure to remove one stops
-        // the archive. Archiving an account while it still holds the
-        // entitlements Provision manages leaves access in place behind an
-        // object nobody looks at any more, which is the opposite of what
-        // archiving is for.
-        for (const entitlementId of op.entitlementDns) {
-          const revoked = await runWrite(
-            config,
-            entitlement?.revoke,
-            { actionId: op.actionId, anchor: op.anchor, entitlementId },
-            'revoke an entitlement',
-          );
-          if (!revoked.ok) return revoked;
-        }
-        return runWrite(
-          config,
-          account.archive,
-          { actionId: op.actionId, anchor: op.anchor, enabled: false },
-          'archive an account',
-        );
-      }
-
-      case 'delete_account':
-        // A document declares no delete, so there is nothing to run.
-        return {
-          ok: false,
-          message: 'Not deleted: document-driven HTTP targets do not delete accounts.',
-          failure: 'rejected',
-        };
-
-      case 'rename_account':
-        return runWrite(
-          config,
-          account.rename,
-          { actionId: op.actionId, anchor: op.anchor, correlationKey: op.correlationKey },
-          'rename an account',
-        );
-
-      case 'grant_entitlement':
-        return runWrite(
-          config,
-          entitlement?.grant,
-          { actionId: op.actionId, anchor: op.anchor, entitlementId: op.entitlementId },
-          'grant an entitlement',
-        );
-
-      case 'revoke_entitlement':
-        return runWrite(
-          config,
-          entitlement?.revoke,
-          { actionId: op.actionId, anchor: op.anchor, entitlementId: op.entitlementId },
-          'revoke an entitlement',
-        );
+      throw cause;
     }
   },
 };
+
+/** One write against the target. `write` classifies what it throws. */
+async function writeOperation(config: Resolved, op: WriteOperation): Promise<WriteResult> {
+  const account = config.document.account;
+  const entitlement = config.document.entitlement;
+
+  switch (op.op) {
+    // Moved exactly as it is created: not at all, there being no containers.
+    case 'move_container':
+    case 'create_container':
+      // A document-driven HTTP target describes account and entitlement
+      // operations only. There is no container document to POST, and
+      // inventing one from the account document would write an account
+      // shape to an endpoint that expects none.
+      return {
+        ok: false,
+        message:
+          'This target has no containers. Nothing to create.',
+        failure: 'rejected',
+      };
+
+    case 'create_account': {
+      if (
+        account.create === undefined ||
+        account.correlationAt === undefined ||
+        account.provenance === undefined
+      ) {
+        return {
+          ok: false,
+          message:
+            'Cannot create accounts: the connector document must declare create, correlationAt and provenance read-back.',
+          failure: 'rejected',
+        };
+      }
+      const followWithDisable = !op.enabled && account.createsEnabled;
+      if (followWithDisable && account.disable === undefined) {
+        return {
+          ok: false,
+          message: `Not created: ${op.correlationKey} is to start disabled, and the connector document declares no disable.`,
+          failure: 'rejected',
+        };
+      }
+      // A target whose create always enables gets the disable straight
+      // after, and again on an adopting retry: the first attempt may have
+      // created the account and never got as far as disabling it.
+      const settle = async (created: WriteResult): Promise<WriteResult> => {
+        if (!created.ok) return created;
+        const followUps = account.followUps.filter((spec) => hasValue(op.attributes, spec.when));
+        if (!followWithDisable && followUps.length === 0) return created;
+        if (created.anchor === undefined) {
+          return { ok: false, message: `Created ${op.correlationKey}, but the target returned no id to write to.`, failure: 'rejected' };
+        }
+        const followed = await runFollowUps(config, followUps, {
+          actionId: op.actionId,
+          anchor: created.anchor,
+          attributes: op.attributes,
+        });
+        if (!followed.ok) {
+          return { ...followed, message: `Created ${op.correlationKey}, but ${followed.message}` };
+        }
+        if (!followWithDisable) return created;
+        const disabled = await runWrite(
+          config,
+          account.disable,
+          { actionId: op.actionId, anchor: created.anchor, enabled: false },
+          'disable an account',
+        );
+        return disabled.ok
+          ? created
+          : { ...disabled, message: `Created ${op.correlationKey}, but disabling it failed: ${disabled.message}` };
+      };
+
+      const existing = await findCreateCollision(config, op.correlationKey);
+      if (existing !== undefined) {
+        const anchor = asValues(readPath(existing, account.anchorAt))?.[0];
+        if (anchor !== undefined && provenanceValues(existing, account.provenance).includes(op.actionId)) {
+          return settle({
+            ok: true,
+            message: 'adopted the account this action already created',
+            anchor,
+          });
+        }
+        return {
+          ok: false,
+          message: `Account ${op.correlationKey} already exists and was not created by Syntra.`,
+          failure: 'conflict',
+        };
+      }
+      return settle(
+        await runWrite(
+          config,
+          account.create,
+          {
+            actionId: op.actionId,
+            correlationKey: op.correlationKey,
+            attributes: op.attributes,
+            enabled: op.enabled,
+            initialPassword: op.initialPassword,
+          },
+          'create an account',
+        ),
+      );
+    }
+
+    case 'update_account': {
+      const vars = { actionId: op.actionId, anchor: op.anchor, attributes: op.attributes };
+      const updated = await runWrite(config, account.update, vars, 'update an account');
+      if (!updated.ok) return updated;
+      const followed = await runFollowUps(
+        config,
+        account.followUps.filter((spec) => hasValue(op.attributes, spec.when)),
+        vars,
+      );
+      return followed.ok ? updated : { ...followed, message: `Updated the account, but ${followed.message}` };
+    }
+
+    case 'enable_account':
+      return runWrite(
+        config,
+        account.enable,
+        { actionId: op.actionId, anchor: op.anchor, enabled: true },
+        'enable an account',
+      );
+
+    case 'disable_account':
+      return runWrite(
+        config,
+        account.disable,
+        { actionId: op.actionId, anchor: op.anchor, enabled: false, reason: op.reason },
+        'disable an account',
+      );
+
+    case 'archive_account': {
+      // The entitlements come off FIRST, and a failure to remove one stops
+      // the archive. Archiving an account while it still holds the
+      // entitlements Provision manages leaves access in place behind an
+      // object nobody looks at any more, which is the opposite of what
+      // archiving is for.
+      for (const entitlementId of op.entitlementDns) {
+        const revoked = await runWrite(
+          config,
+          entitlement?.revoke,
+          { actionId: op.actionId, anchor: op.anchor, entitlementId },
+          'revoke an entitlement',
+        );
+        if (!revoked.ok) return revoked;
+      }
+      return runWrite(
+        config,
+        account.archive,
+        { actionId: op.actionId, anchor: op.anchor, enabled: false },
+        'archive an account',
+      );
+    }
+
+    case 'delete_account':
+      // A document declares no delete, so there is nothing to run.
+      return {
+        ok: false,
+        message: 'Not deleted: document-driven HTTP targets do not delete accounts.',
+        failure: 'rejected',
+      };
+
+    case 'rename_account':
+      return runWrite(
+        config,
+        account.rename,
+        { actionId: op.actionId, anchor: op.anchor, correlationKey: op.correlationKey },
+        'rename an account',
+      );
+
+    case 'grant_entitlement':
+      return runWrite(
+        config,
+        entitlement?.grant,
+        { actionId: op.actionId, anchor: op.anchor, entitlementId: op.entitlementId },
+        'grant an entitlement',
+      );
+
+    case 'revoke_entitlement':
+      return runWrite(
+        config,
+        entitlement?.revoke,
+        { actionId: op.actionId, anchor: op.anchor, entitlementId: op.entitlementId },
+        'revoke an entitlement',
+      );
+  }
+}

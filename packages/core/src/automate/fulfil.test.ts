@@ -105,7 +105,7 @@ beforeEach(async () => {
 let seedCounter = 0;
 async function seedRequest(
   kind: 'application' | 'localGroup' | 'targetEntitlement',
-  over: { durationDays?: number | null } = {},
+  over: { durationMinutes?: number | null } = {},
 ) {
   seedCounter += 1;
   const slug = `p-${kind}-${seedCounter}`;
@@ -126,9 +126,9 @@ async function seedRequest(
         workflowId,
         status: 'active',
         audienceCondition: { all: [] },
-        durationMode: over.durationDays === undefined ? 'permanent' : 'fixed',
-        defaultDurationDays: over.durationDays ?? null,
-        maxDurationDays: null,
+        durationMode: over.durationMinutes === undefined ? 'permanent' : 'fixed',
+        defaultDurationMinutes: over.durationMinutes ?? null,
+        maxDurationMinutes: null,
       },
     });
     const request = await tx.accessRequest.create({
@@ -139,7 +139,7 @@ async function seedRequest(
         requestedByUserId: userId,
         requestedByPersonId: personId,
         status: 'approved',
-        requestedDurationDays: over.durationDays ?? null,
+        requestedDurationMinutes: over.durationMinutes ?? null,
       },
     });
     await tx.requestItem.create({ data: { tenantId, requestId: request.id, ...resource } });
@@ -278,10 +278,21 @@ describe('duration and what is already held', () => {
   });
 
   it('gives a fixed-duration product an end date measured from the start', async () => {
-    const requestId = await seedRequest('application', { durationDays: 30 });
+    const requestId = await seedRequest('application', { durationMinutes: 30 * 1440 });
     await fulfilRequest(tenantId, requestId, { now: NOW });
     const grant = await withTenant(tenantId, (tx) => tx.accessGrant.findFirstOrThrow());
     expect(grant.endsAt).toEqual(day('2026-07-15'));
+  });
+
+  it('ends a 4-hour grant four hours after fulfilment, and says when in the mail', async () => {
+    const requestId = await seedRequest('application', { durationMinutes: 240 });
+    await fulfilRequest(tenantId, requestId, { now: NOW });
+    const state = await withTenant(tenantId, async (tx) => ({
+      grant: await tx.accessGrant.findFirstOrThrow(),
+      outbox: await tx.notificationOutbox.findMany({ where: { template: 'automate-fulfilled' } }),
+    }));
+    expect(state.grant.endsAt).toEqual(new Date(NOW.getTime() + 4 * 3_600_000));
+    expect((state.outbox[0]?.vars as Record<string, string>).endsAt).toMatch(/04:00 UTC$/);
   });
 
   it('skips an item the subject already holds, names why, and still fulfils the rest', async () => {

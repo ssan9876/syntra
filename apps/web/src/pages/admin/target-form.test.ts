@@ -222,6 +222,7 @@ describe('connector document helpers', () => {
     expect(credentialLabel({ auth: { type: 'basic' } })).toBe('Password');
     expect(credentialLabel({ auth: { type: 'query' } })).toBe('API key');
     expect(credentialLabel({ auth: { type: 'oauth2' } })).toBe('Client secret');
+    expect(credentialLabel({ auth: { type: 'google_service_account' } })).toBe('Service account key (JSON)');
     expect(credentialLabel(null)).toBe('API token');
   });
 });

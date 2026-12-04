@@ -195,6 +195,18 @@ export const catalog: ConsoleCatalog = {
   'runs.col_status': 'Estado',
   'runs.family_directory': 'Directorio',
   'runs.family_people': 'Personas',
+  'products.default_duration': 'Duración predeterminada',
+  'products.max_duration': 'Duración máxima',
+  'sweeps.expiry_held_title': 'Vencimiento de accesos retenido',
+  'sweeps.expiry_held_one': '{count} acceso ha pasado su fin y sigue vigente. Revíselo y luego finalícelo.',
+  'sweeps.expiry_held_other': '{count} accesos han pasado su fin y siguen vigentes. Revíselos y luego finalícelos.',
+  'sweeps.end_held': 'Finalizar accesos retenidos',
+  'sweeps.end_held_done': 'Los accesos retenidos terminan en 5 minutos',
+  'sweeps.end_held_failed': 'Accesos retenidos no liberados. Inténtelo de nuevo.',
+
+  // Settings, Webhooks.
+  'webhooks.group_lifecycle_alerts': 'Alertas del ciclo de vida',
+  'webhooks.group_lifecycle_steps': 'Pasos del ciclo de vida para una persona',
   'ldap.title': 'LDAP',
   'ldap.base_dn': 'DN base',
   'ldap.person_bind_dn': 'DN de enlace para personas',

@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { createServer, type RequestListener, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { assertOutboundUrl, classifyAddress, fetchExternalDocument } from './outbound.js';
+import {
+  assertOutboundUrl,
+  classifyAddress,
+  fetchExternalDocument,
+  resolveOutboundAddress,
+} from './outbound.js';
 
 describe('classifyAddress', () => {
   it('refuses loopback, link-local, private, unique-local and unspecified', () => {
@@ -48,6 +53,67 @@ describe('classifyAddress', () => {
   it('refuses anything it cannot parse rather than allowing it', () => {
     expect(classifyAddress('not-an-address')).toBe('blocked');
     expect(classifyAddress('')).toBe('blocked');
+  });
+});
+
+describe("classifyAddress in the 'directory' scope", () => {
+  it('allows the private ranges a domain controller sits on, and public addresses', () => {
+    for (const address of [
+      '10.0.0.5', '172.16.0.1', '192.168.1.1', '100.64.0.1', 'fd12::1', '::ffff:10.0.0.1',
+      '8.8.8.8', '2606:4700::1111',
+    ]) {
+      expect(classifyAddress(address, 'directory'), address).toBe('allowed');
+    }
+  });
+
+  it('refuses loopback, link-local, metadata and the other special ranges', () => {
+    for (const address of [
+      '127.0.0.1', '::1', '::ffff:127.0.0.1',
+      '169.254.1.1', '169.254.169.254', '::ffff:169.254.169.254', 'fe80::1',
+      'fd00:ec2::254', 'fd00:ec2:0:0:0:0:0:254', '100.100.100.200',
+      '0.0.0.0', '224.0.0.1', '192.0.2.1', '2001:db8::1', 'not-an-address',
+    ]) {
+      expect(classifyAddress(address, 'directory'), address).toBe('blocked');
+    }
+  });
+});
+
+describe('resolveOutboundAddress', () => {
+  const answering =
+    (...addresses: string[]) =>
+    async () =>
+      addresses.map((address) => ({ address, family: address.includes(':') ? 6 : 4 }));
+
+  it('refuses a name when any one of its addresses is refused', async () => {
+    await expect(
+      resolveOutboundAddress('dc.corp.test', {
+        scope: 'directory',
+        resolve: answering('10.0.0.5', '127.0.0.1'),
+      }),
+    ).rejects.toThrow(
+      'dc.corp.test resolves to a private network address. Set OUTBOUND_ALLOW_PRIVATE=true to allow it.',
+    );
+  });
+
+  it('returns the first address when every one is allowed', async () => {
+    await expect(
+      resolveOutboundAddress('dc.corp.test', {
+        scope: 'directory',
+        resolve: answering('10.0.0.5', '10.0.0.6'),
+      }),
+    ).resolves.toEqual({ address: '10.0.0.5', family: 4 });
+  });
+
+  it('allows anything when private addresses are allowed', async () => {
+    await expect(
+      resolveOutboundAddress('localhost', { allowPrivateAddresses: true, resolve: answering('127.0.0.1') }),
+    ).resolves.toEqual({ address: '127.0.0.1', family: 4 });
+  });
+
+  it('refuses a name with no address', async () => {
+    await expect(resolveOutboundAddress('nowhere.test', { resolve: answering() })).rejects.toThrow(
+      'nowhere.test resolves to no address',
+    );
   });
 });
 

@@ -371,13 +371,16 @@ export async function runProvisionJob(
       }
     }
 
-    // A run is actually starting, so the skip streak is over.
+    // A run is actually starting, so the skip streak is over -- and a removal
+    // of expired access this target owed is in this run's plan, so it is no
+    // longer owed (`automate/grant-expiry.ts`).
     await tx.targetSystem.update({
       where: { id: payload.targetSystemId },
       data: {
         consecutiveSkippedRuns: 0,
         lastSkippedAt: null,
         lastSkipReason: null,
+        expiryRunRequestedAt: null,
       },
     });
     return { proceed: true as const, autoApply: target.autoApply };

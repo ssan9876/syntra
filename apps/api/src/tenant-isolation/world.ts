@@ -62,6 +62,7 @@ export const KINDS = [
   'businessRule',
   'receipt',
   'lifecycleOperation',
+  'lifecycleStep',
   'legalHold',
   'lifecycleSimulation',
   'auditView',
@@ -295,6 +296,21 @@ async function seed(tx: TenantClient, tenantId: string, tag: string): Promise<Re
       idempotencyKey: `${tag}-operation`,
       inputFingerprint: `${tag}-fingerprint`,
       personId: person.id,
+    },
+  });
+  // Handed to a ticket system and waiting for it, so a callback that crossed
+  // tenants would have something to change.
+  const lifecycleStep = await tx.lifecycleStep.create({
+    data: {
+      tenantId,
+      operationId: operation.id,
+      key: 'targets',
+      title: `${tag} targets`,
+      position: 0,
+      status: 'running',
+      responseCategory: 'read_back_incomplete',
+      handoffAttempt: 1,
+      handoffAt: new Date(),
     },
   });
   const legalHold = await tx.lifecycleLegalHold.create({
@@ -679,6 +695,7 @@ async function seed(tx: TenantClient, tenantId: string, tag: string): Promise<Re
     businessRule: businessRule.id,
     receipt: receipt.id,
     lifecycleOperation: operation.id,
+    lifecycleStep: lifecycleStep.id,
     legalHold: legalHold.id,
     lifecycleSimulation: simulation.id,
     auditView: auditView.id,

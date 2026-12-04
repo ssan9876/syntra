@@ -75,6 +75,23 @@ export async function registerAdminGroupRoutes(
       return request.db(async (tx) => {
         const existing = await tx.group.findUnique({ where: { id } });
         if (!existing) throw new ProblemError(404, 'not-found', 'Group not found');
+        // A name is unique among active groups, so another group may have
+        // taken this one's name while it was inactive.
+        if (existing.status !== 'active') {
+          const clash = await tx.group.findFirst({
+            where: { name: existing.name, status: 'active', id: { not: id } },
+            select: { id: true },
+          });
+          if (clash) {
+            throw new ProblemError(
+              409,
+              'name-taken',
+              'Name in use',
+              `Active group "${existing.name}" already exists. Rename one of them, then reactivate.`,
+              { errors: [{ path: 'name', message: `Active group "${existing.name}" already exists` }], groupId: clash.id },
+            );
+          }
+        }
         const updated = await reactivateGroup(tx, id);
         await recordEvent(tx, {
           actorUserId: request.session.userId,
@@ -137,7 +154,8 @@ export async function registerAdminGroupRoutes(
       const body = createGroupRequest.parse(request.body);
 
       const group = await request.db(async (tx) => {
-        const existing = await tx.group.findFirst({ where: { name: body.name } });
+        // Active groups only: a deactivated group no longer holds its name.
+        const existing = await tx.group.findFirst({ where: { name: body.name, status: 'active' } });
         if (existing) {
           throw new ProblemError(
             409,
@@ -381,8 +399,8 @@ export async function registerAdminGroupRoutes(
           );
         }
 
-        if (body.name !== undefined && body.name !== existing.name) {
-          const clash = await tx.group.findFirst({ where: { name: body.name } });
+        if (body.name !== undefined && body.name !== existing.name && existing.status === 'active') {
+          const clash = await tx.group.findFirst({ where: { name: body.name, status: 'active' } });
           if (clash) {
             // Marked against the field rather than raised as a banner: the
             // reader is looking at a form with a name box in it.

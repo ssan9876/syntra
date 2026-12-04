@@ -84,11 +84,15 @@ nav:
       - Sign in to LDAP-only applications: guides/ldap.md
       - Switch Mattermost users to SAML: guides/mattermost-saml.md
       - Leave one person out of a target: guides/leave-person-out.md
+      - Grant access for hours: guides/access-for-hours.md
       - Run your first access review: guides/first-access-review.md
       - Back up and copy backups off the host: guides/backups-off-host.md
+      - Hand lifecycle steps to Jira: guides/jira-lifecycle-steps.md
+      - Hand lifecycle steps to ServiceNow: guides/servicenow-lifecycle-steps.md
   - Reference:
       - Configure: configure.md
       - Connector SDK: connector-sdk.md
+      - "API: Terraform readiness": api-terraform-readiness.md
       - Operate: operate.md
       - Compatibility: compatibility.md
       - Releases and support: releases.md

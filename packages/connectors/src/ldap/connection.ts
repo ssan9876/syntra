@@ -1,6 +1,10 @@
-import { Client } from 'ldapts';
+import { connect as netConnect, isIP } from 'node:net';
+import { connect as tlsConnect, type ConnectionOptions } from 'node:tls';
+import { Client, type ClientOptions } from 'ldapts';
 import { z } from 'zod';
 import { ldapConfigSchema } from './config.js';
+import { pinnedLookup, resolveOutboundAddress } from '../net/outbound.js';
+import { assertOutboundAllowedInDemo, hostOf } from '../net/demo.js';
 
 /**
  * `LdapConfig` (see config.ts) is the schema's *input* type: defaulted fields
@@ -27,6 +31,7 @@ export async function openBound(
   bindDn: string,
   bindPassword: string,
 ): Promise<Client> {
+  assertOutboundAllowedInDemo(hostOf(config.url));
   const tlsOptions = { rejectUnauthorized: config.rejectUnauthorized };
 
   // ldapts treats the mere presence of `tlsOptions` (any defined key) as a
@@ -37,6 +42,7 @@ export async function openBound(
   // and the socket would drop.
   const client = new Client({
     url: config.url,
+    ...(await pinnedTransport(config.url)),
     // Without these ldapts waits forever, and "forever" is reachable from
     // outside: a host that black-holes packets, or one that accepts the
     // connection and never answers the bind, holds this call -- and the
@@ -75,4 +81,55 @@ export async function openBound(
  */
 export function isEncrypted(config: ResolvedLdapConfig): boolean {
   return config.tlsMode === 'ldaps' || config.tlsMode === 'starttls';
+}
+
+/**
+ * Socket factories for `ldapts` that connect only to an address the outbound
+ * guard has checked, under the `directory` scope: private ranges allowed,
+ * loopback, link-local and cloud metadata refused, everything allowed when
+ * `OUTBOUND_ALLOW_PRIVATE=true`.
+ *
+ * The host is resolved and every address checked here, before the client
+ * exists, and the sockets are then pinned to the checked address through
+ * `lookup`. `host` stays the configured name, so TLS (`ldaps` and the
+ * StartTLS upgrade alike) sends it as SNI and verifies the certificate
+ * against it, not against the address.
+ *
+ * Shared with the Active Directory target connector.
+ */
+export async function pinnedTransport(
+  url: string,
+): Promise<Pick<ClientOptions, 'createConnection' | 'createSecureConnection'>> {
+  let host: string;
+  try {
+    host = new URL(url).hostname.replace(/^\[(.*)\]$/, '$1') || 'localhost';
+  } catch {
+    // ldapts refuses the URL itself, with its own message.
+    return {};
+  }
+  const lookup = pinnedLookup(
+    await resolveOutboundAddress(host, {
+      scope: 'directory',
+      allowPrivateAddresses: process.env.OUTBOUND_ALLOW_PRIVATE === 'true',
+    }),
+  );
+  const servername = isIP(host) === 0 ? { servername: host } : {};
+
+  const createConnection = ((port: number, connectHost: string) =>
+    netConnect({ port, host: connectHost, lookup })) as typeof netConnect;
+
+  // ldapts calls this two ways: `(port, host, tlsOptions)` for ldaps://, and
+  // `(options)` with the plaintext socket for StartTLS.
+  const createSecureConnection = ((
+    portOrOptions: number | ConnectionOptions,
+    connectHost?: string,
+    tlsOptions?: ConnectionOptions,
+  ) =>
+    tlsConnect(
+      typeof portOrOptions === 'number'
+        ? { ...servername, ...tlsOptions, port: portOrOptions, host: connectHost, lookup }
+        : { ...servername, ...portOrOptions },
+    )) as typeof tlsConnect;
+
+  return { createConnection, createSecureConnection };
 }

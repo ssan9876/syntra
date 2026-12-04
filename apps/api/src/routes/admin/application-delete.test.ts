@@ -132,33 +132,64 @@ describe('who may delete an application', () => {
     expect(refusal.payload).toMatchObject({ reason: 'step_up_required' });
   });
 
-  it('refuses a machine token, whatever it holds', async () => {
-    const app = await fromCatalog('slack', { workspace: 'acme' });
-    const token = await db(async (tx) => {
-      const svc = await createUser(tx, { login: 'svc', email: 'svc@acme.test', displayName: 'Service' });
-      await assignRole(tx, svc.id, (await createRole(tx, 'Svc', OWNER_PERMISSIONS)).id);
-      return (await issueApiToken(tx, { userId: svc.id, name: 't', scopes: [], expiresAt: null, createdBy: null }))
+  const tokenFor = (scopes: string[], permissions = OWNER_PERMISSIONS) =>
+    db(async (tx) => {
+      const login = `svc-${randomUUID().slice(0, 8)}`;
+      const svc = await createUser(tx, { login, email: `${login}@acme.test`, displayName: 'Service' });
+      await assignRole(tx, svc.id, (await createRole(tx, login, permissions)).id);
+      return (await issueApiToken(tx, { userId: svc.id, name: 't', scopes, expiresAt: null, createdBy: null }))
         .token;
     });
 
-    const res = await ctx.app.inject({
+  const tokenDelete = (id: string, token: string, confirm: string) =>
+    ctx.app.inject({
       method: 'DELETE',
+      url: `/api/admin/applications/${id}`,
+      headers: { host: ctx.host, authorization: `Bearer ${token}` },
+      payload: { confirm },
+    });
+
+  it('refuses a machine token that does not name access.delete, and audits it', async () => {
+    const app = await fromCatalog('slack', { workspace: 'acme' });
+    // An empty scope list is the account's full authority everywhere else;
+    // it does not stand in for access.delete.
+    for (const scopes of [[], [PERMISSIONS.ACCESS_MANAGE, PERMISSIONS.ACCESS_READ]]) {
+      const token = await tokenFor(scopes);
+      const res = await tokenDelete(app.id, token, app.name);
+      expect(res.statusCode).toBe(403);
+      expect(res.json().type).toMatch(/forbidden$/);
+    }
+    expect(await db((tx) => tx.application.count({ where: { id: app.id } }))).toBe(1);
+    const refusal = await db((tx) =>
+      tx.auditEvent.findFirstOrThrow({ where: { action: 'application.deleted', outcome: 'failure' } }),
+    );
+    expect(refusal.payload).toMatchObject({ reason: 'token_scope_missing' });
+  });
+
+  it('refuses a token scoped to access.delete whose account does not hold it', async () => {
+    const app = await fromCatalog('slack', { workspace: 'acme' });
+    const token = await tokenFor(
+      [PERMISSIONS.ACCESS_MANAGE, PERMISSIONS.ACCESS_DELETE],
+      [PERMISSIONS.ACCESS_READ, PERMISSIONS.ACCESS_MANAGE],
+    );
+    expect((await tokenDelete(app.id, token, app.name)).statusCode).toBe(403);
+    expect(await db((tx) => tx.application.count({ where: { id: app.id } }))).toBe(1);
+  });
+
+  it('deletes with a token scoped to access.delete, still checking the name', async () => {
+    const app = await fromCatalog('slack', { workspace: 'acme' });
+    const token = await tokenFor([PERMISSIONS.ACCESS_READ, PERMISSIONS.ACCESS_MANAGE, PERMISSIONS.ACCESS_DELETE]);
+
+    expect((await tokenDelete(app.id, token, 'not the name')).statusCode).toBe(400);
+    const res = await tokenDelete(app.id, token, app.name);
+    expect(res.statusCode).toBe(200);
+    expect(await db((tx) => tx.application.count({ where: { id: app.id } }))).toBe(0);
+    const read = await ctx.app.inject({
+      method: 'GET',
       url: `/api/admin/applications/${app.id}`,
       headers: { host: ctx.host, authorization: `Bearer ${token}` },
-      payload: { confirm: app.name },
     });
-    expect(res.statusCode).toBe(403);
-    expect(res.json().type).toMatch(/token-not-accepted$/);
-
-    // The same token may still read and edit the application: only the
-    // delete is refused.
-    const list = await ctx.app.inject({
-      method: 'GET',
-      url: '/api/admin/applications',
-      headers: { host: ctx.host, authorization: `Bearer ${token}` },
-    });
-    expect(list.statusCode).toBe(200);
-    expect(await db((tx) => tx.application.count({ where: { id: app.id } }))).toBe(1);
+    expect(read.statusCode).toBe(404);
   });
 
   it('refuses a name that does not match, and removes nothing', async () => {

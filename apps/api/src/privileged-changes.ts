@@ -102,8 +102,49 @@ export function presentChangeRequest(row: PrivilegedChangeRequestRow) {
   return rest;
 }
 
+/** Where the requester reads a held change back: `GET /api/admin/change-requests/:id`. */
+export function changeRequestLink(id: string): string {
+  return `/api/admin/change-requests/${id}`;
+}
+
+/**
+ * The `202` a held write answers with. `changeRequestId` and `links.self`
+ * (also the `Location` header) are what a client polls; `changeRequest` is
+ * the stored row, as before.
+ */
 export function heldReply(reply: FastifyReply, row: PrivilegedChangeRequestRow) {
-  return reply.status(202).send({ status: 'pending_approval', changeRequest: presentChangeRequest(row) });
+  const self = changeRequestLink(row.id);
+  return reply.status(202).header('location', self).send({
+    status: 'pending_approval',
+    changeRequestId: row.id,
+    links: { self },
+    changeRequest: presentChangeRequest(row),
+  });
+}
+
+/**
+ * A held change as its requester follows it. A pending request past its
+ * window reads as `expired` before anything closes it. `objectId` is set once
+ * applied: the object the change was about, or the one it created.
+ */
+export function presentChangeRequestStatus(row: PrivilegedChangeRequestRow, now = new Date()) {
+  const status = row.status === 'pending' && row.expiresAt <= now ? 'expired' : row.status;
+  const result = (row.result ?? {}) as Record<string, unknown>;
+  const created = [result.endpointId, result.tokenId].find((value): value is string => typeof value === 'string');
+  return {
+    id: row.id,
+    changeClass: row.changeClass,
+    operation: row.operation,
+    targetType: row.targetType,
+    targetId: row.targetId,
+    summary: row.summary,
+    status,
+    requestedAt: row.requestedAt.toISOString(),
+    expiresAt: row.expiresAt.toISOString(),
+    decidedAt: row.decidedAt?.toISOString() ?? null,
+    closedReason: row.closedReason,
+    objectId: status === 'applied' ? (row.targetId ?? created ?? null) : null,
+  };
 }
 
 // ---- Handlers built from the app's own dependencies ------------------------
