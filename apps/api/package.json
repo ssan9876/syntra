@@ -6,7 +6,8 @@
   "license": "Apache-2.0",
   "scripts": {
     "dev": "node --env-file-if-exists=../../.env --watch --import tsx src/server.ts",
-    "start": "node --env-file-if-exists=../../.env --import tsx src/server.ts"
+    "start": "node --env-file-if-exists=../../.env --import tsx src/server.ts",
+    "start:ldap": "node --env-file-if-exists=../../.env --import tsx src/server-ldap.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1146.0",
