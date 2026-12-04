@@ -134,7 +134,7 @@ services:
   # (`openbao/openbao`) speaks the same Transit and AppRole API and can be
   # swapped in with the same command and environment, BAO_ for VAULT_.
   vault:
-    image: hashicorp/vault:1.20.4
+    image: hashicorp/vault:2.2.2
     profiles: ['kms']
     command: ['server', '-dev']
     environment:
