@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { prisma, withTenant } from '@syntra/db';
 import { entraIdDocument, forgetEntraTokens } from '@syntra/connectors';
@@ -976,6 +976,86 @@ describe('testTargetConfiguration', () => {
     });
     expect(result.message).not.toMatch(/only be reused/);
     expect(result.message).not.toMatch(/no saved credential/);
+  });
+
+  describe('a Google service-account key', () => {
+    // A closed loopback port for both the API and the key's token endpoint:
+    // a test that gets past the borrow fails on the connection.
+    const pem = generateKeyPairSync('rsa', { modulusLength: 2048 })
+      .privateKey.export({ type: 'pkcs8', format: 'pem' })
+      .toString();
+    const key = JSON.stringify({
+      type: 'service_account',
+      client_email: 'syntra@acme-iam.iam.gserviceaccount.com',
+      client_id: '1234567890',
+      private_key_id: 'kid-1',
+      private_key: pem,
+      token_uri: 'https://127.0.0.1:1/token',
+    });
+    const document = {
+      name: 'Google',
+      version: 1,
+      baseUrl: 'https://127.0.0.1:1/admin/directory/v1',
+      allowPrivateAddresses: true,
+      timeoutMs: 2_000,
+      auth: {
+        type: 'google_service_account',
+        subject: 'admin@acme.test',
+        scopes: ['https://www.googleapis.com/auth/admin.directory.user'],
+      },
+      account: { list: { path: '/users', itemsAt: 'users' }, anchorAt: 'id' },
+    };
+    const save = () =>
+      createTarget(tenantId, provider, null, {
+        type: 'httpJson',
+        name: 'Google',
+        config: { document },
+        bindPassword: key,
+      });
+
+    it('stores the whole key file in the vault', async () => {
+      const { id } = await save();
+      const loaded = await withTenant(tenantId, (tx) => targetWithCredential(tx, provider, id));
+      expect(loaded?.bindPassword).toBe(key);
+    });
+
+    it('borrows the key when only the paths changed', async () => {
+      const { id } = await save();
+      const result = await testTargetConfiguration(tenantId, provider, {
+        type: 'httpJson',
+        config: { document: { ...document, account: { ...document.account, list: { path: '/people', itemsAt: 'users' } } } },
+        borrowFromTargetId: id,
+      });
+      expect(result.message).not.toMatch(/only be reused/);
+      expect(result.message).not.toMatch(/no saved credential/);
+    });
+
+    it('refuses to borrow the key to act as another admin or with other scopes', async () => {
+      const { id } = await save();
+      for (const auth of [
+        { ...document.auth, subject: 'someone-else@acme.test' },
+        { ...document.auth, scopes: [...document.auth.scopes, 'https://www.googleapis.com/auth/admin.directory.group'] },
+      ]) {
+        const result = await testTargetConfiguration(tenantId, provider, {
+          type: 'httpJson',
+          config: { document: { ...document, auth } },
+          borrowFromTargetId: id,
+        });
+        expect(result.message).toMatch(/only be reused by a target of the same type/);
+      }
+    });
+
+    it('says so when the key is missing from the vault', async () => {
+      const { id } = await save();
+      await withTenant(tenantId, (tx) => tx.secret.deleteMany({ where: { name: `target/${id}/bind` } }));
+      expect(await withTenant(tenantId, (tx) => targetWithCredential(tx, provider, id))).toBeNull();
+      const result = await testTargetConfiguration(tenantId, provider, {
+        type: 'httpJson',
+        config: { document },
+        borrowFromTargetId: id,
+      });
+      expect(result).toEqual({ ok: false, message: 'no saved credential' });
+    });
   });
 
   it('refuses to borrow for a different URL', async () => {

@@ -180,6 +180,13 @@ export const targetTypeSchema = z.enum(['activeDirectory', 'scim2', 'httpJson', 
  * two together; this union exists so a mistyped field name is still a 400 at
  * this outer boundary rather than silently accepted as `unknown`.
  */
+/**
+ * The longest target credential. 8 KiB, not the 1 KiB a password needs: a
+ * Google service-account JSON key file is about 2.4 KiB. Credential rotation
+ * already accepts 16 KiB.
+ */
+export const TARGET_CREDENTIAL_MAX = 8192;
+
 const anyTargetConfigSchema = z.union([
   remoteTargetConfigSchema,
   targetConfigSchema,
@@ -207,7 +214,7 @@ export const createTargetRequestSchema = z
     name: z.string().min(1),
     type: targetTypeSchema,
     config: anyTargetConfigSchema,
-    bindPassword: z.string().min(1).max(1024),
+    bindPassword: z.string().min(1).max(TARGET_CREDENTIAL_MAX),
     pairedDirectorySourceId: z.string().uuid().nullable().optional(),
     /**
      * The same validator Directory Sync uses, because it is the same pg-boss.
@@ -319,7 +326,7 @@ export const testTargetRequestSchema = z
   .object({
     type: targetTypeSchema,
     config: anyTargetConfigSchema,
-    bindPassword: z.string().min(1).max(1024).optional(),
+    bindPassword: z.string().min(1).max(TARGET_CREDENTIAL_MAX).optional(),
     borrowFromTargetId: z.string().uuid().optional(),
   })
   .strict();

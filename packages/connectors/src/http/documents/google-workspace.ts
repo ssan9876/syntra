@@ -5,19 +5,12 @@ import type { HttpConnectorDocument } from '../document.js';
  *
  * **Scopes:** `admin.directory.user` and `admin.directory.group.member`.
  *
- * **A caveat worth reading before configuring this.** Google's own
- * client-credentials flow is a signed JWT assertion, not the
- * `client_id`/`client_secret` post this connector's `oauth2` performs — a
- * service account authenticates by signing, and domain-wide delegation
- * requires impersonating an administrator through the `sub` claim. So the
- * `tokenUrl` below works only where an OAuth client with a secret has been
- * configured for the domain. Where it has not, this document is still the
- * right shape and the token has to come from elsewhere; `auth: { type:
- * "bearer" }` with a token refreshed outside Syntra is the honest interim.
- *
- * Recorded here rather than discovered by an administrator at three in the
- * afternoon, because a connector document that looks complete and is not is
- * worse than one that says where it stops.
+ * **Sign-in** is a service account with domain-wide delegation
+ * (`google_service_account`). The vault credential is the service account's
+ * JSON key file. `subject` is the admin the service account acts as, and the
+ * two scopes must be authorized for the key's client ID under Security > API
+ * controls > Domain-wide delegation in the Google Admin console. Replace
+ * `{adminEmail}` before the first connection test.
  *
  * **There is no `archive`.** The Directory API's removal is
  * `DELETE /users/{key}`, which this connector cannot express. Suspension is
@@ -28,11 +21,12 @@ export const googleWorkspaceDocument: HttpConnectorDocument = {
   version: 1,
   baseUrl: 'https://admin.googleapis.com/admin/directory/v1',
   auth: {
-    type: 'oauth2',
-    tokenUrl: 'https://oauth2.googleapis.com/token',
-    clientId: '{clientId}',
-    scope:
-      'https://www.googleapis.com/auth/admin.directory.user https://www.googleapis.com/auth/admin.directory.group.member',
+    type: 'google_service_account',
+    subject: '{adminEmail}',
+    scopes: [
+      'https://www.googleapis.com/auth/admin.directory.user',
+      'https://www.googleapis.com/auth/admin.directory.group.member',
+    ],
   },
   headers: {},
   failures: {

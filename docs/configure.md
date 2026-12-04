@@ -1343,7 +1343,11 @@ shows the same document as text; keys the form has no control for are kept.
   `https://` token URL, client id and scope in the document, the client secret
   in the vault). `oauth2` takes `clientAuth: "basic"` for a token endpoint
   that wants the client id and secret as HTTP Basic, and `tokenParams` for
-  extra fields such as Auth0's `audience`. The credential never appears in the
+  extra fields such as Auth0's `audience`. `google_service_account` signs in
+  as a Google service account with domain-wide delegation: the document names
+  the admin to impersonate (`subject`) and the `scopes`, and the vault holds
+  the service account's JSON key file. See
+  [Google Workspace](#google-workspace). The credential never appears in the
   document.
 - **Paging** is `none`, `cursor` (a next-page URL or token in the body),
   `offset` (`limit`/`offset`), `page` (numbered pages; `firstPage` 0 or 1,
@@ -1385,8 +1389,8 @@ shows the same document as text; keys the form has no control for are kept.
   document with its path, e.g. `account.list.paging.style`.
 - **A saved credential is reused by Test connection** only while the
   document's `baseUrl` host and its authentication (type, token URL, client
-  id, header or parameter name) are unchanged. Changing either needs the
-  credential typed again.
+  id, header or parameter name, Google subject and scopes) are unchanged.
+  Changing either needs the credential typed again.
 - **Naming**: without a `naming` block a correlation key follows Active
   Directory's rule — letters, digits, `.` and `-`, 20 characters. A document
   may allow an email-shaped key instead (Snipe-IT's does).
@@ -1394,18 +1398,55 @@ shows the same document as text; keys the form has no control for are kept.
   create adopts only its own account; without one the connector refuses to
   create.
 
-**Google Workspace** (Admin SDK Directory API; scopes
-`admin.directory.user` and `admin.directory.group.member`) comes with a caveat
-worth reading first: Google's service accounts authenticate with a signed JWT
-and domain-wide delegation, not the `client_id`/`client_secret` post the
-`oauth2` type performs, so its token URL works only where an OAuth client with
-a secret has been set up for the domain. Otherwise use `bearer` with a token
-refreshed outside Syntra. There is no archive: suspension is what archiving
-means there.
-
 **Microsoft Entra ID** as a document still works; the
 [native connector](#microsoft-entra-id) is the better choice, and an existing
 document target can be converted in place.
+
+### Google Workspace
+
+The shipped Google Workspace document provisions users, group memberships and
+org units through the Admin SDK Directory API. It signs in as a service
+account with domain-wide delegation (`google_service_account`): Syntra signs a
+JWT with the service account's key, exchanges it at Google's token endpoint
+for a token that acts as an admin, and refreshes it a minute before it
+expires. There is no archive: suspension is what archiving means there.
+
+Status: Untested. It has not been verified against a real tenant yet.
+
+1. In the Google Cloud console, pick or create a project and enable the
+   **Admin SDK API**.
+2. Under **IAM & Admin → Service accounts**, create a service account. It
+   needs no IAM roles.
+3. On the service account, **Keys → Add key → Create new key → JSON**. Keep
+   the downloaded file; Google does not show it again.
+4. Copy the service account's **Unique ID** (its OAuth client ID; also
+   `client_id` in the key file).
+5. In the Google Admin console, **Security → Access and data control → API
+   controls → Manage domain-wide delegation → Add new**. Enter the client ID
+   and these scopes, comma-separated:
+   - `https://www.googleapis.com/auth/admin.directory.user`
+   - `https://www.googleapis.com/auth/admin.directory.group.member`
+6. In Syntra, add a target from the **Google Workspace** document. In
+   **Configure connector → Sign-in**, set **Admin to impersonate** to a
+   Google Workspace admin who can manage users and groups
+   (`auth.subject`; the document ships with `{adminEmail}`).
+7. Paste the whole JSON key file into **Service account key (JSON)** and run
+   **Test connection**.
+
+The token endpoint is the key file's `token_uri` and must be `https://`. The
+JWT names the key's `client_email` as its issuer and is signed with its
+`private_key`, which never leaves Syntra.
+Errors name the service account and Google's error code:
+
+| Message contains | Do |
+| --- | --- |
+| `(unauthorized_client)` | Authorize the client ID for both scopes (step 5). Changes can take a few minutes to apply. |
+| `(invalid_grant)` | Check that the admin to impersonate is an active user and that the key was not deleted. |
+| `is missing from the vault`, `is not valid JSON`, `has no "private_key"` | Save the whole JSON key file as the credential again. |
+
+A refused token (`400`, `401`, `403`) fails the action and is not retried; a
+`429` or `5xx` from the token endpoint is retried like any other throttled
+or failed request.
 
 ### Snipe-IT
 

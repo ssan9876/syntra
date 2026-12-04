@@ -547,6 +547,7 @@ const AUTH_TYPES = [
   { value: 'header', label: 'API key in a header' },
   { value: 'basic', label: 'Username and password' },
   { value: 'oauth2', label: 'OAuth 2.0 client credentials' },
+  { value: 'google_service_account', label: 'Google service account' },
   { value: 'query', label: 'API key in the URL' },
 ];
 
@@ -555,6 +556,7 @@ const AUTH_DEFAULTS: Record<string, Doc> = {
   header: { type: 'header', header: 'X-Api-Key' },
   basic: { type: 'basic', username: '' },
   oauth2: { type: 'oauth2', tokenUrl: 'https://', clientId: '' },
+  google_service_account: { type: 'google_service_account', subject: '', scopes: [] },
   query: { type: 'query', param: 'api_key' },
 };
 
@@ -606,6 +608,12 @@ function AuthSection() {
         )}
         {type === 'basic' && <TextAt path="auth.username" label="Username" />}
         {type === 'query' && <TextAt path="auth.param" label="Parameter name" placeholder="api_key" mono />}
+        {type === 'google_service_account' && (
+          <>
+            <TextAt path="auth.subject" label="Admin to impersonate" placeholder="admin@example.com" mono />
+            <ListAt path="auth.scopes" label="Scopes" placeholder="https://www.googleapis.com/auth/admin.directory.user" />
+          </>
+        )}
         {type === 'oauth2' && (
           <>
             <TextAt path="auth.tokenUrl" label="Token URL" placeholder="https://login.example.com/oauth/token" mono />

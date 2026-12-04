@@ -57,6 +57,22 @@ describe('POST /targets/connector-documents/validate', () => {
     expect(res.json()).toEqual({ valid: true, errors: [] });
   });
 
+  it('accepts the shipped Google Workspace document on a service account', async () => {
+    const res = await validate(BUILTIN_CONNECTOR_DOCUMENTS['google-workspace']);
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ valid: true, errors: [] });
+  });
+
+  it('names a service account without scopes or subject', async () => {
+    const res = await validate({
+      ...BUILTIN_CONNECTOR_DOCUMENTS['google-workspace'],
+      auth: { type: 'google_service_account', scopes: [] },
+    });
+    const { valid, errors } = res.json() as { valid: boolean; errors: { path: string }[] };
+    expect(valid).toBe(false);
+    expect(errors.map((e) => e.path)).toEqual(expect.arrayContaining(['auth.subject', 'auth.scopes']));
+  });
+
   it('names each problem by its path in the document', async () => {
     const res = await validate({
       name: 'Acme',

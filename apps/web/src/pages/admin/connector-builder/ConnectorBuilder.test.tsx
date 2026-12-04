@@ -45,6 +45,29 @@ describe('ConnectorBuilder', () => {
     });
   });
 
+  it('signs in with a Google service account', async () => {
+    render(<Harness initial={blankDocument()} />);
+
+    await userEvent.selectOptions(screen.getByLabelText('How Syntra signs in'), 'google_service_account');
+    await userEvent.type(screen.getByLabelText('Admin to impersonate'), 'admin@acme.test');
+    await userEvent.type(
+      screen.getByLabelText('Scopes'),
+      'https://www.googleapis.com/auth/admin.directory.user, https://www.googleapis.com/auth/admin.directory.group.member',
+    );
+    await userEvent.tab();
+
+    expect(latest).toMatchObject({
+      auth: {
+        type: 'google_service_account',
+        subject: 'admin@acme.test',
+        scopes: [
+          'https://www.googleapis.com/auth/admin.directory.user',
+          'https://www.googleapis.com/auth/admin.directory.group.member',
+        ],
+      },
+    });
+  });
+
   it('fills the create body from the field mapping', async () => {
     render(
       <Harness

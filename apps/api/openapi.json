@@ -27312,7 +27312,7 @@
                   "bindPassword": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 1024
+                    "maxLength": 8192
                   },
                   "pairedDirectorySourceId": {
                     "anyOf": [
@@ -27780,7 +27780,7 @@
                   "bindPassword": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 1024
+                    "maxLength": 8192
                   },
                   "pairedDirectorySourceId": {
                     "anyOf": [
@@ -32656,7 +32656,7 @@
                   "bindPassword": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 1024
+                    "maxLength": 8192
                   },
                   "borrowFromTargetId": {
                     "type": "string",

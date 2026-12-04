@@ -1,9 +1,11 @@
 import { guardedFetch } from '../net/guarded-fetch.js';
-import { retryingGet } from '../net/retry.js';
+import { isTransportError, retryingGet } from '../net/retry.js';
 import { REDACTED, scrubText } from '../observability/redact.js';
-import type { WriteFailure } from '../types.js';
+import { isRetryable, type WriteFailure } from '../types.js';
 import type { ListSpec, ResolvedHttpConnectorDocument } from './document.js';
+import { forgetServiceAccountTokens, serviceAccountToken } from './google-service-account.js';
 import { renderParams, type TemplateVars } from './template.js';
+import { TokenRequestError, tokenFailure } from './token-error.js';
 
 /**
  * Reads a dotted property path out of a parsed JSON body.
@@ -109,9 +111,10 @@ async function accessToken(
     // administrator an actionable cause without turning an error screen into
     // a credential disclosure.
     const microsoftCode = /\bAADSTS\d{5,8}\b/.exec(text)?.[0];
-    throw new Error(
+    throw new TokenRequestError(
       `the token endpoint answered HTTP ${response.status}` +
         (microsoftCode ? ` (${microsoftCode})` : ''),
+      tokenFailure(response.status),
     );
   }
 
@@ -130,6 +133,7 @@ async function accessToken(
 /** Forgets every cached token. For tests, and for a credential rotation. */
 export function forgetAccessTokens(): void {
   tokens.clear();
+  forgetServiceAccountTokens();
 }
 
 async function authHeaders(
@@ -148,6 +152,14 @@ async function authHeaders(
     case 'oauth2':
       return {
         authorization: `Bearer ${await accessToken(
+          document.auth,
+          credential,
+          document.allowPrivateAddresses,
+        )}`,
+      };
+    case 'google_service_account':
+      return {
+        authorization: `Bearer ${await serviceAccountToken(
           document.auth,
           credential,
           document.allowPrivateAddresses,
@@ -404,6 +416,7 @@ export function errorFailure(
 }
 
 export { readRetry, retryAfterMs } from '../net/retry.js';
+export { TokenRequestError } from './token-error.js';
 
 /**
  * A GET, tried again while the target answers `throttled` or `transient` or
@@ -416,6 +429,10 @@ export async function readRequest(
   input: { path: string; query?: Record<string, string> },
 ): Promise<HttpResponse> {
   return retryingGet(() => httpRequest(document, credential, { method: 'GET', ...input }), {
+    // A token endpoint that is down or throttling is asked again, as the
+    // target would be; one that refused the credential is not.
+    retryableError: (cause) =>
+      isTransportError(cause) || (cause instanceof TokenRequestError && isRetryable(cause.failure)),
     retryable: (response) => {
       if (response.status < 400) return false;
       const failure = classify(document, response.status);

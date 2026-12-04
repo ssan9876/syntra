@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   MAX_CONDITION_DEPTH,
   MAX_CONDITION_NODES,
+  TARGET_CREDENTIAL_MAX,
   businessRuleRequestSchema,
   conditionRequestSchema,
   createTargetRequestSchema,
@@ -220,12 +221,10 @@ describe('the target a caller may create', () => {
     expect(parsed.primaryGroupExternalIds).toEqual(['AB12-cd']);
   });
 
-  it('caps the bind password the way the merged directory-source schema does', () => {
-    // `sync.ts` has carried `.max(1024)` since it merged. An unbounded string
-    // here is an unbounded write to the credential vault from an anonymous
-    // request body, and the twin schemas disagreeing is how that stays
-    // unnoticed.
-    const long = 'x'.repeat(1025);
+  it('caps the target credential at 8 KiB, room for a Google service-account key', () => {
+    // An unbounded string here is an unbounded write to the credential vault
+    // from a request body. 8 KiB holds a JSON key file (about 2.4 KiB).
+    const long = 'x'.repeat(TARGET_CREDENTIAL_MAX + 1);
     expect(
       createTargetRequestSchema.safeParse({
         name: 'Acme AD',
@@ -243,7 +242,7 @@ describe('the target a caller may create', () => {
         name: 'Acme AD',
         type: 'activeDirectory',
         config,
-        bindPassword: 'x'.repeat(1024),
+        bindPassword: 'x'.repeat(TARGET_CREDENTIAL_MAX),
       }).success,
     ).toBe(true);
   });

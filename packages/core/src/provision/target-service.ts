@@ -17,6 +17,7 @@ import { z } from 'zod';
 import {
   MAX_CONDITION_DEPTH,
   MAX_CONDITION_NODES,
+  TARGET_CREDENTIAL_MAX,
   conditionBoundsProblem,
   cronExpression,
 } from '@syntra/contracts';
@@ -968,7 +969,7 @@ const testScalarsSchema = z.object({
    * the only caller a service is entitled to expect, and this is the only
    * exported function in the file that was trusting one.
    */
-  bindPassword: z.string().min(1).max(1024).optional(),
+  bindPassword: z.string().min(1).max(TARGET_CREDENTIAL_MAX).optional(),
   borrowFromTargetId: z.string().uuid().optional(),
 });
 
@@ -1001,8 +1002,10 @@ export function sameHttpCredentialDestination(saved: unknown, requested: unknown
   const b = documentOf(requested);
   if (typeof a?.baseUrl !== 'string' || typeof b?.baseUrl !== 'string') return false;
   if (!sameOrigin(a.baseUrl, b.baseUrl)) return false;
-  const keys = ['type', 'tokenUrl', 'clientId', 'clientAuth', 'username', 'header', 'prefix', 'param'];
-  return keys.every((key) => (a.auth?.[key] ?? null) === (b.auth?.[key] ?? null));
+  // `subject` and `scopes`: a borrowed Google service-account key must not be
+  // used to act as a different admin, or with wider scopes, than it was saved for.
+  const keys = ['type', 'tokenUrl', 'clientId', 'clientAuth', 'username', 'header', 'prefix', 'param', 'subject', 'scopes'];
+  return keys.every((key) => JSON.stringify(a.auth?.[key] ?? null) === JSON.stringify(b.auth?.[key] ?? null));
 }
 
 export async function testTargetConfiguration(
