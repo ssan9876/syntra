@@ -9,7 +9,7 @@ import { resetDatabase } from './test-support.js';
 const sql = readFileSync(
   resolve(
     dirname(fileURLToPath(import.meta.url)),
-    '../prisma/migrations/20261204000000_hourly_access_grants/migration.sql',
+    '../prisma/migrations/20261204000100_hourly_access_grants/migration.sql',
   ),
   'utf8',
 );
