@@ -19,6 +19,7 @@ import {
 } from './attempt-service.js';
 import { resolveApiToken } from './api-token-service.js';
 import { authenticate } from './login-service.js';
+import { identifyLdapBind, type LdapBindInput, type LdapCredential } from './ldap-bind.js';
 import { isServiceAccount, mustRenewPassword } from './password-ageing.js';
 import { readSession, type SessionScope } from './session-service.js';
 import {
@@ -111,6 +112,20 @@ export type AuthorizeRequest =
       client?: ClientFacts | undefined;
       now?: Date | undefined;
     }
+  | ({
+      /**
+       * A simple bind on the LDAP listener, for one LDAP application.
+       *
+       * Its own kind because its credential is its own: an app password for
+       * that application, or the primary password only where the sign-in
+       * policy allows it. After that it is decided like every other caller,
+       * by the same `decide()`. An LDAP client cannot answer a second-factor
+       * challenge, so a rule that asks for one refuses the bind.
+       */
+      kind: 'ldap_bind';
+      client?: ClientFacts | undefined;
+      now?: Date | undefined;
+    } & LdapBindInput)
   | {
       kind: 'continue';
       attemptToken: string;
@@ -188,7 +203,11 @@ export type DenyReason =
    * and an explained one is a sentence.
    */
   | 'factor_used_for_enrolment'
-  | 'attempt_invalid';
+  | 'attempt_invalid'
+  /** An LDAP bind by a person the application is not assigned to. */
+  | 'not_assigned'
+  /** An LDAP bind with a primary password that has to be renewed first. */
+  | 'password_expired';
 
 export type AuthorizeResult =
   | {
@@ -371,6 +390,7 @@ export async function authorize(
   const now = request.now ?? new Date();
   if (request.kind === 'primary') return primary(tenantId, request, now);
   if (request.kind === 'token') return fromToken(tenantId, request, now);
+  if (request.kind === 'ldap_bind') return fromLdapBind(tenantId, request, now);
   if (request.kind === 'continue') {
     return continueAttempt(tenantId, request, now);
   }
@@ -459,6 +479,35 @@ async function fromToken(
     machine: true,
     now,
   });
+}
+
+/**
+ * An LDAP bind: the credential is checked by `identifyLdapBind`, then the
+ * same `decide()` as every other caller evaluates the sign-in policy for the
+ * LDAP application. Anything short of an allow is a refusal: there is no
+ * session to issue and no screen to send a challenge to.
+ */
+async function fromLdapBind(
+  tenantId: string,
+  request: Extract<AuthorizeRequest, { kind: 'ldap_bind' }>,
+  now: Date,
+): Promise<AuthorizeResult> {
+  const identified = await identifyLdapBind(tenantId, request, now);
+  if (!identified.ok) return { status: 'deny', reason: identified.reason };
+  const result = await decide(tenantId, {
+    userId: identified.userId,
+    applicationId: request.applicationId,
+    sourceIp: request.sourceIp,
+    client: request.client,
+    scope: 'portal',
+    floor: undefined,
+    satisfied: null,
+    machine: true,
+    ldapCredential: identified.credential,
+    now,
+  });
+  if (result.status === 'allow' || result.status === 'deny') return result;
+  return { status: 'deny', reason: 'factor_impossible_for_token' };
 }
 
 async function primary(
@@ -613,6 +662,14 @@ interface DecideInput {
    * every refused request an integration makes.
    */
   machine?: boolean;
+  /**
+   * Set for an LDAP bind, with the credential it used. An app password is
+   * exempt from the renewal gate, as a service account's token is: it is not
+   * the password that aged. The primary password is not, and an expired one
+   * refuses the bind outright, because a bind cannot be sent to the renewal
+   * screen.
+   */
+  ldapCredential?: LdapCredential | undefined;
   now: Date;
 }
 
@@ -707,6 +764,31 @@ async function decide(
       // gate only: deactivation, lockout, policy and break-glass above still
       // apply, and an interactive sign-in to the same account still meets the
       // gate. A person's account keeps it for tokens as well, unchanged.
+      if (input.ldapCredential) {
+        if (
+          input.ldapCredential === 'primary_password' &&
+          (await mustRenewPassword(tx, input.userId, tenant, input.now))
+        ) {
+          await audit(tx, {
+            userId: input.userId,
+            action: 'auth.password_expired',
+            outcome: 'failure',
+            sourceIp: input.sourceIp,
+            payload: { maxAgeDays: tenant.passwordMaxAgeDays, applicationId: input.applicationId, principal: 'ldap_bind' },
+          });
+          return { status: 'deny', reason: 'password_expired' };
+        }
+        const mayElevate = await isAdministrator(tx, input.userId);
+        return {
+          status: 'allow',
+          userId: input.userId,
+          mayElevate,
+          applicationId: input.applicationId,
+          scope: input.scope,
+          satisfiedFactor: null,
+        };
+      }
+
       const renewalApplies =
         !input.machine || !(await isServiceAccount(tx, input.userId));
       if (renewalApplies && (await mustRenewPassword(tx, input.userId, tenant, input.now))) {
@@ -763,7 +845,7 @@ async function decide(
     if (input.machine) {
       await audit(tx, {
         userId: input.userId,
-        action: 'auth.token_denied',
+        action: input.ldapCredential ? 'ldap.bind_denied' : 'auth.token_denied',
         outcome: 'failure',
         sourceIp: input.sourceIp,
         payload: {
