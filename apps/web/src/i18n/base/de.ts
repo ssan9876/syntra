@@ -81,6 +81,12 @@ export const de: Catalog = {
   'api.request_failed': 'Anfrage fehlgeschlagen (HTTP {status})',
   'api.change_held_title': 'Zur Genehmigung gesendet',
   'api.change_held': 'Wartet auf einen zweiten Administrator: {summary}. Genehmigen Sie es unter Einstellungen → Change control.',
+  'api.demo_title': 'In dieser Demo deaktiviert',
+  'api.demo_break_glass': 'Notfallzugriff ist in dieser Demo deaktiviert.',
+  'api.demo_update': 'Updates sind in dieser Demo deaktiviert.',
+  'api.demo_backup': 'Sicherungen und Wiederherstellungen sind in dieser Demo deaktiviert.',
+  'api.demo_credential': 'Änderungen an Zugangsdaten sind in dieser Demo deaktiviert.',
+  'api.demo_api_token': 'Neue API-Tokens sind in dieser Demo deaktiviert.',
 
   'login.title': 'Anmelden',
   'login.login': 'Benutzername',
