@@ -31,6 +31,7 @@ async function setup(demo: boolean) {
       PERMISSIONS.TENANT_MANAGE,
       PERMISSIONS.TOKEN_MANAGE,
       PERMISSIONS.AUDIT_READ,
+      PERMISSIONS.DIRECTORY_READ,
     ]);
     await assignRole(tx, admin.id, role.id);
     const svc = await createUser(tx, { login: 'svc', email: 'svc@acme.test', displayName: 'Service' });
@@ -77,7 +78,7 @@ describe('demo mode with a signed-in administrator', () => {
       '/api/admin/users',
     ]) {
       const res = await call('GET', url);
-      expect(res.statusCode, url).toBe(200);
+      expect(res.statusCode, `${url}: ${res.body}`).toBe(200);
     }
   });
 
