@@ -5,6 +5,7 @@ import { PERMISSIONS } from '../rbac/permissions.js';
 import { PROVISION_JOB } from '../provision/jobs.js';
 import { applyExpirySweep, classifySweep, previewExpirySweep } from './sweep-service.js';
 import { fulfilRequest } from './fulfil.js';
+import { runGrantExpiry } from './grant-expiry.js';
 import type { ConditionFacts } from '../provision/condition.js';
 
 const NOW = new Date('2026-06-15T00:00:00Z');
@@ -52,17 +53,22 @@ const classify = (over: Record<string, unknown> = {}) =>
   } as never);
 
 describe('classifySweep — expiry', () => {
-  it('expires a grant whose end date has passed and leaves one that has not', () => {
-    expect(
-      classify({ grants: [grant({ endsAt: day('2026-06-14') })] }).actions.map((a) => a.kind),
-    ).toEqual(['expire']);
+  it('proposes no expiry: the five-minute pass ends grants past their end', () => {
+    // Ending a grant here as well would end it twice, and ending access must
+    // not depend on a tenant having a sweep schedule (`grant-expiry.ts`).
+    expect(classify({ grants: [grant({ endsAt: day('2026-06-14') })] }).actions).toEqual([]);
+    expect(classify({ grants: [grant({ endsAt: NOW })] }).actions).toEqual([]);
     expect(classify({ grants: [grant({ endsAt: day('2026-06-16') })] }).actions).toEqual([]);
   });
 
-  it('expires exactly on the end date, not the day after', () => {
-    // `endsAt` is the moment access stops. Off by one here leaves everybody
-    // holding their access for one extra day, every time.
-    expect(classify({ grants: [grant({ endsAt: NOW })] }).actions).toHaveLength(1);
+  it('does not flag a grant past its end for review either', () => {
+    const result = classify({
+      grants: [grant({ endsAt: day('2026-06-14') })],
+      audienceByProduct: new Map([
+        ['prod1', { field: 'contract.department', op: 'equals', value: 'Legal' }],
+      ]),
+    });
+    expect(result.reviewFlags).toEqual([]);
   });
 
   it('does not expire a grant an approved extension already replaced', () => {
@@ -263,6 +269,26 @@ describe('previewExpirySweep and applyExpirySweep', () => {
           sequence: 1,
           isPrimary: true,
           startDate: day('2020-01-01'),
+          // A leaver: the sweep lapses her grants. Grants past their end are
+          // ended by the five-minute pass, not the sweep (`grant-expiry.ts`).
+          endDate: day('2026-06-01'),
+          department: 'Finance',
+        },
+      });
+      // A colleague still employed. Without anybody holding an active
+      // contract the sweep guard refuses outright -- "no person in this tenant
+      // holds an active contract" -- which is correct, and not what these
+      // cases are about.
+      const colleague = await tx.person.create({
+        data: { tenantId, givenName: 'Bo', familyName: 'Berg' },
+      });
+      await tx.contract.create({
+        data: {
+          tenantId,
+          personId: colleague.id,
+          sequence: 1,
+          isPrimary: true,
+          startDate: day('2020-01-01'),
           department: 'Finance',
         },
       });
@@ -351,7 +377,7 @@ describe('previewExpirySweep and applyExpirySweep', () => {
       assignments: await tx.appAssignment.findMany(),
     }));
     expect(state.sweep.status).toBe('previewed');
-    expect(state.actions.map((a) => a.kind)).toEqual(['expire']);
+    expect(state.actions.map((a) => a.kind)).toEqual(['lapse']);
     // Nothing applied. It computes, writes down one row per proposed removal,
     // and stops.
     expect(state.assignments).toHaveLength(1);
@@ -381,11 +407,11 @@ describe('previewExpirySweep and applyExpirySweep', () => {
       assignments: await tx.appAssignment.findMany(),
       grant: await tx.accessGrant.findFirstOrThrow(),
       settings: await tx.automateSettings.findUniqueOrThrow({ where: { tenantId } }),
-      outbox: await tx.notificationOutbox.findMany({ where: { template: 'automate-expired' } }),
+      outbox: await tx.notificationOutbox.findMany({ where: { template: 'automate-lapsed' } }),
     }));
     expect(state.sweep.confirmedByUserId).toBe(userId);
     expect(state.assignments).toEqual([]);
-    expect(state.grant.status).toBe('expired');
+    expect(state.grant.status).toBe('lapsed');
     // Recorded so the NEXT sweep has a denominator that means something.
     expect(state.settings.lastAppliedSweepAt).not.toBeNull();
     expect(state.settings.personsWithActiveContractAtLastSweep).toBe(1);
@@ -612,7 +638,14 @@ describe('previewExpirySweep and applyExpirySweep', () => {
     // Neither Task 9's no-outage case nor the "only the rows it wrote" case
     // above can see this, because each was written against the world before
     // the other fix existed.
+    //
+    // The replacement is now ended by the five-minute pass, not the sweep, so
+    // that is what runs below. Anna is employed again for this case: an
+    // extension is refused to a leaver.
     const AFTER_EXTENSION = new Date('2026-08-01T00:00:00Z');
+    await withTenant(tenantId, (tx) =>
+      tx.contract.updateMany({ where: { personId }, data: { endDate: null } }),
+    );
     const original = await withTenant(tenantId, (tx) => tx.accessGrant.findFirstOrThrow());
     expect(original.writtenRowIds).toHaveLength(1);
 
@@ -627,7 +660,7 @@ describe('previewExpirySweep and applyExpirySweep', () => {
           status: 'approved',
           // 30 days from NOW, so the replacement ends 2026-07-15 and the
           // sweep below genuinely runs past its end date.
-          requestedDurationDays: 30,
+          requestedDurationMinutes: 30 * 1440,
           replacesGrantId: original.id,
         },
       });
@@ -651,26 +684,56 @@ describe('previewExpirySweep and applyExpirySweep', () => {
     expect(afterExtension.assignments).toHaveLength(1);
     expect(afterExtension.replacement.writtenRowIds).toEqual(original.writtenRowIds);
 
-    const sweep = await previewExpirySweep(tenantId, { now: AFTER_EXTENSION });
-    const result = await applyExpirySweep(tenantId, sweep.id, {
+    const result = await runGrantExpiry(tenantId, {
       now: AFTER_EXTENSION,
-      confirm: true,
-      confirmedByUserId: userId,
+      publicUrl: '',
+      batchSize: 50,
     });
-    expect(result).toMatchObject({ status: 'applied', applied: 1 });
+    expect(result).toMatchObject({ expired: 1, held: 0 });
 
     const after = await withTenant(tenantId, async (tx) => ({
       assignments: await tx.appAssignment.findMany(),
       replacement: await tx.accessGrant.findUniqueOrThrow({
         where: { id: fulfilled.grantIds[0]! },
       }),
-      action: await tx.sweepAction.findFirstOrThrow({ where: { sweepId: sweep.id } }),
+      old: await tx.accessGrant.findUniqueOrThrow({ where: { id: original.id } }),
     }));
     expect(after.replacement.status).toBe('expired');
-    expect(after.action.status).toBe('applied');
+    // The superseded grant is not ended a second time.
+    expect(after.old.status).toBe('revoked');
     // The assertion this case exists for. Delete the inheritance line in
     // `fulfilRequest` and this is the only assertion in the slice that fails.
     expect(after.assignments).toEqual([]);
+  });
+
+  it('does not end a grant twice: one the five-minute pass ended after the preview is skipped', async () => {
+    // Anna's grant ended on 2026-06-01 and her contract did too. The sweep
+    // previews a lapse; before it is applied the five-minute pass ends the
+    // grant by its date.
+    const sweep = await previewExpirySweep(tenantId, { now: NOW });
+    const ended = await runGrantExpiry(tenantId, { now: NOW, publicUrl: '', batchSize: 50 });
+    expect(ended.expired).toBe(1);
+
+    const result = await applyExpirySweep(tenantId, sweep.id, {
+      now: NOW,
+      confirm: true,
+      confirmedByUserId: userId,
+    });
+    expect(result.applied).toBe(0);
+    const state = await withTenant(tenantId, async (tx) => ({
+      grant: await tx.accessGrant.findFirstOrThrow(),
+      action: await tx.sweepAction.findFirstOrThrow({ where: { sweepId: sweep.id } }),
+      ends: await tx.auditEvent.count({
+        where: { action: { in: ['automate.grant.expire', 'automate.grant.lapse'] } },
+      }),
+      notices: await tx.notificationOutbox.count({
+        where: { template: { in: ['automate-expired', 'automate-lapsed'] } },
+      }),
+    }));
+    expect(state.grant.status).toBe('expired');
+    expect(state.action).toMatchObject({ status: 'skipped', message: 'Grant already expired.' });
+    expect(state.ends).toBe(1);
+    expect(state.notices).toBe(1);
   });
 
   it('tells the resource owner as well as the holder, and the manager on a lapse', async () => {
@@ -705,7 +768,7 @@ describe('previewExpirySweep and applyExpirySweep', () => {
     });
 
     const outbox = await withTenant(tenantId, (tx) =>
-      tx.notificationOutbox.findMany({ where: { template: 'automate-expired' } }),
+      tx.notificationOutbox.findMany({ where: { template: 'automate-lapsed' } }),
     );
     expect(outbox.map((o) => o.to).sort()).toEqual(
       ['anna@acme.test', 'owner@acme.test'].sort(),
@@ -721,7 +784,7 @@ describe('previewExpirySweep and applyExpirySweep', () => {
       confirmedByUserId: userId,
     });
     const row = await withTenant(tenantId, (tx) =>
-      tx.notificationOutbox.findFirstOrThrow({ where: { template: 'automate-expired' } }),
+      tx.notificationOutbox.findFirstOrThrow({ where: { template: 'automate-lapsed' } }),
     );
     const vars = row.vars as Record<string, string>;
     expect(vars.subjectName).toBe('Anna Novak');
@@ -750,6 +813,7 @@ describe('previewExpirySweep and applyExpirySweep', () => {
             sequence: 1,
             isPrimary: true,
             startDate: day('2020-01-01'),
+            endDate: day('2026-06-01'),
             department: 'Finance',
           },
         });

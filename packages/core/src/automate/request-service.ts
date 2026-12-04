@@ -10,7 +10,7 @@ import {
 } from './approvers.js';
 import { loadWorkflowStages } from './workflow-service.js';
 import { validateFormValues, type FormSchema } from './form.js';
-import { resolveRequestedDuration, type DurationMode } from './duration.js';
+import { resolveRequestedDuration, wholeDays, type DurationMode } from './duration.js';
 // `checkEligibility` lives in its own module (Task 9) and is imported here
 // rather than defined here: `fulfilRequest` needs it too, and this module
 // imports `fulfilRequest`, so defining it here is an import cycle.
@@ -44,7 +44,8 @@ export interface SubmitRequestInput {
   requestedByUserId: string;
   justification: string | null;
   formValues: Record<string, unknown>;
-  requestedDurationDays: number | null;
+  /** In minutes. Null asks for the product default. */
+  requestedDurationMinutes: number | null;
   /** Set when this request is an extension of an existing grant. */
   replacesGrantId?: string | null;
 }
@@ -276,10 +277,10 @@ export async function submitRequest(
     const duration = resolveRequestedDuration(
       {
         durationMode: product.durationMode as DurationMode,
-        defaultDurationDays: product.defaultDurationDays,
-        maxDurationDays: product.maxDurationDays,
+        defaultDurationMinutes: product.defaultDurationMinutes,
+        maxDurationMinutes: product.maxDurationMinutes,
       },
-      input.requestedDurationDays,
+      input.requestedDurationMinutes,
     );
     if (!duration.ok) return refuse('duration_not_permitted', duration.message);
 
@@ -371,7 +372,8 @@ export async function submitRequest(
         origin: 'catalog',
         justification: input.justification,
         formValues: form.values,
-        requestedDurationDays: duration.days,
+        requestedDurationMinutes: duration.minutes,
+        requestedDurationDays: wholeDays(duration.minutes),
         replacesGrantId: input.replacesGrantId ?? null,
         status: 'pending_approval',
       },
@@ -416,7 +418,7 @@ export async function submitRequest(
         subjectPersonId: input.subjectPersonId,
         onBehalf,
         stageCount: stages.length,
-        requestedDurationDays: duration.days,
+        requestedDurationMinutes: duration.minutes,
         items: wanted,
       },
     });

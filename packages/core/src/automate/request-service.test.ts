@@ -115,8 +115,8 @@ beforeEach(async () => {
       workflowId: withStage.id,
       formSchema: [{ key: 'project', type: 'text', label: 'Project', required: true }],
       durationMode: 'requesterChoice',
-      defaultDurationDays: 30,
-      maxDurationDays: 90,
+      defaultDurationMinutes: 30 * 1440,
+      maxDurationMinutes: 90 * 1440,
       ownerPersonId: janPersonId,
       ownerGroupId: null,
       status: 'active',
@@ -133,8 +133,8 @@ beforeEach(async () => {
       workflowId: immediate.id,
       formSchema: [],
       durationMode: 'permanent',
-      defaultDurationDays: null,
-      maxDurationDays: null,
+      defaultDurationMinutes: null,
+      maxDurationMinutes: null,
       ownerPersonId: null,
       ownerGroupId: null,
       status: 'active',
@@ -151,7 +151,7 @@ const submit = (over: Record<string, unknown> = {}) =>
       requestedByUserId: annaUserId,
       justification: 'Q3 audit',
       formValues: { project: 'Audit' },
-      requestedDurationDays: 30,
+      requestedDurationMinutes: 30 * 1440,
       ...over,
     },
     { now: NOW },
@@ -209,7 +209,7 @@ describe('submitRequest — the happy path', () => {
         requestedByUserId: annaUserId,
         justification: null,
         formValues: {},
-        requestedDurationDays: null,
+        requestedDurationMinutes: null,
       },
       { now: NOW },
     );
@@ -302,7 +302,7 @@ describe('submitRequest — the refusals', () => {
   });
 
   it('refuses a duration beyond the product cap, and names the cap', async () => {
-    const outcome = await submit({ requestedDurationDays: 400 });
+    const outcome = await submit({ requestedDurationMinutes: 400 * 1440 });
     expect(outcome).toMatchObject({ ok: false, reason: 'duration_not_permitted' });
     if (outcome.ok) throw new Error('unreachable');
     expect(outcome.message).toContain('90');
@@ -333,7 +333,7 @@ describe('submitRequest — the refusals', () => {
         requestedByUserId: annaUserId,
         justification: null,
         formValues: {},
-        requestedDurationDays: null,
+        requestedDurationMinutes: null,
       },
       { now: NOW },
     );
@@ -384,8 +384,8 @@ describe('a resourcePicker names which of the product grants this request is for
           { key: 'mailbox', type: 'resourcePicker', label: 'Which mailbox', required: true },
         ],
         durationMode: 'permanent',
-        defaultDurationDays: null,
-        maxDurationDays: null,
+        defaultDurationMinutes: null,
+        maxDurationMinutes: null,
         ownerPersonId: null,
         ownerGroupId: null,
         status: 'active',
@@ -405,7 +405,7 @@ describe('a resourcePicker names which of the product grants this request is for
         requestedByUserId: annaUserId,
         justification: null,
         formValues: { mailbox: chosen.id },
-        requestedDurationDays: null,
+        requestedDurationMinutes: null,
       },
       { now: NOW },
     );

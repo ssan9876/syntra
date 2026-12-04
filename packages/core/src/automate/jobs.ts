@@ -17,8 +17,18 @@ import { reflectProvisionOutcomes } from './reflect.js';
 import { resolveEscalationApprovers, type StageSnapshot } from './approvers.js';
 import { subjectFor } from './request-service.js';
 import { displayNames, enqueueOutbox, recipientsForPersons } from './notify.js';
+import {
+  markExpiryRunRequested,
+  runGrantExpiry,
+  targetsOwingExpiryRun,
+} from './grant-expiry.js';
 import { requestUrl } from './fulfil.js';
-import { IN_FORCE_GRANT_STATUSES } from './types.js';
+import { IN_FORCE_GRANT_STATUSES, type ResourceType } from './types.js';
+import {
+  SHORT_GRANT_WARNING_MINUTES,
+  grantEndText,
+  isShortGrant,
+} from './duration.js';
 
 export const AUTOMATE_OUTBOX_JOB = 'automate.outbox';
 export const AUTOMATE_TICK_JOB = 'automate.tick';
@@ -289,8 +299,12 @@ export async function runDigestJob(
 
 /**
  * The five-minute pass: promotion of scheduled grants, reminders, escalation,
- * opt-in expiry, expiry warnings, and reflection of whatever Provision has
- * done since.
+ * opt-in expiry, the end of every grant whose time is up, expiry warnings, and
+ * reflection of whatever Provision has done since.
+ *
+ * `expired` counts requests that timed out waiting for a decision;
+ * `grantsExpired` counts grants this pass ended and `grantsHeld` those a hold
+ * left in force.
  *
  * There is NO branch in this function that approves anything. That is not a
  * convention here: `request-service.ts`, `decision-service.ts` and
@@ -307,10 +321,22 @@ export async function runTickJob(
   expired: number;
   warnings: number;
   promoted: number;
+  grantsExpired: number;
+  grantsHeld: number;
+  shortWarnings: number;
 }> {
   const now = options.now ?? new Date();
   const publicUrl = options.publicUrl ?? '';
-  const counts = { reminders: 0, escalations: 0, expired: 0, warnings: 0, promoted: 0 };
+  const counts = {
+    reminders: 0,
+    escalations: 0,
+    expired: 0,
+    warnings: 0,
+    promoted: 0,
+    grantsExpired: 0,
+    grantsHeld: 0,
+    shortWarnings: 0,
+  };
   const targetsToRun = new Set<string>();
   const batchSize = options.batchSize ?? TICK_BATCH;
 
@@ -424,6 +450,23 @@ export async function runTickJob(
         counts.promoted += 1;
       }
     });
+  }
+
+  // ---- Phase 2b: grants whose end has passed, whatever their length. -----
+  //
+  // Ended here, within five minutes of `endsAt`, or held when one pass would
+  // end an unusually large number (`grant-expiry.ts`). Each target holding
+  // one is marked and enqueued below for a Provision run at once; that run
+  // recognises the removal as a grant expiry (`provision/grant-expiry.ts`).
+  // A target whose run could not start because another is awaiting review
+  // stays marked, and is queued again here once that run is applied or
+  // cancelled.
+  const ending = await runGrantExpiry(payload.tenantId, { now, publicUrl, batchSize });
+  counts.grantsExpired += ending.expired;
+  counts.grantsHeld = ending.held;
+  await markExpiryRunRequested(payload.tenantId, ending.targetSystemIds, now);
+  for (const targetSystemId of await targetsOwingExpiryRun(payload.tenantId)) {
+    targetsToRun.add(targetSystemId);
   }
 
   // ---- Phase 3: the open approval steps. ---------------------------------
@@ -651,6 +694,9 @@ export async function runTickJob(
      await withTenant(payload.tenantId, async (tx) => {
       const grants = await tx.accessGrant.findMany({ where: { id: { in: grantBatch } } });
       for (const grant of grants) {
+        // A grant of under a day gets the 15-minute warning below instead.
+        // "Ends in 1 day" about a 4-hour grant is wrong on its face.
+        if (isShortGrant(grant)) continue;
         const alreadyWarned = await tx.notificationOutbox.count({
           where: {
             template: 'automate-expiry-warning',
@@ -704,6 +750,78 @@ export async function runTickJob(
       }
      });
     }
+  }
+
+  // ---- Phase 4b: the 15-minute warning for grants shorter than a day. ----
+  //
+  // Never digested (`NEVER_DIGESTED`), and sent once per grant, deduped on
+  // the outbox like the day warnings above.
+  const soon = new Date(now.getTime() + SHORT_GRANT_WARNING_MINUTES * 60_000);
+  const shortWarnIds = await withTenant(payload.tenantId, async (tx) =>
+    (
+      await tx.accessGrant.findMany({
+        where: {
+          status: { in: [...IN_FORCE_GRANT_STATUSES] },
+          supersededByGrantId: null,
+          endsAt: { gt: now, lte: soon },
+        },
+        select: { id: true, startsAt: true, endsAt: true },
+      })
+    )
+      .filter(isShortGrant)
+      .map((row) => row.id),
+  );
+  for (const grantBatch of chunk(shortWarnIds, batchSize)) {
+    await withTenant(payload.tenantId, async (tx) => {
+      const grants = await tx.accessGrant.findMany({ where: { id: { in: grantBatch } } });
+      for (const grant of grants) {
+        const alreadyWarned = await tx.notificationOutbox.count({
+          where: {
+            template: 'automate-expiry-warning-short',
+            vars: { path: ['grantId'], equals: grant.id },
+          },
+        });
+        if (alreadyWarned > 0) continue;
+        // The holder only: they are the one with work to save or an
+        // extension to ask for in the next quarter of an hour.
+        const recipients = await recipientsForPersons(tx, [grant.subjectPersonId]);
+        if (recipients.length === 0) continue;
+        const grantNames = await displayNames(tx, {
+          personIds: [],
+          productIds: grant.productId === null ? [] : [grant.productId],
+          resources: [
+            { resourceType: grant.resourceType as ResourceType, resourceId: grant.resourceId },
+          ],
+        });
+        const minutesLeft = Math.max(
+          1,
+          Math.round((grant.endsAt!.getTime() - now.getTime()) / 60_000),
+        );
+        await enqueueOutbox(
+          tx,
+          recipients.map((r) => ({
+            template: 'automate-expiry-warning-short' as const,
+            to: r.email,
+            vars: {
+              displayName: r.displayName,
+              productName:
+                (grant.productId === null
+                  ? undefined
+                  : grantNames.get(`product:${grant.productId}`)) ??
+                grantNames.get(`${grant.resourceType}:${grant.resourceId}`) ??
+                'requested access',
+              endsAt: grantEndText({ startsAt: grant.startsAt, endsAt: grant.endsAt! }),
+              minutes: String(minutesLeft),
+              grantId: grant.id,
+              extendUrl: `${publicUrl.replace(/\/$/, '')}/access/${grant.id}/extend`,
+            },
+            requestId: null,
+            userId: r.userId,
+          })),
+        );
+        counts.shortWarnings += 1;
+      }
+    });
   }
 
   // Outside every transaction, deliberately: `Scheduler.enqueue` is

@@ -262,6 +262,53 @@ describe('products', () => {
     const read = productResponse.strict().parse((await call('GET', `/api/admin/automate/products/${id}`)).json());
     expect(read.grants).toEqual([expect.objectContaining({ resourceType: 'application', resourceId: application.id })]);
   });
+
+  it('takes a 4-hour product read back as it was read', async () => {
+    const application = await newApplication();
+    const workflow = (
+      await call('POST', '/api/admin/automate/workflows', {
+        name: 'Granted immediately',
+        description: null,
+        enabled: true,
+        stages: [],
+      })
+    ).json() as { id: string };
+    const created = await call('POST', '/api/admin/automate/products', {
+      name: 'Prod admin',
+      slug: 'prod-admin',
+      kind: 'application',
+      grants: [{ resourceType: 'application', resourceId: application.id }],
+      audienceCondition: { all: [] },
+      workflowId: workflow.id,
+      durationMode: 'requesterChoice',
+      defaultDurationHours: 4,
+      maxDurationHours: 48,
+      status: 'active',
+    });
+    expect(created.statusCode).toBe(201);
+    const { id } = created.json() as { id: string };
+    const read = productResponse.strict().parse((await call('GET', `/api/admin/automate/products/${id}`)).json());
+    expect(read).toMatchObject({
+      defaultDurationMinutes: 240,
+      defaultDurationDays: null,
+      maxDurationMinutes: 2880,
+      maxDurationDays: 2,
+    });
+
+    // GET, then PUT what was read, as a provider does: null days beside
+    // 240 minutes is not a disagreement.
+    const { id: _id, tenantId: _t, createdAt: _c, updatedAt: _u, grants, ...rest } = read;
+    const put = await call('PUT', `/api/admin/automate/products/${id}`, {
+      ...rest,
+      grants: grants.map((g) => ({
+        resourceType: g.resourceType,
+        resourceId: g.resourceId,
+        targetSystemId: g.targetSystemId,
+        optional: g.optional,
+      })),
+    });
+    expect(put.statusCode).toBe(204);
+  });
 });
 
 describe('target systems', () => {

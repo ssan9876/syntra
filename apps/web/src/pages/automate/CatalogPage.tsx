@@ -7,9 +7,13 @@ import {
   ListControls,
   Panel,
   SkeletonRows,
+  type Translate,
   Status,
 } from '@syntra/ui';
 import { AppShell } from '../../components/AppShell.js';
+import type { MessageKey } from '../../i18n/catalog.js';
+import { useT } from '../../i18n/LocaleProvider.js';
+import { formatDuration } from './DurationInput.js';
 import { useApiResource } from '../../session/use-api-resource.js';
 
 interface SodWarning {
@@ -31,7 +35,7 @@ interface CatalogEntry {
   category: string | null;
   kind: string;
   durationMode: string;
-  maxDurationDays: number | null;
+  maxDurationMinutes: number | null;
   needsApproval: boolean;
   /** Null when there is nothing to say, which is the common case. */
   sodWarning?: SodWarning | null;
@@ -66,14 +70,17 @@ export function SodWarningNote({ warning }: { warning: SodWarning }) {
   );
 }
 
-function durationLine(entry: CatalogEntry): string {
+function durationLine(entry: CatalogEntry, t: Translate<MessageKey>): string {
   if (entry.durationMode === 'permanent')
     return 'Permanent';
   if (entry.durationMode === 'fixed') return 'Fixed period';
-  return `Up to ${entry.maxDurationDays ?? 0} days`;
+  // A requester-chosen duration always has a cap (CHECK product_duration_is_coherent).
+  if (entry.maxDurationMinutes === null) return '';
+  return t('request.duration_up_to', { duration: formatDuration(t, entry.maxDurationMinutes) });
 }
 
 export function CatalogPage() {
+  const t = useT();
   const [query, setQuery] = useState('');
   const { data, error, loading } = useApiResource<{ products: CatalogEntry[] }>(
     '/api/portal/automate/catalog',
@@ -172,7 +179,7 @@ export function CatalogPage() {
                                   ? 'Needs approval'
                                   : 'Granted immediately'}
                               </Status>
-                              <span>{durationLine(product)}</span>
+                              <span>{durationLine(product, t)}</span>
                             </p>
                             {product.sodWarning != null && (
                               <div className="mt-2">

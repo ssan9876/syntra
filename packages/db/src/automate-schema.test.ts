@@ -76,12 +76,12 @@ describe('product', () => {
     expect(product.durationMode).toBe('permanent');
   });
 
-  it('refuses a fixed duration with no default number of days', async () => {
+  it('refuses a fixed duration with no default duration', async () => {
     await expect(
       withTenant(tenantId, (tx) =>
         tx.product.update({
           where: { id: productId },
-          data: { durationMode: 'fixed', defaultDurationDays: null },
+          data: { durationMode: 'fixed', defaultDurationMinutes: null },
         }),
       ),
     ).rejects.toThrow();
@@ -93,7 +93,7 @@ describe('product', () => {
       withTenant(tenantId, (tx) =>
         tx.product.update({
           where: { id: productId },
-          data: { durationMode: 'requesterChoice', maxDurationDays: null },
+          data: { durationMode: 'requesterChoice', maxDurationMinutes: null },
         }),
       ),
     ).rejects.toThrow();
@@ -106,8 +106,48 @@ describe('product', () => {
           where: { id: productId },
           data: {
             durationMode: 'requesterChoice',
-            defaultDurationDays: 90,
-            maxDurationDays: 30,
+            defaultDurationMinutes: 90 * 1440,
+            maxDurationMinutes: 30 * 1440,
+          },
+        }),
+      ),
+    ).rejects.toThrow();
+  });
+
+  it('accepts a one-hour fixed duration and refuses anything shorter', async () => {
+    await withTenant(tenantId, (tx) =>
+      tx.product.update({
+        where: { id: productId },
+        data: { durationMode: 'fixed', defaultDurationMinutes: 60 },
+      }),
+    );
+    await expect(
+      withTenant(tenantId, (tx) =>
+        tx.product.update({
+          where: { id: productId },
+          data: { durationMode: 'fixed', defaultDurationMinutes: 59 },
+        }),
+      ),
+    ).rejects.toThrow();
+  });
+
+  it('refuses a request for less than an hour', async () => {
+    const userId = await withTenant(tenantId, async (tx) =>
+      (
+        await tx.user.create({
+          data: { tenantId, login: 'anna', email: 'anna@example.test', displayName: 'Anna Novak' },
+        })
+      ).id,
+    );
+    await expect(
+      withTenant(tenantId, (tx) =>
+        tx.accessRequest.create({
+          data: {
+            tenantId,
+            productId,
+            subjectPersonId: personId,
+            requestedByUserId: userId,
+            requestedDurationMinutes: 59,
           },
         }),
       ),

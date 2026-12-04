@@ -85,14 +85,18 @@ export const automateOpenApi = describeAdminRoutes('Automate', {
   },
   'POST /automate/sweeps': {
     summary: 'Preview an access-expiry sweep',
-    description: 'Records what would expire; nothing is revoked until the sweep is applied.',
+    description: 'Records which grants would lapse because every contract of their holder ended, and flags grants whose holder left the product audience; nothing is removed until the sweep is applied. Grants past their end date are ended by the five-minute background pass, not by the sweep.',
     status: 201,
   },
   'POST /automate/sweeps/:id/apply': {
     summary: 'Apply a previewed access-expiry sweep',
-    description: 'Revokes the expired grants the preview found, or only the ones named in `only`. A sweep the mass-change guard blocked is applied only with `confirm: true`, and only when the guard allows confirmation at all.',
+    description: 'Ends the grants the preview found, or only the ones named in `only`. A grant ended since the preview is skipped. A sweep the mass-change guard blocked is applied only with `confirm: true`, and only when the guard allows confirmation at all.',
     body: sweepApplyBody,
     params: idParam,
+  },
+  'POST /automate/grant-expiry/release': {
+    summary: 'End grants held by the grant expiry hold',
+    description: 'The next background pass, within 5 minutes, ends every grant past its end now, without the hold check. Returns how many were held.',
   },
   'GET /automate/settings': { summary: 'Read Automate settings' },
   'PUT /automate/settings': { summary: 'Replace Automate settings', body: settingsBody, status: 204 },

@@ -215,8 +215,19 @@ export const productResponse = z.object({
   workflowId: uuid,
   formSchema: z.unknown(),
   durationMode: z.enum(['permanent', 'fixed', 'requesterChoice']),
-  defaultDurationDays: z.number().int().nullable(),
-  maxDurationDays: z.number().int().nullable(),
+  /** Minutes, at least 60. Null when the mode does not use it. */
+  defaultDurationMinutes: z.number().int().nullable(),
+  maxDurationMinutes: z.number().int().nullable(),
+  defaultDurationDays: z
+    .number()
+    .int()
+    .nullable()
+    .meta({ deprecated: true, description: 'Deprecated: read defaultDurationMinutes. Null where the duration is not whole days.' }),
+  maxDurationDays: z
+    .number()
+    .int()
+    .nullable()
+    .meta({ deprecated: true, description: 'Deprecated: read maxDurationMinutes. Null where the duration is not whole days.' }),
   ownerPersonId: uuid.nullable(),
   ownerGroupId: uuid.nullable(),
   status: z.enum(['draft', 'active', 'retired']),

@@ -217,6 +217,14 @@ export const consoleEn = {
   'runs.col_status': 'Status',
   'runs.family_directory': 'Directory',
   'runs.family_people': 'People',
+  'products.default_duration': 'Default duration',
+  'products.max_duration': 'Maximum duration',
+  'sweeps.expiry_held_title': 'Grant expiry held',
+  'sweeps.expiry_held_one': '{count} grant is past its end and still in force. Check it, then end it.',
+  'sweeps.expiry_held_other': '{count} grants are past their end and still in force. Check them, then end them.',
+  'sweeps.end_held': 'End held grants',
+  'sweeps.end_held_done': 'Held grants end within 5 minutes',
+  'sweeps.end_held_failed': 'Held grants not released. Try again.',
 
   // Settings, Webhooks.
   'webhooks.group_lifecycle_alerts': 'Lifecycle alerts',

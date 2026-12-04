@@ -5589,6 +5589,53 @@
         }
       }
     },
+    "/api/admin/automate/grant-expiry/release": {
+      "post": {
+        "operationId": "postAutomateGrantExpiryRelease",
+        "tags": [
+          "Automate"
+        ],
+        "summary": "End grants held by the grant expiry hold",
+        "description": "The next background pass, within 5 minutes, ends every grant past its end now, without the hold check. Returns how many were held.\n\nRequires `automate.manage`.",
+        "x-syntra-permission": [
+          "automate.manage"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/api/admin/automate/grants/{id}/revoke": {
       "post": {
         "operationId": "postAutomateGrantsByIdRevoke",
@@ -5872,8 +5919,35 @@
                       "requesterChoice"
                     ]
                   },
+                  "defaultDurationMinutes": {
+                    "description": "Minutes, at least 60.",
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 60,
+                        "maximum": 5256000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "defaultDurationHours": {
+                    "description": "Whole hours. Give this or the minutes field, not both.",
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 87600
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "defaultDurationDays": {
-                    "default": null,
+                    "deprecated": true,
+                    "description": "Deprecated: use defaultDurationMinutes or defaultDurationHours.",
                     "anyOf": [
                       {
                         "type": "integer",
@@ -5885,8 +5959,35 @@
                       }
                     ]
                   },
+                  "maxDurationMinutes": {
+                    "description": "Minutes, at least 60.",
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 60,
+                        "maximum": 5256000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "maxDurationHours": {
+                    "description": "Whole hours. Give this or the minutes field, not both.",
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 87600
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "maxDurationDays": {
-                    "default": null,
+                    "deprecated": true,
+                    "description": "Deprecated: use maxDurationMinutes or maxDurationHours.",
                     "anyOf": [
                       {
                         "type": "integer",
@@ -6099,7 +6200,7 @@
                         "requesterChoice"
                       ]
                     },
-                    "defaultDurationDays": {
+                    "defaultDurationMinutes": {
                       "anyOf": [
                         {
                           "type": "integer",
@@ -6111,7 +6212,7 @@
                         }
                       ]
                     },
-                    "maxDurationDays": {
+                    "maxDurationMinutes": {
                       "anyOf": [
                         {
                           "type": "integer",
@@ -6122,6 +6223,34 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "defaultDurationDays": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "deprecated": true,
+                      "description": "Deprecated: read defaultDurationMinutes. Null where the duration is not whole days."
+                    },
+                    "maxDurationDays": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "deprecated": true,
+                      "description": "Deprecated: read maxDurationMinutes. Null where the duration is not whole days."
                     },
                     "ownerPersonId": {
                       "anyOf": [
@@ -6240,6 +6369,8 @@
                     "workflowId",
                     "formSchema",
                     "durationMode",
+                    "defaultDurationMinutes",
+                    "maxDurationMinutes",
                     "defaultDurationDays",
                     "maxDurationDays",
                     "ownerPersonId",
@@ -6446,8 +6577,35 @@
                       "requesterChoice"
                     ]
                   },
+                  "defaultDurationMinutes": {
+                    "description": "Minutes, at least 60.",
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 60,
+                        "maximum": 5256000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "defaultDurationHours": {
+                    "description": "Whole hours. Give this or the minutes field, not both.",
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 87600
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "defaultDurationDays": {
-                    "default": null,
+                    "deprecated": true,
+                    "description": "Deprecated: use defaultDurationMinutes or defaultDurationHours.",
                     "anyOf": [
                       {
                         "type": "integer",
@@ -6459,8 +6617,35 @@
                       }
                     ]
                   },
+                  "maxDurationMinutes": {
+                    "description": "Minutes, at least 60.",
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 60,
+                        "maximum": 5256000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "maxDurationHours": {
+                    "description": "Whole hours. Give this or the minutes field, not both.",
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 87600
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "maxDurationDays": {
-                    "default": null,
+                    "deprecated": true,
+                    "description": "Deprecated: use maxDurationMinutes or maxDurationHours.",
                     "anyOf": [
                       {
                         "type": "integer",
@@ -6820,8 +7005,35 @@
                       }
                     ]
                   },
+                  "shortenedToMinutes": {
+                    "description": "Minutes, at least 60.",
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 60,
+                        "maximum": 5256000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "shortenedToHours": {
+                    "description": "Whole hours. Give this or the minutes field, not both.",
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 87600
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "shortenedToDays": {
-                    "default": null,
+                    "deprecated": true,
+                    "description": "Deprecated: use shortenedToMinutes or shortenedToHours.",
                     "anyOf": [
                       {
                         "type": "integer",
@@ -7234,6 +7446,11 @@
                     "type": "integer",
                     "exclusiveMinimum": 0,
                     "maximum": 1000
+                  },
+                  "grantExpiryHoldMinimum": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100000
                   }
                 }
               }
@@ -7314,7 +7531,7 @@
           "Automate"
         ],
         "summary": "Preview an access-expiry sweep",
-        "description": "Records what would expire; nothing is revoked until the sweep is applied.\n\nRequires `automate.manage`.",
+        "description": "Records which grants would lapse because every contract of their holder ended, and flags grants whose holder left the product audience; nothing is removed until the sweep is applied. Grants past their end date are ended by the five-minute background pass, not by the sweep.\n\nRequires `automate.manage`.",
         "x-syntra-permission": [
           "automate.manage"
         ],
@@ -7423,7 +7640,7 @@
           "Automate"
         ],
         "summary": "Apply a previewed access-expiry sweep",
-        "description": "Revokes the expired grants the preview found, or only the ones named in `only`. A sweep the mass-change guard blocked is applied only with `confirm: true`, and only when the guard allows confirmation at all.\n\nRequires `automate.manage`.",
+        "description": "Ends the grants the preview found, or only the ones named in `only`. A grant ended since the preview is skipped. A sweep the mass-change guard blocked is applied only with `confirm: true`, and only when the guard allows confirmation at all.\n\nRequires `automate.manage`.",
         "x-syntra-permission": [
           "automate.manage"
         ],

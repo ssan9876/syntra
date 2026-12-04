@@ -13,6 +13,7 @@ import { useApiResource } from './hooks.js';
 import { ApiError, api } from '../../session/api.js';
 import { when } from '../automate/status.js';
 import { RunState } from './run-states.js';
+import { useConsoleT } from '../../i18n/console/index.js';
 
 interface SweepRow {
   id: string;
@@ -22,6 +23,54 @@ interface SweepRow {
   lapseCount: number;
   requiresConfirmation: boolean;
   blockedReason: string | null;
+}
+
+/**
+ * A mass expiry the five-minute pass held: the count, and the one action.
+ * Renders nothing while nothing is held.
+ */
+export function HeldExpiry() {
+  const t = useConsoleT();
+  const toast = useToast();
+  const { data, reload } = useApiResource<{
+    grantExpiryHeldAt: string | null;
+    grantExpiryHeldCount: number | null;
+  }>('/api/admin/automate/settings');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  if (!data || data.grantExpiryHeldAt === null) return null;
+
+  const release = async () => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      await api('/api/admin/automate/grant-expiry/release', { method: 'POST' });
+      toast({ title: t('sweeps.end_held_done') });
+      reload();
+    } catch (cause) {
+      setProblem(
+        cause instanceof ApiError
+          ? (cause.problem.detail ?? cause.problem.title)
+          : t('sweeps.end_held_failed'),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mb-4">
+      <Alert tone="danger" title={t('sweeps.expiry_held_title')}>
+        <p>{t.plural('sweeps.expiry_held', data.grantExpiryHeldCount ?? 0)}</p>
+        {problem && <p className="mt-1">{problem}</p>}
+        <div className="mt-3">
+          <Button variant="primary" loading={busy} onClick={release}>
+            {t('sweeps.end_held')}
+          </Button>
+        </div>
+      </Alert>
+    </div>
+  );
 }
 
 export function SweepsTab() {
@@ -66,6 +115,7 @@ export function SweepsTab() {
       </div>
       {error && <Alert tone="danger">{error}</Alert>}
       {problem && <Alert tone="warning">{problem}</Alert>}
+      <HeldExpiry />
       <Panel>
         {!data && !error && <SkeletonRows rows={4} cols={4} />}
         {data && (data.sweeps ?? []).length === 0 && (
