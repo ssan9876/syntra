@@ -15,7 +15,7 @@
     "jose": "6.2.12",
     "oidc-provider": "9.12.2",
     "openid-client": "6.8.8",
-    "xml-crypto": "6.3.2",
+    "xml-crypto": "6.4.0",
     "xml-encryption": "6.0.1",
     "xpath": "0.0.34"
   },
