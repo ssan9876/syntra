@@ -88,7 +88,7 @@ script again. `down -v` deletes the database.
 
 ## Development install
 
-Requires Node 22+ and Docker. pnpm is pinned by `packageManager` in
+Requires Node 22.15+ and Docker. pnpm is pinned by `packageManager` in
 `package.json`, so `corepack enable` selects the right version — a newer
 pnpm silently skips the build scripts for Prisma and argon2, and the
 install looks clean until nothing can reach the database.

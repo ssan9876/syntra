@@ -2,7 +2,7 @@
 
 # NODE 22, not 24, and pinned deliberately at all three places it is stated.
 #
-# package.json says `engines.node >= 22` and both CI jobs pin `node-version: 22`
+# package.json says `engines.node >= 22.15` and both CI jobs pin `node-version: 22`
 # -- so the suite that gates every release has only ever run on 22, while this
 # image shipped 24. That is a production runtime nothing tests: a change in
 # Node's TLS defaults, its OpenSSL, or its handling of the SAML/XML native
