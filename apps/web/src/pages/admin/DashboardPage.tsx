@@ -316,7 +316,7 @@ export function DashboardPage() {
             {(targets.loading || sources.loading) && systems.length === 0 ? (
               <SkeletonRows rows={3} cols={3} />
             ) : systems.length === 0 ? (
-              <EmptyLine to="/admin/provisioning-setup" icon="setup">
+              <EmptyLine to="/admin/lifecycle?tab=setup" icon="setup">
                 Connect a system
               </EmptyLine>
             ) : (

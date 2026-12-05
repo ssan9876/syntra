@@ -38,6 +38,8 @@ export const consoleEn = {
   'console.nav.settings': 'Settings',
   'console.nav.updates': 'Updates',
   'console.nav.backups': 'Backups',
+  'console.nav.lifecycle': 'Lifecycle',
+  'console.nav.maintenance': 'Maintenance',
   'console.nav.menu': 'Menu',
   'console.nav.close': 'Close',
   'console.nav.need_action_one': '{count} needs action',

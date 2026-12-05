@@ -173,7 +173,7 @@ export type BackupState =
   | { configured: true; reachable: true; lastSuccessAt: string | null };
 
 export function backupsCheck(state: BackupState, now: Date): PreflightCheck {
-  const base = { id: 'backups' as const, title: 'Backups', href: '/admin/backups' };
+  const base = { id: 'backups' as const, title: 'Backups', href: '/admin/maintenance?tab=backups' };
   if (!state.configured) {
     return { id: 'backups', title: 'Backups', status: 'info', detail: 'No backup service configured. The update still backs up the database first.' };
   }
