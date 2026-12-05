@@ -240,4 +240,5 @@ export const pt: Catalog = {
   'login.step_up': 'Inicie sessão com o seu segundo fator para continuar.',
   'app_passwords.step_up': 'Inicie sessão de novo com um segundo fator para criar uma senha de aplicação.',
   'app_passwords.sign_in_again': 'Iniciar sessão de novo',
+  'app_passwords.created_on': 'Criada em {date}',
 };

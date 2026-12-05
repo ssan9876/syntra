@@ -57,6 +57,8 @@ export type ResultCodeValue = (typeof ResultCode)[keyof typeof ResultCode];
 export const OID_START_TLS = '1.3.6.1.4.1.1466.20037';
 export const OID_NOTICE_OF_DISCONNECTION = '1.3.6.1.4.1.1466.20036';
 export const OID_PAGED_RESULTS = '1.2.840.113556.1.4.319';
+/** "Who am I?" (RFC 4532): the authorization identity of the connection. */
+export const OID_WHO_AM_I = '1.3.6.1.4.1.4203.1.11.3';
 
 /** Protocol operation tags (RFC 4511 section 4.2 onwards). */
 export const Op = {
@@ -110,7 +112,9 @@ export type Filter =
       any: string[];
       final: string | null;
     }
-  /** greaterOrEqual, lessOrEqual and extensibleMatch: evaluate to Undefined. */
+  | { type: 'greaterOrEqual'; attribute: string; value: string }
+  | { type: 'lessOrEqual'; attribute: string; value: string }
+  /** extensibleMatch: evaluates to Undefined, so it matches nothing. */
   | { type: 'unsupported'; kind: string };
 
 export const Scope = { base: 0, one: 1, sub: 2 } as const;
@@ -219,11 +223,9 @@ function decodeFilter(el: BerElement, budget: { nodes: number }, depth: number):
       return { type: 'substrings', attribute, initial, any, final };
     }
     case CONTEXT | CONSTRUCTED | 5:
-      ava();
-      return { type: 'unsupported', kind: 'greaterOrEqual' };
+      return { type: 'greaterOrEqual', ...ava() };
     case CONTEXT | CONSTRUCTED | 6:
-      ava();
-      return { type: 'unsupported', kind: 'lessOrEqual' };
+      return { type: 'lessOrEqual', ...ava() };
     case CONTEXT | CONSTRUCTED | 9:
       return { type: 'unsupported', kind: 'extensibleMatch' };
     default:
@@ -387,9 +389,11 @@ export function encodeExtendedResponse(
   messageId: number,
   r: ResultInput,
   responseName: string | null,
+  responseValue: string | null = null,
 ): Buffer {
   const parts = result(r.code, r.matchedDn ?? '', r.message ?? '');
   if (responseName) parts.push(encodeString(responseName, CONTEXT | 10));
+  if (responseValue !== null) parts.push(encodeString(responseValue, CONTEXT | 11));
   return message(messageId, constructed(Op.extendedResponse, parts));
 }
 

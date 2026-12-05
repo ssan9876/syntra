@@ -43,6 +43,7 @@ const fakeAuthorize = async (tenantId: string, request: AuthorizeRequest): Promi
     (tenantId === ACME.tenantId && request.login === 'ghost' && request.password === 'ghost-pw');
   if (request.login === 'unassigned') return { status: 'deny', reason: 'not_assigned' };
   if (request.login === 'throttled') return { status: 'deny', reason: 'throttled' };
+  if (request.login === 'flocked') return { status: 'deny', reason: 'factor_locked' };
   if (!ok) return { status: 'deny', reason: 'invalid_credentials' };
   return {
     status: 'allow',
@@ -155,6 +156,13 @@ describe('LDAP backend', () => {
     await expect(c.search('dc=acme,dc=syntra', { scope: 'base' })).rejects.toBeInstanceOf(InsufficientAccessError);
     expect(logs.at(-1)?.message).toBe('ldap search refused: person no longer assigned to the application');
     await c.unbind().catch(() => undefined);
+  });
+
+  it('answers a primary-password bind refused for a factor lock as invalid credentials, and logs why', async () => {
+    const c = client();
+    await expect(c.bind('uid=flocked,ou=people,dc=acme,dc=syntra', 'x')).rejects.toBeInstanceOf(InvalidCredentialsError);
+    expect(logs.at(-1)?.message).toBe('ldap bind failed: second-factor verification is locked, primary password refused');
+    await c.unbind();
   });
 
   it('answers a throttled bind with busy', async () => {

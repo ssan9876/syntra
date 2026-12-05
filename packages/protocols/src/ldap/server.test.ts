@@ -149,12 +149,20 @@ describe('root DSE', () => {
     expect(searchEntries[0]).toMatchObject({
       supportedLDAPVersion: '3',
       supportedControl: '1.2.840.113556.1.4.319',
-      supportedExtension: '1.3.6.1.4.1.1466.20037',
+      supportedExtension: ['1.3.6.1.4.1.1466.20037', '1.3.6.1.4.1.4203.1.11.3'],
     });
     expect(searchEntries[0]!.namingContexts).toBeUndefined();
     await client.bind(`uid=jane,ou=people,${BASE}`, 'right');
     const after = await client.search('', { scope: 'base' });
     expect(after.searchEntries[0]!.namingContexts).toBe(BASE);
+    await client.unbind();
+  });
+
+  it('answers Who am I? with the bind DN, and empty when anonymous', async () => {
+    const client = ldaps();
+    expect((await client.exop('1.3.6.1.4.1.4203.1.11.3')).value ?? '').toBe('');
+    await client.bind(`uid=jane,ou=people,${BASE}`, 'right');
+    expect((await client.exop('1.3.6.1.4.1.4203.1.11.3')).value).toBe(`dn:uid=jane,ou=people,${BASE}`);
     await client.unbind();
   });
 
@@ -204,8 +212,13 @@ describe('search', () => {
     expect(await find(`(memberOf=CN=Admins,OU=Groups,${BASE.toUpperCase()})`)).toEqual(['jane']);
   });
 
-  it('unsupported filter types match nothing', async () => {
-    expect(await find('(uid>=a)')).toEqual([]);
+  it('>= and <=', async () => {
+    expect(await find('(&(uid>=user2)(uid<=user22))')).toEqual(['user2', 'user20', 'user21', 'user22']);
+    expect(await find('(sn<=DOE)')).toEqual(['jane']);
+  });
+
+  it('extensible match matches nothing, without an error', async () => {
+    expect(await find('(cn:caseExactMatch:=Jane Doe)')).toEqual([]);
   });
 
   it('scopes', async () => {

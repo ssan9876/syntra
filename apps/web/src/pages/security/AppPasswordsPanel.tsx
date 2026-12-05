@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Alert, Button, Empty, Field, Identifier, Panel, Select, SkeletonRows, StateBadge, useToast } from '@syntra/ui';
 import type { AppPasswordCreated, AppPasswordView } from '@syntra/contracts';
 import { ApiError, api, problemMessage } from '../../session/api.js';
@@ -26,12 +26,22 @@ export function AppPasswordsPanel({
   base,
   load: loadListing,
   mayManage = true,
+  mayCreate = mayManage,
   stepUpHref,
+  stepUpAlert,
 }: {
   /** The collection URL, without a trailing slash. */
   base: string;
   load: () => Promise<Listing>;
+  /** Revoke. */
   mayManage?: boolean;
+  /** The create form. Defaults to `mayManage`. */
+  mayCreate?: boolean;
+  /**
+   * Renders the refusal when creating one answers `step-up-required`, with
+   * its way through: the console passes its **Confirm it is you** alert.
+   */
+  stepUpAlert?: (detail: string) => ReactNode;
   /**
    * Where to get a fresh second factor when creating one answers
    * `step-up-required`. Absent, the server's own sentence is shown.
@@ -114,7 +124,8 @@ export function AppPasswordsPanel({
   return (
     <Panel title={t('app_passwords.title')} bodyClassName="p-4 space-y-4">
       {error && <Alert tone="danger">{error}</Alert>}
-      {stepUp && (
+      {stepUp && stepUpAlert && stepUpAlert(stepUp)}
+      {stepUp && !stepUpAlert && (
         <Alert tone="warning">
           <span>{stepUp}</span>
           {stepUpHref && (
@@ -164,6 +175,8 @@ export function AppPasswordsPanel({
                   )}
                 </div>
                 <div className="text-xs text-muted">
+                  {t('app_passwords.created_on', { date: format.date(row.createdAt) })}
+                  {' · '}
                   {row.lastUsedAt
                     ? t('app_passwords.last_used', { date: format.dateTime(row.lastUsedAt) })
                     : t('app_passwords.never_used')}
@@ -180,11 +193,11 @@ export function AppPasswordsPanel({
         </ul>
       )}
 
-      {mayManage && listing !== null && listing.applications.length === 0 && (
+      {mayCreate && listing !== null && listing.applications.length === 0 && (
         <p className="text-sm text-muted">{t('app_passwords.no_apps')}</p>
       )}
 
-      {mayManage && listing !== null && listing.applications.length > 0 && (
+      {mayCreate && listing !== null && listing.applications.length > 0 && (
         <form
           noValidate
           className="grid gap-3 sm:grid-cols-[1fr_1fr_auto_auto] sm:items-end"

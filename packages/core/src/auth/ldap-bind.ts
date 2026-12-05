@@ -8,6 +8,7 @@ import {
   ldapThrottleKeys,
   recordLdapBindFailure,
 } from '../access/ldap/ldap-throttle.js';
+import { factorLockedUntil } from './factor-lockout.js';
 import { isLocked, readLockout } from './login-lockout.js';
 import { hashPassword, verifyPassword } from './password.js';
 
@@ -45,7 +46,7 @@ export type LdapIdentified =
   | {
       ok: false;
       userId: string | null;
-      reason: 'invalid_credentials' | 'user_inactive' | 'account_locked' | 'not_assigned' | 'throttled';
+      reason: 'invalid_credentials' | 'user_inactive' | 'account_locked' | 'factor_locked' | 'not_assigned' | 'throttled';
     };
 
 /** Verified against when there is nothing real to check, so every path costs one verification. */
@@ -128,6 +129,15 @@ export async function identifyLdapBind(
   // told only to somebody who already proved they hold the credential.
   if ('lockout' in found && isLocked(found.lockout, now)) return withTenant(tenantId, (tx) => fail(tx, user.id, 'account_locked'));
   if (user.status !== 'active') return withTenant(tenantId, (tx) => fail(tx, user.id, 'user_inactive'));
+
+  // While second-factor verification is locked for this login, somebody may
+  // be holding its primary password and guessing factors. The primary
+  // password then does not bind; an app password, made after a second-factor
+  // check, still does.
+  if (candidate.kind === 'primary_password') {
+    const factorLocked = await withTenant(tenantId, (tx) => factorLockedUntil(tx, user.id, now));
+    if (factorLocked) return withTenant(tenantId, (tx) => fail(tx, user.id, 'factor_locked'));
+  }
 
   return withTenant(tenantId, async (tx) => {
     // A person must be assigned to the application, by person, group or org

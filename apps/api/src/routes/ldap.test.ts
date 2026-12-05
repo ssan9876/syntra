@@ -8,6 +8,7 @@ import {
   createRole,
   createUser,
   hashPassword,
+  issueApiToken,
   setPasswordHash,
 } from '@syntra/core';
 import { buildTestApp } from '../test-support.js';
@@ -121,6 +122,45 @@ describe('console: POST /api/admin/users/:id/app-passwords', () => {
     const res = await post(`/api/admin/users/${svcId}/app-passwords`, cookie, { applicationId: appId, name: 'NAS' });
     expect(res.statusCode).toBe(403);
     expect(res.json().type).toMatch(/step-up-required$/);
+  });
+});
+
+describe('guards that apply to every write', () => {
+  it('refuses a cross-site POST to the portal app-password route', async () => {
+    const cookie = cookieOf(await signIn('jane'));
+    await db((tx) => tx.session.updateMany({ data: { satisfiedFactor: 'totp' } }));
+    const res = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/portal/app-passwords',
+      headers: { host: ctx.host, cookie: `syntra_session=${cookie}`, 'sec-fetch-site': 'cross-site', origin: 'https://evil.example' },
+      payload: { applicationId: appId, name: 'NAS' },
+    });
+    expect(res.statusCode).toBe(403);
+    expect(res.json().type).toMatch(/cross-site-request$/);
+    expect(await db((tx) => tx.appPassword.count())).toBe(0);
+  });
+
+  it('refuses a machine token on the app-password routes', async () => {
+    const token = await db(async (tx) => {
+      const svc = await createUser(tx, { login: 'svc-owner', email: 'svc-owner@acme.test', displayName: 'Owner token', kind: 'service' });
+      await assignRole(tx, svc.id, (await createRole(tx, 'Token owner', OWNER_PERMISSIONS)).id);
+      return (await issueApiToken(tx, { userId: svc.id, name: 't', scopes: [], expiresAt: null, createdBy: null })).token;
+    });
+    for (const [method, url] of [
+      ['POST', `/api/admin/users/${svcId}/app-passwords`],
+      ['GET', `/api/admin/users/${svcId}/app-passwords`],
+      ['POST', '/api/portal/app-passwords'],
+    ] as const) {
+      const res = await ctx.app.inject({
+        method,
+        url,
+        headers: { host: ctx.host, authorization: `Bearer ${token}` },
+        ...(method === 'POST' ? { payload: { applicationId: appId, name: 'NAS' } } : {}),
+      });
+      expect(res.statusCode, url).toBe(403);
+      expect(res.json().type, url).toMatch(/token-not-accepted$/);
+    }
+    expect(await db((tx) => tx.appPassword.count())).toBe(0);
   });
 });
 

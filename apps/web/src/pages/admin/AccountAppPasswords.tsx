@@ -3,9 +3,14 @@ import type { AppPasswordView } from '@syntra/contracts';
 import { api } from '../../session/api.js';
 import { useCan } from '../../session/SessionProvider.js';
 import { AppPasswordsPanel } from '../security/AppPasswordsPanel.js';
+import { StepUpAlert } from './StepUpAlert.js';
 
-/** A service account's app passwords, for binding to LDAP applications. */
-export function AccountAppPasswords({ userId }: { userId: string }) {
+/**
+ * An account's app passwords for LDAP applications: name, created, last used,
+ * expiry and **Revoke**. A service account's are made here too; a person makes
+ * their own in the portal.
+ */
+export function AccountAppPasswords({ userId, service }: { userId: string; service: boolean }) {
   const can = useCan();
   const base = `/api/admin/users/${userId}/app-passwords`;
   const load = useCallback(async () => {
@@ -20,5 +25,13 @@ export function AccountAppPasswords({ userId }: { userId: string }) {
         .map((a) => ({ id: a.id, name: a.name })),
     };
   }, [base]);
-  return <AppPasswordsPanel base={base} load={load} mayManage={can('token.manage')} />;
+  return (
+    <AppPasswordsPanel
+      base={base}
+      load={load}
+      mayManage={can('token.manage')}
+      mayCreate={service && can('token.manage')}
+      stepUpAlert={(detail) => <StepUpAlert detail={detail} />}
+    />
+  );
 }

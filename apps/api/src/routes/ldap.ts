@@ -20,7 +20,6 @@ import {
   findLdapConfig,
   isApplicationAssigned,
   isLdapBaseDnTaken,
-  isRecentElevation,
   isRecentSecondFactor,
   listAppPasswords,
   prepareAppPassword,
@@ -36,6 +35,7 @@ import { escapeDnValue, tryNormalizeDn } from '@syntra/protocols/ldap';
 import { ProblemError } from '../plugins/problem-json.js';
 import { requirePermission } from '../plugins/require-permission.js';
 import { requireSession } from '../plugins/require-session.js';
+import { requireRecentElevation } from '../plugins/step-up.js';
 
 export const appPasswordParams = z.object({ id: z.string().uuid(), appPasswordId: z.string().uuid() });
 
@@ -103,34 +103,37 @@ async function create(
   });
 }
 
+const APP_PASSWORD_STEP_UP = {
+  action: 'app_password.created',
+  targetType: 'AppPassword',
+  targetId: null,
+  doing: 'Creating an app password',
+} as const;
+
 /**
- * Making an app password needs a fresh second-factor check: an elevation in
- * the console, or in the portal a sign-in with a second factor, either within
- * `STEP_UP_MAX_AGE_MS`. The refusal is audited and answered with the same
- * `step-up-required` problem as other sensitive actions.
+ * The portal's step-up for making an app password: a sign-in that presented
+ * a second factor within `STEP_UP_MAX_AGE_MS` (or a recent elevation). The
+ * console uses `requireRecentElevation`, the same check as backups and
+ * updates. Both refusals are audited and answered `step-up-required`.
  */
-async function requireStepUp(request: FastifyRequest, where: 'portal' | 'console'): Promise<void> {
-  const fresh = where === 'console' ? isRecentElevation(request.session) : isRecentSecondFactor(request.session);
-  if (fresh && !request.session.viaToken) return;
+async function requirePortalStepUp(request: FastifyRequest): Promise<void> {
+  if (!request.session.viaToken && isRecentSecondFactor(request.session)) return;
   await request.db((tx) =>
     recordEvent(tx, {
       actorUserId: request.session.userId,
-      action: 'app_password.created',
-      targetType: 'AppPassword',
+      action: APP_PASSWORD_STEP_UP.action,
+      targetType: APP_PASSWORD_STEP_UP.targetType,
       targetId: null,
       outcome: 'failure',
       sourceIp: request.ip,
       payload: { reason: 'step_up_required' },
     }),
   );
-  const minutes = STEP_UP_MAX_AGE_MS / 60_000;
   throw new ProblemError(
     403,
     'step-up-required',
     'Confirm it is you first',
-    where === 'console'
-      ? `Creating an app password needs a console session from the last ${minutes} minutes. Elevate again, then retry.`
-      : `Creating an app password needs a sign-in with a second factor from the last ${minutes} minutes. Sign in again, then retry.`,
+    `Creating an app password needs a sign-in with a second factor from the last ${STEP_UP_MAX_AGE_MS / 60_000} minutes. Sign in again, then retry.`,
   );
 }
 
@@ -225,7 +228,7 @@ export async function registerAdminLdapRoutes(app: FastifyInstance): Promise<voi
   app.post('/users/:id/app-passwords', tokens, async (request, reply) => {
     const { id } = idParam.parse(request.params);
     const body = appPasswordCreateRequest.parse(request.body);
-    await requireStepUp(request, 'console');
+    await requireRecentElevation(request, APP_PASSWORD_STEP_UP);
     const account = await request.db((tx) => tx.user.findUnique({ where: { id }, select: { kind: true } }));
     if (!account) throw new ProblemError(404, 'not-found', 'User not found');
     if (account.kind !== 'service') {
@@ -269,7 +272,7 @@ export async function registerPortalAppPasswordRoutes(app: FastifyInstance): Pro
   app.post('/app-passwords', async (request, reply) => {
     const userId = request.session.userId;
     const body = appPasswordCreateRequest.parse(request.body);
-    await requireStepUp(request, 'portal');
+    await requirePortalStepUp(request);
     const assigned = await request.db(async (tx) => {
       const application = await findApplication(tx, body.applicationId);
       return application?.type === 'ldap' && (await isApplicationAssigned(tx, userId, body.applicationId));

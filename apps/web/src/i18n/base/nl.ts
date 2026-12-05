@@ -234,4 +234,5 @@ export const nl: Catalog = {
   'login.step_up': 'Meld je aan met je tweede factor om verder te gaan.',
   'app_passwords.step_up': 'Meld je opnieuw aan met een tweede factor om een app-wachtwoord te maken.',
   'app_passwords.sign_in_again': 'Opnieuw aanmelden',
+  'app_passwords.created_on': 'Gemaakt {date}',
 };

@@ -235,4 +235,5 @@ export const es: Catalog = {
   'login.step_up': 'Inicia sesión con tu segundo factor para continuar.',
   'app_passwords.step_up': 'Vuelve a iniciar sesión con un segundo factor para crear una contraseña de aplicación.',
   'app_passwords.sign_in_again': 'Volver a iniciar sesión',
+  'app_passwords.created_on': 'Creada el {date}',
 };

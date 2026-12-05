@@ -235,4 +235,5 @@ export const de: Catalog = {
   'login.step_up': 'Melden Sie sich mit Ihrem zweiten Faktor an, um fortzufahren.',
   'app_passwords.step_up': 'Melden Sie sich erneut mit einem zweiten Faktor an, um ein App-Passwort zu erstellen.',
   'app_passwords.sign_in_again': 'Erneut anmelden',
+  'app_passwords.created_on': 'Erstellt {date}',
 };

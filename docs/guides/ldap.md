@@ -29,8 +29,9 @@ anything.
 - **Passwords.** A bind takes an **app password**, made for one application.
   It looks like `sap_k3m9x2pq_abcde-fghjk-mnpqr-stuvw-xyz12`; the middle part
   identifies it, so a bind checks one password whatever the person holds. The
-  primary password is refused unless you turn it on for that application.
-  Every bind goes through the sign-in policy and is audited as `ldap.bind`. A
+  primary password is refused unless you turn it on for that application,
+  and also while the person's second-factor verification is locked; an app
+  password still works then. Every bind goes through the sign-in policy and is audited as `ldap.bind`. A
   policy rule that asks for a second factor refuses the bind: LDAP has no way
   to answer one.
 - **Failed binds** are throttled per login on each application (5 in 15
@@ -51,9 +52,15 @@ Entries:
 | Root DSE | empty DN | `supportedLDAPVersion`, `namingContexts` (after a bind), `supportedControl`, `supportedExtension` |
 
 Searches support base, one-level and subtree scope; `&`, `|`, `!`, `=`, `=*`,
-substrings and `~=` (treated as `=`); the size limit and the paged results
-control. `>=`, `<=` and extensible matches match nothing. Add, modify, delete,
-rename and compare answer *unwilling to perform*.
+substrings, `~=` (treated as `=`), and `>=` and `<=` (case-insensitive text
+order; no order on DN-valued attributes such as `member`); the size limit and
+the paged results control; StartTLS and *Who am I?* (`ldapwhoami`).
+Extensible matches match nothing. Add, modify, delete, rename and compare
+answer *unwilling to perform*.
+
+CI runs `ldapwhoami` and `ldapsearch` from OpenLDAP against the listener on
+every change: StartTLS and LDAPS binds with app passwords, people, groups,
+paging, a wrong password and a refused write.
 
 ## 1. Run the listener
 
@@ -110,6 +117,9 @@ ldapsearch -H ldaps://idm.example.com -x -b "" -s base supportedLDAPVersion
 - **A service account** for the application's searches: **Accounts →** the
   service account **→ App passwords**, from a console session elevated in the
   last 10 minutes. Make the account a service account first.
+
+Every account's page in the console lists its app passwords, with when each
+was made, last used and expires, and **Revoke**.
 
 ## Jenkins
 

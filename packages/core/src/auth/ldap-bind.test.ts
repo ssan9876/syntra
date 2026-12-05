@@ -91,6 +91,31 @@ describe('identifyLdapBind: constant cost', () => {
   });
 });
 
+describe('identifyLdapBind: while second-factor verification is locked', () => {
+  const lockFactors = () =>
+    withTenant(tenantId, (tx) =>
+      tx.factorLockout.create({
+        data: { tenantId, userId: janeId, failedCount: 10, lastFailedAt: new Date(), lockedUntil: new Date(Date.now() + 15 * 60_000) },
+      }),
+    );
+
+  it('refuses the primary password, and audits why', async () => {
+    await withTenant(tenantId, (tx) => setLdapPrimaryPasswordAllowed(tx, appId, true));
+    expect(await bind({ password: 'jane-primary' })).toMatchObject({ ok: true, credential: 'primary_password' });
+    await lockFactors();
+    expect(await bind({ password: 'jane-primary' })).toEqual({ ok: false, userId: janeId, reason: 'factor_locked' });
+    const last = await withTenant(tenantId, (tx) =>
+      tx.auditEvent.findFirstOrThrow({ where: { action: 'ldap.bind' }, orderBy: { sequence: 'desc' } }),
+    );
+    expect(last).toMatchObject({ outcome: 'failure', payload: expect.objectContaining({ reason: 'factor_locked' }) });
+  });
+
+  it('still accepts an app password', async () => {
+    await lockFactors();
+    expect(await bind()).toMatchObject({ ok: true, credential: 'app_password' });
+  });
+});
+
 describe('identifyLdapBind: throttle', () => {
   it('blocks a login on one application after repeated failures, without touching the account lockout', async () => {
     for (let i = 0; i < LDAP_THROTTLE.loginThreshold; i += 1) {

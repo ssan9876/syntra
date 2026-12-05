@@ -21,6 +21,7 @@ import {
   LdapProtocolError,
   OID_PAGED_RESULTS,
   OID_START_TLS,
+  OID_WHO_AM_I,
   Op,
   ResultCode,
   Scope,
@@ -110,7 +111,7 @@ const DEFAULTS = {
 };
 
 const SUPPORTED_CONTROLS = [OID_PAGED_RESULTS];
-const SUPPORTED_EXTENSIONS = [OID_START_TLS];
+const SUPPORTED_EXTENSIONS = [OID_START_TLS, OID_WHO_AM_I];
 const MAX_PAGED_SEARCHES = 8;
 
 class OperationTimeout extends Error {}
@@ -218,6 +219,8 @@ class Connection<I> {
   private readonly info: LdapConnectionInfo;
   private readonly framer: MessageFramer;
   private identity: I | null = null;
+  /** The DN of the current bind, for "Who am I?". Empty while anonymous. */
+  private boundDn = '';
   private readonly queue: LdapMessage[] = [];
   private running: number | null = null;
   private readonly abandoned = new Set<number>();
@@ -431,10 +434,17 @@ class Connection<I> {
     }
     if (!result.ok) return fail(result.code, result.message);
     this.identity = result.identity;
+    this.boundDn = name;
     return this.reply(id, Op.bindResponse, { code: ResultCode.success });
   }
 
   private async extended(id: number, name: string): Promise<void> {
+    if (name === OID_WHO_AM_I) {
+      // Anonymous is the empty authzId (RFC 4532 section 2).
+      const authzId = this.identity === null ? '' : `dn:${this.boundDn}`;
+      await this.send(encodeExtendedResponse(id, { code: ResultCode.success }, null, authzId));
+      return;
+    }
     if (name !== OID_START_TLS) {
       await this.send(encodeExtendedResponse(id, { code: ResultCode.protocolError, message: `Extended operation ${name} is not supported.` }, null));
       return;
@@ -494,7 +504,7 @@ class Connection<I> {
         supportedLDAPVersion: ['3'],
         namingContexts: this.identity === null ? [] : this.options.backend.namingContexts(this.identity),
         supportedControl: SUPPORTED_CONTROLS,
-        supportedExtension: this.secureContext ? SUPPORTED_EXTENSIONS : [],
+        supportedExtension: this.secureContext ? SUPPORTED_EXTENSIONS : [OID_WHO_AM_I],
         vendorName: ['Syntra'],
       },
     };

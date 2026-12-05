@@ -2,9 +2,13 @@
  * Directory entries, filter evaluation and attribute selection.
  *
  * Filters evaluate to TRUE, FALSE or UNDEFINED (RFC 4511 section 4.5.1.7):
- * a filter this server does not implement (greaterOrEqual, lessOrEqual,
- * extensibleMatch) is UNDEFINED, and an entry is returned only when the whole
- * filter is TRUE.
+ * a filter this server does not implement (extensibleMatch) is UNDEFINED,
+ * and an entry is returned only when the whole filter is TRUE.
+ *
+ * Ordering (`>=`, `<=`) compares prepared values, so case-insensitively for
+ * the case-ignoring attributes this directory serves, and timestamps
+ * (`createTimestamp`, `modifyTimestamp`) as generalized time. Attributes with
+ * no ordering rule, the DN-valued ones, evaluate to UNDEFINED.
  */
 import { normalizeDn, tryNormalizeDn } from './dn.js';
 import type { EntryOut, Filter } from './protocol.js';
@@ -19,6 +23,25 @@ export interface DirectoryEntry {
 
 /** Attributes whose values are DNs, compared as DNs rather than as text. */
 const DN_VALUED = new Set(['member', 'memberof', 'uniquemember', 'namingcontexts', 'entrydn']);
+
+/** Generalized-time attributes, ordered as instants. */
+const TIMESTAMPS = new Set(['createtimestamp', 'modifytimestamp']);
+
+/**
+ * Generalized time (RFC 4517 3.3.13) as epoch milliseconds, or null:
+ * `YYYYMMDDHH[MM[SS]][.fff](Z|+hhmm|-hhmm)`.
+ */
+export function parseGeneralizedTime(value: string): number | null {
+  const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})?(\d{2})?(?:[.,](\d{1,6}))?(Z|[+-]\d{2}(?:\d{2})?)$/.exec(value.trim());
+  if (!m) return null;
+  const [, y, mo, d, h, mi = '00', s = '00', frac = '0', zone] = m;
+  const ms = Date.UTC(+y!, +mo! - 1, +d!, +h!, +mi, +s, Math.round(Number(`0.${frac}`) * 1000));
+  if (Number.isNaN(ms) || +mo! < 1 || +mo! > 12 || +d! < 1 || +d! > 31 || +h! > 23 || +mi > 59 || +s > 60) return null;
+  if (zone === 'Z') return ms;
+  const sign = zone!.startsWith('-') ? -1 : 1;
+  const offset = (Number(zone!.slice(1, 3)) * 60 + Number(zone!.slice(3, 5) || '0')) * 60_000;
+  return ms - sign * offset;
+}
 
 type Tri = 'true' | 'false' | 'undefined';
 
@@ -119,6 +142,31 @@ function evaluate(filter: Filter, entry: PreparedEntry): Tri {
         return true;
       };
       return values.some(matches) ? 'true' : 'false';
+    }
+    case 'greaterOrEqual':
+    case 'lessOrEqual': {
+      const name = baseName(filter.attribute);
+      if (DN_VALUED.has(name)) return 'undefined';
+      const raw = entry.source.attributes;
+      const rawValues = [
+        ...Object.entries(raw),
+        ...Object.entries(entry.source.operational ?? {}),
+      ].flatMap(([k, v]) => (k.toLowerCase() === name ? v : []));
+      if (rawValues.length === 0) return 'false';
+      const ge = filter.type === 'greaterOrEqual';
+      if (TIMESTAMPS.has(name)) {
+        const wanted = parseGeneralizedTime(filter.value);
+        if (wanted === null) return 'undefined';
+        let result: Tri = 'false';
+        for (const v of rawValues) {
+          const t = parseGeneralizedTime(v);
+          if (t === null) result = 'undefined';
+          else if (ge ? t >= wanted : t <= wanted) return 'true';
+        }
+        return result;
+      }
+      const wanted = prepare(filter.value);
+      return (entry.values.get(name) ?? []).some((v) => (ge ? v >= wanted : v <= wanted)) ? 'true' : 'false';
     }
     case 'unsupported':
       return 'undefined';

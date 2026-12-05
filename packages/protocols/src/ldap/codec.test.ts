@@ -16,7 +16,7 @@ import {
   tlv,
 } from './ber.js';
 import { DnError, depthBelow, escapeDnValue, normalizeDn, normalizeRdns, parseDn } from './dn.js';
-import { matchesFilter, prepareEntry, selectAttributes, type DirectoryEntry } from './entry.js';
+import { matchesFilter, parseGeneralizedTime, prepareEntry, selectAttributes, type DirectoryEntry } from './entry.js';
 import { MessageFramer } from './framer.js';
 import {
   LdapProtocolError,
@@ -295,9 +295,9 @@ describe('filters', () => {
     });
   });
 
-  it('decodes greaterOrEqual, lessOrEqual and extensibleMatch as unsupported', () => {
-    expect(filterOf(constructed(CONTEXT | CONSTRUCTED | 5, [encodeString('x'), encodeString('1')]))).toEqual({ type: 'unsupported', kind: 'greaterOrEqual' });
-    expect(filterOf(constructed(CONTEXT | CONSTRUCTED | 6, [encodeString('x'), encodeString('1')]))).toEqual({ type: 'unsupported', kind: 'lessOrEqual' });
+  it('decodes greaterOrEqual and lessOrEqual, and extensibleMatch as unsupported', () => {
+    expect(filterOf(constructed(CONTEXT | CONSTRUCTED | 5, [encodeString('x'), encodeString('1')]))).toEqual({ type: 'greaterOrEqual', attribute: 'x', value: '1' });
+    expect(filterOf(constructed(CONTEXT | CONSTRUCTED | 6, [encodeString('x'), encodeString('1')]))).toEqual({ type: 'lessOrEqual', attribute: 'x', value: '1' });
     expect(filterOf(constructed(CONTEXT | CONSTRUCTED | 9, []))).toEqual({ type: 'unsupported', kind: 'extensibleMatch' });
   });
 
@@ -361,13 +361,48 @@ describe('filters', () => {
   });
 
   it('combines with three-valued logic', () => {
-    const undef: Filter = { type: 'unsupported', kind: 'greaterOrEqual' };
+    const undef: Filter = { type: 'unsupported', kind: 'extensibleMatch' };
     expect(m({ type: 'and', filters: [{ type: 'present', attribute: 'uid' }, undef] })).toBe(false);
     expect(m({ type: 'not', filter: undef })).toBe(false);
     expect(m({ type: 'or', filters: [undef, { type: 'present', attribute: 'uid' }] })).toBe(true);
     expect(m({ type: 'not', filter: { type: 'present', attribute: 'telephoneNumber' } })).toBe(true);
     expect(m({ type: 'and', filters: [] })).toBe(true);
     expect(m({ type: 'or', filters: [] })).toBe(false);
+  });
+
+  it('orders strings case-insensitively with >= and <=', () => {
+    expect(m({ type: 'greaterOrEqual', attribute: 'sn', value: 'd' })).toBe(true);
+    expect(m({ type: 'greaterOrEqual', attribute: 'sn', value: 'E' })).toBe(false);
+    expect(m({ type: 'lessOrEqual', attribute: 'SN', value: 'DOE' })).toBe(true);
+    expect(m({ type: 'lessOrEqual', attribute: 'sn', value: 'Do' })).toBe(false);
+    expect(m({ type: 'greaterOrEqual', attribute: 'telephoneNumber', value: '1' })).toBe(false);
+  });
+
+  it('gives DN-valued attributes no ordering', () => {
+    const ge: Filter = { type: 'greaterOrEqual', attribute: 'memberOf', value: 'cn=a' };
+    expect(m(ge)).toBe(false);
+    expect(m({ type: 'not', filter: ge })).toBe(false);
+  });
+
+  it('orders timestamps as generalized time', () => {
+    const stamped = prepareEntry({ ...jane, operational: { ...jane.operational, modifyTimestamp: ['20261205103000Z'] } });
+    const at = (type: 'greaterOrEqual' | 'lessOrEqual', value: string) =>
+      matchesFilter({ type, attribute: 'modifyTimestamp', value }, stamped);
+    expect(at('greaterOrEqual', '20261205103000Z')).toBe(true);
+    expect(at('greaterOrEqual', '202612051031Z')).toBe(false);
+    // 11:30+0100 is 10:30Z.
+    expect(at('lessOrEqual', '20261205113000+0100')).toBe(true);
+    expect(at('lessOrEqual', '20261205102959.9Z')).toBe(false);
+    // Not a time: no answer, so not a match either way.
+    expect(at('greaterOrEqual', 'yesterday')).toBe(false);
+    expect(matchesFilter({ type: 'not', filter: { type: 'greaterOrEqual', attribute: 'modifyTimestamp', value: 'yesterday' } }, stamped)).toBe(false);
+  });
+
+  it('parses generalized time', () => {
+    expect(parseGeneralizedTime('20261205103000Z')).toBe(Date.UTC(2026, 11, 5, 10, 30, 0));
+    expect(parseGeneralizedTime('2026120510Z')).toBe(Date.UTC(2026, 11, 5, 10));
+    expect(parseGeneralizedTime('20261205103000-0230')).toBe(Date.UTC(2026, 11, 5, 13, 0, 0));
+    for (const bad of ['', '2026-12-05', '20261305103000Z', '20261205103000']) expect(parseGeneralizedTime(bad), bad).toBeNull();
   });
 
   it('selects attributes as requested', () => {

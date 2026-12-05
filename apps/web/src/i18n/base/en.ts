@@ -199,6 +199,7 @@ export const en = {
   'login.step_up': 'Sign in with your second factor to continue.',
   'app_passwords.step_up': 'Sign in again with a second factor to create an app password.',
   'app_passwords.sign_in_again': 'Sign in again',
+  'app_passwords.created_on': 'Created {date}',
 } as const;
 
 /** Every base key the application may ask for. English is the source of truth. */

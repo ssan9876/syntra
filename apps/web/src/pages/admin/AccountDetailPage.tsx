@@ -792,7 +792,7 @@ export function AccountDetailPage() {
 
         <AccountTokens userId={data.id} />
 
-        {data.kind === 'service' && <AccountAppPasswords userId={data.id} />}
+        <AccountAppPasswords userId={data.id} service={data.kind === 'service'} />
 
         <SubjectLog subjects={[data.id]} />
 

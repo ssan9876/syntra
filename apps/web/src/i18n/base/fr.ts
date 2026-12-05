@@ -237,4 +237,5 @@ export const fr: Catalog = {
   'login.step_up': 'Connectez-vous avec votre second facteur pour continuer.',
   'app_passwords.step_up': 'Reconnectez-vous avec un second facteur pour créer un mot de passe d\'application.',
   'app_passwords.sign_in_again': 'Se reconnecter',
+  'app_passwords.created_on': 'Créé le {date}',
 };

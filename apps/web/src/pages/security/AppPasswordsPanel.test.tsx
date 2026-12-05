@@ -68,7 +68,7 @@ describe('AppPasswordsPanel', () => {
   it('lists app passwords with their application', async () => {
     render(<AppPasswordsPanel base={BASE} load={load} />);
     expect(await screen.findByText(/NAS at home · Synology/)).toBeInTheDocument();
-    expect(screen.getByText('Never used')).toBeInTheDocument();
+    expect(screen.getByText(/Never used/)).toBeInTheDocument();
   });
 
   it('shows a new password and its bind DN once', async () => {
