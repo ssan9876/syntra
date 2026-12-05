@@ -96,12 +96,13 @@ Online at **[ssan9876.github.io/syntra](https://ssan9876.github.io/syntra/)**, o
 ## How it is put together
 
 ```
-apps/api        Fastify: REST API, SAML, OIDC and WS-Federation endpoints
+apps/api        Fastify: REST API, SAML, OIDC and WS-Federation endpoints;
+                the LDAP listener (src/server-ldap.ts), its own process
 apps/web        One React app: the portal at /, the console at /admin
 packages/core   Domain services; knows nothing about HTTP
 packages/db     Prisma schema and migrations (PostgreSQL 16)
 packages/connectors  LDAP/AD, Entra ID, SCIM, REST and SFTP clients
-packages/protocols   SAML, WS-Federation, OIDC and XML signing
+packages/protocols   SAML, WS-Federation, OIDC, LDAP (BER codec, listener) and XML signing
 ```
 
 - **Tenant isolation is enforced by PostgreSQL** row-level security. A query

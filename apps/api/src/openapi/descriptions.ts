@@ -38,6 +38,7 @@ import { syncRunsOpenApi } from '../routes/admin/sync-runs.openapi.js';
 import { targetsOpenApi } from '../routes/admin/targets.openapi.js';
 import { tenantOpenApi } from '../routes/admin/tenant.openapi.js';
 import { tokensOpenApi } from '../routes/admin/tokens.openapi.js';
+import { ldapOpenApi } from '../routes/ldap.openapi.js';
 import { updateOpenApi } from '../routes/admin/update.openapi.js';
 import { upstreamsOpenApi } from '../routes/admin/upstreams.openapi.js';
 import { usersOpenApi } from '../routes/admin/users.openapi.js';
@@ -87,6 +88,7 @@ export const ADMIN_ROUTE_DESCRIPTIONS: readonly DescribedRoute[] = [
   ...targetsOpenApi,
   ...tenantOpenApi,
   ...tokensOpenApi,
+  ...ldapOpenApi,
   ...updateOpenApi,
   ...restoreHoldOpenApi,
   ...auditStreamsOpenApi,

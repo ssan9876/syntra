@@ -101,7 +101,7 @@ disabled.
 - In AD, the accounts are in the base DN, with Syntra's marker in `info`.
 - On a person's page, **Explain access** shows the account and the rule that
   granted it.
-- **Provisioning setup** shows the target's checklist with each step verified.
+- **Lifecycle → Provisioning setup** shows the target's checklist with each step verified.
 
 ## Next
 

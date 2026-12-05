@@ -178,6 +178,7 @@ export const KNOWN_MIGRATIONS: readonly string[] = [
   '20261205010000_access_delete_backfill',
   '20261205020000_group_name_unique_active',
   '20261205030000_product_slug_unique_unretired',
+  '20261205040000_ldap_interface',
 ];
 
 /**

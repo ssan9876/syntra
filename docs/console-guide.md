@@ -58,6 +58,15 @@ The rail on the left groups the console into Directory, Access, Connected
 systems and System. Click a group's heading to fold it away; the console
 remembers, and the group holding the page you are on always stays open.
 
+## Employee work
+
+![Employee work](images/console/11-employee-work.png)
+
+Second in the rail, under Overview. Every joiner, mover and leaver that is not
+finished, sorted into lanes by what it needs: overdue, blocked, needs action,
+waiting for a target to confirm. The count beside the link is the work that
+needs a person.
+
 ## Directory
 
 ### Users
@@ -170,25 +179,18 @@ profile (names and placement), access rules, org-unit mirroring, and its runs.
   <target>**, and an excluded target shows **Left out** with who, when and
   why, and **Include again**.
 
-### Provisioning setup
+### Lifecycle
+
+Two tabs.
 
 ![Provisioning setup](images/console/10-provisioning-setup.png)
 
-A checklist per target, from connecting HR to the first applied run. Each step
+**Provisioning setup** is a checklist per target, from connecting HR to the first applied run. Each step
 shows whether it is verified and links to where it is done.
-
-### Employee work
-
-![Employee work](images/console/11-employee-work.png)
-
-Every joiner, mover and leaver that is not finished, sorted into lanes by what
-it needs: overdue, blocked, needs action, waiting for a target to confirm.
-
-### Lifecycle policy
 
 ![Lifecycle policy](images/console/12-lifecycle-policy.png)
 
-Which changes need a second administrator's approval, and how quickly hires,
+**Lifecycle policy** sets which changes need a second administrator's approval, and how quickly hires,
 changes and departures are expected to complete.
 
 ## System
@@ -239,9 +241,15 @@ test server such as MailDev on a real install, the tab, the Overview and
 **Activity → Attention** say *Mail goes to a test server* (see
 [configure.md](configure.md#outgoing-mail)).
 
-### Updates
+### Maintenance
+
+Two tabs, for holders of `deployment.manage`: **Updates** and **Backups**.
 
 ![Updates](images/console/18-updates.png)
 
-The running version, the last update's outcome, and newer releases — installed
+**Updates** shows the running version, the last update's outcome, and newer releases — installed
 from here on a release-layout installation (see [operate.md](operate.md)).
+
+**Backups** lists the backups, makes, uploads, restores and deletes them, and
+shows whether the backup service and the off-site copy work (see
+[operate.md](operate.md)).

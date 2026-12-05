@@ -2,6 +2,7 @@ import { lazy, Suspense, type ComponentType } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from '../../components/AppShell.js';
 import { AdminNav } from './AdminNav.js';
+import { CommandPalette } from './CommandPalette.js';
 import { BreakGlassBanner } from './BreakGlassBanner.js';
 import { RestoreHoldBanner } from './RestoreHoldBanner.js';
 import { AttentionBanner } from './AttentionBanner.js';
@@ -35,8 +36,7 @@ const OnboardPersonPage = page(() => import('./OnboardPersonPage.js'), 'OnboardP
 const PersonDetailPage = page(() => import('./PersonDetailPage.js'), 'PersonDetailPage');
 const ActivityPage = page(() => import('./ActivityPage.js'), 'ActivityPage');
 const OperationsPage = page(() => import('./OperationsPage.js'), 'OperationsPage');
-const UpdatesPage = page(() => import('./UpdatesPage.js'), 'UpdatesPage');
-const BackupsPage = page(() => import('./BackupsPage.js'), 'BackupsPage');
+const MaintenancePage = page(() => import('./MaintenancePage.js'), 'MaintenancePage');
 const SourcesPage = page(() => import('./SourcesPage.js'), 'SourcesPage');
 const PersonSourceDetailPage = page(() => import('./PersonSourceDetailPage.js'), 'PersonSourceDetailPage');
 const PersonImportRunDetailPage = page(() => import('./PersonImportRunDetailPage.js'), 'PersonImportRunDetailPage');
@@ -65,12 +65,11 @@ const GovernSnapshotDetailPage = page(() => import('./GovernSnapshotDetailPage.j
 const GovernCampaignNewPage = page(() => import('./GovernCampaignNewPage.js'), 'GovernCampaignNewPage');
 const GovernCampaignDetailPage = page(() => import('./GovernCampaignDetailPage.js'), 'GovernCampaignDetailPage');
 const GovernBatchPage = page(() => import('./GovernBatchPage.js'), 'GovernBatchPage');
-const ProvisioningSetupPage = page(() => import('./ProvisioningSetupPage.js'), 'ProvisioningSetupPage');
+const LifecyclePage = page(() => import('./LifecyclePage.js'), 'LifecyclePage');
 const EmployeeWorkPage = page(() => import('./EmployeeWorkPage.js'), 'EmployeeWorkPage');
 const GuidedOnboardingPage = page(() => import('./GuidedOnboardingPage.js'), 'GuidedOnboardingPage');
 const LifecycleOperationPage = page(() => import('./LifecycleOperationPage.js'), 'LifecycleOperationPage');
 const LifecycleSimulationPage = page(() => import('./LifecycleSimulationPage.js'), 'LifecycleSimulationPage');
-const LifecyclePolicyPage = page(() => import('./LifecyclePolicyPage.js'), 'LifecyclePolicyPage');
 const PrivacyPage = page(() => import('./PrivacyPage.js'), 'PrivacyPage');
 const PrivacyCasePage = page(() => import('./PrivacyCasePage.js'), 'PrivacyCasePage');
 const DashboardPage = page(() => import('./DashboardPage.js'), 'DashboardPage');
@@ -88,7 +87,7 @@ function PageLoading() {
 
 export function AdminApp() {
   return (
-    <AppShell sidebar={<AdminNav />}>
+    <AppShell sidebar={<AdminNav />} tools={<CommandPalette />}>
       {/* No cap here. The shell caps and centres the rail and the content
           together at `--shell-max`; a second cap on this container would win
           over the outer one and silently undo it, which is how the console
@@ -143,8 +142,11 @@ export function AdminApp() {
             <Route path="employee-work" element={<EmployeeWorkPage />} />
             <Route path="lifecycle-operations/:id" element={<KeyedByParams><LifecycleOperationPage /></KeyedByParams>} />
             <Route path="lifecycle-simulation" element={<LifecycleSimulationPage />} />
-            <Route path="lifecycle-policy" element={<LifecyclePolicyPage />} />
-            <Route path="provisioning-setup" element={<ProvisioningSetupPage />} />
+            {/* The setup checklist and the policy are tabs of Lifecycle. The old
+                paths redirect: both are in the docs and in bookmarks. */}
+            <Route path="lifecycle" element={<LifecyclePage />} />
+            <Route path="lifecycle-policy" element={<Navigate to="/admin/lifecycle?tab=policy" replace />} />
+            <Route path="provisioning-setup" element={<Navigate to="/admin/lifecycle?tab=setup" replace />} />
             <Route path="sources" element={<SourcesPage />} />
             {/* Before the parametric route, so "new" is a page rather than an
                 id that will 404 on its way to the editor. */}
@@ -223,8 +225,11 @@ export function AdminApp() {
             <Route path="branding" element={<Navigate to="/admin/settings?tab=branding" replace />} />
             <Route path="webhooks" element={<Navigate to="/admin/settings?tab=webhooks" replace />} />
             <Route path="incidents" element={<Navigate to="/admin/activity?tab=attention" replace />} />
-            <Route path="updates" element={<UpdatesPage />} />
-            <Route path="backups" element={<BackupsPage />} />
+            {/* Updates and backups are tabs of Maintenance. Redirected, not
+                dropped: incidents and the operating guide link both paths. */}
+            <Route path="maintenance" element={<MaintenancePage />} />
+            <Route path="updates" element={<Navigate to="/admin/maintenance?tab=updates" replace />} />
+            <Route path="backups" element={<Navigate to="/admin/maintenance?tab=backups" replace />} />
             <Route path="*" element={<Navigate to="/admin" replace />} />
           </Routes>
           </Suspense>

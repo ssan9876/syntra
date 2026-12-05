@@ -322,7 +322,7 @@ describe('UpdatesPage', () => {
       checks: [
         { id: 'releases', status: 'info', title: 'Releases', detail: '2 releases since 1.3.0. Their notes are below.', items: ['1.4.0', '1.5.0'] },
         { id: 'migrations', status: 'info', title: 'Database changes', detail: '1 change. The update backs up the database first.', items: ['20260801000000_x: adds a table. Does not rewrite data.'] },
-        { id: 'backups', status: 'warn', title: 'Backups', detail: 'Last backup 3 days ago. Select Back up now on the Backups page first.', href: '/admin/backups' },
+        { id: 'backups', status: 'warn', title: 'Backups', detail: 'Last backup 3 days ago. Select Back up now on the Backups page first.', href: '/admin/maintenance?tab=backups' },
       ],
     });
     render(<MemoryRouter><UpdatesPage /></MemoryRouter>);
@@ -331,7 +331,7 @@ describe('UpdatesPage', () => {
     const rows = within(checks).getAllByRole('listitem').filter((item) => item.parentElement === checks);
     expect(rows[1]).toHaveTextContent('20260801000000_x: adds a table. Does not rewrite data.');
     expect(rows[2]).toHaveTextContent('Check');
-    expect(within(rows[2]!).getByRole('link', { name: 'Go to Backups' })).toHaveAttribute('href', '/admin/backups');
+    expect(within(rows[2]!).getByRole('link', { name: 'Go to Backups' })).toHaveAttribute('href', '/admin/maintenance?tab=backups');
     expect(screen.getByText('1.4.0 release notes')).toBeInTheDocument();
     expect(screen.getByText('Older notes.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Update to 1.5.0' })).toBeEnabled();

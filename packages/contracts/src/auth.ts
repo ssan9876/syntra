@@ -3,6 +3,11 @@ import { z } from 'zod';
 export const loginRequest = z.object({
   login: z.string().min(1).max(256),
   password: z.string().min(1).max(1024),
+  /**
+   * Ask for a second factor whatever the policy says: the portal's step-up,
+   * before something like making an app password.
+   */
+  stepUp: z.boolean().optional(),
 });
 export type LoginRequest = z.infer<typeof loginRequest>;
 

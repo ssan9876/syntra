@@ -238,6 +238,11 @@ export function DashboardPage() {
         }
       />
 
+      {/* Two columns from `xl`: what needs a person, the figures and the
+          systems on the left, the audit trail down the right from the top.
+          Below `xl` they stack in the same order. */}
+      <div className={mayAudit ? 'grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]' : undefined}>
+      <div className="min-w-0">
       {(mayAudit || mayDirectory) && (
         <section aria-labelledby="needs-you" className="mb-6">
           <h2 id="needs-you" className="mb-2 text-md font-semibold text-ink">
@@ -310,13 +315,12 @@ export function DashboardPage() {
         )}
       </StatGrid>
 
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         {(can('provision.read') || can('sync.read')) && (
           <Panel title="Connected systems" actions={<MoreLink to="/admin/targets">Targets</MoreLink>}>
             {(targets.loading || sources.loading) && systems.length === 0 ? (
               <SkeletonRows rows={3} cols={3} />
             ) : systems.length === 0 ? (
-              <EmptyLine to="/admin/provisioning-setup" icon="setup">
+              <EmptyLine to="/admin/lifecycle?tab=setup" icon="setup">
                 Connect a system
               </EmptyLine>
             ) : (
@@ -348,6 +352,7 @@ export function DashboardPage() {
             )}
           </Panel>
         )}
+      </div>
 
         {mayAudit && (
           <Panel title="Recent activity" actions={<MoreLink to="/admin/activity">All activity</MoreLink>}>

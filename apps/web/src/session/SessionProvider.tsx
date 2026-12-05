@@ -63,7 +63,8 @@ export type AuthOutcome =
 interface SessionContextValue {
   session: SessionResponse | null;
   loading: boolean;
-  login(login: string, password: string): Promise<AuthOutcome>;
+  /** `stepUp` asks for a second factor whatever the policy says. */
+  login(login: string, password: string, stepUp?: boolean): Promise<AuthOutcome>;
   elevate(password: string): Promise<AuthOutcome>;
   logout(): Promise<void>;
   refresh(): Promise<void>;
@@ -102,10 +103,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const login = useCallback(
-    async (loginName: string, password: string): Promise<AuthOutcome> => {
+    async (loginName: string, password: string, stepUp = false): Promise<AuthOutcome> => {
       const result = await api<AuthOutcome>('/api/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ login: loginName, password }),
+        body: JSON.stringify({ login: loginName, password, ...(stepUp ? { stepUp: true } : {}) }),
       });
       if (result.status === 'authenticated') setSession(result);
       return result;
