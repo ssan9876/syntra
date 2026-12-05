@@ -8,6 +8,11 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+## [1.27.0] - 2026-12-05
+
+### Security
+- `pg-boss` 12.41.0 (GHSA-p8x9-v595-qp53). Syntra passes no outside input into queue options.
+
 ### Added
 - Terraform provider (`terraform-provider-syntra/`), first version: groups, group membership rules, org units, applications, application assignments, claim mappings and webhook endpoints, with data sources for a group and a person. It follows a write held by Change control until it is decided. It needs Syntra 1.26.0 or later. Not on the Terraform Registry; see its README for a local build.
 - A read-only LDAP listener for applications that only speak LDAP (Jenkins, Proxmox VE, Nextcloud, NAS boxes): LDAPS and StartTLS, simple bind, search with paging, people as `inetOrgPerson` and groups as `groupOfNames`. Its own process (`pnpm start:ldap`, the `ldap` Compose profile, `ldap.enabled` in the Helm chart). Applications gain the **LDAP** sign-in type with a base DN and an attribute mapping; people see only the application's assigned people. Binds take an **app password** (`sap_<id>_<secret>`) for one application, made in the portal under **Security → App passwords** after a sign-in with a second factor or, for a service account, on its page from a fresh elevation; the primary password is refused unless allowed per application. A bind checks exactly one password. Every bind goes through the sign-in policy and is audited as `ldap.bind`. Failed binds are throttled per login and application and per address, with a doubling block, apart from the account lockout; a block refuses primary passwords, and an app password still binds. All binds are limited to 600 a minute from one address (`LDAP_BIND_RATE_LIMIT_MAX`) and ten times that for a tenant (`LDAP_BIND_RATE_LIMIT_TENANT_MAX`); `AUTH_RATE_LIMIT_MAX` does not apply to the listener. Each search re-checks the bound app password, login and assignment, and closes the connection if any has ended. Filters include `>=` and `<=`; *Who am I?* is answered. A person's and a service account's app passwords are listed on their account page with **Revoke**. While a person's second-factor verification is locked, binds with their primary password are refused. Write operations are refused. See `docs/guides/ldap.md`. Migration `20261205040000_ldap_interface`.
@@ -630,7 +635,8 @@ Not published. The changes below first install with 1.0.4.
 ### Added
 - First release: SCIM 2.0 target connector, compound AND/OR/NOT business rules, and the self-updater (`syntra-update`) with rollback.
 
-[Unreleased]: https://github.com/ssan9876/syntra/compare/v1.26.0...HEAD
+[Unreleased]: https://github.com/ssan9876/syntra/compare/v1.27.0...HEAD
+[1.27.0]: https://github.com/ssan9876/syntra/compare/v1.26.0...v1.27.0
 [1.26.0]: https://github.com/ssan9876/syntra/compare/v1.25.0...v1.26.0
 [1.25.0]: https://github.com/ssan9876/syntra/compare/v1.24.0...v1.25.0
 [1.24.0]: https://github.com/ssan9876/syntra/compare/v1.23.0...v1.24.0
