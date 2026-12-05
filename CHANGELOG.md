@@ -8,6 +8,9 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Added
+- Console: **Search** in the header, or Ctrl+K (⌘K on a Mac), finds pages, people, accounts, groups, applications and target systems and opens the one chosen. It searches only what the signed-in administrator may read.
+
 ### Changed
 - Node 22.15 or later is needed (`engines.node`, was 22). The OpenTelemetry 3 packages require it. The API image already runs the latest Node 22.
 
