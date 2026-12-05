@@ -3,14 +3,14 @@
 Manages one Syntra tenant through its administration API. Works with Terraform and OpenTofu.
 
 Status: first version. It is tested against a fake of the API over the plugin
-protocol, and Terraform 1.17 validates and plans `examples/main.tf` with it. It
-has not been applied against a live Syntra.
+protocol. With Terraform 1.17 it has created, updated, imported and destroyed
+every resource type against Syntra 1.26.0. Not exercised there: a write held
+by Change control, and the `syntra_person` data source.
 
 It is not on the Terraform Registry: the registry needs a repository of its
 own named `terraform-provider-syntra`. Use a local build, below.
 
-Needs Syntra with API contract 1.1.1 or later (`info.version` in
-`/api/openapi.json`).
+Needs Syntra 1.26.0 or later.
 
 ## Use
 

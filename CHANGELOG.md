@@ -9,7 +9,7 @@ message, shown on the GitHub release and in Administration → Updates.
 ## [Unreleased]
 
 ### Added
-- Terraform provider (`terraform-provider-syntra/`), first version: groups, group membership rules, org units, applications, application assignments, claim mappings and webhook endpoints, with data sources for a group and a person. It follows a write held by Change control until it is decided. It needs API contract 1.1.1. Not on the Terraform Registry; see its README for a local build.
+- Terraform provider (`terraform-provider-syntra/`), first version: groups, group membership rules, org units, applications, application assignments, claim mappings and webhook endpoints, with data sources for a group and a person. It follows a write held by Change control until it is decided. It needs Syntra 1.26.0 or later. Not on the Terraform Registry; see its README for a local build.
 
 ### Changed
 - Node 22.15 or later is needed (`engines.node`, was 22). The OpenTelemetry 3 packages require it. The API image already runs the latest Node 22.

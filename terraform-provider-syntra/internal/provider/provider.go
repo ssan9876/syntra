@@ -40,7 +40,7 @@ func (p *syntraProvider) Metadata(_ context.Context, _ provider.MetadataRequest,
 
 func (p *syntraProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp *provider.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manages one Syntra tenant through its administration API. Needs API contract 1.1.1 or later.",
+		MarkdownDescription: "Manages one Syntra tenant through its administration API. Needs Syntra 1.26.0 or later.",
 		Attributes: map[string]schema.Attribute{
 			"endpoint": schema.StringAttribute{
 				Optional:            true,
