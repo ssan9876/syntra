@@ -20,7 +20,42 @@ import { toJsonSchema, type JsonSchema } from './json-schema.js';
  * `apps/api/openapi.json` is checked for freshness in CI, and a document that
  * changed on every release would make that check meaningless.
  */
-export const API_VERSION = '1.1.0';
+export const API_VERSION = '1.1.1';
+
+/**
+ * The key each paged list returns its rows under, by `METHOD url`.
+ *
+ * Every paged list was published as `{ rows, total, page, pageSize }`, and no
+ * route returns `rows`: each names its rows after what they are. A paged
+ * route with no entry here fails the build, so a new list declares its key.
+ * `null` is a route that takes `page` and `pageSize` and does not answer with
+ * a list envelope.
+ */
+export const PAGE_ROWS: Readonly<Record<string, string | null>> = {
+  'GET /api/admin/users': 'users',
+  'GET /api/admin/persons': 'persons',
+  'GET /api/admin/groups': 'groups',
+  'GET /api/admin/groups/:id/members': 'users',
+  'GET /api/admin/employee-work': 'items',
+  'GET /api/admin/lifecycle-operations': 'items',
+  // One run, with a page of its changes inside it.
+  'GET /api/admin/sync-runs/:id': null,
+};
+
+/** One page of a list whose rows are under `key`. Other members are allowed. */
+function pageSchema(key: string): Record<string, unknown> {
+  return {
+    type: 'object',
+    description: `One page of a list. \`total\` counts the rows matching the filters, not the table.`,
+    required: [key, 'total', 'page', 'pageSize'],
+    properties: {
+      [key]: { type: 'array', items: { type: 'object' } },
+      total: { type: 'integer', minimum: 0 },
+      page: { type: 'integer', minimum: 1 },
+      pageSize: { type: 'integer', minimum: 1, maximum: MAX_PAGE_SIZE, default: DEFAULT_PAGE_SIZE },
+    },
+  };
+}
 
 /**
  * The OpenAPI 3.1 description of the administration API.
@@ -171,9 +206,15 @@ function operation(route: CatalogRoute, described: DescribedRoute): Record<strin
     });
   }
   // Paged lists share one vocabulary (`routes/admin/list-query.ts`): 1-based
-  // `page`, a bounded `pageSize`, and a `{ rows, total, page, pageSize }`
-  // envelope back. Flagged so a generated client can offer an iterator.
+  // `page`, a bounded `pageSize`, and `{ <rows key>, total, page, pageSize }`
+  // back, the key from `PAGE_ROWS`. Flagged so a generated client can offer
+  // an iterator.
   const paginated = 'page' in query.properties && 'pageSize' in query.properties;
+  const pageKey = `${route.method} ${route.url}`;
+  if (paginated && !(pageKey in PAGE_ROWS) && described.response === undefined) {
+    throw new Error(`${pageKey}: a paged list needs its rows key in PAGE_ROWS`);
+  }
+  const rowsKey = paginated ? (PAGE_ROWS[pageKey] ?? null) : null;
 
   if (described.heldForApproval) {
     parameters.push({
@@ -214,8 +255,8 @@ function operation(route: CatalogRoute, described: DescribedRoute): Record<strin
                 ? responseSchema
                 : described.produces && described.produces !== 'application/json'
                   ? { type: 'string' }
-                  : paginated
-                    ? { $ref: '#/components/schemas/Page' }
+                  : rowsKey
+                    ? pageSchema(rowsKey)
                     : {},
             },
           },
@@ -458,18 +499,6 @@ const COMPONENTS = {
           },
         },
       ],
-    },
-    Page: {
-      type: 'object',
-      description:
-        'One page of a list. `total` counts the rows matching the filters, not the table.',
-      required: ['rows', 'total', 'page', 'pageSize'],
-      properties: {
-        rows: { type: 'array', items: { type: 'object' } },
-        total: { type: 'integer', minimum: 0 },
-        page: { type: 'integer', minimum: 1 },
-        pageSize: { type: 'integer', minimum: 1, maximum: MAX_PAGE_SIZE, default: DEFAULT_PAGE_SIZE },
-      },
     },
     ChangeRequest: {
       type: 'object',

@@ -8,7 +8,7 @@ All routes below are under `/api/admin` and are described in
 `apps/api/openapi.json` (served at `/api/openapi.json`). The provider
 authenticates with an API token (`Authorization: Bearer syntra_pat_…`); the
 token's scopes must include the permission each route lists. The provider needs
-contract version 1.1.0 or later (`info.version` in the document).
+contract version 1.1.1 or later (`info.version` in the document).
 
 ## Criteria
 
@@ -98,7 +98,7 @@ upsert keyed by the application; removed only with the application.
   group, while another active group has the name.
 - C9: `name` is unique among active groups (a partial unique index,
   migration `20261205020000_group_name_unique_active`). `GET /groups?q=<name>` searches; the provider
-  pages through and keeps the exact match.
+  pages through `groups` and keeps the exact match.
 - C8: `ruleEvaluatedAt` changes on the hourly rule pass. It is `readOnly` and
   never in configuration, so it causes no diff.
 
@@ -397,11 +397,11 @@ not take (`ladder`, `thresholds`, `maintenance_window`, `pre_hire_days`,
 ### Data source `syntra_person`
 
 By `id`: `GET /persons/{id}`. By `business_email` or `external_id`:
-`GET /persons?q=<value>`, paged, keeping the one exact match; none or more
+`GET /persons?q=<value>`, paged (rows in `persons`), keeping the one exact match; none or more
 than one is an error. Scope: `identity.read`. `personalEmail` is returned only
 with `identity.sensitive.read`.
 
 ### Data source `syntra_group`
 
-By `id`: `GET /groups/{id}`. By `name`: `GET /groups?q=<name>`, paged, keeping
-the exact match. Scope: `directory.read`.
+By `id`: `GET /groups/{id}`. By `name`: `GET /groups?q=<name>`, paged (rows in
+`groups`), keeping the exact match. Scope: `directory.read`.
