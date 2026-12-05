@@ -145,14 +145,19 @@ describe('bind', () => {
       tx.tenant.update({ where: { id: world.acme.tenantId }, data: { lockoutThreshold: 2, lockoutWindowMinutes: 15, lockoutDurationMinutes: 15 } }),
     );
     for (let i = 0; i < 5; i += 1) await bindFails(JANE, `wrong-${i}`);
-    // Throttled now: even the right app password gets busy.
+    // Throttled now: a password that is not an app password gets busy.
     for (let i = 0; i < 3; i += 1) {
       const c = client();
-      await expect(c.bind(JANE, world.acme.janePw)).rejects.toMatchObject({ code: 51 });
+      await expect(c.bind(JANE, 'jane-primary-password')).rejects.toMatchObject({ code: 51 });
       await c.unbind();
     }
+    // The app password still binds.
+    const c = client();
+    await c.bind(JANE, world.acme.janePw);
+    await c.unbind();
     const events = await ldapBindEvents(world.acme.tenantId);
-    expect(events.map((e) => (e.payload as { reason?: string }).reason)).toEqual(Array(5).fill('invalid_credentials'));
+    const failures = events.filter((e) => e.outcome === 'failure');
+    expect(failures.map((e) => (e.payload as { reason?: string }).reason)).toEqual(Array(5).fill('invalid_credentials'));
     const trips = await withTenant(world.acme.tenantId, (tx) => tx.auditEvent.count({ where: { action: 'ldap.bind_throttled' } }));
     expect(trips).toBe(1);
     // The account lockout (threshold 2) counted none of it.

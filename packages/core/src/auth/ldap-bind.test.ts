@@ -121,11 +121,20 @@ describe('identifyLdapBind: throttle', () => {
     for (let i = 0; i < LDAP_THROTTLE.loginThreshold; i += 1) {
       expect(await bind({ password: 'wrong' })).toMatchObject({ ok: false, reason: 'invalid_credentials' });
     }
-    // Blocked now, even with the right password, and without a verification.
+    // Blocked now: a password that is not an app password is refused without
+    // a verification, the right primary password included.
+    await withTenant(tenantId, (tx) => setLdapPrimaryPasswordAllowed(tx, appId, true));
     const before = probe.verifications;
-    expect(await bind()).toMatchObject({ ok: false, reason: 'throttled' });
-    expect(await bind()).toMatchObject({ ok: false, reason: 'throttled' });
+    expect(await bind({ password: 'jane-primary' })).toMatchObject({ ok: false, reason: 'throttled' });
+    expect(await bind({ password: 'wrong' })).toMatchObject({ ok: false, reason: 'throttled' });
     expect(probe.verifications).toBe(before);
+
+    // An app password still binds, so nobody can stop it with wrong guesses.
+    expect(await bind()).toMatchObject({ ok: true });
+    // A wrong one is refused, and during the block is neither counted nor audited.
+    const failuresBefore = await withTenant(tenantId, (tx) => tx.auditEvent.count({ where: { action: 'ldap.bind', outcome: 'failure' } }));
+    expect(await bind({ password: `${janePw.slice(0, -1)}${janePw.endsWith('a') ? 'b' : 'a'}` })).toMatchObject({ ok: false, reason: 'invalid_credentials' });
+    expect(await withTenant(tenantId, (tx) => tx.auditEvent.count({ where: { action: 'ldap.bind', outcome: 'failure' } }))).toBe(failuresBefore);
 
     // The lockout (threshold 3) never saw any of it: portal sign-in works.
     expect(await withTenant(tenantId, (tx) => tx.loginLockout.count())).toBe(0);
@@ -141,7 +150,9 @@ describe('identifyLdapBind: throttle', () => {
     for (let i = 0; i < LDAP_THROTTLE.addressThreshold; i += 1) {
       await bind({ login: `guess${i}`, password: 'wrong' });
     }
-    expect(await bind()).toMatchObject({ ok: false, reason: 'throttled' });
+    expect(await bind({ password: 'jane-primary' })).toMatchObject({ ok: false, reason: 'throttled' });
+    // The application's own binds with app passwords go on from that address.
+    expect(await bind()).toMatchObject({ ok: true });
     // Another address is not affected.
     expect(await bind({ sourceIp: '192.0.2.99' })).toMatchObject({ ok: true });
   });

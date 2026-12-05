@@ -29,6 +29,13 @@ import { hashPassword, verifyPassword } from './password.js';
  * Failures count toward the LDAP bind throttle (`ldap-throttle.ts`), never
  * toward the account lockout, and a success does not clear the lockout. An
  * account the lockout has already locked is still refused here.
+ *
+ * A block refuses passwords that are not shaped like an app password, without
+ * checking them. A value shaped like one is still checked: its secret is 25
+ * random characters, so nothing is gained by guessing, and refusing it would
+ * let five wrong binds from anybody stop an application's service account,
+ * and twenty mistyped passwords from one application server stop every bind
+ * that server makes.
  */
 export interface LdapBindInput {
   login: string;
@@ -62,8 +69,8 @@ export async function identifyLdapBind(
 
   // Phase 1: read everything the decision needs. Short, no hashing.
   const found = await withTenant(tenantId, async (tx) => {
-    const blockedUntil = await ldapThrottleBlockedUntil(tx, keys, now);
-    if (blockedUntil) return { blocked: true as const };
+    const throttled = (await ldapThrottleBlockedUntil(tx, keys, now)) !== null;
+    if (throttled && !publicId) return { blocked: true as const };
     const user = await tx.user.findFirst({
       where: { login: { equals: input.login, mode: 'insensitive' }, kind: input.accountKind },
       select: { id: true, login: true, status: true },
@@ -72,7 +79,7 @@ export async function identifyLdapBind(
       where: { id: input.applicationId },
       select: { status: true, type: true },
     });
-    if (!user || !app || app.status !== 'active' || app.type !== 'ldap') return { blocked: false as const, user: null };
+    if (!user || !app || app.status !== 'active' || app.type !== 'ldap') return { blocked: false as const, throttled, user: null };
 
     let candidate: { kind: LdapCredential; hash: string; appPassword: { id: string; lastUsedAt: Date | null } | null } | null = null;
     if (publicId) {
@@ -85,7 +92,7 @@ export async function identifyLdapBind(
         if (primary) candidate = { kind: 'primary_password', hash: primary.hash, appPassword: null };
       }
     }
-    return { blocked: false as const, user, candidate, lockout: await readLockout(tx, user.id) };
+    return { blocked: false as const, throttled, user, candidate, lockout: await readLockout(tx, user.id) };
   });
 
   if (found.blocked) {
@@ -110,6 +117,8 @@ export async function identifyLdapBind(
 
   if (!found.user || !passwordOk || !candidate) {
     const userId = found.user?.id ?? null;
+    // During a block the trip is already audited, and nothing is counted.
+    if (found.throttled) return { ok: false, userId, reason: 'invalid_credentials' };
     return withTenant(tenantId, async (tx) => {
       await recordLdapBindFailure(tx, {
         tenantId,

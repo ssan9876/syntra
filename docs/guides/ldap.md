@@ -37,8 +37,11 @@ anything.
 - **Failed binds** are throttled per login on each application (5 in 15
   minutes) and per client address (20). A throttled login or address gets
   *busy* for 1 minute, doubling on each repeat up to an hour; the first refusal
-  of each block is audited as `ldap.bind_throttled`. This is separate from the
-  account lockout: LDAP failures never lock portal sign-in.
+  of each block is audited as `ldap.bind_throttled`. A block refuses primary
+  passwords and anything else not shaped like an app password. An app password
+  is still checked and still binds, so wrong guesses cannot stop an
+  application's service account or the people using app passwords. This is
+  separate from the account lockout: LDAP failures never lock portal sign-in.
 - **All binds**, successful or not, are limited to 600 a minute from one
   address and 6,000 a minute for the tenant. Over the limit a bind gets *busy*.
   `AUTH_RATE_LIMIT_MAX` does not apply to the listener.
@@ -182,7 +185,7 @@ The application sees *invalid credentials* for every refusal. The cause is in
 | `ldap bind failed: wrong password or unknown login` | Check the login in the bind DN and the app password. |
 | `ldap bind failed: person is not assigned to the application` | Assign them on the application. |
 | `ldap bind failed: login is locked out` | The account is locked for portal sign-in too. Unlock it, or wait for the lock to lift. |
-| `ldap bind failed: too many failed binds for this login or address` | Wait for the block to lift (1 minute, doubling on each repeat). Check the application's stored password. |
+| `ldap bind failed: too many failed binds for this login or address` | Wait for the block to lift (1 minute, doubling on each repeat), or bind with an app password: those are not blocked. |
 | `ldap bind failed: sign-in policy requires a second factor` | Exclude the application from that rule. |
 | `ldap bind failed: DN names no LDAP application` | Check the base DN at the end of the bind DN. |
 | `ldap bind failed: rate limit reached` | Wait a minute. `LDAP_BIND_RATE_LIMIT_MAX` sets the limit for one address, `LDAP_BIND_RATE_LIMIT_TENANT_MAX` for the tenant. |

@@ -7,8 +7,9 @@ import { recordEvent } from '../../audit/audit-service.js';
  * and per client address, apart from the account lockout.
  *
  * A key that reaches its threshold inside the window is blocked, for a time
- * that doubles with each trip up to an hour. While blocked, binds on that key
- * are answered `busy` without checking the password. It touches LDAP binds
+ * that doubles with each trip up to an hour. While blocked, a bind on that key
+ * with anything but an app-password-shaped value is answered `busy` without
+ * checking it; an app password is still checked. It touches LDAP binds
  * only: portal sign-in never reads it, and an LDAP failure never counts
  * toward `LoginLockout`.
  */
