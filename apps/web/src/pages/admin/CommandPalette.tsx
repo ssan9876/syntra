@@ -258,7 +258,7 @@ export function CommandPalette() {
         type="button"
         onClick={() => setOpen(true)}
         aria-keyshortcuts="Control+K Meta+K"
-        className="flex items-center gap-2 rounded-control border border-border-subtle bg-surface-2 px-2 py-1.5 text-sm text-muted transition-colors duration-150 ease-out-quart hover:border-border-control hover:text-ink sm:min-w-44 sm:px-2.5"
+        className="flex items-center gap-2 rounded-control border border-border-control bg-bg px-2 py-1.5 text-sm text-muted transition-colors duration-150 ease-out-quart hover:border-border-strong hover:text-ink sm:min-w-44 sm:px-2.5"
       >
         <SearchGlyph />
         <span className="flex-1 text-left max-sm:sr-only">{t('console.palette.open')}</span>
