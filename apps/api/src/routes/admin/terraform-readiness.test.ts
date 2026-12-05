@@ -24,6 +24,7 @@ import {
   webhookEndpointResponse,
 } from '@syntra/contracts';
 import { buildTestApp } from '../../test-support.js';
+import { PAGE_ROWS } from '../../openapi/document.js';
 
 /**
  * What the Terraform provider relies on, against a real database: every
@@ -338,5 +339,21 @@ describe('target systems', () => {
     expect(read.statusCode).toBe(200);
     expect(targetSystemResponse.strict().parse(read.json()).maxContainerCreatesPerRun).toBe(9);
     expect(read.body).not.toContain('super-secret-bind');
+  });
+});
+
+describe('paged lists', () => {
+  it('each returns its rows under the key the document publishes', async () => {
+    const group = (await call('POST', '/api/admin/groups', { name: 'Sales' })).json() as { id: string };
+    for (const [route, key] of Object.entries(PAGE_ROWS)) {
+      if (key === null) continue;
+      const url = route.replace('GET ', '').replace(':id', group.id);
+      const res = await call('GET', `${url}?page=1&pageSize=5`);
+      expect(res.statusCode, route).toBe(200);
+      const body = res.json() as Record<string, unknown>;
+      expect(Array.isArray(body[key]), route).toBe(true);
+      expect(body, route).toMatchObject({ page: 1, pageSize: 5 });
+      expect(typeof body.total, route).toBe('number');
+    }
   });
 });
