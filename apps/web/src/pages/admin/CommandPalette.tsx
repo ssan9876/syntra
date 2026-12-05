@@ -121,7 +121,8 @@ export function CommandPalette() {
       ...GROUPS.flatMap((group) => group.items.map((item) => ({ item, group: group.label as ConsoleKey | null }))),
     ];
     return all
-      .filter(({ item }) => can(item.permission))
+      // Overview asks for no permission, and `can('')` is false.
+      .filter(({ item }) => item.permission === '' || can(item.permission))
       .map(({ item, group }) => ({
         id: `page:${item.to}`,
         to: item.to,

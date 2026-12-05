@@ -8,7 +8,8 @@ const granted = new Set<string>();
 
 vi.mock('../../session/SessionProvider.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../session/SessionProvider.js')>()),
-  useCan: () => (permission: string) => permission === '' || granted.has(permission),
+  // As the real one: no permission is held unless granted, the empty one included.
+  useCan: () => (permission: string) => granted.has(permission),
 }));
 
 const json = (body: unknown, status = 200) =>
