@@ -12,6 +12,7 @@ message, shown on the GitHub release and in Administration → Updates.
 - Console: **Search** in the header, or Ctrl+K (⌘K on a Mac), finds pages, people, accounts, groups, applications and target systems and opens the one chosen. It searches only what the signed-in administrator may read.
 
 ### Changed
+- Console navigation: **Employee work** is the second link, under Overview. **Updates** and **Backups** are tabs of **Maintenance** (`/admin/maintenance`), and **Provisioning setup** and **Lifecycle policy** are tabs of **Lifecycle** (`/admin/lifecycle`). `/admin/updates`, `/admin/backups`, `/admin/provisioning-setup` and `/admin/lifecycle-policy` redirect. The rail has 17 links, was 19.
 - Node 22.15 or later is needed (`engines.node`, was 22). The OpenTelemetry 3 packages require it. The API image already runs the latest Node 22.
 
 ## [1.26.0] - 2026-12-04

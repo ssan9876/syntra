@@ -1002,7 +1002,7 @@ What every target has in common:
   Overview's *Needs you*, where they can be acknowledged or resolved: see
   [What is broken: incidents](operate.md#what-is-broken-incidents).
 
-Before the first run, the **Provisioning setup** checklist and the account
+Before the first run, the **Lifecycle → Provisioning setup** checklist and the account
 profile's **Preview** (`POST /api/admin/targets/:id/profile/preview`) show the
 name and container each person would get, and **Preview impact** on a
 business rule shows exactly who it matches.

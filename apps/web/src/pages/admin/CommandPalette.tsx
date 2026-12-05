@@ -4,7 +4,7 @@ import { api } from '../../session/api.js';
 import { useCan } from '../../session/SessionProvider.js';
 import { Icon, type IconName } from '../../components/icons.js';
 import { useConsoleT, type ConsoleKey } from '../../i18n/console/index.js';
-import { GROUPS, OVERVIEW } from './AdminNav.js';
+import { EMPLOYEE_WORK, GROUPS, OVERVIEW } from './AdminNav.js';
 import { searchGroups, searchPeople, searchUsers } from './PickerNote.js';
 
 /**
@@ -118,6 +118,7 @@ export function CommandPalette() {
   const pages = useMemo<Item[]>(() => {
     const all = [
       { item: OVERVIEW, group: null as ConsoleKey | null },
+      { item: EMPLOYEE_WORK, group: null as ConsoleKey | null },
       ...GROUPS.flatMap((group) => group.items.map((item) => ({ item, group: group.label as ConsoleKey | null }))),
     ];
     return all

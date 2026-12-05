@@ -29,7 +29,14 @@ export interface NavGroup {
 }
 
 /**
- * The console's navigation, in four groups and thirteen links.
+ * The console's navigation: two links above four groups, seventeen in all.
+ *
+ * Overview and Employee work sit above the groups: the front page, and the
+ * queue an administrator works every morning. The queue was the fourth link
+ * of the third group, below two setup pages opened once a quarter.
+ *
+ * Updates and Backups are tabs of Maintenance, and Provisioning setup and
+ * Lifecycle policy are tabs of Lifecycle, under the rule below.
  *
  * It was twenty-nine links in six groups, and before that twenty-three in one
  * flat list. Grouping them fixed the flatness but not the length: an
@@ -91,9 +98,9 @@ export const GROUPS: NavGroup[] = [
       // file's header records sixteen links being removed for.
       { to: '/admin/sources', label: 'console.nav.sources', permission: 'sync.read', icon: 'sources' },
       { to: '/admin/targets', label: 'console.nav.targets', permission: 'provision.read', icon: 'targets' },
-      { to: '/admin/provisioning-setup', label: 'console.nav.provisioning_setup', permission: 'provision.read', icon: 'setup' },
-      { to: '/admin/employee-work', label: 'console.nav.employee_work', permission: 'provision.read', icon: 'work', signal: 'employeeWork' },
-      { to: '/admin/lifecycle-policy', label: 'console.nav.lifecycle_policy', permission: 'provision.read', icon: 'lifecycle' },
+      // The setup checklist and the lifecycle policy: both set how joiners,
+      // movers and leavers are provisioned, and both are opened rarely.
+      { to: '/admin/lifecycle', label: 'console.nav.lifecycle', permission: 'provision.read', icon: 'lifecycle' },
     ],
   },
   {
@@ -113,8 +120,9 @@ export const GROUPS: NavGroup[] = [
       { to: '/admin/settings', label: 'console.nav.settings', permission: 'tenant.manage', icon: 'settings' },
       // `deployment.manage`, not `tenant.manage`: this updates the
       // installation every tenant shares, not one tenant's configuration.
-      { to: '/admin/updates', label: 'console.nav.updates', permission: 'deployment.manage', icon: 'updates' },
-      { to: '/admin/backups', label: 'console.nav.backups', permission: 'deployment.manage', icon: 'backups' },
+      // Updates and backups are one subject, keeping the installation
+      // running, and an update starts from a backup.
+      { to: '/admin/maintenance', label: 'console.nav.maintenance', permission: 'deployment.manage', icon: 'updates' },
     ],
   },
 ];
@@ -129,6 +137,18 @@ export const OVERVIEW: NavItem = {
   label: 'console.nav.overview',
   permission: '',
   icon: 'overview',
+};
+
+/**
+ * The work queue, above the groups beside Overview. It is where a morning
+ * starts, and it carries the rail's only count.
+ */
+export const EMPLOYEE_WORK: NavItem = {
+  to: '/admin/employee-work',
+  label: 'console.nav.employee_work',
+  permission: 'provision.read',
+  icon: 'work',
+  signal: 'employeeWork',
 };
 
 const COLLAPSED_KEY = 'syntra.nav.collapsed';
@@ -201,7 +221,7 @@ function useWorkSignal(enabled: boolean): WorkLanes | null {
  * page background with nothing separating it from the content — the tokens
  * were right and the markup had drifted from them.
  *
- * Sticky under the header rather than scrolling with the page. Thirteen links
+ * Sticky under the header rather than scrolling with the page. Seventeen links
  * now fit a laptop screen where twenty-nine did not, but an administrator two
  * thirds of the way down a table of people should still not have to scroll
  * back up to move between sections.
@@ -235,7 +255,7 @@ export function AdminNav() {
   /**
    * Below the `lg` breakpoint the rail is a menu, closed by default.
    *
-   * It stacks above the content there, and sixteen links in four groups is a
+   * It stacks above the content there, and seventeen links in four groups is a
    * whole phone screen: every console page opened with a scroll past the
    * navigation before its title. Closed, it is one row that names where you
    * are; it closes again on every navigation so the page you chose is what
@@ -244,10 +264,14 @@ export function AdminNav() {
   const { pathname } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => setMenuOpen(false), [pathname]);
+  // Overview shows whenever anything else does; it asks for no permission.
+  const top = [...(groups.length > 0 ? [OVERVIEW] : []), ...(can(EMPLOYEE_WORK.permission) ? [EMPLOYEE_WORK] : [])];
   const current =
     pathname === OVERVIEW.to || pathname === `${OVERVIEW.to}/`
       ? OVERVIEW
-      : groups.flatMap((group) => group.items).find((item) => pathname.startsWith(item.to));
+      : [...top.filter((item) => item !== OVERVIEW), ...groups.flatMap((group) => group.items)].find((item) =>
+          pathname.startsWith(item.to),
+        );
   const { collapsed, toggle } = useCollapsedGroups();
 
   return (
@@ -274,18 +298,25 @@ export function AdminNav() {
         id="admin-nav-groups"
         className={`px-3 py-5 max-lg:px-6 max-lg:pt-0 max-lg:pb-4 max-sm:px-4 ${menuOpen ? '' : 'max-lg:hidden'}`}
       >
-        {groups.length > 0 && (
-          <NavLink to={OVERVIEW.to} end className={({ isActive }) => linkClass(isActive)}>
-            {({ isActive }) => (
-              <>
-                <Icon
-                  name={OVERVIEW.icon}
-                  className={`size-4 ${isActive ? 'text-primary' : 'text-muted group-hover:text-ink'}`}
-                />
-                <span className="min-w-0 flex-1 truncate">{t(OVERVIEW.label)}</span>
-              </>
-            )}
-          </NavLink>
+        {top.length > 0 && (
+          <ul className="space-y-px">
+            {top.map((item) => (
+              <li key={item.to}>
+                <NavLink to={item.to} end={item === OVERVIEW} className={({ isActive }) => linkClass(isActive)}>
+                  {({ isActive }) => (
+                    <>
+                      <Icon
+                        name={item.icon}
+                        className={`size-4 ${isActive ? 'text-primary' : 'text-muted group-hover:text-ink'}`}
+                      />
+                      <span className="min-w-0 flex-1 truncate">{t(item.label)}</span>
+                      {item.signal === 'employeeWork' && lanes && <WorkBadge lanes={lanes} />}
+                    </>
+                  )}
+                </NavLink>
+              </li>
+            ))}
+          </ul>
         )}
         {groups.map((group) => {
           // The group holding the current page never folds: a rail that hides
@@ -307,9 +338,6 @@ export function AdminNav() {
                 className="group/heading flex w-full items-center gap-1.5 rounded-control px-3 pb-1.5 pt-1 text-left text-xs font-semibold tracking-wide text-muted transition-colors duration-150 ease-out-quart enabled:hover:text-ink disabled:cursor-default"
               >
                 <span className="flex-1">{t(group.label)}</span>
-                {!open && group.items.some((item) => item.signal === 'employeeWork') && lanes && (
-                  <WorkBadge lanes={lanes} />
-                )}
                 <svg
                   viewBox="0 0 12 12"
                   className={`size-3 transition-transform duration-150 ease-out-quart ${open ? '' : '-rotate-90'} ${holdsCurrent ? 'opacity-0' : 'opacity-60 group-hover/heading:opacity-100'}`}
@@ -333,7 +361,6 @@ export function AdminNav() {
                           className={`size-4 ${isActive ? 'text-primary' : 'text-muted group-hover:text-ink'}`}
                         />
                         <span className="min-w-0 flex-1 truncate">{t(item.label)}</span>
-                        {item.signal === 'employeeWork' && lanes && <WorkBadge lanes={lanes} />}
                       </>
                     )}
                   </NavLink>

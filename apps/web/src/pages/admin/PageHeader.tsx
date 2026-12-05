@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { createContext, useContext, useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { useInRouterContext, useLocation } from 'react-router-dom';
 import { useDocumentTitle } from '../../branding/BrandProvider.js';
 import { Breadcrumbs, useRememberTitle } from './Breadcrumbs.js';
@@ -21,11 +21,18 @@ import { Breadcrumbs, useRememberTitle } from './Breadcrumbs.js';
  * belongs in the body as a labelled value, and an explanation of the
  * navigation means the navigation is wrong.
  */
-export function PageHeader({
-  title,
-  status,
-  actions,
-}: {
+const Embedded = createContext(false);
+
+/**
+ * A page shown as a tab of another page. Its `PageHeader` then renders its
+ * status and actions only: the title, the document title and the breadcrumb
+ * belong to the page holding the tabs, and the tab already names this one.
+ */
+export function EmbeddedPage({ children }: { children: ReactNode }) {
+  return <Embedded.Provider value={true}>{children}</Embedded.Provider>;
+}
+
+interface PageHeaderProps {
   title: string;
   /**
    * The record's one-word state, beside its name: a `StateBadge`, never a
@@ -35,7 +42,23 @@ export function PageHeader({
    */
   status?: ReactNode;
   actions?: ReactNode;
-}) {
+}
+
+export function PageHeader(props: PageHeaderProps) {
+  if (useContext(Embedded)) {
+    const { status, actions } = props;
+    if (!status && !actions) return null;
+    return (
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">{status}</div>
+        {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+      </div>
+    );
+  }
+  return <FullPageHeader {...props} />;
+}
+
+function FullPageHeader({ title, status, actions }: PageHeaderProps) {
   // Outside a router -- a component test rendering a page bare -- there is no
   // location to derive a trail from, and the page should still render.
   const routed = useInRouterContext();

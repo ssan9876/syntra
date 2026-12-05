@@ -30,6 +30,8 @@ export const catalog: ConsoleCatalog = {
   'console.nav.settings': 'Configurações',
   'console.nav.updates': 'Atualizações',
   'console.nav.backups': 'Backups',
+  'console.nav.lifecycle': 'Ciclo de vida',
+  'console.nav.maintenance': 'Manutenção',
   'console.nav.menu': 'Menu',
   'console.nav.close': 'Fechar',
   'console.nav.need_action_one': '{count} requer ação',

@@ -233,7 +233,7 @@ index (`docker buildx imagetools inspect ghcr.io/ssan9876/syntra-api:X.Y.Z
 
 ### Updating
 
-From the console, **Updates** (`/admin/updates`, `deployment.manage`; the API
+From the console, **Maintenance → Updates** (`/admin/maintenance?tab=updates`, `deployment.manage`; the API
 is `POST /api/admin/update` and `POST /api/admin/update/rollback`) shows the
 running version, what is available, and a button. The console cannot
 downgrade.
@@ -570,7 +570,7 @@ not the same bucket or share as the dumps.
 
 ### Backups from the console
 
-**Administration → Backups**, with `deployment.manage`. The backup agent
+**Administration → Maintenance → Backups**, with `deployment.manage`. The backup agent
 provides it; the page says `No backup service configured` where the API has
 no `BACKUP_AGENT_URL`.
 
@@ -3200,7 +3200,7 @@ Every rule in `ops/prometheus-alerts.yml`, and where it leads:
 | `SyntraLifecycleWorkFailed` | `syntra_lifecycle_operations_failed > 0` for 5m | warning | [Lifecycle work alerts](#lifecycle-work-alerts); for a target-side cause, [target rollback](#runbook-target-rollback) |
 | `SyntraLifecycleApprovalsWaiting` | `syntra_lifecycle_operations_awaiting_approval > 0` for 4h | warning | Somebody with `provision.manage` other than the requester opens the operation and approves or rejects |
 | `SyntraLifecycleBacklogAging` | `syntra_lifecycle_oldest_unresolved_age_seconds > 2d` for 30m | warning | [Lifecycle work alerts](#lifecycle-work-alerts): **Employee work**, oldest first |
-| `SyntraTenantSaturated` | `syntra_lifecycle_receipts_deferred > 0` for 15m | warning | Raise the cap in **Lifecycle policy**, or wait: deferred receipts retry every 30 s |
+| `SyntraTenantSaturated` | `syntra_lifecycle_receipts_deferred > 0` for 15m | warning | Raise the cap in **Lifecycle → Lifecycle policy**, or wait: deferred receipts retry every 30 s |
 | `SyntraProvisioningRunsFailing` | `syntra_provision_runs_failed_24h > 0` for 5m | warning | [Target rollback](#runbook-target-rollback); an expired credential shows here first ([exercise 1](#exercise-1-expired-entra-client-secret)) |
 | `SyntraProvisioningRetriesExhausted` | `syntra_provision_actions_pending_retry > 0` for 30m | warning | [Target rollback: a credential or target that stopped working](#a-credential-or-target-that-stopped-working) |
 | `SyntraTargetStale` | `syntra_targets_stale > 0` for 1h | warning | [Target rollback](#runbook-target-rollback) |
@@ -4341,7 +4341,7 @@ findings and repairs are described under
 | `delayed` | None: the queue is behind ([below](#the-queue-is-behind)) |
 | `duplicated` | None needed: every worker claims its row conditionally, so the extra job does nothing. Find the double enqueue |
 | `poisoned` | None: fix the cause (the finding names its error class) and let the schedule or a person start it again |
-| `saturation_deferred` | None needed: it retries every 30 s. Raise the cap in **Lifecycle policy** if it persists |
+| `saturation_deferred` | None needed: it retries every 30 s. Raise the cap in **Lifecycle → Lifecycle policy** if it persists |
 
 Nothing is reported orphaned while the queue cannot be read —
 `syntra_job_queue_readable` is 0 and the page says so.

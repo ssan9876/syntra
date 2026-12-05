@@ -45,6 +45,10 @@ const RETIRED: [string, string][] = [
   ['govern/sod', '/admin/govern?tab=sod'],
   ['govern/orphans', '/admin/govern?tab=orphans'],
   ['govern/integrity', '/admin/govern?tab=integrity'],
+  ['updates', '/admin/maintenance?tab=updates'],
+  ['backups', '/admin/maintenance?tab=backups'],
+  ['provisioning-setup', '/admin/lifecycle?tab=setup'],
+  ['lifecycle-policy', '/admin/lifecycle?tab=policy'],
 ];
 
 describe('the paths that became tabs', () => {
