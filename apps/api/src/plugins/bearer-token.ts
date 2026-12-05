@@ -54,6 +54,8 @@ export const TOKEN_DENIED_ROUTES: readonly string[] = [
   '/api/admin/users/:id/password',
   '/api/admin/users/:id/password-setup',
   '/api/admin/users/:id/tokens',
+  // App passwords are credentials too, minted by a signed-in person.
+  '/api/admin/users/:id/app-passwords',
   '/api/admin/sessions/revoke',
   '/api/admin/tenant/deletion',
   '/api/admin/change-control',

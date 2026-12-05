@@ -4,7 +4,9 @@
   "type": "module",
   "main": "./src/index.ts",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./ldap": "./src/ldap/index.ts",
+    "./ldap/test-tls": "./src/ldap/test-tls.ts"
   },
   "license": "Apache-2.0",
   "dependencies": {

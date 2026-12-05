@@ -120,8 +120,10 @@ export interface DeletedApplicationSummary {
   name: string;
   slug: string;
   type: string;
-  /** 'saml', 'oidc', 'saml+oidc' or 'none' -- what it could sign in over. */
-  protocol: 'saml' | 'oidc' | 'saml+oidc' | 'none';
+  /** 'saml', 'oidc', 'saml+oidc', 'ldap' or 'none' -- what it could sign in over. */
+  protocol: 'saml' | 'oidc' | 'saml+oidc' | 'ldap' | 'none';
+  /** The LDAP base DN it answered under, for an LDAP application. */
+  ldapBaseDn: string | null;
   entityId: string | null;
   clientId: string | null;
   catalogKey: string | null;
@@ -134,6 +136,8 @@ export interface DeletedApplicationSummary {
     samlSessions: number;
     pendingSamlRequests: number;
     pendingSignIns: number;
+    /** App passwords for it, live or not, deleted with it. */
+    appPasswords: number;
   };
   governanceRowsRemoved: number;
   /** Policy rules still naming the id; left alone, see above. */
@@ -175,6 +179,7 @@ export async function deleteApplication(
       catalogKey: true,
       samlConfig: { select: { spEntityId: true } },
       oidcClient: { select: { clientId: true } },
+      ldapConfig: { select: { baseDn: true } },
     },
   });
   if (!application) return { ok: false, reason: 'not_found' };
@@ -234,6 +239,19 @@ export async function deleteApplication(
     (await tx.federationRequest.deleteMany({ where: { applicationId: id, consumedAt: null } })).count +
     (await tx.authAttempt.deleteMany({ where: { applicationId: id, consumedAt: null } })).count;
 
+  // LDAP: its app passwords stop binding with it, and the sign-in policy
+  // stops naming it in the primary-password list. LdapConfig follows by
+  // cascade; the listener's base-DN table drops it within 30 seconds, and a
+  // bind in that window finds no active LDAP application.
+  const appPasswords = (await tx.appPassword.deleteMany({ where: { applicationId: id } })).count;
+  const ldapPolicy = await tx.authPolicy.findFirst({ select: { id: true, ldapPrimaryPasswordAppIds: true } });
+  if (ldapPolicy?.ldapPrimaryPasswordAppIds.includes(id)) {
+    await tx.authPolicy.update({
+      where: { id: ldapPolicy.id },
+      data: { ldapPrimaryPasswordAppIds: ldapPolicy.ldapPrimaryPasswordAppIds.filter((a) => a !== id) },
+    });
+  }
+
   // ---- governance rows whose only subject is this application --------------
   const governanceRowsRemoved =
     (await tx.resourceOwner.deleteMany({ where: { resourceType: 'application', resourceId: id } })).count +
@@ -264,7 +282,10 @@ export async function deleteApplication(
           ? 'saml'
           : clientId !== null
             ? 'oidc'
-            : 'none',
+            : application.ldapConfig
+              ? 'ldap'
+              : 'none',
+    ldapBaseDn: application.ldapConfig?.baseDn ?? null,
     entityId,
     clientId,
     catalogKey: application.catalogKey,
@@ -277,6 +298,7 @@ export async function deleteApplication(
       samlSessions,
       pendingSamlRequests,
       pendingSignIns,
+      appPasswords,
     },
     governanceRowsRemoved,
     policyRulesNamingIt,

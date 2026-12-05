@@ -233,6 +233,9 @@ model Tenant {
   credentialPickups         CredentialPickup[]
   incidentStates            IncidentState[]
   emailDomains              EmailDomain[]
+  ldapConfigs               LdapConfig[]
+  appPasswords              AppPassword[]
+  ldapBindThrottles         LdapBindThrottle[]
   accountEntitlements       AccountEntitlement[]
   provisionRuns             ProvisionRun[]
   personProvisionReceipts   PersonProvisionReceipt[]
@@ -430,6 +433,7 @@ model User {
   memberships GroupMembership[]
   attributes  UserAttribute[]
   apiTokens   ApiToken[]
+  appPasswords AppPassword[]
   factorLockout FactorLockout?
 
   /// Case-SENSITIVE. The case-insensitive login rule, and the local-only email
@@ -1142,6 +1146,9 @@ model AuthPolicy {
   tenant            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   defaultOutcome    String   @default("allow")
   defaultFactorType String?
+  /// LDAP applications whose binds also accept the person's primary
+  /// password. Empty by default: a bind takes an app password only.
+  ldapPrimaryPasswordAppIds String[] @default([]) @db.Uuid
   updatedAt         DateTime @updatedAt
 
   rules AuthPolicyRule[]
@@ -1265,6 +1272,8 @@ model Application {
   assignments   AppAssignment[]
   samlConfig    SamlConfig?
   oidcClient    OidcClient?
+  ldapConfig    LdapConfig?
+  appPasswords  AppPassword[]
   claimMappings ClaimMapping[]
 
   @@unique([tenantId, slug])
@@ -1426,6 +1435,85 @@ model AppAssignment {
 
   @@index([tenantId])
   @@index([applicationId])
+}
+
+/// An LDAP application's directory: where its tree is rooted, and which
+/// person fields its entries carry.
+///
+/// The base DN also chooses the application for a connection: a bind DN
+/// belongs to the application whose base DN is its longest suffix. That is
+/// why `baseDnNormalized` is unique across the installation, not per tenant.
+model LdapConfig {
+  id               String      @id @default(uuid()) @db.Uuid
+  tenantId         String      @db.Uuid
+  tenant           Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  applicationId    String      @unique @db.Uuid
+  application      Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  /// As the administrator wrote it, e.g. `dc=acme,dc=syntra`.
+  baseDn           String
+  /// Lower case, spaces removed, escapes canonical. See `normalizeDn`.
+  baseDnNormalized String      @unique
+  /// LDAP attribute name to person field, e.g. `{ "mail": "email" }`.
+  attributeMapping Json
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  @@index([tenantId])
+}
+
+/// A password for one LDAP application, held by one login.
+///
+/// The value is `sap_<publicId>_<secret>`. `publicId` is stored as is and
+/// finds the row, so a bind verifies exactly one Argon2id hash, whatever the
+/// login holds. Shown once when created. A bind with it reaches only
+/// `applicationId`; revoking it or passing `expiresAt` ends it, on open
+/// connections too at their next search.
+model AppPassword {
+  id            String      @id @default(uuid()) @db.Uuid
+  tenantId      String      @db.Uuid
+  tenant        Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId        String      @db.Uuid
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  applicationId String      @db.Uuid
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  name          String
+  /// 8 lower-case letters and digits, the middle part of the value.
+  publicId      String
+  /// Argon2id of the whole value.
+  hash          String
+  expiresAt     DateTime?
+  /// Written at most once a minute.
+  lastUsedAt    DateTime?
+  revokedAt     DateTime?
+  createdAt     DateTime    @default(now())
+  createdBy     String?     @db.Uuid
+
+  @@unique([tenantId, publicId])
+  @@index([tenantId])
+  @@index([userId, applicationId])
+}
+
+/// Failed LDAP binds, counted apart from `LoginLockout`.
+///
+/// One row per key: a login on one application, or a client address. A key
+/// that reaches its threshold is blocked for a while that doubles with each
+/// trip (`level`), up to an hour. LDAP binds only: portal sign-in neither
+/// reads nor writes it. `key` is a SHA-256 of what it counts, so the table
+/// holds no login or address in the clear.
+model LdapBindThrottle {
+  id             String    @id @default(uuid()) @db.Uuid
+  tenantId       String    @db.Uuid
+  tenant         Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  key            String
+  failures       Int       @default(0)
+  windowStartAt  DateTime
+  blockedUntil   DateTime?
+  level          Int       @default(0)
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([tenantId, key])
+  @@index([tenantId])
+  @@index([updatedAt])
 }
 
 /// A one-time code mailed to the address on the account.

@@ -39,6 +39,7 @@ An erasure finds rows through each table's *subject links* and then, per table, 
 | `AccountPlacement` | person: `personId` | retain | The container (organisational unit) an account is placed in; not about the person beyond their unit. |
 | `ApiToken` | user: `userId` | retain | Machine credentials belong to service accounts; the name is an administrator's label and the token is stored hashed. |
 | `AppAssignment` | user: `userId` | retain | Identifiers only. |
+| `AppPassword` | user: `userId` | delete | Credential material for LDAP binds, and the label the person typed. |
 | `ApprovalDecision` | person: `personId`, `onBehalfOfPersonId`; user: `userId` | retain | Append-only at the database (no update, no delete): an approval decision is access-governance evidence. The comment is retained; it is also in the audit log. |
 | `ApprovalDelegation` | person: `delegatorPersonId`, `delegatePersonId` | retain | Identifiers and dates only. |
 | `ApprovalStepApprover` | person: `personId`, `onBehalfOfPersonId` | retain | Identifiers only. |
@@ -306,6 +307,26 @@ Linked to a data subject by user: `userId`. Erasure: **retain** -- Machine crede
 | `revokedAt` | authentication | retained |  |
 | `createdAt` | operational | retained |  |
 | `createdBy` | authentication | retained |  |
+
+Not personal data: `tenantId`.
+
+#### `AppPassword`
+
+Linked to a data subject by user: `userId`. Erasure: **delete** -- Credential material for LDAP binds, and the label the person typed.
+
+| Column | Category | Erasure | Notes |
+| --- | --- | --- | --- |
+| `id` | identity | row deleted |  |
+| `userId` | identity | row deleted |  |
+| `applicationId` | authentication | row deleted |  |
+| `name` | authentication | row deleted |  |
+| `publicId` | authentication | row deleted |  |
+| `hash` | authentication | row deleted | secret |
+| `expiresAt` | authentication | row deleted |  |
+| `lastUsedAt` | authentication | row deleted |  |
+| `revokedAt` | authentication | row deleted |  |
+| `createdAt` | operational | row deleted |  |
+| `createdBy` | authentication | row deleted |  |
 
 Not personal data: `tenantId`.
 
@@ -614,6 +635,14 @@ Not personal data: `tenantId`.
 | `consumedAt` | authentication |  |  |
 
 Not personal data: `tenantId`.
+
+#### `LdapBindThrottle`
+
+| Column | Category | Erasure | Notes |
+| --- | --- | --- | --- |
+| `key` | authentication |  |  |
+
+Not personal data: `id`, `tenantId`, `failures`, `windowStartAt`, `blockedUntil`, `level`, `updatedAt`.
 
 #### `LogoutDelivery`
 
@@ -2246,7 +2275,7 @@ Not personal data: `id`, `tenantId`, `streamId`, `kind`, `firstSequence`, `lastS
 
 #### `AuthPolicy`
 
-No personal data. Columns: `id`, `tenantId`, `defaultOutcome`, `defaultFactorType`, `updatedAt`.
+No personal data. Columns: `id`, `tenantId`, `defaultOutcome`, `defaultFactorType`, `ldapPrimaryPasswordAppIds`, `updatedAt`.
 
 #### `AuthPolicyRule`
 
@@ -2389,6 +2418,10 @@ Linked to a data subject by user: `acknowledgedById`, `resolvedById`. Erasure: *
 | `updatedAt` | operational | retained |  |
 
 Not personal data: `tenantId`, `kind`.
+
+#### `LdapConfig`
+
+No personal data. Columns: `id`, `tenantId`, `applicationId`, `baseDn`, `baseDnNormalized`, `attributeMapping`, `createdAt`, `updatedAt`.
 
 #### `LifecyclePolicy`
 

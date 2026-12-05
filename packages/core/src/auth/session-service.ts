@@ -95,6 +95,21 @@ export function isRecentElevation(
 }
 
 /**
+ * Whether a session counts as a fresh second-factor check: an elevation
+ * within `STEP_UP_MAX_AGE_MS`, or a sign-in of any scope within that window
+ * that presented a second factor. The portal asks for one before something a
+ * stolen session should not be able to do, such as making an app password;
+ * `/api/auth/login` with `stepUp` is how a person gets one.
+ */
+export function isRecentSecondFactor(
+  session: { scope: SessionScope; createdAt: Date; satisfiedFactor: string | null },
+  now: number = Date.now(),
+): boolean {
+  if (isRecentElevation(session, now)) return true;
+  return session.satisfiedFactor !== null && now - session.createdAt.getTime() <= STEP_UP_MAX_AGE_MS;
+}
+
+/**
  * The moment a session stops being good on age alone, under the CURRENT
  * policy.
  *

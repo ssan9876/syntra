@@ -105,6 +105,8 @@ export const PARAM_KINDS: ReadonlyMap<string, Kind | StaticParam | DerivedParam>
   }],
   ['portal/sessions/:id', 'session'],
   ['tokens/:tokenId', 'token'],
+  ['app-passwords/:appPasswordId', 'appPassword'],
+  ['app-passwords/:id', 'appPassword'],
   ['factors/:type', {
     static: 'totp',
     why: 'A factor TYPE (totp, webauthn, recovery_code), not a row; the user in :id is the tenant boundary.',
@@ -243,6 +245,7 @@ export const ABSENT_IS_EMPTY: ReadonlyMap<string, string> = new Map<string, stri
   ['GET /api/admin/webhooks/:id/deliveries', EMPTY_LIST],
   ['GET /api/admin/users/:id/sessions', EMPTY_LIST],
   ['GET /api/admin/users/:id/tokens', EMPTY_LIST],
+  ['GET /api/admin/users/:id/app-passwords', EMPTY_LIST],
   ['GET /api/admin/groups/:id/members', EMPTY_LIST],
   ['GET /api/admin/org-units/:id/containers', EMPTY_LIST],
   ['GET /api/admin/persons/:id/provision-receipts', EMPTY_LIST],
@@ -338,6 +341,7 @@ export const NO_ID_INPUT: ReadonlyMap<string, string> = new Map<string, string>(
   ['POST /api/portal/automate/delegations', 'Probed by BODY_OVERRIDES.'],
   ['POST /api/portal/automate/requests', 'Probed by BODY_OVERRIDES.'],
   ['POST /api/portal/govern/reviews/bulk-certify', 'Probed by BODY_OVERRIDES.'],
+  ['POST /api/portal/app-passwords', 'Probed by BODY_OVERRIDES.'],
 ]);
 
 /**
@@ -368,6 +372,7 @@ export const BODY_OVERRIDES: ReadonlyMap<string, (b: IdOf, a: IdOf) => unknown> 
     'PUT /scim/v2/Users/:id',
     () => ({ schemas: ['urn:ietf:params:scim:schemas:core:2.0:User'], userName: 'probe-put' }),
   ],
+  ['POST /api/portal/app-passwords', (b) => ({ applicationId: b('application'), name: 'probe' })],
   [
     'POST /api/portal/automate/requests',
     (b) => ({ subjectPersonId: b('person'), items: [{ productId: b('product') }], justification: 'probe' }),
