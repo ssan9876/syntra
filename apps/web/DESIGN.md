@@ -377,6 +377,12 @@ screen already reports, and each links there. Every block asks for its own
 permission and is absent without it, so a narrow role sees a shorter page, not
 a page of refusals.
 
+From `xl` the page is two columns: Needs you, the figures and Connected
+systems on the left, Recent activity down the right from the top, 22rem wide.
+Stacked, the activity sat under everything else and the right half of the
+first screen was empty beside two Needs you cards. Below `xl` the blocks stack
+in the order above.
+
 ### Roles
 
 A list and a record side by side. The list carries each role's holders,
