@@ -1,0 +1,6 @@
+terraform-provider-syntra
+terraform-provider-syntra.exe
+*.tfstate*
+.terraform/
+.terraform.lock.hcl
+dist/

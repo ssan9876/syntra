@@ -2,7 +2,7 @@
 
 An audit of the administration API against what a Terraform or OpenTofu
 provider needs, the fixes made in Syntra, the decisions on what was left, and the mapping
-the provider (a separate Go repository) is written from.
+the provider (`terraform-provider-syntra/` in this repository) is written from.
 
 All routes below are under `/api/admin` and are described in
 `apps/api/openapi.json` (served at `/api/openapi.json`). The provider
