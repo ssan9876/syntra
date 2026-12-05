@@ -82,6 +82,10 @@ describe('the console navigation', () => {
       '/admin/audit',
       '/admin/automate/',
       '/admin/govern/',
+      '/admin/updates',
+      '/admin/backups',
+      '/admin/provisioning-setup',
+      '/admin/lifecycle-policy',
     ];
     for (const path of retired) {
       expect(source).not.toContain(`to: '${path}`);
@@ -107,6 +111,31 @@ describe('the console navigation', () => {
     );
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
     expect(screen.queryByText('Directory')).not.toBeInTheDocument();
+  });
+
+  it('puts Employee work second, above the groups', () => {
+    for (const p of ['directory.read', 'provision.read']) granted.add(p);
+    render(
+      <MemoryRouter initialEntries={['/admin/employee-work']}>
+        <AdminNav />
+      </MemoryRouter>,
+    );
+    const links = screen.getAllByRole('link').map((link) => link.textContent);
+    expect(links.slice(0, 3)).toEqual(['Overview', 'Employee work', 'Users']);
+    // It is the current page, and no group claims it.
+    expect(screen.getByRole('link', { name: 'Employee work' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('button', { name: 'Connected systems' })).toBeEnabled();
+  });
+
+  it('leaves Employee work out for a reader who may not open it', () => {
+    granted.add('directory.read');
+    render(
+      <MemoryRouter>
+        <AdminNav />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('link', { name: 'Overview' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Employee work' })).not.toBeInTheDocument();
   });
 
   it('folds a group away and remembers it, but never the one you are in', async () => {

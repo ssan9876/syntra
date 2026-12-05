@@ -102,7 +102,7 @@ describe('checks', () => {
     const now = new Date('2026-10-07T12:00:00Z');
     expect(backupsCheck({ configured: false }, now).status).toBe('info');
     expect(backupsCheck({ configured: true, reachable: false }, now).status).toBe('warn');
-    expect(backupsCheck({ configured: true, reachable: true, lastSuccessAt: null }, now)).toMatchObject({ status: 'warn', href: '/admin/backups' });
+    expect(backupsCheck({ configured: true, reachable: true, lastSuccessAt: null }, now)).toMatchObject({ status: 'warn', href: '/admin/maintenance?tab=backups' });
     expect(backupsCheck({ configured: true, reachable: true, lastSuccessAt: '2026-10-07T11:46:00Z' }, now)).toMatchObject({ status: 'pass', detail: 'Last backup 14 minutes ago.' });
     expect(backupsCheck({ configured: true, reachable: true, lastSuccessAt: '2026-10-04T12:00:00Z' }, now)).toMatchObject({
       status: 'warn',
