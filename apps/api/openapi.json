@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Syntra administration API",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "summary": "Tenant administration and machine-token API for Syntra.",
     "description": "The API the Syntra administration console itself uses, published so that\nintegrations can call it with a machine token.\n\nEvery operation names the permission it requires in `x-syntra-permission`\n(every listed permission is required) and says in `x-syntra-token-allowed`\nwhether an API token may call it at all. A token is always the\nINTERSECTION of its own scopes and its service account's roles.\n\nThe few unauthenticated routes a person reaches from a link in an email\nare described too, marked `x-syntra-public` and with no security\nrequirement.\n\nErrors are RFC 9457 problem details (`application/problem+json`). See\ndocs/configure.md (The administration API) for versioning, deprecation, idempotency and rate limits.",
     "license": {
@@ -12448,7 +12448,36 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page"
+                  "type": "object",
+                  "description": "One page of a list. `total` counts the rows matching the filters, not the table.",
+                  "required": [
+                    "items",
+                    "total",
+                    "page",
+                    "pageSize"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "pageSize": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 200,
+                      "default": 50
+                    }
+                  }
                 }
               }
             }
@@ -16884,7 +16913,36 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page"
+                  "type": "object",
+                  "description": "One page of a list. `total` counts the rows matching the filters, not the table.",
+                  "required": [
+                    "groups",
+                    "total",
+                    "page",
+                    "pageSize"
+                  ],
+                  "properties": {
+                    "groups": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "pageSize": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 200,
+                      "default": 50
+                    }
+                  }
                 }
               }
             }
@@ -17754,7 +17812,36 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page"
+                  "type": "object",
+                  "description": "One page of a list. `total` counts the rows matching the filters, not the table.",
+                  "required": [
+                    "users",
+                    "total",
+                    "page",
+                    "pageSize"
+                  ],
+                  "properties": {
+                    "users": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "pageSize": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 200,
+                      "default": 50
+                    }
+                  }
                 }
               }
             }
@@ -19545,7 +19632,36 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page"
+                  "type": "object",
+                  "description": "One page of a list. `total` counts the rows matching the filters, not the table.",
+                  "required": [
+                    "items",
+                    "total",
+                    "page",
+                    "pageSize"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "pageSize": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 200,
+                      "default": 50
+                    }
+                  }
                 }
               }
             }
@@ -24531,7 +24647,36 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page"
+                  "type": "object",
+                  "description": "One page of a list. `total` counts the rows matching the filters, not the table.",
+                  "required": [
+                    "persons",
+                    "total",
+                    "page",
+                    "pageSize"
+                  ],
+                  "properties": {
+                    "persons": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "pageSize": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 200,
+                      "default": 50
+                    }
+                  }
                 }
               }
             }
@@ -30418,9 +30563,7 @@
             "description": "Success.",
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Page"
-                }
+                "schema": {}
               }
             }
           },
@@ -38202,7 +38345,36 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page"
+                  "type": "object",
+                  "description": "One page of a list. `total` counts the rows matching the filters, not the table.",
+                  "required": [
+                    "users",
+                    "total",
+                    "page",
+                    "pageSize"
+                  ],
+                  "properties": {
+                    "users": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "pageSize": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 200,
+                      "default": 50
+                    }
+                  }
                 }
               }
             }
@@ -41019,38 +41191,6 @@
             }
           }
         ]
-      },
-      "Page": {
-        "type": "object",
-        "description": "One page of a list. `total` counts the rows matching the filters, not the table.",
-        "required": [
-          "rows",
-          "total",
-          "page",
-          "pageSize"
-        ],
-        "properties": {
-          "rows": {
-            "type": "array",
-            "items": {
-              "type": "object"
-            }
-          },
-          "total": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "page": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "pageSize": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 200,
-            "default": 50
-          }
-        }
       },
       "ChangeRequest": {
         "type": "object",
