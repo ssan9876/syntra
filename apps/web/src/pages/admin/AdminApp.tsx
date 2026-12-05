@@ -2,6 +2,7 @@ import { lazy, Suspense, type ComponentType } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from '../../components/AppShell.js';
 import { AdminNav } from './AdminNav.js';
+import { CommandPalette } from './CommandPalette.js';
 import { BreakGlassBanner } from './BreakGlassBanner.js';
 import { RestoreHoldBanner } from './RestoreHoldBanner.js';
 import { AttentionBanner } from './AttentionBanner.js';
@@ -88,7 +89,7 @@ function PageLoading() {
 
 export function AdminApp() {
   return (
-    <AppShell sidebar={<AdminNav />}>
+    <AppShell sidebar={<AdminNav />} tools={<CommandPalette />}>
       {/* No cap here. The shell caps and centres the rail and the content
           together at `--shell-max`; a second cap on this container would win
           over the outer one and silently undo it, which is how the console

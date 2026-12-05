@@ -6,6 +6,7 @@ import { LocaleProvider } from '../i18n/LocaleProvider.js';
 import { SessionProvider } from '../session/SessionProvider.js';
 import { AppShell } from '../components/AppShell.js';
 import { AdminNav, GROUPS } from '../pages/admin/AdminNav.js';
+import { CommandPalette } from '../pages/admin/CommandPalette.js';
 import { consoleEn } from '../i18n/console/en.js';
 import { DashboardPage } from '../pages/admin/DashboardPage.js';
 import { Icon, type IconName } from '../components/icons.js';
@@ -59,7 +60,7 @@ function Preview() {
           <Link className="link" to="/admin/icons">All icons + WebP downloads</Link>
         </div>
       </div>
-      <AppShell sidebar={<AdminNav />}>
+      <AppShell sidebar={<AdminNav />} tools={<CommandPalette />}>
         <Routes>
           <Route path="/admin" element={<DashboardPage />} />
           <Route path="*" element={<IconGallery />} />
