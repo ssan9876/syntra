@@ -26,10 +26,27 @@ export const catalog: ConsoleCatalog = {
   'console.nav.settings': 'Instellingen',
   'console.nav.updates': 'Updates',
   'console.nav.backups': 'Back-ups',
+  'console.nav.lifecycle': 'Levenscyclus',
+  'console.nav.maintenance': 'Onderhoud',
   'console.nav.menu': 'Menu',
   'console.nav.close': 'Sluiten',
   'console.nav.need_action_one': '{count} vraagt actie',
   'console.nav.need_action_other': '{count} vragen actie',
+
+  // Search, on Ctrl+K.
+  'console.palette.open': 'Zoeken',
+  'console.palette.title': 'De console doorzoeken',
+  'console.palette.placeholder': 'Pagina\'s, personen, groepen, applicaties, doelsystemen',
+  'console.palette.pages': 'Pagina\'s',
+  'console.palette.people': 'Personen',
+  'console.palette.accounts': 'Accounts',
+  'console.palette.groups': 'Groepen',
+  'console.palette.applications': 'Applicaties',
+  'console.palette.targets': 'Doelsystemen',
+  'console.palette.searching': 'Zoeken…',
+  'console.palette.failed': 'Zoeken mislukt. Probeer het opnieuw.',
+  'console.palette.none': 'Geen resultaten voor "{query}"',
+  'console.palette.keep_typing': 'Typ 2 of meer letters',
 
   'console.loading_page': 'Pagina laden',
 

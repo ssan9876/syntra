@@ -16,9 +16,11 @@ export function installPreviewData() {
       { id: 'inventory', name: 'Snipe-IT', type: 'httpJson', enabled: true, schedule: '*/15 * * * *', lastRunAt: recent, consecutiveSkippedRuns: 0 },
     ] },
     '/api/admin/sources': { sources: [{ id: 'hr', name: 'HR directory', type: 'ldap', enabled: true, schedule: '*/15 * * * *', lastRunAt: recent }] },
-    '/api/admin/applications': { applications: Array.from({ length: 12 }, (_, id) => ({ id })) },
+    '/api/admin/applications': { applications: Array.from({ length: 12 }, (_, id) => ({ id, name: `Application ${id + 1}` })) },
+    '/api/admin/persons': { persons: [{ id: 'p-alex', givenName: 'Alex', familyName: 'Morgan', businessEmail: 'alex.morgan@example.test' }] },
+    '/api/admin/groups': { groups: [{ id: 'g-admins', name: 'Administrators' }] },
     '/api/admin/incidents': { incidents: [] },
-    '/api/admin/users': { users: [{ id: 'preview-admin', displayName: 'Alex Morgan' }] },
+    '/api/admin/users': { users: [{ id: 'preview-admin', login: 'amorgan', displayName: 'Alex Morgan' }] },
     '/api/admin/audit': { events: ['auth.elevate', 'auth.login', 'provision.run.apply', 'sync.run.apply'].map((action, i) => ({ id: `e${i}`, occurredAt: recent, actorUserId: 'preview-admin', action, outcome: 'success' })) },
     '/api/admin/tenant/sign-in-security': { adminsWithoutSecondFactor: [], adminMfaRequired: true, lockoutEnabled: true, breakGlassDesignated: true },
   };

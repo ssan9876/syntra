@@ -38,6 +38,9 @@ export const CONVERTED = [
   // The console's chrome.
   'src/pages/admin/AdminApp.tsx',
   'src/pages/admin/AdminNav.tsx',
+  'src/pages/admin/CommandPalette.tsx',
+  'src/pages/admin/MaintenancePage.tsx',
+  'src/pages/admin/LifecyclePage.tsx',
   'src/pages/admin/Breadcrumbs.tsx',
   'src/pages/admin/PageHeader.tsx',
   'src/pages/admin/DeleteButton.tsx',

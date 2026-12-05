@@ -38,10 +38,27 @@ export const consoleEn = {
   'console.nav.settings': 'Settings',
   'console.nav.updates': 'Updates',
   'console.nav.backups': 'Backups',
+  'console.nav.lifecycle': 'Lifecycle',
+  'console.nav.maintenance': 'Maintenance',
   'console.nav.menu': 'Menu',
   'console.nav.close': 'Close',
   'console.nav.need_action_one': '{count} needs action',
   'console.nav.need_action_other': '{count} need action',
+
+  // Search, on Ctrl+K.
+  'console.palette.open': 'Search',
+  'console.palette.title': 'Search the console',
+  'console.palette.placeholder': 'Pages, people, groups, applications, targets',
+  'console.palette.pages': 'Pages',
+  'console.palette.people': 'People',
+  'console.palette.accounts': 'Accounts',
+  'console.palette.groups': 'Groups',
+  'console.palette.applications': 'Applications',
+  'console.palette.targets': 'Target systems',
+  'console.palette.searching': 'Searching…',
+  'console.palette.failed': 'Search failed. Try again.',
+  'console.palette.none': 'No results for "{query}"',
+  'console.palette.keep_typing': 'Type 2 or more letters',
 
   'console.loading_page': 'Loading page',
 

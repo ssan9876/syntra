@@ -226,12 +226,12 @@ export async function listIncidents(
       detail: backups.length === 1 ? backups[0]!.detail : `${backups.length} problems with backups.`,
       count: backups.length,
       lastAt: latest(backups.map((problem) => problem.at)),
-      href: '/admin/backups',
+      href: '/admin/maintenance?tab=backups',
       items: backups.map((problem) => ({
         label: problem.label,
         detail: scrub(problem.detail),
         at: problem.at,
-        href: '/admin/backups',
+        href: '/admin/maintenance?tab=backups',
       })),
     });
   }

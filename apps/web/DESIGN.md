@@ -196,8 +196,9 @@ recorded. A second `max-w-*` on a page container wins over the outer one and
 silently undoes it, which is exactly how the console came to look narrow and
 rail-hugging on a wide monitor. Asserted in `shell-layout.test.ts`.
 
-Navigation is **thirteen links in four groups** — Directory, Access, Connected
-systems, System. It was twenty-nine in six, and before that twenty-three in one
+Navigation is **seventeen links: two above four groups** — Overview and
+Employee work, then Directory, Access, Connected systems, System. It was
+twenty-nine in six, and before that twenty-three in one
 flat list. Sixteen went into tabs, under one rule: two links belong together
 when they are two VIEWS of one subject, not two subjects. A run is a source's
 history; "attention" is the audit log filtered; branding is part of configuring
@@ -210,15 +211,23 @@ whose every item is hidden by permission takes its heading with it. Both are
 asserted in `AdminNav.test.tsx`, along with a ceiling of twenty links: past
 roughly that many a reader stops reading the rail and starts searching it.
 
-**Overview sits above the groups.** The console's front page belongs to none
-of them, so it is the rail's first link and not a group called "Home" holding
-one item. It is also where the console lands: `/admin`, not the Users list.
+**Overview and Employee work sit above the groups.** The console's front page
+belongs to none of them, so it is the rail's first link and not a group called
+"Home" holding one item. It is also where the console lands: `/admin`, not the
+Users list. Employee work is second: it is the queue an administrator works
+every morning, and it was the fourth link of the third group, under two setup
+pages opened once a quarter.
+
+**Maintenance and Lifecycle are merged destinations.** Updates and Backups are
+tabs of Maintenance; Provisioning setup and Lifecycle policy are tabs of
+Lifecycle. A page shown as a tab is wrapped in `EmbeddedPage`, and its
+`PageHeader` then renders its status and actions only.
 
 **Groups fold.** Each group heading is a button; folded groups are remembered
 in the reader's browser and are only a convenience, so blocked storage means
 every group starts open. The group holding the current page cannot fold — a
 rail that hides where you are has stopped answering the one question it is
-for — and a folded group still shows the Employee work badge on its heading.
+for.
 
 ### Tabs are locations, not widgets
 
@@ -367,6 +376,12 @@ actor, aged rather than timestamped). No figure is new: each is one another
 screen already reports, and each links there. Every block asks for its own
 permission and is absent without it, so a narrow role sees a shorter page, not
 a page of refusals.
+
+From `xl` the page is two columns: Needs you, the figures and Connected
+systems on the left, Recent activity down the right from the top, 22rem wide.
+Stacked, the activity sat under everything else and the right half of the
+first screen was empty beside two Needs you cards. Below `xl` the blocks stack
+in the order above.
 
 ### Roles
 

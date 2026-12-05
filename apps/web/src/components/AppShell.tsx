@@ -32,10 +32,13 @@ import { LanguagePicker, useT } from '../i18n/LocaleProvider.js';
 export function AppShell({
   children,
   sidebar,
+  tools,
 }: {
   children: ReactNode;
   /** Present for the console. Absent for the portal, which is a page. */
   sidebar?: ReactNode;
+  /** Controls of the surface's own, first in the header's right-hand side. */
+  tools?: ReactNode;
 }) {
   const { session, logout } = useSession();
   const t = useT();
@@ -90,6 +93,7 @@ export function AppShell({
           </Link>
 
           <div className="flex min-w-0 flex-wrap items-center justify-end gap-1">
+            {tools}
             {session?.mayElevate && (
               <Link
                 to={session.scope === 'admin' ? '/admin' : '/elevate'}

@@ -29,10 +29,27 @@ export const catalog: ConsoleCatalog = {
   'console.nav.settings': 'Paramètres',
   'console.nav.updates': 'Mises à jour',
   'console.nav.backups': 'Sauvegardes',
+  'console.nav.lifecycle': 'Cycle de vie',
+  'console.nav.maintenance': 'Maintenance',
   'console.nav.menu': 'Menu',
   'console.nav.close': 'Fermer',
   'console.nav.need_action_one': '{count} action requise',
   'console.nav.need_action_other': '{count} actions requises',
+
+  // Search, on Ctrl+K.
+  'console.palette.open': 'Rechercher',
+  'console.palette.title': 'Rechercher dans la console',
+  'console.palette.placeholder': 'Pages, personnes, groupes, applications, systèmes cibles',
+  'console.palette.pages': 'Pages',
+  'console.palette.people': 'Personnes',
+  'console.palette.accounts': 'Comptes',
+  'console.palette.groups': 'Groupes',
+  'console.palette.applications': 'Applications',
+  'console.palette.targets': 'Systèmes cibles',
+  'console.palette.searching': 'Recherche…',
+  'console.palette.failed': 'La recherche a échoué. Réessayez.',
+  'console.palette.none': 'Aucun résultat pour « {query} »',
+  'console.palette.keep_typing': 'Saisissez au moins 2 lettres',
 
   'console.loading_page': 'Chargement de la page',
 
