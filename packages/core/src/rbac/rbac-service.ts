@@ -60,11 +60,47 @@ export async function createRole(
 }
 
 /**
+ * Permissions that act on the installation rather than on one tenant. Held
+ * only in the operator tenant (`Tenant.operator`); everywhere else they are
+ * refused on a role and never count as held.
+ */
+export const OPERATOR_ONLY_PERMISSIONS: readonly Permission[] = [PERMISSIONS.DEPLOYMENT_MANAGE];
+
+export function isOperatorOnlyPermission(value: string): boolean {
+  return (OPERATOR_ONLY_PERMISSIONS as readonly string[]).includes(value);
+}
+
+/** Whether the bound tenant is the installation's operator tenant. */
+export async function isOperatorTenant(tx: TenantClient): Promise<boolean> {
+  const tenantId = await currentTenant(tx);
+  const tenant = await tx.tenant.findUnique({ where: { id: tenantId }, select: { operator: true } });
+  return tenant?.operator === true;
+}
+
+/** Refuses an operator-only permission on a role outside the operator tenant. */
+export async function assertOperatorPermissions(
+  tx: TenantClient,
+  permissions: readonly string[],
+): Promise<void> {
+  const operatorOnly = permissions.filter(isOperatorOnlyPermission);
+  if (operatorOnly.length === 0 || (await isOperatorTenant(tx))) return;
+  throw new RoleRefusedError(
+    'operator-only-permission',
+    `${operatorOnly.join(', ')} is not available in this tenant. Remove it and save again.`,
+  );
+}
+
+/**
  * The two roles a new tenant starts with: Owner (everything but the restricted
- * permissions) and Data deletion (only `person.purge`, held by nobody yet).
+ * permissions, and outside the operator tenant everything but the
+ * operator-only ones) and Data deletion (only `person.purge`, held by nobody
+ * yet).
  */
 export async function createBuiltInRoles(tx: TenantClient) {
-  const owner = await createRole(tx, OWNER_ROLE.name, OWNER_PERMISSIONS, {
+  const ownerPermissions = (await isOperatorTenant(tx))
+    ? OWNER_PERMISSIONS
+    : OWNER_PERMISSIONS.filter((permission) => !isOperatorOnlyPermission(permission));
+  const owner = await createRole(tx, OWNER_ROLE.name, ownerPermissions, {
     builtIn: true,
     description: OWNER_ROLE.description,
     systemKey: SYSTEM_ROLE_KEYS.OWNER,
@@ -171,6 +207,9 @@ export async function permissionsForUser(
   for (const a of assignments) {
     for (const p of a.role.permissions) set.add(p as Permission);
   }
+  if (OPERATOR_ONLY_PERMISSIONS.some((p) => set.has(p)) && !(await isOperatorTenant(tx))) {
+    for (const p of OPERATOR_ONLY_PERMISSIONS) set.delete(p);
+  }
   return set;
 }
 
@@ -197,6 +236,9 @@ export async function hasPermission(
   permission: Permission,
   scopeOrgUnitId?: string,
 ): Promise<boolean> {
+  // A row the migration or the role API missed still grants nothing here.
+  if (isOperatorOnlyPermission(permission) && !(await isOperatorTenant(tx))) return false;
+
   const assignments = await tx.roleAssignment.findMany({
     where: { userId },
     include: { role: true },
@@ -390,7 +432,10 @@ export async function updateRole(
 ): Promise<void> {
   const role = await tx.role.findUniqueOrThrow({ where: { id: roleId } });
 
-  if (input.permissions !== undefined) assertRolePermissionChange(role, input.permissions);
+  if (input.permissions !== undefined) {
+    assertRolePermissionChange(role, input.permissions);
+    await assertOperatorPermissions(tx, input.permissions);
+  }
 
   await tx.role.update({
     where: { id: role.id },

@@ -1,6 +1,6 @@
 import type { TenantClient } from '@syntra/db';
 import { PERMISSIONS, type Permission } from './permissions.js';
-import { createRole } from './rbac-service.js';
+import { createRole, isOperatorOnlyPermission, isOperatorTenant } from './rbac-service.js';
 
 /**
  * The operational roles a pilot is staffed with, as permission bundles an
@@ -102,5 +102,9 @@ export function rolePreset(key: string): RolePreset | undefined {
 export async function createRoleFromPreset(tx: TenantClient, key: string) {
   const preset = rolePreset(key);
   if (!preset) throw new Error(`unknown role preset: ${key}`);
-  return createRole(tx, preset.name, preset.permissions, { description: preset.description });
+  // Outside the operator tenant the preset is made without `deployment.manage`.
+  const permissions = (await isOperatorTenant(tx))
+    ? preset.permissions
+    : preset.permissions.filter((permission) => !isOperatorOnlyPermission(permission));
+  return createRole(tx, preset.name, permissions, { description: preset.description });
 }

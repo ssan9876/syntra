@@ -8,7 +8,28 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Added
+- A read-only LDAP listener for applications that only speak LDAP (Jenkins, Proxmox VE, Nextcloud, NAS boxes): LDAPS and StartTLS, simple bind, search with paging, people as `inetOrgPerson` and groups as `groupOfNames`. Its own process (`pnpm start:ldap`, the `ldap` Compose profile, `ldap.enabled` in the Helm chart). Applications gain the **LDAP** sign-in type with a base DN and an attribute mapping; people see only the application's assigned people. Binds take an **app password** (`sap_<id>_<secret>`) for one application, made in the portal under **Security → App passwords** after a sign-in with a second factor or, for a service account, on its page from a fresh elevation; the primary password is refused unless allowed per application. A bind checks exactly one password. Every bind goes through the sign-in policy and is audited as `ldap.bind`. Failed binds are throttled per login and application and per address, with a doubling block, apart from the account lockout. Each search re-checks the bound app password, login and assignment, and closes the connection if any has ended. Write operations are refused. See `docs/guides/ldap.md`. Migration `20261205040000_ldap_interface`.
+
+### Changed
+- Node 22.15 or later is needed (`engines.node`, was 22). The OpenTelemetry 3 packages require it. The API image already runs the latest Node 22.
+
+## [1.26.0] - 2026-12-04
+
 ### Security
+- Sessions: pages that follow a running backup, update, restore, export, sync, provisioning or import run, and provisioning receipts, also stopped counting as session activity and pause while the tab is hidden.
+- Backups and Updates: an action refused for want of a recent elevation now offers **Confirm it is you**, which elevates and returns to the page.
+- Email codes: concurrent wrong guesses at a sign-in email code each read the same attempt count, so a burst of parallel requests was not limited to five. Each guess now claims an attempt atomically before the code is compared, and a code is accepted once even when submitted twice at the same moment.
+- CSRF: a write carrying the console session cookie was accepted from any site the browser sent the cookie from, including another tenant's subdomain. The API now refuses it (403 `cross-site-request`) when `Sec-Fetch-Site` is `cross-site` or `same-site`, or `Origin` names another host. `/saml`, `/wsfed`, `/federation`, `/oidc` and `/scim` are exempt.
+- Sessions: the console's once-a-minute banner and badge polls counted as activity, so a console left open never reached its idle timeout. They no longer count, and they stop while the tab is hidden. Session activity is written at most once a minute.
+- Console: the page shell (`index.html` and its scripts, served by the web container's nginx) had no Content-Security-Policy or frame protection, so the console could be framed by another site. nginx now sends the API's console CSP and `X-Frame-Options: DENY` for it; the federation paths are unchanged.
+- API tokens: every unknown `syntra_pat_…` bearer token wrote an `auth.token_denied` audit event, with no limit. Unknown tokens are now limited to 10 a minute per address (then 429), and each address writes at most two such events a minute.
+- Rate limits: sign-in requests refused by the per-address limit still counted towards the tenant-wide limit, so one address could lock every user of a tenant out of signing in. The tenant-wide limit now counts only requests the per-address limit let through.
+- Federation and sign-in: a `next` of `/<tab>/evil.example` passed the same-origin check and a browser followed it to `evil.example`. Return targets are now resolved against a fixed origin, and control characters and backslashes are refused. The same check now applies to legacy application icon paths.
+- Sign-in: a wrong second factor (authenticator code, recovery code, security key or emailed code) was refused but not counted. One sign-in now stops at the fifth wrong factor, and ten in a row for one user lock factor verification for 15 minutes, doubling up to 24 hours (`auth.factor_lockout`). A correct password does not lift the lock; **Unlock** on the account does.
+- `deployment.manage` is held only in the operator tenant (the first tenant made). Other tenants' Owners could download, upload, restore and delete backups of every tenant and update the installation. Upgrading removes it from every other tenant's roles and API tokens; see [Operator tenant](docs/operate.md#operator-tenant).
+- Backups: **Download**, **Upload**, **Restore** and **Delete**, and **Update** and **Roll back**, need a console session elevated in the last 10 minutes. API tokens are refused at every backup and update operation that changes something.
+- OIDC: `POST /oidc/token/`, `/oidc/Token` and other case or trailing-slash variants of Syntra's own OIDC routes reached oidc-provider directly and skipped client authentication. They now answer 404. The provider's internal client secret is random per process, and a token request with an `Authorization` header that is not `Basic` (any case) is refused with `invalid_client`.
 - A connection test could send a saved SCIM target's bearer token to another host. The token is now reused only for the same scheme, host and port. (#141)
 - Rendering a correlation key from an attribute with a long run of `.` or `-` took quadratic time (CodeQL `js/polynomial-redos`). (#139)
 - `zod` 4.6.7 (GHSA-mrhx-c7xc-m3w5) and `effect` 3.22.5 (GHSA-7589-6fvf-x4pw). (#146)
@@ -16,7 +37,6 @@ message, shown on the GitHub release and in Administration → Updates.
 - `pnpm audit` reports no advisories: `fastify` 5.12.8, `nodemailer` 10.6.3, `react-router` 7.18.7, `cross-spawn` 7.1.2, `fast-uri` 4.2.4 and 3.1.9, `ip-address` 10.7.7, and `glob` 14.0.7 through `@fastify/static` 10.1.12. Development only: `vite` 8.4.1, `undici` 8.14.0, `source-map-js` 1.3.0, `minimatch` 11.0.10 through ESLint 10.16 and typescript-eslint 8.74, and `zod` 4 under `eslint-plugin-react-hooks`.
 
 ### Added
-- A read-only LDAP listener for applications that only speak LDAP (Jenkins, Proxmox VE, Nextcloud, NAS boxes): LDAPS and StartTLS, simple bind, search with paging, people as `inetOrgPerson` and groups as `groupOfNames`. Its own process (`pnpm start:ldap`, the `ldap` Compose profile, `ldap.enabled` in the Helm chart). Applications gain the **LDAP** sign-in type with a base DN and an attribute mapping; people see only the application's assigned people. Binds take an **app password** (`sap_<id>_<secret>`) for one application, made in the portal under **Security → App passwords** after a sign-in with a second factor or, for a service account, on its page from a fresh elevation; the primary password is refused unless allowed per application. A bind checks exactly one password. Every bind goes through the sign-in policy and is audited as `ldap.bind`. Failed binds are throttled per login and application and per address, with a doubling block, apart from the account lockout. Each search re-checks the bound app password, login and assignment, and closes the connection if any has ended. Write operations are refused. See `docs/guides/ldap.md`. Migration `20261205040000_ldap_interface`.
 - REST API targets: a `google_service_account` sign-in for Google service accounts with domain-wide delegation. Syntra signs an RS256 JWT with the JSON key file stored as the target's credential, exchanges it at the key's `token_uri` and refreshes the token a minute before it expires. The shipped Google Workspace document uses it; set **Admin to impersonate** and save the key file as the credential. Setup steps are in `docs/configure.md`. Google Workspace is still Untested against a real tenant.
 - Access requests for hours: a product's **Default duration** and **Maximum duration**, the request form's **For how long?** and an approver's shortening each take hours or days. The shortest is 1 hour. **My access** shows the time left. The holder of a grant of under 24 hours gets one email about 15 minutes before it ends, never held for the daily summary. See `docs/guides/access-for-hours.md`.
 - When a target entitlement grant expires, a provisioning run on that target starts at once. Removing what an expired grant created is not held for the first-run review and does not count toward the safety thresholds; every other change in the run still is and does. A run that cannot start because another is waiting for review starts after that run is applied or cancelled, and until then the incident **Expired access not removed** names the target.
@@ -603,7 +623,8 @@ Not published. The changes below first install with 1.0.4.
 ### Added
 - First release: SCIM 2.0 target connector, compound AND/OR/NOT business rules, and the self-updater (`syntra-update`) with rollback.
 
-[Unreleased]: https://github.com/ssan9876/syntra/compare/v1.25.0...HEAD
+[Unreleased]: https://github.com/ssan9876/syntra/compare/v1.26.0...HEAD
+[1.26.0]: https://github.com/ssan9876/syntra/compare/v1.25.0...v1.26.0
 [1.25.0]: https://github.com/ssan9876/syntra/compare/v1.24.0...v1.25.0
 [1.24.0]: https://github.com/ssan9876/syntra/compare/v1.23.0...v1.24.0
 [1.23.0]: https://github.com/ssan9876/syntra/compare/v1.22.0...v1.23.0

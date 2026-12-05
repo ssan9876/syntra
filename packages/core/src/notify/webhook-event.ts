@@ -109,6 +109,7 @@ export const WEBHOOK_EVENT_GROUPS = {
       'Somebody is being refused, or has just taken an administrative session.',
     templates: [
       'auth.lockout',
+      'auth.factor_lockout',
       'auth.lockout_cleared',
       'auth.mfa_failed',
       'auth.mfa_unavailable',

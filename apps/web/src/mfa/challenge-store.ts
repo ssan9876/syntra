@@ -1,3 +1,5 @@
+import { sameOriginPath } from '@syntra/contracts/src/same-origin-path.js';
+
 export type PendingKind = 'verify' | 'enrol' | 'renew';
 
 export interface PendingChallenge {
@@ -67,17 +69,16 @@ export const routeFor = (kind: PendingKind) => ROUTES[kind];
  * Everything that reaches this arrived in a query string, which means it
  * arrived from whoever composed the link. `//evil.test` and `https://evil.test`
  * are both absolute in a browser, so "starts with a slash" is not the check —
- * "starts with exactly one slash" is. A backslash is refused too: some
- * browsers have historically normalized `/\evil.test` to `//evil.test`.
+ * "starts with exactly one slash" is not enough either: a browser strips the
+ * tab from `/<TAB>/evil.test` and lands on `//evil.test`, and some normalize
+ * `/\evil.test` the same way. `sameOriginPath` refuses control characters and
+ * backslashes and resolves the rest against a fixed origin.
  *
  * The server only ever sends its own paths here. This is the guard for the
  * case where somebody else sends one.
  */
 export function safeReturnTo(value: string | null | undefined): string {
-  if (!value) return '/';
-  if (!value.startsWith('/')) return '/';
-  if (value.startsWith('//') || value.startsWith('/\\')) return '/';
-  return value;
+  return sameOriginPath(value) ?? '/';
 }
 
 /**

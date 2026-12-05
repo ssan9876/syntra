@@ -10,21 +10,23 @@
   },
   "license": "Apache-2.0",
   "dependencies": {
-    "@node-saml/node-saml": "5.1.0",
+    "@node-saml/node-saml": "5.2.0",
     "@syntra/contracts": "workspace:*",
     "@syntra/core": "workspace:*",
     "@xmldom/xmldom": "0.9.12",
     "jose": "6.2.12",
     "oidc-provider": "9.12.2",
     "openid-client": "6.8.8",
-    "xml-crypto": "6.3.2",
+    "xml-crypto": "6.4.0",
     "xml-encryption": "6.0.1",
     "xpath": "0.0.34"
   },
   "devDependencies": {
-    "@peculiar/x509": "2.1.0",
+    "@peculiar/asn1-schema": "3.1.0",
+    "@peculiar/x509": "3.1.0",
     "@types/oidc-provider": "9.12.1",
     "@types/xml-encryption": "1.2.4",
+    "asn1js": "4.1.0",
     "reflect-metadata": "0.2.2"
   }
 }

@@ -238,6 +238,10 @@ is `POST /api/admin/update` and `POST /api/admin/update/rollback`) shows the
 running version, what is available, and a button. The console cannot
 downgrade.
 
+**Update** and **Roll back** need a console session elevated in the last 10
+minutes, and refuse API tokens. Otherwise the page shows **Confirm it is you**,
+which elevates and returns to **Updates**.
+
 **Before you update** lists checks for the newest release
 (`GET /api/admin/update/preflight`), and **Update** stays off while one is
 blocked. **Check again** reruns them.
@@ -513,6 +517,32 @@ share, needs that path in a drop-in: `systemctl edit syntra-backup.service`,
 then `[Service]` and `ReadWritePaths=<path>`. Home directories are read-only
 to the backup units, so a copy command can still use root's SSH keys.
 
+## Operator tenant
+
+`deployment.manage` (updates, backups, restores, outgoing mail settings and
+deployment status) acts on the whole installation, so only one tenant's roles
+can carry it: the operator tenant. That is the first tenant made, by first-run
+setup or `bootstrap`. Upgrading to the release that added it marks the oldest
+tenant as the operator and removes `deployment.manage` from every other
+tenant's roles and API tokens.
+
+In any other tenant the permission is left out of the Owner role and the role
+editor, and a role that names it is refused with
+`deployment.manage is not available in this tenant.`
+
+To make another tenant the operator, run both statements in one transaction
+as the database owner:
+
+```sql
+BEGIN;
+UPDATE "Tenant" SET "operator" = false WHERE "operator";
+UPDATE "Tenant" SET "operator" = true WHERE slug = '<slug>';
+COMMIT;
+```
+
+Then give `deployment.manage` to a role in that tenant under
+**System → Roles**.
+
 ## Backups
 
 What to keep. The first two are essential, and either one alone is not enough:
@@ -543,6 +573,12 @@ not the same bucket or share as the dumps.
 **Administration → Backups**, with `deployment.manage`. The backup agent
 provides it; the page says `No backup service configured` where the API has
 no `BACKUP_AGENT_URL`.
+
+**Download**, **Upload**, **Restore** and **Delete** need a console session
+elevated in the last 10 minutes. Otherwise the dialog shows **Confirm it is
+you**, which elevates and returns to **Backups**. API tokens can read backup state
+(`GET /api/admin/backups`, `GET /api/admin/backups/jobs/:id`) and nothing else
+here.
 
 | Install | Agent |
 |---|---|
@@ -1071,6 +1107,11 @@ Mount the same write-once share there on every host, or use
 - **Pass `Host` through unchanged** and send `X-Forwarded-For`. The `api`
   service trusts the private ranges in `TRUST_PROXY`. If the load balancer
   connects from a public address, add it to `TRUST_PROXY` in the override.
+  The API refuses a `POST`, `PUT`, `PATCH` or `DELETE` that carries the
+  session cookie when its `Origin` host differs from `Host` or its
+  `Sec-Fetch-Site` is `cross-site` or `same-site` (403 `cross-site-request`).
+  `/saml`, `/wsfed`, `/federation`, `/oidc` and `/scim` are exempt. A proxy
+  that rewrites `Host` breaks every console change.
 - **Read timeout of at least 120 seconds.** Sync and provisioning previews
   answer inside one request, and `web` waits 120 seconds for them.
 - **Drain a host before you stop it.** On `SIGTERM` the API stops accepting,
@@ -1494,6 +1535,11 @@ Two things to know when clearing them out:
 `api_token.issued`, `api_token.revoked` and `auth.token_denied` are in the
 **Credentials** webhook group, so an endpoint subscribed to it learns when a
 machine credential is minted without anybody wiring that up separately.
+
+An unknown token is refused with 401 and counted per tenant and address. After
+10 in one minute that address gets 429 for the rest of the minute. Each address
+writes `auth.token_denied` at most twice a minute: on its first unknown token
+(`failuresThisMinute: 1`) and on the tenth (`limitReached: true`).
 
 ## Deactivate, never delete
 
@@ -2711,7 +2757,7 @@ seconds.
 ### Provisioning integration tests need a privileged Docker host
 
 The Active Directory target connector is tested against a real Samba domain
-controller (`nowsci/samba-domain:20260801025201`, pinned). That container
+controller (`nowsci/samba-domain:20261101025201`, pinned). That container
 **must** run with `--privileged`: Samba's provisioning sets NT ACLs on the
 sysvol filesystem and exits 255 without it. This is true for a self-hosted
 runner and for GitHub Actions' standard Linux runners; it is **not**

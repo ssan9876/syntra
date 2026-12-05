@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useCan } from '../../session/SessionProvider.js';
 import { api } from '../../session/api.js';
+import { usePoll } from '../../session/use-poll.js';
 import { Icon, type IconName } from '../../components/icons.js';
 import { useConsoleT, type ConsoleKey } from '../../i18n/console/index.js';
 import { LanguagePicker, useLocale } from '../../i18n/LocaleProvider.js';
@@ -180,22 +181,15 @@ interface WorkLanes {
 function useWorkSignal(enabled: boolean): WorkLanes | null {
   const [lanes, setLanes] = useState<WorkLanes | null>(null);
   const { pathname } = useLocation();
-  useEffect(() => {
-    if (!enabled) return;
-    let live = true;
-    const load = () =>
-      api<{ lanes?: WorkLanes }>('/api/admin/employee-work?pageSize=1')
-        .then((body) => {
-          if (live && body.lanes) setLanes(body.lanes);
-        })
-        .catch(() => {});
-    void load();
-    const timer = setInterval(() => void load(), 60_000);
-    return () => {
-      live = false;
-      clearInterval(timer);
-    };
-  }, [enabled, pathname]);
+  usePoll(
+    (init) =>
+      api<{ lanes?: WorkLanes }>('/api/admin/employee-work?pageSize=1', init).then((body) => {
+        if (body.lanes) setLanes(body.lanes);
+      }),
+    60_000,
+    [pathname],
+    enabled,
+  );
   return enabled ? lanes : null;
 }
 

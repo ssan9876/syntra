@@ -20,6 +20,7 @@ import {
 import { ProblemError } from '../../plugins/problem-json.js';
 import { requireSession } from '../../plugins/require-session.js';
 import { requirePermission } from '../../plugins/require-permission.js';
+import { requireRecentElevation } from '../../plugins/step-up.js';
 import {
   AgentError,
   AgentUnreachableError,
@@ -161,8 +162,19 @@ export async function registerAdminBackupRoutes(
     return { job: await relay(() => agent().job(id)) };
   });
 
+  /** Every tenant's data leaves or is replaced: a fresh step-up first. */
+  const stepUp = (request: FastifyRequest, action: string, doing: string, backupName?: string) =>
+    requireRecentElevation(request, {
+      action,
+      targetType: 'Deployment',
+      targetId: null,
+      doing,
+      ...(backupName === undefined ? {} : { payload: { backupName } }),
+    });
+
   app.delete('/backups/:name', guard, async (request, reply) => {
     const { name } = nameParam.parse(request.params);
+    await stepUp(request, 'deployment.backup_deleted', 'Deleting a backup', name);
     await relay(() => agent().remove(name));
     await audit(request, 'deployment.backup_deleted', { backupName: name });
     return reply.status(204).send();
@@ -170,6 +182,7 @@ export async function registerAdminBackupRoutes(
 
   app.post('/backups/:name/download', guard, async (request, reply) => {
     const { name } = nameParam.parse(request.params);
+    await stepUp(request, 'deployment.backup_downloaded', 'Downloading a backup', name);
     const { passphrase } = downloadRequest.parse(request.body);
     const backup = await findBackup(name);
     const dump = await relay(() => agent().dump(name));
@@ -189,6 +202,7 @@ export async function registerAdminBackupRoutes(
   });
 
   app.post('/backups/upload', guard, async (request, reply) => {
+    await stepUp(request, 'deployment.backup_uploaded', 'Uploading a backup');
     const passphrase = request.headers['x-backup-passphrase'];
     if (typeof passphrase !== 'string' || passphrase.length < MIN_PASSPHRASE_LENGTH) {
       throw new ProblemError(400, 'passphrase-required', 'Passphrase required', `Passphrase must be at least ${MIN_PASSPHRASE_LENGTH} characters.`);
@@ -232,6 +246,7 @@ export async function registerAdminBackupRoutes(
 
   app.post('/backups/:name/restore', guard, async (request, reply) => {
     const { name } = nameParam.parse(request.params);
+    await stepUp(request, 'deployment.restore_requested', 'Restoring a backup', name);
     const { confirm } = restoreRequest.parse(request.body);
     if (confirm !== name) {
       throw new ProblemError(400, 'confirmation-mismatch', 'Name does not match', `Type ${name} to restore it.`);

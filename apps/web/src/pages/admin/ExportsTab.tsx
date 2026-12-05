@@ -14,6 +14,7 @@ import {
   type State,
 } from '@syntra/ui';
 import { ApiError, api } from '../../session/api.js';
+import { usePoll } from '../../session/use-poll.js';
 import { useCan } from '../../session/SessionProvider.js';
 import { useApiResource } from './hooks.js';
 
@@ -96,7 +97,7 @@ export function ExportsTab() {
   const can = useCan();
   const manageAll = can('tenant.manage');
   const [scope, setScope] = useState<'mine' | 'all'>('mine');
-  const { data, error, loading, reload } = useApiResource<{ exports: ExportRow[] }>(
+  const { data, error, loading, reload, reloadInBackground } = useApiResource<{ exports: ExportRow[] }>(
     `/api/admin/exports?scope=${scope}`,
   );
   const [announcement, setAnnouncement] = useState('');
@@ -109,11 +110,7 @@ export function ExportsTab() {
   const pending = rows.some((row) => row.status === 'queued' || row.status === 'running');
 
   // Follow a generating export until it settles.
-  useEffect(() => {
-    if (!pending) return;
-    const timer = setTimeout(reload, POLL_MS);
-    return () => clearTimeout(timer);
-  }, [pending, data, reload]);
+  usePoll(reloadInBackground, POLL_MS, [], pending, { immediate: false });
 
   // Say a status change out loud, once, when it happens -- not on first load.
   useEffect(() => {

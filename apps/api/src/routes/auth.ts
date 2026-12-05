@@ -26,7 +26,7 @@ import {
   targetPolicyProblem,
 } from './password-rejection.js';
 import { requireSession, SESSION_COOKIE } from '../plugins/require-session.js';
-import { perTenantRateLimit } from '../plugins/rate-limit.js';
+import { authRateLimit } from '../plugins/rate-limit.js';
 import { tenantRelyingParty } from './relying-party.js';
 import { issueSession, sessionBody, renewReply } from './session-reply.js';
 import { clientFacts } from '../plugins/client-facts.js';
@@ -53,13 +53,11 @@ export const breakGlassActivateRequest = z.object({
  */
 function passwordRateLimit(app: FastifyInstance, options: AuthRouteOptions) {
   return {
-    config: {
-      rateLimit: {
-        max: options.authRateLimitMax,
-        timeWindow: '1 minute',
-      },
-    },
-    onRequest: perTenantRateLimit(app, options.authRateLimitTenantMax, 'password'),
+    ...authRateLimit(
+      app,
+      { perAddress: options.authRateLimitMax, perTenant: options.authRateLimitTenantMax },
+      'password',
+    ),
   };
 }
 

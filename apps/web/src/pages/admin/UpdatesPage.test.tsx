@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import { UpdatesPage } from './UpdatesPage.js';
 
@@ -177,6 +177,35 @@ describe('UpdatesPage', () => {
     await userEvent.click(screen.getByRole('button', { name: /^update now$/i }));
 
     expect(await screen.findByText(/1.5.0 is not newer/)).toBeInTheDocument();
+  });
+
+  it('offers to elevate when the update needs a recent sign-in', async () => {
+    mockApi(availability(), () =>
+      json(
+        {
+          type: 'https://syntra.dev/problems/step-up-required',
+          title: 'Confirm it is you first',
+          status: 403,
+          detail: 'Updating Syntra needs a console session from the last 10 minutes. Elevate again, then retry.',
+        },
+        403,
+      ),
+    );
+    render(
+      <MemoryRouter initialEntries={['/admin/updates']}>
+        <Routes>
+          <Route path="/admin/updates" element={<UpdatesPage />} />
+          <Route path="/elevate" element={<p>Elevate page</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await userEvent.click(await screen.findByRole('button', { name: /update to 1\.5\.0/i }));
+    await userEvent.click(screen.getByRole('button', { name: /^update now$/i }));
+
+    expect(await screen.findByText(/Updating Syntra needs a console session/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm it is you' }));
+    expect(await screen.findByText('Elevate page')).toBeInTheDocument();
   });
 
   it('reports the step an update is on in words', async () => {

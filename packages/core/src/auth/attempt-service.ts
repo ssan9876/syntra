@@ -118,6 +118,48 @@ export async function findAttempt(
  * must check the count: two requests presenting the same attempt token
  * concurrently must not both proceed.
  */
+/** Second factors one attempt may have verified before it is spent. */
+export const ATTEMPT_FACTOR_TRIES = 5;
+
+/**
+ * Takes one of the attempt's factor tries, before the factor is verified.
+ *
+ * A conditional increment, so concurrent requests cannot share a try. False
+ * when the attempt is spent, expired or out of tries.
+ */
+export async function claimFactorTry(
+  tx: TenantClient,
+  attemptId: string,
+  now: Date,
+): Promise<boolean> {
+  const result = await tx.authAttempt.updateMany({
+    where: {
+      id: attemptId,
+      consumedAt: null,
+      expiresAt: { gt: now },
+      factorTries: { lt: ATTEMPT_FACTOR_TRIES },
+    },
+    data: { factorTries: { increment: 1 } },
+  });
+  return result.count === 1;
+}
+
+/**
+ * Spends the attempt if its last factor try failed. True when it was spent
+ * by this call.
+ */
+export async function spendIfOutOfTries(
+  tx: TenantClient,
+  attemptId: string,
+  now: Date,
+): Promise<boolean> {
+  const result = await tx.authAttempt.updateMany({
+    where: { id: attemptId, consumedAt: null, factorTries: { gte: ATTEMPT_FACTOR_TRIES } },
+    data: { consumedAt: now },
+  });
+  return result.count === 1;
+}
+
 export async function consumeAttempt(
   tx: TenantClient,
   attemptId: string,

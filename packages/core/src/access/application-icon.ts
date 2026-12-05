@@ -5,6 +5,7 @@ import {
   BUILTIN_APP_ICONS,
   MAX_APP_ICON_BYTES,
   builtinAppIconPath,
+  sameOriginPath,
   type ApplicationIconRequest,
   type ApplicationIconView,
   type BuiltinAppIcon,
@@ -232,11 +233,11 @@ export function toApplicationIconView(row: ApplicationIconColumns): ApplicationI
 /**
  * Whether a legacy `iconUrl` could ever render: a path on this origin.
  *
- * Starting with `/` is not enough on its own — `//cdn.example` and `/\cdn`
- * are both read by a browser as another host.
+ * Starting with `/` is not enough on its own — `//cdn.example`, `/\cdn` and
+ * `/<TAB>/cdn` are all read by a browser as another host.
  */
 export function isSameOriginIconPath(url: string): boolean {
-  return url.startsWith('/') && !url.startsWith('//') && !url.startsWith('/\\');
+  return sameOriginPath(url) !== null;
 }
 
 /**

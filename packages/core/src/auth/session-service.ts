@@ -349,6 +349,7 @@ const toResolved = (row: SessionRow): ResolvedSession => ({
 export async function resolveSession(
   tx: TenantClient,
   token: string,
+  options: { background?: boolean } = {},
 ): Promise<ResolvedSession | null> {
   const row = await tx.session.findFirst({
     where: { tokenHash: hashToken(token) },
@@ -358,13 +359,22 @@ export async function resolveSession(
   const now = Date.now();
   if (!(await isLive(tx, row, now, await readSessionPolicy(tx)))) return null;
 
-  await tx.session.update({
-    where: { id: row.id },
-    data: { lastSeenAt: new Date() },
-  });
+  // A background request (a console banner polling) is not activity: it must
+  // not keep an unattended session alive past its idle timeout. Activity is
+  // written at most once per SESSION_TOUCH_INTERVAL_MS; the shortest idle
+  // timeout a policy allows is five minutes.
+  if (!options.background) {
+    await tx.session.updateMany({
+      where: { id: row.id, lastSeenAt: { lt: new Date(now - SESSION_TOUCH_INTERVAL_MS) } },
+      data: { lastSeenAt: new Date(now) },
+    });
+  }
 
   return toResolved(row);
 }
+
+/** How stale `Session.lastSeenAt` may be before another write is worth it. */
+export const SESSION_TOUCH_INTERVAL_MS = 60_000;
 
 /**
  * Reads a live session by its id, without touching it.

@@ -45,3 +45,10 @@ export function isServerPath(pathname: string): boolean {
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );
 }
+
+/**
+ * Marks a request the console sent on its own, not because a person did
+ * anything: a banner or badge polling. The API does not count it as session
+ * activity, so an unattended tab still reaches its idle timeout.
+ */
+export const BACKGROUND_REQUEST_HEADER = 'x-syntra-background';

@@ -7,7 +7,7 @@ import {
   recordEvent,
   verifyClientSecret,
 } from '@syntra/core';
-import { perTenantRateLimit } from '../plugins/rate-limit.js';
+import { authRateLimit } from '../plugins/rate-limit.js';
 import {
   oidcProviderFor,
   PROVIDER_CLIENT_SECRET,
@@ -53,8 +53,13 @@ function presentedCredentials(
   params: URLSearchParams,
 ): ClientCredentials | 'malformed' | null {
   const header = request.headers.authorization;
-  if (header?.startsWith('Basic ')) {
-    const decoded = Buffer.from(header.slice(6), 'base64').toString('utf8');
+  if (header !== undefined) {
+    // The scheme is case-insensitive (RFC 9110 section 11.1), and oidc-provider
+    // reads it that way. A header this does not parse is refused rather than
+    // skipped: skipping it forwarded `basic <placeholder>` unverified.
+    const match = /^basic +([A-Za-z0-9+/]+={0,2}) *$/i.exec(header);
+    if (!match) return 'malformed';
+    const decoded = Buffer.from(match[1]!, 'base64').toString('utf8');
     const index = decoded.indexOf(':');
     if (index <= 0) return 'malformed';
     try {
@@ -362,8 +367,11 @@ export async function registerOidcTokenRoutes(
     {
       // A token request presents a credential, so both rate-limit dimensions,
       // as at every other credential-presenting route.
-      config: { rateLimit: { max: options.authRateLimitMax, timeWindow: '1 minute' } },
-      onRequest: perTenantRateLimit(app, options.authRateLimitTenantMax, 'oidc-token'),
+      ...authRateLimit(
+        app,
+        { perAddress: options.authRateLimitMax, perTenant: options.authRateLimitTenantMax },
+        'oidc-token',
+      ),
     },
     async (request, reply) => {
       const provider = await oidcProviderFor(request, options);
@@ -441,8 +449,11 @@ export async function registerOidcTokenRoutes(
    * against every other client's tokens.
    */
   const revocationConfig = {
-    config: { rateLimit: { max: options.authRateLimitMax, timeWindow: '1 minute' } },
-    onRequest: perTenantRateLimit(app, options.authRateLimitTenantMax, 'oidc-revocation'),
+    ...authRateLimit(
+      app,
+      { perAddress: options.authRateLimitMax, perTenant: options.authRateLimitTenantMax },
+      'oidc-revocation',
+    ),
   };
 
   app.post('/token/revocation', revocationConfig, async (request, reply) => {

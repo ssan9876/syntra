@@ -168,6 +168,8 @@ export const KNOWN_MIGRATIONS: readonly string[] = [
   '20261120000000_audit_streams',
   '20261121000000_audit_stream_history',
   '20261122000000_remote_target_transport',
+  '20261202100000_operator_tenant',
+  '20261202100001_factor_failures',
   '20261202200000_delivery_claims',
   '20261202300000_provision_action_revocation_order_index',
   '20261204000000_lifecycle_step_handoff',

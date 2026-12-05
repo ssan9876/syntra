@@ -13,7 +13,7 @@ import {
   resolveApplicationsForUser,
 } from '@syntra/core';
 import { ProblemError } from '../plugins/problem-json.js';
-import { perTenantRateLimit } from '../plugins/rate-limit.js';
+import { authRateLimit } from '../plugins/rate-limit.js';
 import { SESSION_COOKIE, requireSession } from '../plugins/require-session.js';
 import { tenantProtocolIdentity } from './protocol-identity.js';
 import { tenantRelyingParty } from './relying-party.js';
@@ -120,10 +120,11 @@ export async function registerPortalRoutes(
       // credential-issuing endpoint whatever the URL suggests — and the
       // per-address half alone is bounded only by how many addresses the
       // attacker has.
-      config: {
-        rateLimit: { max: options.authRateLimitMax, timeWindow: '1 minute' },
-      },
-      onRequest: perTenantRateLimit(app, options.authRateLimitTenantMax, 'portal-launch'),
+      ...authRateLimit(
+        app,
+        { perAddress: options.authRateLimitMax, perTenant: options.authRateLimitTenantMax },
+        'portal-launch',
+      ),
     },
     async (request) => {
       const { id } = idParam.parse(request.params);

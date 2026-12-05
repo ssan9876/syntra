@@ -91,6 +91,7 @@ export {
   STEP_UP_MAX_AGE_MS,
   type SessionPolicy,
   resolveSession,
+  SESSION_TOUCH_INTERVAL_MS,
   revokeSession,
   revokeSessionById,
   type ResolvedSession,
@@ -109,6 +110,12 @@ export * from './scim/patch.js';
 // evaluation, second factors and the audit event. authorize() is the door.
 export type { AuthFailure, AuthResult } from './auth/login-service.js';
 export { clearLockout, isLocked, lockedWhere, readLockout } from './auth/login-lockout.js';
+export {
+  clearFactorLockout,
+  factorLockedUntil,
+  factorLockMinutes,
+  FACTOR_LOCK_THRESHOLD,
+} from './auth/factor-lockout.js';
 export { isServiceAccount, mustRenewPassword, passwordWasUsedBefore } from './auth/password-ageing.js';
 export type { AgeingPolicy } from './auth/password-ageing.js';
 export { renewExpiredPassword } from './auth/password-renewal.js';
@@ -123,7 +130,7 @@ export type { LdapBindInput, LdapCredential } from './auth/ldap-bind.js';
 // Nothing calls it today; Access II adds exactly the protocol adapters the
 // spec says must not have a second way in. The routes legitimately read an
 // attempt to find out what it was for, so that much is exported.
-export { findAttempt } from './auth/attempt-service.js';
+export { ATTEMPT_FACTOR_TRIES, findAttempt } from './auth/attempt-service.js';
 export type { AttemptPurpose, ResolvedAttempt } from './auth/attempt-service.js';
 export * from './auth/mfa/relying-party.js';
 export * from './auth/mfa/types.js';

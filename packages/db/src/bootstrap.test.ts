@@ -150,6 +150,29 @@ describe('bootstrapTenant', () => {
     expect(keys.length).toBeGreaterThan(0);
   });
 
+  it('makes the first tenant the operator, and gives only its Owner deployment.manage', async () => {
+    const first = await bootstrapTenant(validConfig());
+    const second = await bootstrapTenant({
+      ...validConfig(),
+      tenantName: 'Contoso',
+      tenantSlug: 'contoso',
+      tenantDomain: 'idm.contoso.example',
+    });
+
+    const tenants = await prisma.tenant.findMany({ orderBy: { createdAt: 'asc' } });
+    expect(tenants.map((t) => [t.slug, t.operator])).toEqual([
+      ['northwind', true],
+      ['contoso', false],
+    ]);
+
+    const ownerOf = (tenantId: string) =>
+      withTenant(tenantId, (tx) => tx.role.findFirstOrThrow({ where: { systemKey: 'owner' } }));
+    expect((await ownerOf(first.tenantId)).permissions).toContain('deployment.manage');
+    const other = (await ownerOf(second.tenantId)).permissions;
+    expect(other).not.toContain('deployment.manage');
+    expect(other).toContain('tenant.manage');
+  });
+
   it('is a no-op the second time: same tenant, same one admin, nothing duplicated', async () => {
     const config = validConfig();
     const first = await bootstrapTenant(config);

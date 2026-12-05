@@ -161,10 +161,15 @@ model Tenant {
   /// advance alert (backlog #34). Bounded by a CHECK: one to eight values,
   /// each 1..365. The expiry itself is always alerted as well.
   credentialAlertDays     Int[]    @default([30, 14, 7, 1])
+  /// The tenant whose roles may carry `deployment.manage`: the installation's
+  /// operator. At most one (partial unique index `Tenant_one_operator`). Set on
+  /// the first tenant made; moved only by SQL.
+  operator               Boolean  @default(false)
   createdAt              DateTime @default(now())
 
   orgUnits                  OrgUnit[]
   loginLockouts             LoginLockout[]
+  factorLockouts            FactorLockout[]
   users                     User[]
   groups                    Group[]
   groupMemberships          GroupMembership[]
@@ -346,6 +351,24 @@ model LoginLockout {
   @@index([tenantId])
 }
 
+/// Consecutive wrong second factors for one user. Separate from
+/// `LoginLockout` because a correct password clears that and must not clear
+/// this; a correct factor or an administrator does.
+model FactorLockout {
+  id           String    @id @default(uuid()) @db.Uuid
+  tenantId     String    @db.Uuid
+  tenant       Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId       String    @unique @db.Uuid
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  failedCount  Int       @default(0)
+  lastFailedAt DateTime
+  /// Factors are refused until then. Null: not locked.
+  lockedUntil  DateTime?
+  updatedAt    DateTime  @updatedAt
+
+  @@index([tenantId])
+}
+
 model OrgUnit {
   id           String           @id @default(uuid()) @db.Uuid
   tenantId     String           @db.Uuid
@@ -411,6 +434,7 @@ model User {
   attributes  UserAttribute[]
   apiTokens   ApiToken[]
   appPasswords AppPassword[]
+  factorLockout FactorLockout?
 
   /// Case-SENSITIVE. The case-insensitive login rule, and the local-only email
   /// rule, are functional indexes in migration
@@ -1663,6 +1687,9 @@ model AuthAttempt {
   ruleId          String?   @db.Uuid
   expiresAt       DateTime
   consumedAt      DateTime?
+  /// Second factors verified against this attempt. Claimed before each
+  /// verification; the attempt is spent at five.
+  factorTries     Int       @default(0)
   createdAt       DateTime  @default(now())
 
   @@index([tenantId])

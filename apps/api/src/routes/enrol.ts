@@ -19,7 +19,7 @@ import {
   type Transport,
 } from '@syntra/core';
 import { ProblemError } from '../plugins/problem-json.js';
-import { perTenantRateLimit } from '../plugins/rate-limit.js';
+import { authRateLimit } from '../plugins/rate-limit.js';
 import { tenantRelyingParty } from './relying-party.js';
 import { issueSession, renewReply } from './session-reply.js';
 import { qrDataUrl, tellOwnerAFactorWasAdded, webauthnContext } from './mfa.js';
@@ -57,10 +57,11 @@ export async function registerEnrolRoutes(
 ): Promise<void> {
   const provider = options.keyProvider;
   const LIMIT = {
-    config: {
-      rateLimit: { max: options.authRateLimitMax, timeWindow: '1 minute' },
-    },
-    onRequest: perTenantRateLimit(app, options.authRateLimitTenantMax, 'enrol'),
+    ...authRateLimit(
+      app,
+      { perAddress: options.authRateLimitMax, perTenant: options.authRateLimitTenantMax },
+      'enrol',
+    ),
   };
 
   /**

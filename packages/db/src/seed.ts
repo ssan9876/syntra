@@ -49,12 +49,14 @@ const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
 const adminHash = await hashPassword(adminPassword);
 const userHash = await hashPassword(userPassword!);
 
+const operatorExists = (await prisma.tenant.count({ where: { operator: true } })) > 0;
 const tenant = await prisma.tenant.upsert({
   where: { slug: 'acme' },
   create: {
     name: 'Acme Care',
     slug: 'acme',
     primaryDomain: 'acme.localhost',
+    operator: !operatorExists,
   },
   // NOT `{}`. A leftover `acme` tenant -- which the integration suite creates
   // and leaves behind constantly -- was kept exactly as it was, including a

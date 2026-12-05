@@ -588,6 +588,91 @@ describe('authorize — the step-up round trip', () => {
     expect(retry).toMatchObject({ status: 'allow' });
   });
 
+  describe('wrong second factors', () => {
+    const tryCode = (attemptToken: string, code: string, now = NOW, type: 'totp' | 'recovery_code' = 'totp') =>
+      authorize(tenantId, {
+        kind: 'continue',
+        attemptToken,
+        factor: { type, code },
+        sourceIp: '10.1.2.3',
+        relyingParty: RP,
+        now,
+      });
+
+    const challengeToken = async () => {
+      const challenge = await signIn();
+      return (challenge as { attemptToken: string }).attemptToken;
+    };
+
+    it('spends the attempt at the fifth wrong code', async () => {
+      await requireMfa();
+      const attemptToken = await challengeToken();
+      for (let i = 0; i < 4; i += 1) {
+        expect(await tryCode(attemptToken, '000000')).toEqual({ status: 'deny', reason: 'factor_invalid' });
+      }
+      expect(await tryCode(attemptToken, '000000')).toEqual({ status: 'deny', reason: 'attempt_exhausted' });
+      // The right code no longer helps.
+      expect(await tryCode(attemptToken, goodCode)).toEqual({ status: 'deny', reason: 'attempt_invalid' });
+    });
+
+    it('counts recovery codes against the same attempt', async () => {
+      registerFactorVerifier(stubVerifier('recovery_code'));
+      held.add('recovery_code');
+      await requireMfa();
+      const attemptToken = await challengeToken();
+      for (let i = 0; i < 4; i += 1) await tryCode(attemptToken, 'nope', NOW, 'recovery_code');
+      expect(await tryCode(attemptToken, 'nope', NOW, 'recovery_code')).toEqual({
+        status: 'deny',
+        reason: 'attempt_exhausted',
+      });
+    });
+
+    it('lets at most five of a burst of concurrent guesses be verified', async () => {
+      await requireMfa();
+      const attemptToken = await challengeToken();
+      const results = await Promise.all(
+        Array.from({ length: 12 }, () => tryCode(attemptToken, '000000')),
+      );
+      const checked = results.filter(
+        (r) => r.status === 'deny' && (r.reason === 'factor_invalid' || r.reason === 'attempt_exhausted'),
+      );
+      expect(checked).toHaveLength(5);
+      const row = await withTenant(tenantId, (tx) => tx.authAttempt.findFirstOrThrow());
+      expect(row.factorTries).toBe(5);
+    });
+
+    it('locks the factor after ten wrong codes across sign-ins, and a correct password does not clear it', async () => {
+      await requireMfa();
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const attemptToken = await challengeToken();
+        for (let i = 0; i < 5; i += 1) await tryCode(attemptToken, '000000');
+      }
+      const lock = await withTenant(tenantId, (tx) => tx.factorLockout.findFirstOrThrow());
+      expect(lock.failedCount).toBe(10);
+      expect(lock.lockedUntil).toEqual(new Date(NOW.getTime() + 15 * 60_000));
+
+      // A fresh sign-in with the right password, and the right code, is still refused.
+      const attemptToken = await challengeToken();
+      expect(await tryCode(attemptToken, goodCode)).toEqual({ status: 'deny', reason: 'factor_locked' });
+      expect((await auditActions()).filter((e) => e.action === 'auth.factor_lockout')).toHaveLength(1);
+
+      // After the lock lifts, the right code goes through and clears the count.
+      const later = new Date(NOW.getTime() + 16 * 60_000);
+      const again = await authorize(tenantId, {
+        kind: 'primary',
+        principal: { kind: 'password', login: 'jdoe', password: PASSWORD },
+        applicationId: null,
+        sourceIp: '10.1.2.3',
+        relyingParty: RP,
+        scope: 'portal',
+        now: later,
+      });
+      const fresh = (again as { attemptToken: string }).attemptToken;
+      expect(await tryCode(fresh, goodCode, later)).toMatchObject({ status: 'allow' });
+      expect(await withTenant(tenantId, (tx) => tx.factorLockout.count())).toBe(0);
+    });
+  });
+
   it('spends an attempt exactly once', async () => {
     await requireMfa();
     const challenge = await signIn();

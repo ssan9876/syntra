@@ -1,5 +1,9 @@
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { buildTestApp } from '../test-support.js';
+import { CONSOLE_CSP } from './security-headers.js';
 
 let ctx: Awaited<ReturnType<typeof buildTestApp>>;
 
@@ -76,5 +80,37 @@ describe('strict transport security', () => {
     });
 
     expect(res.headers['strict-transport-security']).toContain('max-age=');
+  });
+});
+
+describe('the console shell served by nginx', () => {
+  // index.html and the bundle never reach the API, so nginx sets the console's
+  // headers itself. Read from the file so the two cannot drift apart.
+  const conf = readFileSync(
+    resolve(dirname(fileURLToPath(import.meta.url)), '../../../web/nginx.conf'),
+    'utf8',
+  ).replace(/\r\n/g, '\n');
+  const root = conf.match(/\n {2}location \/ \{([\s\S]*?)\n {2}\}/)![1]!;
+  const header = (block: string, name: string) =>
+    block
+      .match(new RegExp(`add_header ${name} (?:"([^"]*)"|(\\S+)) always;`))
+      ?.slice(1)
+      .find(Boolean);
+
+  it('sends the same CSP as the API', () => {
+    expect(header(root, 'Content-Security-Policy')).toBe(CONSOLE_CSP);
+  });
+
+  it('refuses framing and repeats the server-level headers nginx would drop', () => {
+    expect(header(root, 'X-Frame-Options')).toBe('DENY');
+    expect(header(root, 'X-Content-Type-Options')).toBe('nosniff');
+    expect(header(root, 'Referrer-Policy')).toBe('strict-origin-when-cross-origin');
+  });
+
+  it('sets neither header outside the console shell', () => {
+    // The federation paths answer with forms posted to another origin.
+    const outsideRoot = conf.replace(root, '').replace(/^\s*#.*$/gm, '');
+    expect(outsideRoot).not.toContain('Content-Security-Policy');
+    expect(outsideRoot).not.toContain('X-Frame-Options');
   });
 });

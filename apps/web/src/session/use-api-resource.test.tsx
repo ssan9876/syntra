@@ -17,7 +17,24 @@ const json = (body: unknown, status = 200) =>
 
 afterEach(() => vi.restoreAllMocks());
 
+const headersOf = (call: unknown[]) => new Headers((call[1] as RequestInit).headers);
+
 describe('useApiResource', () => {
+  it('marks a background reload, and only that one', async () => {
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(json({ n: 1 })));
+    const { result } = renderHook(() => useApiResource<{ n: number }>('/api/admin/thing'));
+    await waitFor(() => expect(result.current.data).toEqual({ n: 1 }));
+
+    act(() => result.current.reloadInBackground());
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    act(() => result.current.reload());
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+
+    expect(headersOf(fetch.mock.calls[0]!).get('x-syntra-background')).toBeNull();
+    expect(headersOf(fetch.mock.calls[1]!).get('x-syntra-background')).toBe('1');
+    expect(headersOf(fetch.mock.calls[2]!).get('x-syntra-background')).toBeNull();
+  });
+
   it('drops the previous record the moment the path names another one', async () => {
     let answerB: (value: Response) => void = () => {};
     vi.spyOn(globalThis, 'fetch').mockImplementation(((input: RequestInfo | URL) => {

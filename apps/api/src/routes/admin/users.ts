@@ -11,6 +11,7 @@ import {
 } from '@syntra/contracts';
 import {
   PERMISSIONS,
+  clearFactorLockout,
   clearLockout,
   isLocked,
   lockedWhere,
@@ -667,6 +668,7 @@ export async function registerAdminUserRoutes(
       return request.db(async (tx) => {
         const user = await tx.user.findUniqueOrThrow({ where: { id } });
         await clearLockout(tx, id);
+        await clearFactorLockout(tx, id);
         await recordEvent(tx, {
           actorUserId: request.session.userId,
           action: 'auth.lockout_cleared',

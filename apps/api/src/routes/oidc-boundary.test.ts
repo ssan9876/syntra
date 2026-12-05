@@ -201,6 +201,124 @@ describe('the body-parsing boundary', () => {
   });
 });
 
+describe('the catch-all serves only oidc-provider routes', () => {
+  const form = { host: TEST_HOST, 'content-type': 'application/x-www-form-urlencoded' };
+
+  it('answers 404 for case and trailing-slash variants of Syntra-owned paths', async () => {
+    // oidc-provider's router folds case and drops a trailing slash; Fastify's
+    // does not. Each of these used to reach oidc-provider directly, past the
+    // client authentication Syntra performs on the exact path.
+    const variants: Array<[string, string]> = [
+      ['POST', '/oidc/token/'],
+      ['POST', '/oidc/Token'],
+      ['POST', '/oidc/TOKEN/'],
+      ['POST', '/oidc/token/revocation/'],
+      ['POST', '/oidc/token/Revocation'],
+      ['POST', '/oidc/token/introspection/'],
+      ['POST', '/oidc/Token/Introspection'],
+      ['GET', '/oidc/session/end/'],
+      ['GET', '/oidc/Session/End'],
+      ['GET', '/oidc/JWKS'],
+      ['GET', '/oidc/interaction/abc/'],
+    ];
+    for (const [method, url] of variants) {
+      const res = await ctx.app.inject({
+        method: method as 'GET' | 'POST',
+        url,
+        headers: form,
+        ...(method === 'POST'
+          ? {
+              payload: new URLSearchParams({
+                grant_type: 'client_credentials',
+                client_id: 'boundary',
+                client_secret: 'syntra-verified',
+                token: 'nonsense',
+              }).toString(),
+            }
+          : {}),
+      });
+      expect(res.statusCode, `${method} ${url}`).toBe(404);
+    }
+  });
+
+  it('still serves the provider routes with a trailing slash or other case', async () => {
+    const res = await ctx.app.inject({
+      method: 'GET',
+      url: '/oidc/.well-known/OpenID-Configuration/',
+      headers: { host: TEST_HOST },
+    });
+    expect(res.statusCode).toBe(200);
+  });
+
+  it('refuses the old literal placeholder as a client secret', async () => {
+    const res = await ctx.app.inject({
+      method: 'POST',
+      url: '/oidc/token',
+      headers: form,
+      payload: new URLSearchParams({
+        grant_type: 'bogus',
+        client_id: 'boundary',
+        client_secret: 'syntra-verified',
+      }).toString(),
+    });
+    expect(res.statusCode).toBe(401);
+    expect(res.json().error).toBe('invalid_client');
+  });
+
+  it('does not use a fixed placeholder', async () => {
+    const { PROVIDER_CLIENT_SECRET } = await import('./oidc-op.js');
+    expect(PROVIDER_CLIENT_SECRET).not.toBe('syntra-verified');
+    expect(PROVIDER_CLIENT_SECRET.length).toBeGreaterThanOrEqual(43);
+  });
+
+  it('verifies a lowercase basic scheme instead of skipping it', async () => {
+    // `startsWith('Basic ')` skipped `basic …`, and the header went to
+    // oidc-provider unverified, where the scheme is case-insensitive.
+    for (const secret of ['syntra-verified', 'not-the-secret']) {
+      const res = await ctx.app.inject({
+        method: 'POST',
+        url: '/oidc/token',
+        headers: {
+          ...form,
+          authorization: `basic ${Buffer.from(`boundary:${secret}`).toString('base64')}`,
+        },
+        payload: new URLSearchParams({ grant_type: 'client_credentials' }).toString(),
+      });
+      expect(res.statusCode, secret).toBe(401);
+      expect(res.json().error).toBe('invalid_client');
+    }
+  });
+
+  it('accepts a lowercase basic scheme carrying the real secret', async () => {
+    const res = await ctx.app.inject({
+      method: 'POST',
+      url: '/oidc/token/revocation',
+      headers: {
+        ...form,
+        authorization: `basic ${Buffer.from(`boundary:${boundarySecret}`).toString('base64')}`,
+      },
+      payload: new URLSearchParams({ token: 'nonsense' }).toString(),
+    });
+    expect(res.statusCode).toBe(200);
+  });
+
+  it('refuses an Authorization header it cannot parse', async () => {
+    for (const authorization of ['Bearer abc', 'Basic', 'Basic !!!', 'Digest x']) {
+      const res = await ctx.app.inject({
+        method: 'POST',
+        url: '/oidc/token',
+        headers: { ...form, authorization },
+        payload: new URLSearchParams({
+          grant_type: 'bogus',
+          client_id: 'boundary',
+          client_secret: boundarySecret,
+        }).toString(),
+      });
+      expect(res.statusCode, authorization).toBe(401);
+    }
+  });
+});
+
 describe('back-channel logout is advertised', () => {
   it('says so in the discovery document', async () => {
     // A relying party decides whether to register a `backchannel_logout_uri`

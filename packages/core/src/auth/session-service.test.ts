@@ -9,6 +9,7 @@ import {
   readSessionPolicy,
   resolveSession,
   STEP_UP_MAX_AGE_MS,
+  SESSION_TOUCH_INTERVAL_MS,
   revokeAllForUser,
   revokeSession,
   revokeSessionById,
@@ -131,19 +132,38 @@ describe('sessions', () => {
     ).toBeNull();
   });
 
-  it('refreshes the idle clock on each use', async () => {
+  it('refreshes the idle clock on use, at most once a minute', async () => {
     const { token } = await withTenant(tenantId, (tx) =>
       createSession(tx, allowed('portal'), { ip: null, userAgent: null }),
     );
-    const before = await withTenant(tenantId, (tx) => tx.session.findFirst());
+    const lastSeen = async () =>
+      (await withTenant(tenantId, (tx) => tx.session.findFirst()))!.lastSeenAt.getTime();
+    const fresh = await lastSeen();
 
-    await new Promise((r) => setTimeout(r, 20));
+    // Within the interval: no write.
     await withTenant(tenantId, (tx) => resolveSession(tx, token));
+    expect(await lastSeen()).toBe(fresh);
 
-    const after = await withTenant(tenantId, (tx) => tx.session.findFirst());
-    expect(after!.lastSeenAt.getTime()).toBeGreaterThan(
-      before!.lastSeenAt.getTime(),
+    const stale = new Date(Date.now() - SESSION_TOUCH_INTERVAL_MS - 1000);
+    await withTenant(tenantId, (tx) => tx.session.updateMany({ data: { lastSeenAt: stale } }));
+    await withTenant(tenantId, (tx) => resolveSession(tx, token));
+    expect(await lastSeen()).toBeGreaterThan(stale.getTime());
+  });
+
+  it('does not refresh the idle clock for a background request', async () => {
+    const { token } = await withTenant(tenantId, (tx) =>
+      createSession(tx, allowed('admin'), { ip: null, userAgent: null }),
     );
+    const stale = new Date(Date.now() - 10 * 60 * 1000);
+    await withTenant(tenantId, (tx) => tx.session.updateMany({ data: { lastSeenAt: stale } }));
+
+    const resolved = await withTenant(tenantId, (tx) =>
+      resolveSession(tx, token, { background: true }),
+    );
+
+    expect(resolved).toMatchObject({ userId, scope: 'admin' });
+    const row = await withTenant(tenantId, (tx) => tx.session.findFirst());
+    expect(row!.lastSeenAt.getTime()).toBe(stale.getTime());
   });
 
   it('revokes every session a user holds', async () => {

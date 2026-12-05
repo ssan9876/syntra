@@ -143,12 +143,16 @@ export async function bootstrapTenant(
   config: BootstrapConfig,
   options: BootstrapOptions = {},
 ): Promise<BootstrapResult> {
+  // The first tenant made is the installation's operator: the only one whose
+  // roles may carry `deployment.manage`. Later tenants are not.
+  const operatorExists = (await prisma.tenant.count({ where: { operator: true } })) > 0;
   const tenant = await prisma.tenant.upsert({
     where: { slug: config.tenantSlug },
     create: {
       name: config.tenantName,
       slug: config.tenantSlug,
       primaryDomain: config.tenantDomain,
+      operator: !operatorExists,
     },
     update: {
       name: config.tenantName,
@@ -177,7 +181,8 @@ export async function bootstrapTenant(
     });
     await setPasswordHash(tx, admin.id, adminHash);
 
-    // Owner holds everything but the restricted permissions; Data deletion
+    // Owner holds everything but the restricted permissions, and
+    // `deployment.manage` only in the operator tenant; Data deletion
     // (`person.purge`) starts with no holder and only an Owner can assign it.
     const { owner: adminRole } = await createBuiltInRoles(tx);
     await assignRole(tx, admin.id, adminRole.id);

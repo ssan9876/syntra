@@ -49,6 +49,8 @@ const CAUSE: Record<DenyReason, string> = {
   throttled: 'too many failed binds for this login or address',
   user_inactive: 'login is deactivated',
   account_locked: 'login is locked out',
+  factor_locked: 'second-factor verification is locked, primary password refused',
+  attempt_exhausted: 'second factor invalid',
   not_assigned: 'person is not assigned to the application',
   password_expired: 'primary password has expired',
   policy_denied: 'sign-in policy refused it',

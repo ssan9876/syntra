@@ -13,6 +13,7 @@ import {
   RESTRICTED_PERMISSIONS,
   RoleRefusedError,
   assertMayChangeRoleHolders,
+  assertOperatorPermissions,
   assertPermissionNames,
   assertRolePermissionChange,
   assignRole,
@@ -22,6 +23,8 @@ import {
   ROLE_PRESETS,
   deleteRole,
   isChangeClassHeld,
+  isOperatorOnlyPermission,
+  isOperatorTenant,
   isOwner,
   listRolesWithAssignmentCounts,
   privilegedPermissionsIn,
@@ -83,7 +86,10 @@ export async function registerAdminRoleRoutes(app: FastifyInstance): Promise<voi
   const asProblem = (cause: unknown): never => {
     if (cause instanceof RoleRefusedError) {
       const status =
-        cause.code === 'unknown-permission' || cause.code === 'restricted-permission' ? 422
+        cause.code === 'unknown-permission' ||
+        cause.code === 'restricted-permission' ||
+        cause.code === 'operator-only-permission'
+          ? 422
           : cause.code === 'owner-only' ? 403
             : 409;
       throw new ProblemError(status, cause.code, 'Cannot be saved', cause.message);
@@ -164,14 +170,17 @@ export async function registerAdminRoleRoutes(app: FastifyInstance): Promise<voi
     '/roles',
     { preHandler: requirePermission(PERMISSIONS.RBAC_MANAGE) },
     async (request) => ({
-      // The CATALOGUE travels with the list. The console renders a checkbox
-      // per permission and has no other way to know what they are -- and a
-      // hard-coded copy in the web bundle is the second definition this
-      // module exists to avoid.
-      catalog: [...ALL_PERMISSIONS],
       // Shown, never offered as a checkbox: only the Data deletion role holds them.
       restricted: [...RESTRICTED_PERMISSIONS],
       ...(await request.db(async (tx) => ({
+        // The CATALOGUE travels with the list. The console renders a checkbox
+        // per permission and has no other way to know what they are -- and a
+        // hard-coded copy in the web bundle is the second definition this
+        // module exists to avoid. Outside the operator tenant it leaves out
+        // `deployment.manage`.
+        catalog: (await isOperatorTenant(tx))
+          ? [...ALL_PERMISSIONS]
+          : ALL_PERMISSIONS.filter((permission) => !isOperatorOnlyPermission(permission)),
         roles: await listRolesWithAssignmentCounts(tx),
         // Whether this caller may grant or remove the Data deletion role.
         viewerIsOwner: await isOwner(tx, request.session.userId),
@@ -186,6 +195,7 @@ export async function registerAdminRoleRoutes(app: FastifyInstance): Promise<voi
       const body = roleBody.parse(request.body);
       try {
         const created = await request.db(async (tx) => {
+          await assertOperatorPermissions(tx, body.permissions);
           const role = await createRole(
             tx,
             body.name,
@@ -231,6 +241,7 @@ export async function registerAdminRoleRoutes(app: FastifyInstance): Promise<voi
               select: { name: true, systemKey: true, permissions: true },
             });
             if (current) assertRolePermissionChange(current, body.permissions);
+            await assertOperatorPermissions(tx, body.permissions);
           }
           if (body.permissions !== undefined && (await isChangeClassHeld(tx, 'role_grant'))) {
             const role = await tx.role.findUnique({ where: { id }, select: { name: true, permissions: true } });

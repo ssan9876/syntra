@@ -42,6 +42,10 @@ updates:
     ignore:
       - dependency-name: postgres
         update-types: ["version-update:semver-major"]
+      # osixia/openldap 2.x is a rewrite (no --copy-service, OPENLDAP_BOOTSTRAP_*
+      # variables). Moving the test directory to it is its own change.
+      - dependency-name: osixia/openldap
+        update-types: ["version-update:semver-major"]
     groups:
       compose-images:
         patterns: ["*"]

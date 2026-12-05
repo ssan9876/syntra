@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Alert, Button, Dialog } from '@syntra/ui';
 import { ApiError, api } from '../../session/api.js';
+import { usePoll } from '../../session/use-poll.js';
 import { useConsoleT } from '../../i18n/console/index.js';
 import { useLocale } from '../../i18n/LocaleProvider.js';
 import { fill } from '../../i18n/rich.js';
@@ -32,18 +33,14 @@ export function RestoreHoldBanner() {
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(
-    () =>
-      api<RestoreHoldStatus>('/api/admin/restore-hold')
+    (init?: RequestInit) =>
+      api<RestoreHoldStatus>('/api/admin/restore-hold', init)
         .then(setStatus)
         .catch(() => undefined),
     [],
   );
 
-  useEffect(() => {
-    void load();
-    const timer = setInterval(() => void load(), POLL_MS);
-    return () => clearInterval(timer);
-  }, [load]);
+  usePoll(load, POLL_MS);
 
   async function resume() {
     setBusy(true);

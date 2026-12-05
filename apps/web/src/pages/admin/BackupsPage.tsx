@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Dialog, Empty, Field, Panel, Select, SkeletonRows, Status, Table } from '@syntra/ui';
 import { ApiError, api } from '../../session/api.js';
+import { usePoll } from '../../session/use-poll.js';
 import { PageFacts, PageHeader } from './PageHeader.js';
 import { formatNow, translateNow } from '../../i18n/format-now.js';
+import { StepUpAlert, stepUpDetail } from './StepUpAlert.js';
 
 type Kind = 'scheduled' | 'manual' | 'uploaded' | 'pre-restore';
 
@@ -94,6 +96,18 @@ function problemText(cause: unknown, fallback: string): string {
   return cause instanceof ApiError ? (cause.problem.detail ?? cause.problem.title) : fallback;
 }
 
+/** A failed action: the step-up prompt when that is the refusal, else the error. */
+function refuse(
+  cause: unknown,
+  fallback: string,
+  setError: (text: string) => void,
+  setStepUp: (text: string) => void,
+) {
+  const stepUp = stepUpDetail(cause);
+  if (stepUp) setStepUp(stepUp);
+  else setError(problemText(cause, fallback));
+}
+
 /** fetch, with a problem+json failure turned into an ApiError like `api()` does. */
 async function raw(path: string, init: RequestInit): Promise<Response> {
   const response = await fetch(path, { ...init, credentials: 'include' });
@@ -146,9 +160,9 @@ export function BackupsPage() {
     }
   }
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (init?: RequestInit) => {
     try {
-      setData(await api<BackupsResponse>('/api/admin/backups'));
+      setData(await api<BackupsResponse>('/api/admin/backups', init));
       setError(null);
     } catch (cause) {
       setError(problemText(cause, 'Could not read backups.'));
@@ -161,11 +175,7 @@ export function BackupsPage() {
 
   // While a job runs, follow it.
   const running = data?.status?.current ?? null;
-  useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(() => void load(), POLL_MS);
-    return () => clearInterval(timer);
-  }, [running, load]);
+  usePoll(load, POLL_MS, [], running !== null, { immediate: false });
 
   async function backUpNow() {
     setBusy(true);
@@ -499,6 +509,7 @@ function DownloadDialog({ backup, onClose }: { backup: BackupRow; onClose(): voi
   const [again, setAgain] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [stepUp, setStepUp] = useState<string | null>(null);
 
   const tooShort = passphrase.length > 0 && passphrase.length < MIN_PASSPHRASE;
   const differs = again.length > 0 && again !== passphrase;
@@ -507,6 +518,7 @@ function DownloadDialog({ backup, onClose }: { backup: BackupRow; onClose(): voi
   async function download() {
     setBusy(true);
     setError(null);
+    setStepUp(null);
     try {
       const response = await raw(`/api/admin/backups/${backup.name}/download`, {
         method: 'POST',
@@ -522,7 +534,7 @@ function DownloadDialog({ backup, onClose }: { backup: BackupRow; onClose(): voi
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
       onClose();
     } catch (cause) {
-      setError(problemText(cause, 'Download failed.'));
+      refuse(cause, 'Download failed.', setError, setStepUp);
     } finally {
       setBusy(false);
     }
@@ -563,6 +575,7 @@ function DownloadDialog({ backup, onClose }: { backup: BackupRow; onClose(): voi
           error={differs ? 'Does not match.' : undefined}
         />
         {error ? <Alert tone="danger">{error}</Alert> : null}
+        {stepUp ? <StepUpAlert detail={stepUp} /> : null}
       </div>
     </Dialog>
   );
@@ -573,11 +586,13 @@ function UploadDialog({ onClose, onUploaded }: { onClose(): void; onUploaded(): 
   const [passphrase, setPassphrase] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [stepUp, setStepUp] = useState<string | null>(null);
 
   async function upload() {
     if (!file) return;
     setBusy(true);
     setError(null);
+    setStepUp(null);
     try {
       await raw('/api/admin/backups/upload', {
         method: 'POST',
@@ -586,7 +601,7 @@ function UploadDialog({ onClose, onUploaded }: { onClose(): void; onUploaded(): 
       });
       onUploaded();
     } catch (cause) {
-      setError(problemText(cause, 'Upload failed.'));
+      refuse(cause, 'Upload failed.', setError, setStepUp);
     } finally {
       setBusy(false);
     }
@@ -623,6 +638,7 @@ function UploadDialog({ onClose, onUploaded }: { onClose(): void; onUploaded(): 
         </div>
         <Field label="Passphrase" type="password" autoComplete="off" value={passphrase} onChange={setPassphrase} />
         {error ? <Alert tone="danger">{error}</Alert> : null}
+        {stepUp ? <StepUpAlert detail={stepUp} /> : null}
       </div>
     </Dialog>
   );
@@ -705,10 +721,12 @@ function RestoreDialog({
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [stepUp, setStepUp] = useState<string | null>(null);
 
   async function restore() {
     setBusy(true);
     setError(null);
+    setStepUp(null);
     try {
       const { job } = await api<{ job: BackupJob }>(`/api/admin/backups/${backup.name}/restore`, {
         method: 'POST',
@@ -716,7 +734,7 @@ function RestoreDialog({
       });
       onStarted(job.id);
     } catch (cause) {
-      setError(problemText(cause, 'Restore did not start.'));
+      refuse(cause, 'Restore did not start.', setError, setStepUp);
       setBusy(false);
     }
   }
@@ -749,6 +767,7 @@ function RestoreDialog({
         ) : null}
         <Field label={`Type ${backup.name}`} value={confirm} onChange={setConfirm} autoComplete="off" spellCheck={false} />
         {error ? <Alert tone="danger">{error}</Alert> : null}
+        {stepUp ? <StepUpAlert detail={stepUp} /> : null}
       </div>
     </Dialog>
   );
@@ -757,14 +776,17 @@ function RestoreDialog({
 function DeleteDialog({ backup, onClose, onDeleted }: { backup: BackupRow; onClose(): void; onDeleted(): void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [stepUp, setStepUp] = useState<string | null>(null);
 
   async function remove() {
     setBusy(true);
+    setError(null);
+    setStepUp(null);
     try {
       await api(`/api/admin/backups/${backup.name}`, { method: 'DELETE' });
       onDeleted();
     } catch (cause) {
-      setError(problemText(cause, 'Delete failed.'));
+      refuse(cause, 'Delete failed.', setError, setStepUp);
       setBusy(false);
     }
   }
@@ -793,6 +815,11 @@ function DeleteDialog({ backup, onClose, onDeleted }: { backup: BackupRow; onClo
           <Alert tone="danger">{error}</Alert>
         </div>
       ) : null}
+      {stepUp ? (
+        <div className="mt-3">
+          <StepUpAlert detail={stepUp} />
+        </div>
+      ) : null}
     </Dialog>
   );
 }
@@ -805,42 +832,38 @@ function DeleteDialog({ backup, onClose, onDeleted }: { backup: BackupRow; onClo
 function RestoreProgress({ job }: { job: { id: string; name: string } }) {
   const [step, setStep] = useState('Starting');
   const [failed, setFailed] = useState<string | null>(null);
-  const away = useRef(false);
+  const [away, setAway] = useState(false);
+  const [done, setDone] = useState(false);
 
-  useEffect(() => {
-    let alive = true;
-    const tick = async () => {
-      if (!alive) return;
-      if (!away.current) {
+  usePoll(
+    async (init) => {
+      if (!away) {
         try {
-          const { job: current } = await api<{ job: BackupJob }>(`/api/admin/backups/jobs/${job.id}`);
+          const { job: current } = await api<{ job: BackupJob }>(`/api/admin/backups/jobs/${job.id}`, init);
           setStep(current.step);
           if (current.state === 'failed') {
             setFailed(current.message);
-            return;
-          }
-          if (current.state === 'succeeded') {
+            setDone(true);
+          } else if (current.state === 'succeeded') {
+            setDone(true);
             window.location.assign('/admin');
-            return;
           }
         } catch {
-          away.current = true;
+          setAway(true);
           setStep('Syntra is restarting. This page reloads when it is back.');
         }
-      } else {
-        const ready = await fetch('/health/ready').then((r) => r.ok, () => false);
-        if (ready) {
-          window.location.assign('/admin');
-          return;
-        }
+        return;
       }
-      setTimeout(() => void tick(), POLL_MS);
-    };
-    void tick();
-    return () => {
-      alive = false;
-    };
-  }, [job.id]);
+      const ready = await fetch('/health/ready').then((r) => r.ok, () => false);
+      if (ready) {
+        setDone(true);
+        window.location.assign('/admin');
+      }
+    },
+    POLL_MS,
+    [job.id],
+    !done,
+  );
 
   return (
     <>

@@ -137,7 +137,7 @@ export async function buildTestApp(
   await resetDatabase();
   const tenant = options.withoutTenant
     ? null
-    : await prisma.tenant.create({ data: { name: 'Acme', slug: 'acme' } });
+    : await prisma.tenant.create({ data: { name: 'Acme', slug: 'acme', operator: true } });
   if (tenant) await verifyTestEmailDomains(tenant.id, options.verifiedDomains);
 
   const config = loadConfig({

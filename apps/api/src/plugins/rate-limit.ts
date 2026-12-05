@@ -3,6 +3,7 @@ import type {
   FastifyInstance,
   FastifyRequest,
   onRequestAsyncHookHandler,
+  preParsingAsyncHookHandler,
 } from 'fastify';
 import { ProblemError } from './problem-json.js';
 
@@ -47,12 +48,12 @@ const scopesInUse = new WeakMap<object, Set<string>>();
  *
  * Spec section 12 asks for per-tenant *and* per-IP limiting, and it means both
  * at once rather than either. A per-IP limit alone is bounded only by how many
- * addresses the attacker has: a wrong second factor deliberately does not
- * consume the attempt — that is what stops a mistyped code costing the user
- * their whole sign-in — and `AuthAttempt` carries no failure counter, so a
- * six-digit TOTP code is around twenty bits, and twenty bits at ten a minute
- * from a thousand addresses is an afternoon. This is the limit that does not
- * move when the attacker rents more addresses.
+ * addresses the attacker has: a password guessed slowly from a thousand
+ * addresses is still guessed. This is the limit that does not move when the
+ * attacker rents more addresses.
+ *
+ * Routes take it through `authRateLimit`, which counts it only for requests
+ * the per-address limit let through.
  *
  * Built on `createRateLimit` rather than `rateLimit` deliberately.
  * `@fastify/rate-limit`'s hook marks the request as limited and every later
@@ -105,5 +106,37 @@ export function perTenantRateLimit(
       'Too many requests',
       `Too many sign-in attempts for this organization. Try again in ${outcome.ttlInSeconds} seconds.`,
     );
+  };
+}
+
+/**
+ * Both limits for a credential-presenting route, in the right order.
+ *
+ * The per-address limit is `@fastify/rate-limit`'s own route hook, which it
+ * appends to the route's `onRequest` list. A tenant ceiling in `onRequest`
+ * therefore ran first and counted every request, including the ones the
+ * per-address limit then refused: one address sending a few hundred requests
+ * used up the tenant's whole allowance and locked every other address out of
+ * signing in. The ceiling is counted in `preParsing`, after every `onRequest`
+ * hook, so a request refused per address never reaches it.
+ *
+ * Spread into the route options; a route that needs its own `config` or
+ * `preParsing` must merge them.
+ */
+export function authRateLimit(
+  app: FastifyInstance,
+  limits: { perAddress: number; perTenant: number },
+  scope: string,
+): {
+  config: { rateLimit: { max: number; timeWindow: string } };
+  preParsing: preParsingAsyncHookHandler;
+} {
+  const tenantCeiling = perTenantRateLimit(app, limits.perTenant, scope);
+  return {
+    config: { rateLimit: { max: limits.perAddress, timeWindow: '1 minute' } },
+    preParsing: async function (request, reply, payload) {
+      await tenantCeiling.call(this, request, reply);
+      return payload;
+    },
   };
 }

@@ -23,6 +23,7 @@ import type { AgentStatus } from '../../backup-agent/client.js';
 import { ProblemError } from '../../plugins/problem-json.js';
 import { requireSession } from '../../plugins/require-session.js';
 import { requirePermission } from '../../plugins/require-permission.js';
+import { requireRecentElevation } from '../../plugins/step-up.js';
 
 export interface UpdateRouteOptions {
   releaseRepo: string | null;
@@ -142,6 +143,13 @@ export async function registerAdminUpdateRoutes(
     { preHandler: requirePermission(PERMISSIONS.DEPLOYMENT_MANAGE) },
     async (request, reply) => {
       const { version } = startRequest.parse(request.body);
+      await requireRecentElevation(request, {
+        action: 'deployment.update_requested',
+        targetType: 'Deployment',
+        targetId: null,
+        payload: { to: version },
+        doing: 'Updating Syntra',
+      });
 
       if (!configured()) {
         throw new ProblemError(
@@ -225,6 +233,12 @@ export async function registerAdminUpdateRoutes(
     '/update/rollback',
     { preHandler: requirePermission(PERMISSIONS.DEPLOYMENT_MANAGE) },
     async (request, reply) => {
+      await requireRecentElevation(request, {
+        action: 'deployment.rollback_requested',
+        targetType: 'Deployment',
+        targetId: null,
+        doing: 'Rolling back Syntra',
+      });
       if (!configured()) {
         throw new ProblemError(
           409,

@@ -35,8 +35,9 @@ import {
   upstreamUserInfo,
   type UpstreamSamlOptions,
 } from '@syntra/protocols';
+import { sameOriginPath } from '@syntra/contracts';
 import { ProblemError } from '../plugins/problem-json.js';
-import { perTenantRateLimit } from '../plugins/rate-limit.js';
+import { authRateLimit } from '../plugins/rate-limit.js';
 import {
   assertProtocolHost,
   tenantProtocolIdentity,
@@ -61,15 +62,12 @@ export interface FederationRouteOptions {
  * A path on this origin and nothing else. A callback that redirects to
  * whatever `returnTo` said is an open redirect on an endpoint an attacker can
  * aim at any user, and it is the specific bug that turns a federation flow
- * into a phishing tool. Protocol-relative (`//evil.test`) and backslash forms
- * are rejected explicitly because `new URL('//evil.test', base)` resolves to
- * the attacker's host, and browsers normalise a backslash to a slash.
+ * into a phishing tool. `sameOriginPath` resolves it against a fixed origin,
+ * so protocol-relative, backslash and tab-split forms (`/<TAB>/evil.test`,
+ * which a browser reads as `//evil.test`) are all refused.
  */
-function safeReturnTo(value: unknown): string {
-  if (typeof value !== 'string' || value === '') return '/';
-  if (!value.startsWith('/')) return '/';
-  if (value.startsWith('//') || value.startsWith('/\\')) return '/';
-  return value;
+export function safeReturnTo(value: unknown): string {
+  return sameOriginPath(value) ?? '/';
 }
 
 /**
@@ -202,8 +200,11 @@ export async function registerFederationRoutes(
   await app.register(formbody);
 
   const rateLimited = {
-    config: { rateLimit: { max: options.authRateLimitMax, timeWindow: '1 minute' } },
-    onRequest: perTenantRateLimit(app, options.authRateLimitTenantMax, 'federation'),
+    ...authRateLimit(
+      app,
+      { perAddress: options.authRateLimitMax, perTenant: options.authRateLimitTenantMax },
+      'federation',
+    ),
   };
   const keyProvider = () => options.keyProvider;
 
