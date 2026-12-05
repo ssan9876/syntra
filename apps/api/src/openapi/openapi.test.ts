@@ -265,6 +265,10 @@ describe('the document', () => {
   it('publishes the paging parameters of a paged list, bounded as the server bounds them', () => {
     const users = document.paths['/api/admin/users']!.get!;
     expect(users['x-syntra-paginated']).toBe(true);
+    // The rows are under the key the route returns, not a shared `rows`.
+    const page = (users.responses as Record<string, { content: Record<string, { schema: { required: string[] } }> }>)['200']!
+      .content['application/json']!.schema;
+    expect(page.required).toEqual(['users', 'total', 'page', 'pageSize']);
     const parameters = users.parameters as { name: string; schema: Record<string, unknown> }[];
     expect(parameters.find((p) => p.name === 'pageSize')?.schema).toMatchObject({
       type: 'integer',
