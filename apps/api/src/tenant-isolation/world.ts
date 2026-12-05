@@ -38,6 +38,7 @@ export const KINDS = [
   'role',
   'session',
   'token',
+  'appPassword',
   'webauthnCredential',
   'source',
   'syncRun',
@@ -226,6 +227,9 @@ async function seed(tx: TenantClient, tenantId: string, tag: string): Promise<Re
   });
   const appAssignment = await tx.appAssignment.create({
     data: { tenantId, applicationId: application.id, subjectType: 'user', userId: user.id },
+  });
+  const appPassword = await tx.appPassword.create({
+    data: { tenantId, userId: user.id, applicationId: application.id, name: `${tag} app password`, publicId: token().slice(0, 8), hash: token() },
   });
   const claim = await tx.claimMapping.create({
     data: {
@@ -667,6 +671,7 @@ async function seed(tx: TenantClient, tenantId: string, tag: string): Promise<Re
     role: role.id,
     session: session.id,
     token: apiToken.id,
+    appPassword: appPassword.id,
     webauthnCredential: credential.id,
     source: source.id,
     syncRun: syncRun.id,

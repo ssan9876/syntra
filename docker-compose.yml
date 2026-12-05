@@ -191,6 +191,63 @@ services:
       postgres:
         condition: service_healthy
 
+  # The read-only LDAP listener (docs/guides/ldap.md). Off unless asked for:
+  #
+  #   docker compose --profile ldap up -d
+  #
+  # The API image, run as its own process, so a fault in it cannot take HTTP
+  # sign-in down. LDAPS on 636 and StartTLS on 389 need a certificate:
+  # put fullchain.pem and privkey.pem in ./ldap-tls (or set LDAP_TLS_DIR).
+  # Without one only 389 listens, and binds are refused until TLS is set up.
+  ldap:
+    restart: unless-stopped
+    profiles: ['ldap']
+    image: ghcr.io/ssan9876/syntra-api:${SYNTRA_VERSION:-latest}
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    working_dir: /app/apps/api
+    command: ['node', '--import', 'tsx', 'src/server-ldap.ts']
+    environment:
+      DATABASE_URL: postgresql://syntra_app:${SYNTRA_APP_PASSWORD:?set SYNTRA_APP_PASSWORD}@postgres:5432/syntra
+      PUBLIC_URL: ${PUBLIC_URL:?set PUBLIC_URL}
+      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET}
+      MASTER_KEY: ${MASTER_KEY:-}
+      MASTER_KEY_PROVIDER: ${MASTER_KEY_PROVIDER:-local}
+      VAULT_ADDR: ${VAULT_ADDR:-}
+      VAULT_TRANSIT_KEY: ${VAULT_TRANSIT_KEY:-}
+      AWS_KMS_KEY_ID: ${AWS_KMS_KEY_ID:-}
+      AWS_REGION: ${AWS_REGION:-}
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_TRANSPORT: ${MAIL_TRANSPORT:-smtp}
+      MAIL_GRAPH_TENANT_ID: ${MAIL_GRAPH_TENANT_ID:-}
+      MAIL_GRAPH_CLIENT_ID: ${MAIL_GRAPH_CLIENT_ID:-}
+      MAIL_GRAPH_CLIENT_SECRET: ${MAIL_GRAPH_CLIENT_SECRET:-}
+      MAIL_GRAPH_SENDER: ${MAIL_GRAPH_SENDER:-}
+      LDAP_BIND_RATE_LIMIT_MAX: ${LDAP_BIND_RATE_LIMIT_MAX:-}
+      LDAP_BIND_RATE_LIMIT_TENANT_MAX: ${LDAP_BIND_RATE_LIMIT_TENANT_MAX:-}
+      LDAP_PORT: '389'
+      LDAPS_PORT: '636'
+      TLS_CERT_FILE: ${LDAP_TLS_CERT_FILE:-}
+      TLS_KEY_FILE: ${LDAP_TLS_KEY_FILE:-}
+      NODE_ENV: production
+    volumes:
+      - ${LDAP_TLS_DIR:-./ldap-tls}:/tls:ro
+    ports: ['389:389', '636:636']
+    # The image's check asks HTTP /health/ready, which this process does not
+    # serve. Listening on 389 is what alive means here.
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - node -e "require('net').connect(389,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    depends_on:
+      api:
+        condition: service_healthy
+
 volumes:
   syntra-data:
   # Kept apart from syntra-data: a backup on the database's own volume is

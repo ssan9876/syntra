@@ -173,6 +173,32 @@ describe('a deep link through sign-in', () => {
     expect(await screen.findByTestId('where')).toHaveTextContent('/admin/users?tab=people');
   });
 
+  it('a step-up sign-in asks the API for a second factor, and its next passes the same return check', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch');
+    fetchMock.mockResolvedValueOnce(problem('unauthenticated', 401));
+    fetchMock.mockResolvedValueOnce(json(SESSION));
+
+    render(
+      <MemoryRouter initialEntries={['/login?step_up=1&next=%2Fsecurity%2Fevil.example%5C']}>
+        <SessionProvider>
+          <Routes>
+            <Route path="/login" element={<Login />} />
+            <Route path="*" element={<Where />} />
+          </Routes>
+        </SessionProvider>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText('Sign in with your second factor to continue.')).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText(/login/i), 'jdoe');
+    await userEvent.type(screen.getByLabelText(/password/i), 'secret');
+    await userEvent.click(screen.getByRole('button', { name: /sign in/i }));
+
+    const call = fetchMock.mock.calls.find(([url]) => url === '/api/auth/login')!;
+    expect(JSON.parse(String(call[1]!.body))).toMatchObject({ login: 'jdoe', stepUp: true });
+    // A backslash in the target is refused: the reader lands on the portal.
+    expect(await screen.findByTestId('where')).toHaveTextContent(/^\/$/);
+  });
+
   it('reads an encoded next off the sign-in URL', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch');
     fetchMock.mockResolvedValueOnce(problem('unauthenticated', 401));

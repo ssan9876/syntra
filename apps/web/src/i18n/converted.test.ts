@@ -55,6 +55,10 @@ export const CONVERTED = [
   'src/pages/admin/TargetsPage.tsx',
   'src/pages/admin/SourcesPage.tsx',
   'src/pages/admin/RunsTab.tsx',
+  // LDAP.
+  'src/pages/security/AppPasswordsPanel.tsx',
+  'src/pages/admin/ApplicationLdap.tsx',
+  'src/pages/admin/AccountAppPasswords.tsx',
 ];
 
 /** The offending literals in a TSX source, comments removed first. */

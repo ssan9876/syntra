@@ -1,0 +1,149 @@
+{{- if .Values.ldap.enabled }}
+{{- $secret := include "syntra.secretName" . -}}
+{{- $fullname := include "syntra.fullname" . -}}
+{{- $tlsSecret := .Values.ldap.tls.secretName | default (dig "secretName" "" (first (default (list dict) .Values.ingress.tls))) -}}
+# The read-only LDAP listener (apps/api/src/server-ldap.ts): its own process,
+# so a fault in it cannot take HTTP sign-in down. LDAPS, and StartTLS on plain
+# LDAP, with the certificate from a kubernetes.io/tls Secret -- by default the
+# ingress's own.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fullname }}-ldap
+  labels:
+    {{- include "syntra.labels" (dict "ctx" $ "component" "ldap") | nindent 4 }}
+spec:
+  replicas: {{ .Values.ldap.replicaCount }}
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      {{- include "syntra.selectorLabels" (dict "ctx" $ "component" "ldap") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "syntra.labels" (dict "ctx" $ "component" "ldap") | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "syntra.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        {{- toYaml .Values.podSecurityContext.api | nindent 8 }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: ldap
+          image: {{ include "syntra.image" (dict "image" .Values.api.image "ctx" $) | quote }}
+          imagePullPolicy: {{ .Values.api.image.pullPolicy }}
+          workingDir: /app/apps/api
+          command: ["node", "--import", "tsx", "src/server-ldap.ts"]
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          ports:
+            - name: ldap
+              containerPort: 1389
+              protocol: TCP
+            {{- if $tlsSecret }}
+            - name: ldaps
+              containerPort: 1636
+              protocol: TCP
+            {{- end }}
+          env:
+            - { name: NODE_ENV, value: production }
+            - { name: HOME, value: /tmp }
+            # Unprivileged ports in the pod; the Service maps 389 and 636.
+            - { name: LDAP_PORT, value: "1389" }
+            - { name: LDAPS_PORT, value: "1636" }
+            {{- if $tlsSecret }}
+            - { name: TLS_CERT_FILE, value: /tls/tls.crt }
+            - { name: TLS_KEY_FILE, value: /tls/tls.key }
+            {{- end }}
+            {{- if .Values.publicUrl }}
+            - { name: PUBLIC_URL, value: {{ .Values.publicUrl | quote }} }
+            {{- else }}
+            {{- include "syntra.secretEnv" (dict "name" "PUBLIC_URL" "secret" $secret "key" .Values.secretKeys.publicUrl) | nindent 12 }}
+            {{- end }}
+            {{- with .Values.ldap.bindRateLimitMax }}
+            - { name: LDAP_BIND_RATE_LIMIT_MAX, value: {{ . | quote }} }
+            {{- end }}
+            {{- with .Values.ldap.bindRateLimitTenantMax }}
+            - { name: LDAP_BIND_RATE_LIMIT_TENANT_MAX, value: {{ . | quote }} }
+            {{- end }}
+            {{- with .Values.api.rateLimitStore }}
+            - { name: RATE_LIMIT_STORE, value: {{ . | quote }} }
+            {{- end }}
+            {{- include "syntra.secretEnv" (dict "name" "DATABASE_URL" "secret" $secret "key" .Values.secretKeys.databaseUrl) | nindent 12 }}
+            {{- include "syntra.secretEnv" (dict "name" "SESSION_SECRET" "secret" $secret "key" .Values.secretKeys.sessionSecret) | nindent 12 }}
+            {{- include "syntra.secretEnv" (dict "name" "MASTER_KEY" "secret" $secret "key" .Values.secretKeys.masterKey) | nindent 12 }}
+            - { name: MAIL_TRANSPORT, value: {{ .Values.mail.transport | quote }} }
+            {{- if eq .Values.mail.transport "graph" }}
+            - { name: MAIL_GRAPH_TENANT_ID, value: {{ .Values.mail.graph.tenantId | quote }} }
+            - { name: MAIL_GRAPH_CLIENT_ID, value: {{ .Values.mail.graph.clientId | quote }} }
+            - { name: MAIL_GRAPH_SENDER, value: {{ .Values.mail.graph.sender | quote }} }
+            {{- include "syntra.secretEnv" (dict "name" "MAIL_GRAPH_CLIENT_SECRET" "secret" $secret "key" .Values.secretKeys.mailGraphClientSecret) | nindent 12 }}
+            {{- else }}
+            {{- include "syntra.secretEnv" (dict "name" "SMTP_URL" "secret" $secret "key" .Values.secretKeys.smtpUrl) | nindent 12 }}
+            {{- end }}
+            {{- with .Values.api.env }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with .Values.api.envFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          readinessProbe:
+            tcpSocket:
+              port: ldap
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: ldap
+            periodSeconds: 20
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.ldap.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            {{- if $tlsSecret }}
+            - name: tls
+              mountPath: /tls
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        {{- if $tlsSecret }}
+        - name: tls
+          secret:
+            secretName: {{ $tlsSecret }}
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $fullname }}-ldap
+  labels:
+    {{- include "syntra.labels" (dict "ctx" $ "component" "ldap") | nindent 4 }}
+  {{- with .Values.ldap.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.ldap.service.type }}
+  selector:
+    {{- include "syntra.selectorLabels" (dict "ctx" $ "component" "ldap") | nindent 4 }}
+  ports:
+    - name: ldap
+      port: 389
+      targetPort: ldap
+      protocol: TCP
+    {{- if $tlsSecret }}
+    - name: ldaps
+      port: 636
+      targetPort: ldaps
+      protocol: TCP
+    {{- end }}
+{{- end }}

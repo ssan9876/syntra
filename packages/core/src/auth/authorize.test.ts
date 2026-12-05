@@ -671,6 +671,34 @@ describe('authorize — the step-up round trip', () => {
       expect(await tryCode(fresh, goodCode, later)).toMatchObject({ status: 'allow' });
       expect(await withTenant(tenantId, (tx) => tx.factorLockout.count())).toBe(0);
     });
+
+    // The portal's step-up sign-in (`stepUp` on /api/auth/login) is a primary
+    // sign-in with a require_mfa floor. It must count wrong factors exactly as
+    // a normal sign-in does, and be refused while factor verification is locked.
+    it('counts wrong factors on a step-up sign-in like any other, and refuses it while locked', async () => {
+      const stepUp = async () => {
+        const result = await authorize(tenantId, {
+          kind: 'primary',
+          principal: { kind: 'password', login: 'jdoe', password: PASSWORD },
+          applicationId: null,
+          sourceIp: '10.1.2.3',
+          relyingParty: RP,
+          scope: 'portal',
+          floor: 'require_mfa',
+          now: NOW,
+        });
+        expect(result.status).toBe('challenge');
+        return (result as { attemptToken: string }).attemptToken;
+      };
+      // No policy rule: the floor alone asks for the factor.
+      const first = await stepUp();
+      for (let i = 0; i < 4; i += 1) expect(await tryCode(first, '000000')).toEqual({ status: 'deny', reason: 'factor_invalid' });
+      expect(await tryCode(first, '000000')).toEqual({ status: 'deny', reason: 'attempt_exhausted' });
+      const second = await stepUp();
+      for (let i = 0; i < 5; i += 1) await tryCode(second, '000000');
+      expect((await withTenant(tenantId, (tx) => tx.factorLockout.findFirstOrThrow())).failedCount).toBe(10);
+      expect(await tryCode(await stepUp(), goodCode)).toEqual({ status: 'deny', reason: 'factor_locked' });
+    });
   });
 
   it('spends an attempt exactly once', async () => {

@@ -10,6 +10,7 @@ background are in [Configure](../configure.md) and [Operate](../operate.md).
 | [Prepare Active Directory for Syntra](prepare-active-directory.md) | 30 min, plus an hour if you need a CA | A Domain Admin, root on the Syntra host |
 | [Walkthrough: from `read ECONNRESET` to a working AD target](active-directory-walkthrough.md) | Reading: 20 min | Nothing: a worked example of the two AD guides |
 | [Provision accounts into Active Directory](provision-active-directory.md) | 45 min | A service account with rights on one OU, LDAPS |
+| [Sign in to LDAP-only applications](ldap.md) | 30 min | A TLS certificate for the listener, `access.manage` |
 | [Switch existing Mattermost users to SAML sign-in](mattermost-saml.md) | 30 min | A Mattermost target, Mattermost Enterprise |
 | [Leave one person out of a target](leave-person-out.md) | 5 min | `provision.manage` |
 | [Grant access for hours](access-for-hours.md) | 10 min | `automate.manage` |

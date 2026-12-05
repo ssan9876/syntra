@@ -83,6 +83,7 @@ export * from './auth/password-sync.js';
 export {
   createSession,
   isRecentElevation,
+  isRecentSecondFactor,
   isSessionTokenLive,
   listSessionsForUser,
   readSession,
@@ -121,6 +122,7 @@ export { renewExpiredPassword } from './auth/password-renewal.js';
 export type { RenewOutcome } from './auth/password-renewal.js';
 export type { LockoutPolicy, LockoutState } from './auth/login-lockout.js';
 export * from './auth/authorize.js';
+export type { LdapBindInput, LdapCredential } from './auth/ldap-bind.js';
 // Only the read. `issueAttempt` plus `authorize({ kind: 'continue' })` is a
 // second door into an allow: an attempt issued by hand names its own userId,
 // scope and required factor, and satisfying it yields a session at that scope
@@ -226,6 +228,10 @@ export * from './access/logout-delivery.js';
 export * from './access/logout-jobs.js';
 export * from './access/oidc-client-service.js';
 export * from './access/authorization-decision-service.js';
+export * from './access/ldap/app-password-service.js';
+export * from './access/ldap/ldap-config-service.js';
+export * from './access/ldap/ldap-directory.js';
+export * from './access/ldap/ldap-throttle.js';
 export * from './federation/routing.js';
 // upstreamClientSecret is exported because the federation flow needs it to
 // complete a token exchange. No route returns its value.

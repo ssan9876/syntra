@@ -536,6 +536,37 @@ jobs:
 
       - run: pnpm e2e
 
+      # The LDAP listener against real LDAP clients, the closest this gets to
+      # Jenkins or Proxmox without them: ldapwhoami and ldapsearch from the
+      # runner, over StartTLS and LDAPS, on the database the browser suite
+      # used. After it, and whatever it answered, so a browser failure does not
+      # hide this one; ci-seed.ts makes its own people, so nothing the browser
+      # suite changed matters here.
+      - name: LDAP listener against the OpenLDAP client tools
+        if: ${{ !cancelled() }}
+        env:
+          LDAP_PORT: '2389'
+          LDAPS_PORT: '2636'
+        run: |
+          sudo apt-get install -y --no-install-recommends ldap-utils > /dev/null
+          tls=$RUNNER_TEMP/ldap-tls
+          mkdir -p "$tls"
+          openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 \
+            -subj /CN=localhost -addext subjectAltName=DNS:localhost,IP:127.0.0.1 \
+            -keyout "$tls/key.pem" -out "$tls/cert.pem" 2> /dev/null
+          (cd apps/api && node --env-file-if-exists=../../.env --import tsx src/ldap/ci-seed.ts) > "$RUNNER_TEMP/ldap.env"
+          TLS_CERT_FILE=$tls/cert.pem TLS_KEY_FILE=$tls/key.pem pnpm start:ldap > /tmp/ldap.log 2>&1 &
+          for _ in $(seq 1 30); do
+            (exec 3<>/dev/tcp/127.0.0.1/$LDAPS_PORT) 2> /dev/null && break
+            sleep 1
+          done
+          set -a; . "$RUNNER_TEMP/ldap.env"; set +a
+          LDAPTLS_CACERT=$tls/cert.pem bash scripts/ci-ldap-clients.sh
+
+      - name: What the LDAP listener said, if its check failed
+        if: failure()
+        run: tail -100 /tmp/ldap.log || true
+
       - name: What the application said, if the browser suite failed
         if: failure()
         run: tail -100 /tmp/dev.log
