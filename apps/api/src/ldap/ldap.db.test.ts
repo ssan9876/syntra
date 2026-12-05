@@ -10,6 +10,7 @@ import {
   createGroup,
   createUser,
   hashPassword,
+  listLdapApplicationRoutes,
   prepareAppPassword,
   revokeAppPassword,
   setLdapPrimaryPasswordAllowed,
@@ -19,6 +20,7 @@ import {
 } from '@syntra/core';
 import { LdapServer } from '@syntra/protocols/ldap';
 import { testTlsMaterial } from '@syntra/protocols/ldap/test-tls';
+import { LdapAppRouter } from './app-router.js';
 import { createLdapBackend, type LdapIdentity } from './backend.js';
 import { defaultLdapBackendDeps } from './wiring.js';
 
@@ -41,6 +43,9 @@ beforeAll(async () => {
   server = new LdapServer({
     backend: createLdapBackend({
       ...defaultLdapBackendDeps({ rateLimit: null, limits: { perAddress: 1000, perTenant: 1000 }, log: (_l, _f, m) => logs.push(m) }),
+      // Routes are read on every bind: each test resets the database, and a
+      // route kept from the test before names a tenant that is gone.
+      router: new LdapAppRouter(listLdapApplicationRoutes, -1),
       snapshotTtlMs: 0,
     }),
     tls: await testTlsMaterial(),

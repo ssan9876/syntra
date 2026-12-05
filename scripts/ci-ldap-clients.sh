@@ -11,8 +11,10 @@
 
 set -euo pipefail
 
-PLAIN="ldap://localhost:${LDAP_PORT:-2389}"
-SECURE="ldaps://localhost:${LDAPS_PORT:-2636}"
+# 127.0.0.1, not localhost: for "localhost" libldap checks the certificate
+# against this machine's own host name instead, and the check fails.
+PLAIN="ldap://127.0.0.1:${LDAP_PORT:-2389}"
+SECURE="ldaps://127.0.0.1:${LDAPS_PORT:-2636}"
 BASE="$LDAP_BASE_DN"
 failures=0
 
