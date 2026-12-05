@@ -19,7 +19,7 @@ RUN pnpm install --frozen-lockfile && pnpm --filter @syntra/web build
 #     here would report that nginx is up, which it always is.
 #
 # The 1.30 stable line: 1.27 was a mainline branch, last rebuilt in June 2025.
-FROM nginxinc/nginx-unprivileged:1.30-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03 AS runtime
+FROM nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e AS runtime
 # The Alpine fixes published since the pinned base was built; CI's image scan
 # fails on a fixable HIGH or CRITICAL.
 USER root
