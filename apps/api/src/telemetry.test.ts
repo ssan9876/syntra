@@ -1,23 +1,27 @@
 import Fastify from 'fastify';
 import { context, propagation, trace } from '@opentelemetry/api';
+import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
+import { CompositePropagator, W3CBaggagePropagator, W3CTraceContextPropagator } from '@opentelemetry/core';
+import * as sdk from '@opentelemetry/sdk-trace';
 import {
   InMemorySpanExporter,
-  NodeTracerProvider,
   SimpleSpanProcessor,
+  TracerProvider,
   type ReadableSpan,
-} from '@opentelemetry/sdk-trace-node';
+} from '@opentelemetry/sdk-trace';
 import {
   currentCorrelationId,
   disableTracing,
   enableTracing,
   traceConnector,
   traceFetch,
+  withSpan,
 } from '@syntra/connectors';
 import { runJob, withJobTrace } from '@syntra/core';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { loggerOptions } from './logging.js';
 import { registerTracing } from './plugins/tracing.js';
-import { startTelemetry, tracingConfigured } from './telemetry.js';
+import { sdkOptionsFromEnv, startTelemetry, tracingConfigured } from './telemetry.js';
 
 /**
  * Backlog #55 with tracing ON, against a real SDK and an in-memory exporter.
@@ -34,10 +38,15 @@ import { startTelemetry, tracingConfigured } from './telemetry.js';
  * `packages/core/src/jobs/scheduler.test.ts`.
  */
 const exporter = new InMemorySpanExporter();
-const provider = new NodeTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] });
+const provider = new TracerProvider({ spanProcessors: [new SimpleSpanProcessor({ exporter })] });
 
 beforeAll(() => {
-  provider.register();
+  // The same registration `startTelemetry` does.
+  trace.setGlobalTracerProvider(provider);
+  context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
+  propagation.setGlobalPropagator(
+    new CompositePropagator({ propagators: [new W3CTraceContextPropagator(), new W3CBaggagePropagator()] }),
+  );
   enableTracing();
 });
 
@@ -160,6 +169,28 @@ describe('tracing enabled', () => {
     expect(span!.status.message).toContain('DC=acme,DC=test');
   });
 
+  it('nests spans from awaited calls under their parent', async () => {
+    const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 1));
+    await withSpan('outer', {}, async () => {
+      await tick();
+      await withSpan('inner', {}, async () => {
+        await tick();
+        await withSpan('innermost', {}, async () => undefined);
+      });
+      await tick();
+      await withSpan('sibling', {}, async () => undefined);
+    });
+
+    const spans = exporter.getFinishedSpans();
+    const byName = (name: string) => spans.find((span) => span.name === name)!;
+    const outer = byName('outer');
+    expect(outer.parentSpanContext).toBeUndefined();
+    expect(byName('inner').parentSpanContext?.spanId).toBe(outer.spanContext().spanId);
+    expect(byName('innermost').parentSpanContext?.spanId).toBe(byName('inner').spanContext().spanId);
+    expect(byName('sibling').parentSpanContext?.spanId).toBe(outer.spanContext().spanId);
+    for (const span of spans) expect(span.spanContext().traceId).toBe(outer.spanContext().traceId);
+  });
+
   it('spans an async-iterable read until iteration ends', async () => {
     const connector = traceConnector('ldap', {
       async *read() {
@@ -185,5 +216,48 @@ describe('telemetry bootstrap', () => {
     const telemetry = await startTelemetry({}, { version: 'test' });
     expect(telemetry.enabled).toBe(false);
     await telemetry.shutdown();
+  });
+
+  it('defaults to parent-based always-on sampling, the 2.x span limits and the processor defaults', () => {
+    const { sampler, spanLimits, batch } = sdkOptionsFromEnv({}, sdk);
+    expect(sampler.toString()).toBe(new sdk.ParentBasedSampler({ root: new sdk.AlwaysOnSampler() }).toString());
+    expect(spanLimits).toEqual({
+      attributeCountLimit: 128,
+      attributeValueLengthLimit: Infinity,
+      linkCountLimit: 128,
+      eventCountLimit: 128,
+      attributePerEventCountLimit: 128,
+      attributePerLinkCountLimit: 128,
+    });
+    expect(batch).toEqual({});
+  });
+
+  it('reads the sampler, span limit and batch variables the 2.x SDK read', () => {
+    const sampled = (env: NodeJS.ProcessEnv) => sdkOptionsFromEnv(env, sdk).sampler.toString();
+    expect(sampled({ OTEL_TRACES_SAMPLER: 'always_off' })).toBe('AlwaysOffSampler');
+    expect(sampled({ OTEL_TRACES_SAMPLER: 'always_on' })).toBe('AlwaysOnSampler');
+    expect(sampled({ OTEL_TRACES_SAMPLER: 'traceidratio', OTEL_TRACES_SAMPLER_ARG: '0.1' })).toBe(
+      'TraceIdRatioBased{0.1}',
+    );
+    expect(sampled({ OTEL_TRACES_SAMPLER: 'parentbased_traceidratio', OTEL_TRACES_SAMPLER_ARG: '0.25' })).toBe(
+      new sdk.ParentBasedSampler({ root: new sdk.TraceIdRatioBasedSampler(0.25) }).toString(),
+    );
+    expect(sampled({ OTEL_TRACES_SAMPLER: 'traceidratio', OTEL_TRACES_SAMPLER_ARG: '7' })).toBe('TraceIdRatioBased{1}');
+    expect(sampled({ OTEL_TRACES_SAMPLER: 'nonsense' })).toBe(sampled({}));
+
+    const { spanLimits, batch } = sdkOptionsFromEnv(
+      {
+        OTEL_ATTRIBUTE_COUNT_LIMIT: '64',
+        OTEL_SPAN_ATTRIBUTE_VALUE_LENGTH_LIMIT: '1024',
+        OTEL_ATTRIBUTE_VALUE_LENGTH_LIMIT: '2048',
+        OTEL_SPAN_EVENT_COUNT_LIMIT: '8',
+        OTEL_BSP_SCHEDULE_DELAY: '500',
+        OTEL_BSP_MAX_QUEUE_SIZE: ' ',
+        OTEL_BSP_EXPORT_TIMEOUT: 'soon',
+      },
+      sdk,
+    );
+    expect(spanLimits).toMatchObject({ attributeCountLimit: 64, attributeValueLengthLimit: 1024, eventCountLimit: 8 });
+    expect(batch).toEqual({ scheduledDelayMillis: 500 });
   });
 });
