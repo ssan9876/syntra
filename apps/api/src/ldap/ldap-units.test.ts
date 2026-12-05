@@ -164,7 +164,19 @@ describe('parseLdapListenerConfig', () => {
       tlsPort: 636,
       tls: { cert: 'CERT', key: 'KEY' },
       allowPlaintextBind: false,
+      bindLimits: { perAddress: 600, perTenant: 6000 },
     });
+  });
+
+  it('reads the bind limits, the tenant limit ten times the address limit unless set', () => {
+    expect(parseLdapListenerConfig({ LDAP_BIND_RATE_LIMIT_MAX: '50' }, read).bindLimits).toEqual({ perAddress: 50, perTenant: 500 });
+    expect(
+      parseLdapListenerConfig({ LDAP_BIND_RATE_LIMIT_MAX: '50', LDAP_BIND_RATE_LIMIT_TENANT_MAX: '80' }, read).bindLimits,
+    ).toEqual({ perAddress: 50, perTenant: 80 });
+  });
+
+  it('does not take the portal sign-in limit', () => {
+    expect(parseLdapListenerConfig({ AUTH_RATE_LIMIT_MAX: '10' }, read).bindLimits.perAddress).toBe(600);
   });
 
   it('turns LDAPS off without TLS material', () => {
@@ -191,5 +203,7 @@ describe('parseLdapListenerConfig', () => {
     expect(problem({ TLS_CERT_FILE: '/missing', TLS_KEY_FILE: '/k.pem' })).toBe('TLS_CERT_FILE');
     expect(problem({ LDAP_PORT: '99999' })).toBe('LDAP_PORT');
     expect(problem({ LDAP_PORT: 'off' })).toBe('LDAP_PORT');
+    expect(problem({ LDAP_BIND_RATE_LIMIT_MAX: '0' })).toBe('LDAP_BIND_RATE_LIMIT_MAX');
+    expect(problem({ LDAP_BIND_RATE_LIMIT_TENANT_MAX: 'many' })).toBe('LDAP_BIND_RATE_LIMIT_TENANT_MAX');
   });
 });

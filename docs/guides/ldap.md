@@ -39,6 +39,9 @@ anything.
   *busy* for 1 minute, doubling on each repeat up to an hour; the first refusal
   of each block is audited as `ldap.bind_throttled`. This is separate from the
   account lockout: LDAP failures never lock portal sign-in.
+- **All binds**, successful or not, are limited to 600 a minute from one
+  address and 6,000 a minute for the tenant. Over the limit a bind gets *busy*.
+  `AUTH_RATE_LIMIT_MAX` does not apply to the listener.
 - **Open connections** are re-checked on every search. A revoked or expired
   app password, a deactivated login or a person no longer assigned gets
   *insufficient access* and the connection is closed.
@@ -73,6 +76,8 @@ session secret, master key, mail) and a certificate.
 | `LDAPS_PORT` | `636` | LDAPS. Needs the certificate. `off` turns it off. |
 | `TLS_CERT_FILE`, `TLS_KEY_FILE` | | PEM certificate chain and key. |
 | `LDAP_HOST` | `0.0.0.0` | |
+| `LDAP_BIND_RATE_LIMIT_MAX` | `600` | Binds a minute from one address. |
+| `LDAP_BIND_RATE_LIMIT_TENANT_MAX` | ten times the above | Binds a minute for one tenant. |
 | `LDAP_ALLOW_PLAINTEXT_BIND` | `false` | `true` accepts a password without TLS. Lab use only. |
 
 **Docker Compose:** put `fullchain.pem` and `privkey.pem` in `./ldap-tls`, add
@@ -180,7 +185,7 @@ The application sees *invalid credentials* for every refusal. The cause is in
 | `ldap bind failed: too many failed binds for this login or address` | Wait for the block to lift (1 minute, doubling on each repeat). Check the application's stored password. |
 | `ldap bind failed: sign-in policy requires a second factor` | Exclude the application from that rule. |
 | `ldap bind failed: DN names no LDAP application` | Check the base DN at the end of the bind DN. |
-| `ldap bind failed: rate limit reached` | Wait a minute. `AUTH_RATE_LIMIT_MAX` sets the limit. |
+| `ldap bind failed: rate limit reached` | Wait a minute. `LDAP_BIND_RATE_LIMIT_MAX` sets the limit for one address, `LDAP_BIND_RATE_LIMIT_TENANT_MAX` for the tenant. |
 
 A bind without TLS answers *confidentiality required*: use LDAPS or StartTLS.
 An empty password answers *unwilling to perform*.

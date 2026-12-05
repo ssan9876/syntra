@@ -34,7 +34,7 @@ const server = new LdapServer({
   backend: createLdapBackend(
     defaultLdapBackendDeps({
       rateLimit,
-      limits: { perAddress: config.authRateLimitMax, perTenant: config.authRateLimitTenantMax },
+      limits: listener.bindLimits,
       log: line,
     }),
   ),

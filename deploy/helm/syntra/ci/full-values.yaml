@@ -94,6 +94,8 @@ ldap:
   service:
     type: LoadBalancer
   allowFrom: [10.0.0.0/8]
+  bindRateLimitMax: 1200
+  bindRateLimitTenantMax: 12000
 
 apiRolloutRestart:
   enabled: true

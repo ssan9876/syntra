@@ -479,6 +479,10 @@ ldap:
     annotations: {}
   # With networkPolicy.enabled: the CIDRs that may connect. Empty: any.
   allowFrom: []
+  # Binds a minute from one address, and for one tenant. Empty: 600, and ten
+  # times the address limit.
+  bindRateLimitMax: ""
+  bindRateLimitTenantMax: ""
   resources:
     requests:
       cpu: 50m

@@ -393,6 +393,8 @@
           }
         },
         "allowFrom": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "bindRateLimitMax": { "$ref": "#/definitions/stringOrInteger" },
+        "bindRateLimitTenantMax": { "$ref": "#/definitions/stringOrInteger" },
         "resources": { "$ref": "#/definitions/kubernetesObject" }
       }
     },

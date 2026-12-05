@@ -555,7 +555,7 @@ jobs:
             -subj /CN=localhost -addext subjectAltName=DNS:localhost,IP:127.0.0.1 \
             -keyout "$tls/key.pem" -out "$tls/cert.pem" 2> /dev/null
           (cd apps/api && node --env-file-if-exists=../../.env --import tsx src/ldap/ci-seed.ts) > "$RUNNER_TEMP/ldap.env"
-          AUTH_RATE_LIMIT_MAX=200 TLS_CERT_FILE=$tls/cert.pem TLS_KEY_FILE=$tls/key.pem pnpm start:ldap > /tmp/ldap.log 2>&1 &
+          TLS_CERT_FILE=$tls/cert.pem TLS_KEY_FILE=$tls/key.pem pnpm start:ldap > /tmp/ldap.log 2>&1 &
           for _ in $(seq 1 30); do
             (exec 3<>/dev/tcp/127.0.0.1/$LDAPS_PORT) 2> /dev/null && break
             sleep 1

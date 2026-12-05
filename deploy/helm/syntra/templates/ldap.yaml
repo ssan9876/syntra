@@ -64,11 +64,11 @@ spec:
             {{- else }}
             {{- include "syntra.secretEnv" (dict "name" "PUBLIC_URL" "secret" $secret "key" .Values.secretKeys.publicUrl) | nindent 12 }}
             {{- end }}
-            {{- with .Values.api.authRateLimitMax }}
-            - { name: AUTH_RATE_LIMIT_MAX, value: {{ . | quote }} }
+            {{- with .Values.ldap.bindRateLimitMax }}
+            - { name: LDAP_BIND_RATE_LIMIT_MAX, value: {{ . | quote }} }
             {{- end }}
-            {{- with .Values.api.authRateLimitTenantMax }}
-            - { name: AUTH_RATE_LIMIT_TENANT_MAX, value: {{ . | quote }} }
+            {{- with .Values.ldap.bindRateLimitTenantMax }}
+            - { name: LDAP_BIND_RATE_LIMIT_TENANT_MAX, value: {{ . | quote }} }
             {{- end }}
             {{- with .Values.api.rateLimitStore }}
             - { name: RATE_LIMIT_STORE, value: {{ . | quote }} }
