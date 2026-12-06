@@ -39,6 +39,7 @@ An erasure finds rows through each table's *subject links* and then, per table, 
 | `AccountPlacement` | person: `personId` | retain | The container (organisational unit) an account is placed in; not about the person beyond their unit. |
 | `ApiToken` | user: `userId` | retain | Machine credentials belong to service accounts; the name is an administrator's label and the token is stored hashed. |
 | `AppAssignment` | user: `userId` | retain | Identifiers only. |
+| `ApplicationUsage` | user: `userId` | delete | Activity data: when the account last opened each application. |
 | `AppPassword` | user: `userId` | delete | Credential material for LDAP binds, and the label the person typed. |
 | `ApprovalDecision` | person: `personId`, `onBehalfOfPersonId`; user: `userId` | retain | Append-only at the database (no update, no delete): an approval decision is access-governance evidence. The comment is retained; it is also in the audit log. |
 | `ApprovalDelegation` | person: `delegatorPersonId`, `delegatePersonId` | retain | Identifiers and dates only. |
@@ -116,6 +117,7 @@ An erasure finds rows through each table's *subject links* and then, per table, 
 | `UpstreamLink` | user: `userId` | pseudonymize | The upstream provider's subject identifier is replaced by a pseudonym so the binding can no longer be used to recognise the person. |
 | `User` | person: `personId` | pseudonymize | Accounts are deactivated before an erasure and kept afterwards (deactivate, never delete); login, email and display name are replaced by pseudonyms. The directory anchor is kept so a directory sync recognises the account and the restriction refuses its changes. |
 | `UserAttribute` | user: `userId` | pseudonymize | Free-form attribute values are cleared; the keys are tenant configuration. |
+| `UserLastSignIn` | user: `userId` | delete | Activity data: when the account last signed in. |
 | `WebAuthnChallenge` | user: `userId` | delete | Transient protocol state. |
 | `WebAuthnCredential` | user: `userId` | delete | Credential material, including the device label the person typed. |
 
@@ -567,6 +569,40 @@ Linked to a data subject by user: `userId`. Erasure: **delete** -- Credential ma
 | `label` | authentication | row deleted |  |
 | `createdAt` | operational | row deleted |  |
 | `lastUsedAt` | authentication | row deleted |  |
+
+Not personal data: `tenantId`.
+
+### Last use
+
+- **Purpose.** Know when each account last signed in and when it last opened each application it is assigned, to find dormant accounts and unused access and to show reviewers last use.
+- **Source.** The product, from every allowed sign-in, application launch, LDAP bind and API token use (at most one write an hour per account and per application); once, from the audit log, after the upgrade that added tracking.
+- **Retention.** Only the latest time is kept, never a history. An application's row is deleted when the assignment ends; an account's rows are removed with the account and deleted by a data-subject erasure. Removed with the tenant.
+- **Legal basis.** PLACEHOLDER -- to be confirmed by the controller. Typically legitimate interests in securing systems and limiting access to what is used (6(1)(f)).
+- **Access.** `govern.read` (scopeable) through dormancy findings and access reviews; the reviewer of an item.
+
+#### `ApplicationUsage`
+
+Linked to a data subject by user: `userId`. Erasure: **delete** -- Activity data: when the account last opened each application.
+
+| Column | Category | Erasure | Notes |
+| --- | --- | --- | --- |
+| `id` | identity | row deleted |  |
+| `userId` | identity | row deleted |  |
+| `applicationId` | authentication | row deleted |  |
+| `assignedSeenAt` | authentication | row deleted |  |
+| `lastLaunchedAt` | authentication | row deleted |  |
+
+Not personal data: `tenantId`.
+
+#### `UserLastSignIn`
+
+Linked to a data subject by user: `userId`. Erasure: **delete** -- Activity data: when the account last signed in.
+
+| Column | Category | Erasure | Notes |
+| --- | --- | --- | --- |
+| `id` | identity | row deleted |  |
+| `userId` | identity | row deleted |  |
+| `lastSignInAt` | authentication | row deleted |  |
 
 Not personal data: `tenantId`.
 
@@ -1696,6 +1732,8 @@ Linked to a data subject by person: `personId`. Erasure: **retain** -- Access-re
 | `observedAt` | operational | retained |  |
 | `coverageStatus` | operational | retained |  |
 | `riskFlags` | operational | retained |  |
+| `lastUseStatus` | authentication | retained |  |
+| `lastUsedAt` | authentication | retained |  |
 | `status` | operational | retained |  |
 | `statusReason` | operational | retained |  |
 | `outcomeRef` | operational | retained |  |
@@ -2384,7 +2422,7 @@ Not personal data: `id`, `tenantId`, `targetSystemId`, `externalId`, `dn`, `type
 
 #### `GovernSettings`
 
-No personal data. Columns: `id`, `tenantId`, `snapshotSchedule`, `snapshotRetentionDays`, `defaultFreshnessSlaHours`, `maxSnapshotAgeDays`, `batchThresholdPercent`, `perResourceThresholdPercent`, `personPopulationDropPercent`, `minimumCoveragePercent`, `bulkCertifyLimit`, `dispatchSlaHours`, `privilegedRecertifyDays`, `maxExceptionDays`, `exceptionWarningDays`, `minReciprocalDecisions`, `reciprocityWindowDays`, `lastAppliedBatchAt`, `personsWithActiveContractAtLastBatch`, `createdAt`, `updatedAt`.
+No personal data. Columns: `id`, `tenantId`, `snapshotSchedule`, `snapshotRetentionDays`, `defaultFreshnessSlaHours`, `maxSnapshotAgeDays`, `batchThresholdPercent`, `perResourceThresholdPercent`, `personPopulationDropPercent`, `minimumCoveragePercent`, `bulkCertifyLimit`, `dispatchSlaHours`, `privilegedRecertifyDays`, `maxExceptionDays`, `exceptionWarningDays`, `minReciprocalDecisions`, `reciprocityWindowDays`, `lastAppliedBatchAt`, `personsWithActiveContractAtLastBatch`, `dormancyEnabled`, `dormantAfterDays`, `unusedAssignmentAfterDays`, `dormancyNewAccountDays`, `dormancyExcludeServiceAccounts`, `dormancyExcludeBreakGlass`, `dormancyExcludedGroupIds`, `lastUseTrackedSince`, `lastUseBackfillSequence`, `lastUseBackfillDoneAt`, `createdAt`, `updatedAt`.
 
 #### `GovernSourcePolicy`
 

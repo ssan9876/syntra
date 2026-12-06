@@ -129,7 +129,13 @@ export type FindingKind =
   | 'approval_reciprocity'
   | 'audit_chain_broken'
   | 'no_human_decision'
-  | 'unmergeable_actor';
+  | 'unmergeable_actor'
+  // Raised and closed by the dormancy job from last-use data, never by a
+  // snapshot build: absent from `STANDING_KINDS`, and exempt by name from
+  // `govern_finding_resolved_names_snapshot` (migration
+  // `20261209100000_dormant_accounts`).
+  | 'dormant_account'
+  | 'unused_assignment';
 
 export const FINDING_KINDS: readonly FindingKind[] = [
   'unattributable_holding',
@@ -147,6 +153,8 @@ export const FINDING_KINDS: readonly FindingKind[] = [
   'audit_chain_broken',
   'no_human_decision',
   'unmergeable_actor',
+  'dormant_account',
+  'unused_assignment',
 ];
 
 /**

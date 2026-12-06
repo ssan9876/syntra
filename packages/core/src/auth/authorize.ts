@@ -22,6 +22,7 @@ import {
 import { resolveApiToken } from './api-token-service.js';
 import { clearFactorLockout, factorLockedUntil, recordFactorFailure } from './factor-lockout.js';
 import { authenticate } from './login-service.js';
+import { noteAccountUse } from './last-use.js';
 import { identifyLdapBind, type LdapBindInput, type LdapCredential } from './ldap-bind.js';
 import { isServiceAccount, mustRenewPassword } from './password-ageing.js';
 import { readSession, type SessionScope } from './session-service.js';
@@ -411,6 +412,27 @@ export async function authorize(
   request: AuthorizeRequest,
 ): Promise<AuthorizeResult> {
   const now = request.now ?? new Date();
+  const result = await decideRequest(tenantId, request, now);
+  // Last use, for dormancy findings and access reviews. Every allow passes
+  // here, whichever kind of request produced it, so this is the one place a
+  // sign-in, a launch, an LDAP bind and a token are all counted. After the
+  // decision has committed and outside its transaction: `noteAccountUse`
+  // never throws, so bookkeeping cannot refuse a sign-in.
+  if (result.status === 'allow') {
+    await noteAccountUse(tenantId, {
+      userId: result.userId,
+      applicationId: result.applicationId,
+      now,
+    });
+  }
+  return result;
+}
+
+async function decideRequest(
+  tenantId: string,
+  request: AuthorizeRequest,
+  now: Date,
+): Promise<AuthorizeResult> {
   if (request.kind === 'primary') return primary(tenantId, request, now);
   if (request.kind === 'token') return fromToken(tenantId, request, now);
   if (request.kind === 'ldap_bind') return fromLdapBind(tenantId, request, now);
