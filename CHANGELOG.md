@@ -8,6 +8,8 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+## [1.28.0] - 2026-12-06
+
 ### Added
 - Terraform provider, second version: `syntra_product`, `syntra_target_system`, and the `saml` and `oidc` settings of `syntra_application`. A webhook write that Change control still holds at `approval_timeout`, or whose change request could not be read during the wait, is kept in `change_request_id`; the next apply follows that request and sends no second one. A held create now ends its apply with a warning, was an error. See `terraform-provider-syntra/README.md`.
 - LDAP: a bind with an expired app password is audited as expired. The application gets *invalid credentials*, the same answer as for an unknown password; the `ldap.bind` audit event records the reason `app_password_expired` and the listener logs `ldap bind failed: app password expired`. **Expires** offers **Never**, **In 30 days**, **In 90 days** and **In 1 year** (was **In 365 days**). The portal list and an account's page in the console show **Expires** with the date, **No expiry**, or **Expired** with the date. No migration: `AppPassword.expiresAt` shipped in `20261205040000_ldap_interface`, and no data is rewritten.
@@ -25,6 +27,11 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ### Changed
 - Proxmox LXC: `syntra-ct-update` replaces itself with the updater in the release it installs, and installs `gh` and `jq` when the container lacks them, so an older container checks a release's provenance too. A container made before this release needs its updater replaced once; see `deploy/proxmox/README.md`.
+
+### Upgrade notes
+- Migration `20261208010000_welcome_email` adds `Tenant.welcomeEmailEnabled`, defaulting to false. It does not rewrite existing data. This is the only new migration since v1.27.0.
+- Existing Snipe-IT targets must reload the shipped Snipe-IT document to use department lookups; the API account needs permission to view and create departments.
+- Welcome emails are off by default. Configure outbound mail before enabling the setting.
 
 ## [1.27.0] - 2026-12-05
 
@@ -653,7 +660,8 @@ Not published. The changes below first install with 1.0.4.
 ### Added
 - First release: SCIM 2.0 target connector, compound AND/OR/NOT business rules, and the self-updater (`syntra-update`) with rollback.
 
-[Unreleased]: https://github.com/ssan9876/syntra/compare/v1.27.0...HEAD
+[Unreleased]: https://github.com/ssan9876/syntra/compare/v1.28.0...HEAD
+[1.28.0]: https://github.com/ssan9876/syntra/compare/v1.27.0...v1.28.0
 [1.27.0]: https://github.com/ssan9876/syntra/compare/v1.26.0...v1.27.0
 [1.26.0]: https://github.com/ssan9876/syntra/compare/v1.25.0...v1.26.0
 [1.25.0]: https://github.com/ssan9876/syntra/compare/v1.24.0...v1.25.0
