@@ -189,15 +189,17 @@ export async function revokeAppPassword(
 
 /**
  * The one app password a bind can be checked against: found by its public
- * id, and only if it is live and belongs to this login and application.
+ * id, and only if it is not revoked and belongs to this login and
+ * application. An expired one is returned with its `expiresAt`: the bind
+ * checks it and refuses it, and its audit event says it expired.
  */
-export async function findLiveAppPassword(
+export async function findAppPasswordForBind(
   tx: TenantClient,
-  input: { publicId: string; userId: string; applicationId: string; now: Date },
-): Promise<{ id: string; hash: string; lastUsedAt: Date | null } | null> {
+  input: { publicId: string; userId: string; applicationId: string },
+): Promise<{ id: string; hash: string; lastUsedAt: Date | null; expiresAt: Date | null } | null> {
   return tx.appPassword.findFirst({
-    where: { publicId: input.publicId, ...liveWhere(input.userId, input.applicationId, input.now) },
-    select: { id: true, hash: true, lastUsedAt: true },
+    where: { publicId: input.publicId, userId: input.userId, applicationId: input.applicationId, revokedAt: null },
+    select: { id: true, hash: true, lastUsedAt: true, expiresAt: true },
   });
 }
 

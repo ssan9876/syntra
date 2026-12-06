@@ -205,4 +205,16 @@ describe('ApplicationsPage', () => {
     // by exact string.
     expect(sent[0]!.body).toMatchObject({ category: 'Finance' });
   });
+
+  it('opens the form the URL asks for', async () => {
+    // Where the console search's two "Add application" actions land.
+    mockApi();
+    render(
+      <MemoryRouter initialEntries={['/admin/applications?add=hand']}>
+        <ApplicationsPage />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole('heading', { name: 'New application' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Add from the catalog' })).not.toBeInTheDocument();
+  });
 });

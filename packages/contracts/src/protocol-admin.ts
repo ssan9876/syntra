@@ -493,3 +493,38 @@ export type AppPasswordView = z.infer<typeof appPasswordView>;
 /** Returned once, on creation. Nothing reads `password` back. */
 export const appPasswordCreated = appPasswordView.extend({ password: z.string(), bindDn: z.string() });
 export type AppPasswordCreated = z.infer<typeof appPasswordCreated>;
+
+export const appPasswordListResponse = z.object({ appPasswords: z.array(appPasswordView) });
+export type AppPasswordListResponse = z.infer<typeof appPasswordListResponse>;
+
+/** One `ldap.bind` audit event of an LDAP application. */
+export const ldapRecentBind = z.object({
+  /** The audit event's id. */
+  id: z.string().uuid(),
+  occurredAt: z.string(),
+  login: z.string().nullable(),
+  accountKind: z.enum(['person', 'service']).nullable(),
+  sourceIp: z.string().nullable(),
+  outcome: z.enum(['success', 'failure']),
+  /** Why the bind was refused, as the audit event records it; null for a success. */
+  reason: z.string().nullable(),
+  credential: z.enum(['app_password', 'primary_password']).nullable(),
+});
+export type LdapRecentBind = z.infer<typeof ldapRecentBind>;
+
+/** A login or an address the bind throttle is refusing now. */
+export const ldapBindBlock = z.object({
+  scope: z.enum(['login', 'address']),
+  login: z.string().nullable(),
+  address: z.string().nullable(),
+  blockedUntil: z.string(),
+});
+export type LdapBindBlock = z.infer<typeof ldapBindBlock>;
+
+export const ldapBindActivityResponse = z.object({
+  /** Newest first, at most 10. */
+  recentBinds: z.array(ldapRecentBind),
+  /** Blocks in force, the longest first. */
+  blocked: z.array(ldapBindBlock),
+});
+export type LdapBindActivityResponse = z.infer<typeof ldapBindActivityResponse>;

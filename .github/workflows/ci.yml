@@ -143,8 +143,13 @@ jobs:
         # shell its shebang names, then shellcheck at warning level. A finding
         # that is intended carries a `# shellcheck disable=` with its reason
         # beside it. The scripts embedded in deploy/proxmox/syntra-lxc.sh's
-        # heredocs are not reached by either.
+        # heredocs are not reached by either, except the updater: it is also
+        # the tracked deploy/proxmox/syntra-ct-update.sh, and the two must be
+        # the same text.
         run: |
+          diff <(awk "/^cat > \/usr\/local\/sbin\/syntra-ct-update <<'SH'\$/{f=1;next} /^SH\$/{f=0} f" deploy/proxmox/syntra-lxc.sh) \
+            deploy/proxmox/syntra-ct-update.sh \
+            || { echo "deploy/proxmox/syntra-ct-update.sh and its copy in syntra-lxc.sh differ." >&2; exit 1; }
           mapfile -t scripts < <(git ls-files -- '*.sh' 'ops/syntra-*')
           for f in "${scripts[@]}"; do
             case "$(head -1 "$f")" in

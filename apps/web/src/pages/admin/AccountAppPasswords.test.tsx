@@ -76,6 +76,14 @@ describe("AccountAppPasswords: a person's", () => {
     expect(screen.queryByRole('button', { name: 'Create app password' })).not.toBeInTheDocument();
   });
 
+  it('shows Expired for one past its expiry', async () => {
+    rows = [row({ expiresAt: '2026-01-15T12:00:00.000Z' })];
+    renderPanel(false);
+    const item = (await screen.findByText(/NAS at home · Synology/)).closest('li')!;
+    expect(item).toHaveTextContent(/Expired .*2026/);
+    expect(item).not.toHaveTextContent(/Expires/);
+  });
+
   it('revokes one', async () => {
     renderPanel(false);
     await screen.findByText(/NAS at home/);

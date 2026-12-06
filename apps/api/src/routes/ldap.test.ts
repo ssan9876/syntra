@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { withTenant } from '@syntra/db';
 import {
+  LDAP_RECENT_BINDS,
+  LDAP_THROTTLE,
   OWNER_PERMISSIONS,
+  PERMISSIONS,
+  authorize,
   assignApplication,
   assignRole,
   createApplication,
@@ -122,6 +126,63 @@ describe('console: POST /api/admin/users/:id/app-passwords', () => {
     const res = await post(`/api/admin/users/${svcId}/app-passwords`, cookie, { applicationId: appId, name: 'NAS' });
     expect(res.statusCode).toBe(403);
     expect(res.json().type).toMatch(/step-up-required$/);
+  });
+});
+
+describe('console: GET /api/admin/applications/:id/ldap/activity', () => {
+  const get = (cookie: string, id = appId) =>
+    ctx.app.inject({ method: 'GET', url: `/api/admin/applications/${id}/ldap/activity`, headers: { host: ctx.host, cookie: `syntra_session=${cookie}` } });
+  const bind = (login: string, password: string, sourceIp = '192.0.2.10') =>
+    authorize(ctx.tenantId, { kind: 'ldap_bind', login, password, applicationId: appId, accountKind: 'person', sourceIp });
+
+  it('lists recent binds newest first and the logins blocked now', async () => {
+    const cookie = cookieOf(await signIn('jane'));
+    await db((tx) => tx.session.updateMany({ data: { satisfiedFactor: 'totp' } }));
+    const made = await post('/api/portal/app-passwords', cookie, { applicationId: appId, name: 'NAS' });
+    for (let i = 0; i < LDAP_THROTTLE.loginThreshold; i += 1) await bind('john', 'wrong', '192.0.2.20');
+    expect(await bind('jane', made.json().password)).toMatchObject({ status: 'allow' });
+
+    const res = await get(await elevated('admin'));
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.recentBinds).toHaveLength(LDAP_THROTTLE.loginThreshold + 1);
+    expect(body.recentBinds[0]).toMatchObject({
+      login: 'jane',
+      accountKind: 'person',
+      sourceIp: '192.0.2.10',
+      outcome: 'success',
+      reason: null,
+      credential: 'app_password',
+    });
+    expect(body.recentBinds[1]).toMatchObject({ login: 'john', sourceIp: '192.0.2.20', outcome: 'failure', reason: 'invalid_credentials' });
+    expect(body.blocked).toHaveLength(1);
+    expect(body.blocked[0]).toMatchObject({ scope: 'login', login: 'john', address: null });
+    expect(Date.parse(body.blocked[0].blockedUntil)).toBeGreaterThan(Date.now());
+  });
+
+  it(`returns at most ${LDAP_RECENT_BINDS} binds, and none of another application`, async () => {
+    const other = await db((tx) => createApplication(tx, { name: 'Wiki', slug: 'wiki', type: 'ldap' }));
+    for (let i = 0; i < LDAP_RECENT_BINDS + 1; i += 1) await bind(`guess${i}`, 'wrong', `192.0.2.${i + 1}`);
+    const cookie = await elevated('admin');
+    expect((await get(cookie)).json().recentBinds).toHaveLength(LDAP_RECENT_BINDS);
+    expect((await get(cookie, other.id)).json()).toEqual({ recentBinds: [], blocked: [] });
+  });
+
+  it('needs audit.read', async () => {
+    await db(async (tx) => {
+      const reader = await createUser(tx, { login: 'reader', email: 'reader@acme.test', displayName: 'Rae' });
+      await setPasswordHash(tx, reader.id, PASSWORD_HASH);
+      await assignRole(tx, reader.id, (await createRole(tx, 'Access reader', [PERMISSIONS.ACCESS_READ])).id);
+    });
+    const res = await get(await elevated('reader'));
+    expect(res.statusCode).toBe(403);
+  });
+
+  it('answers 404 for an unknown application and 409 for one that is not LDAP', async () => {
+    const cookie = await elevated('admin');
+    expect((await get(cookie, '00000000-0000-4000-8000-000000000000')).statusCode).toBe(404);
+    const saml = await db((tx) => createApplication(tx, { name: 'Wiki', slug: 'wiki', type: 'saml' }));
+    expect((await get(cookie, saml.id)).statusCode).toBe(409);
   });
 });
 
