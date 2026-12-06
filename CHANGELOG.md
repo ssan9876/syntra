@@ -8,6 +8,9 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Fixed
+- Proxmox LXC: `syntra-ct-update` removed every file in `/opt/syntra` except `.env` and `docker-compose.override.yml`, so a certificate folder mounted by the override file was gone after an update and the API started without it. The updater now replaces only the top-level files and folders the release ships. After an update with an older updater, copy such files back from `/opt/syntra.prev-<version>`.
+
 ### Changed
 - Proxmox LXC: `syntra-ct-update` replaces itself with the updater in the release it installs, and installs `gh` and `jq` when the container lacks them, so an older container checks a release's provenance too. A container made before this release needs its updater replaced once; see `deploy/proxmox/README.md`.
 

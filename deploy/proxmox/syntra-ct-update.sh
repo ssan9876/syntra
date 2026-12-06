@@ -8,7 +8,8 @@
 #                               # check a release's provenance, change nothing
 #
 # Dumps the database first, keeps the previous files in /opt/syntra.prev-<v>,
-# and keeps .env and docker-compose.override.yml across the update.
+# and replaces only the top-level files and folders the release ships: .env,
+# docker-compose.override.yml and folders of your own (certs, ldap-tls) stay.
 #
 # A release is installed only when its Sigstore attestation names this
 # repository, its release workflow and the release's tag (gh attestation
@@ -152,10 +153,17 @@ dump="$DUMPS/pre-$target-from-$current-$(date +%Y%m%d-%H%M%S).dump"
 echo "==> Dumping the database to $dump"
 docker compose exec -T postgres pg_dump -U syntra -Fc syntra > "$dump" || die "Database dump failed. Nothing was changed."
 
-echo "==> Replacing the files in $DIR (keeping .env and docker-compose.override.yml)"
+# Only what the release ships is replaced. A folder of the operator's own
+# beside it (certs, ldap-tls) is mounted by the override file and stays.
+echo "==> Replacing the release's files in $DIR"
 rm -rf "/opt/syntra.prev-$current"
 cp -a "$DIR" "/opt/syntra.prev-$current"
-find "$DIR" -mindepth 1 -maxdepth 1 ! -name .env ! -name docker-compose.override.yml -exec rm -rf {} +
+for entry in "$tmp/new"/* "$tmp/new"/.[!.]*; do
+  [ -e "$entry" ] || continue
+  name=${entry##*/}
+  case "$name" in .env|docker-compose.override.yml) rm -rf "$entry"; continue ;; esac
+  rm -rf "${DIR:?}/$name"
+done
 cp -a "$tmp/new/." "$DIR/"
 if grep -q '^SYNTRA_VERSION=' .env; then
   sed -i "s/^SYNTRA_VERSION=.*/SYNTRA_VERSION=$target/" .env

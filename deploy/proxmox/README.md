@@ -85,7 +85,10 @@ pct exec <ctid> -- /usr/local/sbin/syntra-ct-update 1.26.0     # to a given rele
 
 It verifies the new release's checksum and its Sigstore provenance
 attestation, then dumps the database to `/opt/syntra-dumps/`. It keeps the previous files in `/opt/syntra.prev-<version>`
-and `.env` and `docker-compose.override.yml` as they are. Then it pulls the new
+and replaces only the top-level files and folders the release ships. `.env`,
+`docker-compose.override.yml` and folders of your own in `/opt/syntra`, such
+as `certs` or `ldap-tls`, stay as they are. Keep your own files in a folder of
+their own: a file put inside a folder the release ships is removed. Then it pulls the new
 images and waits for the stack to report healthy. It refuses to downgrade. To
 go back, restore a dump: see [Backups](../../docs/operate.md#backups).
 
