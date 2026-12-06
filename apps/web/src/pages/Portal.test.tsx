@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { Portal } from './Portal.js';
+import { ApiError } from '../session/api.js';
+import { Portal, launchErrorText } from './Portal.js';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -70,6 +71,28 @@ beforeEach(() => {
   localStorage.clear();
   userId = 'u1';
   brand = {};
+});
+
+describe('launchErrorText', () => {
+  const problem = (status: number, kind: string, extra: Record<string, unknown> = {}) =>
+    new ApiError({ type: `https://syntra.dev/problems/${kind}`, title: 't', status, ...extra });
+
+  it('says where an LDAP application is signed in to', () => {
+    expect(launchErrorText('NAS', problem(409, 'not-launchable', { reason: 'app-password' }))).toBe(
+      'NAS has no page to open. Sign in to it with an app password: Security, then App passwords.',
+    );
+  });
+
+  it('names a missing launch address, with no "Try again"', () => {
+    expect(launchErrorText('Wiki', problem(409, 'not-launchable'))).toBe(
+      'Wiki has no launch address. Ask an administrator to set one.',
+    );
+  });
+
+  it('keeps the refusal and the fallback', () => {
+    expect(launchErrorText('Wiki', problem(403, 'forbidden'))).toBe('Wiki is not available to you right now.');
+    expect(launchErrorText('Wiki', new Error('network'))).toBe('Wiki could not be opened. Try again.');
+  });
 });
 
 describe('Portal tiles', () => {

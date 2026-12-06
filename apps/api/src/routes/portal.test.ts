@@ -410,6 +410,35 @@ describe('launching a protocol application', () => {
       return application;
     });
 
+  it('an LDAP application with no launch address says to use an app password', async () => {
+    const application = await withTenant(ctx.tenantId, async (tx) => {
+      const created = await createApplication(tx, { name: 'NAS', slug: 'nas', type: 'ldap' });
+      await assignApplication(tx, created.id, { type: 'user', id: userId });
+      return created;
+    });
+    const res = await call('POST', `/api/portal/applications/${application.id}/launch`);
+    expect(res.statusCode).toBe(409);
+    expect(res.json().type).toContain('not-launchable');
+    expect(res.json().reason).toBe('app-password');
+    expect(res.json().detail).toContain('app password');
+  });
+
+  it('an LDAP application with a launch address opens it', async () => {
+    const application = await withTenant(ctx.tenantId, async (tx) => {
+      const created = await createApplication(tx, {
+        name: 'NAS',
+        slug: 'nas',
+        type: 'ldap',
+        launchUrl: 'https://nas.acme.test',
+      });
+      await assignApplication(tx, created.id, { type: 'user', id: userId });
+      return created;
+    });
+    const res = await call('POST', `/api/portal/applications/${application.id}/launch`);
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ status: 'launch', url: 'https://nas.acme.test' });
+  });
+
   it('derives a SAML launch from the tenant identity, not from a stored URL', async () => {
     const application = await protocolApp('saml');
     const res = await call('POST', `/api/portal/applications/${application.id}/launch`);

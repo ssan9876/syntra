@@ -293,6 +293,19 @@ export async function registerPortalRoutes(
         };
       }
 
+      // An LDAP application is signed in to at the application, with an app
+      // password. It has a page to open only when an administrator gave it a
+      // launch address; without one the portal says where the password is made.
+      if (application.type === 'ldap' && !application.launchUrl) {
+        throw new ProblemError(
+          409,
+          'not-launchable',
+          'That application has no launch address configured',
+          'Sign in to it with an app password. Make one in the portal under Security, App passwords.',
+          { reason: 'app-password' },
+        );
+      }
+
       // A bookmark. The admin API only accepts http(s) launch URLs (see
       // `isLaunchableUrl` in @syntra/contracts), but that check runs on
       // write. A row created before it existed — an old migration, a seed
