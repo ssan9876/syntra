@@ -2260,6 +2260,77 @@ is bounded by four things:
 If you are auditing this deployment, `oidc.client_credentials_authorized` is
 the event to read, and `clientCredentialsEnabled` is the column to list.
 
+#### Device sign-in (device authorization grant)
+
+The OAuth 2.0 device authorization grant (RFC 8628) signs in a command-line
+tool, a TV or another device with no browser of its own: the device shows a
+short code, and the person types it into Syntra in a browser on another
+device.
+
+**Off unless you turn it on for the client.** Tick **Device sign-in (device
+authorization grant)** on the application's **OpenID Connect** panel, or send
+`"deviceGrantEnabled": true` to `PUT /api/admin/applications/:id/oidc`.
+A client can have it and the authorization code flow both, or only it: a
+device-only client has no redirect URIs, and the console then saves it with
+`grantTypes: ["refresh_token"]`. A machine client (client credentials) cannot
+have it. The discovery document lists `device_authorization_endpoint` and the
+`urn:ietf:params:oauth:grant-type:device_code` grant only while at least one
+client of the tenant has it on.
+
+What the device does:
+
+1. `POST https://<primary domain>/oidc/device/auth` with its client
+   authentication and `scope` (`openid`, plus `offline_access` for a refresh
+   token). A public client (`token_endpoint_auth_method: none`) sends
+   `client_id`. The answer carries `device_code`, `user_code`
+   (`BCDF-GHJK`), `verification_uri`, `verification_uri_complete`,
+   `expires_in` (600) and `interval` (5).
+2. Shows `user_code` and `verification_uri`
+   (`https://<primary domain>/oidc/device`), or a QR code of
+   `verification_uri_complete`.
+3. Polls `POST /oidc/token` with
+   `grant_type=urn:ietf:params:oauth:grant-type:device_code` and the
+   `device_code`, authenticated the same way, every `interval` seconds. The
+   answer is `authorization_pending` until the person decides, then the
+   tokens, or `access_denied` or `expired_token`.
+
+What the person does: `/oidc/device` sends the browser to the portal's
+**Sign in a device** page (`/device`), behind normal sign-in. The code is
+looked up, and `authorize()` runs for the application it belongs to: the
+person must be assigned to it, and the sign-in policy applies, including a
+second factor or a password renewal it asks for. Then a confirm screen names
+the application and shows the code, and nothing is approved until the person
+presses **Approve** (or **Deny**). `verification_uri_complete` fills the code
+in and still stops at that screen. A person who is not assigned, or whom a
+rule denies, is refused and the device keeps waiting.
+
+Limits:
+
+- A user code is 8 letters from a 20-letter alphabet (no vowels, no digits;
+  about 34 bits), lives 10 minutes and is used once: approved or denied, it
+  is spent. The device code is a random 43-character value (about 256 bits).
+- Typing codes is rate-limited per address and per signed-in person
+  (`AUTH_RATE_LIMIT_MAX` a minute) and per tenant
+  (`AUTH_RATE_LIMIT_TENANT_MAX`).
+- A device that polls the same code faster than every 5 seconds is answered
+  `slow_down`. Polls are counted apart from other token requests, at six
+  times the per-address allowance, so a waiting device does not use up the
+  allowance of authorization code exchanges from the same address.
+- An approval writes an `authorize()` decision that the token endpoint spends,
+  exactly as for an authorization code (`oidc.decision_missing` if there is
+  none). It lives as long as the device code.
+
+The tokens are those of the authorization code flow: the client's access and
+refresh token lifetimes, rotation on every refresh, and the same revocation.
+Ending the person's sessions, a password reset or a deactivation revokes them
+and queues a back-channel logout for the client. Device codes are
+`OidcArtifact` rows and the retention job removes them after they expire.
+
+Audited as `oidc.device_approved` (with where the device asked from),
+`oidc.device_denied` and `oidc.device_refused` (not assigned or denied by a
+rule). Requesting a code is not audited: a public client authenticates with
+nothing, so anybody could write that event.
+
 ### Setting up a SAML application
 
 **Applications → Add from the catalog** registers a known application with
@@ -2427,6 +2498,9 @@ list. This slice adds:
 | `oidc.interaction_resolved` | `authorize()` allowed an OIDC authorization request |
 | `oidc.decision_missing` | **A token was requested for an authorization code with no `authorize()` decision behind it.** The second chokepoint control fired. This should never happen in normal operation — alert on it |
 | `oidc.client_credentials_authorized` | A machine token was authorized. The one path with no policy decision behind it — see above |
+| `oidc.device_approved` | A person approved a device sign-in, carrying the client, the scope, the factor and the device's address and user agent |
+| `oidc.device_denied` | A person denied a device sign-in |
+| `oidc.device_refused` | `authorize()` refused a device sign-in (`reason: not-assigned` or `policy-deny`). The device was not signed in |
 | `oidc.logout` | An application ended a Syntra session through RP-initiated logout |
 | `federation.user_provisioned` | An upstream login created a local account, carrying the groups the upstream asserted (which grant nothing — see above) |
 | `federation.user_linked` | An upstream login was matched to a local account that already existed, and refreshed it. **The first one for a given account is where a login was adopted by an upstream** |

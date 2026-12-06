@@ -8,6 +8,9 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Added
+- OpenID Connect: the device authorization grant (RFC 8628) for command-line tools, TVs and other devices without a browser. Off unless turned on per client: **Device sign-in (device authorization grant)** on the application's OpenID Connect panel (`deviceGrantEnabled`). The device calls `/oidc/device/auth` and polls `/oidc/token`; discovery lists the endpoint only while a client of the tenant has it on. The person types the code at **Sign in a device** (`/device`) after signing in. Lookup and approval go through the application's assignment and the sign-in policy, and nothing is signed in until the person presses **Approve** on a screen naming the application and showing the code. Codes are 8 letters, last 10 minutes and work once. Code entry is limited per address, per tenant and per person; a device polling faster than every 5 seconds gets `slow_down`. Audited as `oidc.device_approved`, `oidc.device_denied` and `oidc.device_refused`. Contract version 1.4.0. Migration `20261209060000_oidc_device_grant`.
+
 ## [1.28.0] - 2026-12-06
 
 ### Added

@@ -342,6 +342,9 @@ export const NO_ID_INPUT: ReadonlyMap<string, string> = new Map<string, string>(
   ['POST /api/portal/automate/requests', 'Probed by BODY_OVERRIDES.'],
   ['POST /api/portal/govern/reviews/bulk-certify', 'Probed by BODY_OVERRIDES.'],
   ['POST /api/portal/app-passwords', 'Probed by BODY_OVERRIDES.'],
+  ['POST /api/portal/device/lookup', "Takes a device user code, looked up in the calling tenant's own OIDC artifacts; no object id."],
+  ['POST /api/portal/device/approve', "Takes a device user code, looked up in the calling tenant's own OIDC artifacts; no object id."],
+  ['POST /api/portal/device/deny', "Takes a device user code, looked up in the calling tenant's own OIDC artifacts; no object id."],
 ]);
 
 /**

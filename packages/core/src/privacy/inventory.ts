@@ -1008,6 +1008,7 @@ const RAW = {
     backchannelLogoutSessionRequired: 'none',
     grantTypes: 'none',
     clientCredentialsEnabled: 'none',
+    deviceGrantEnabled: 'none',
     scopes: 'none',
     requirePkce: 'none',
     tokenEndpointAuthMethod: 'none',

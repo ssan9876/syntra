@@ -310,6 +310,7 @@ export const consoleEn = {
   'ldap.blocked_col_until': 'Blocked until',
   'ldap.blocked_login': 'Login {login}',
   'ldap.blocked_address': 'Address {address}',
+  'oidc.device_grant': 'Device sign-in (device authorization grant)',
 } as const;
 
 export type ConsoleKey = keyof typeof consoleEn;
