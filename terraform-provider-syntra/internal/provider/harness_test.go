@@ -17,6 +17,8 @@ type harness struct {
 	srv     tfprotov6.ProviderServer
 	schemas map[string]*tfprotov6.Schema
 	data    map[string]*tfprotov6.Schema
+	// warnings of the last apply or read.
+	warnings string
 }
 
 type attrs = map[string]tftypes.Value
@@ -30,6 +32,43 @@ func strSet(v ...string) tftypes.Value {
 		vals = append(vals, str(s))
 	}
 	return tftypes.NewValue(tftypes.Set{ElementType: tftypes.String}, vals)
+}
+
+func numSet(v ...int) tftypes.Value {
+	vals := []tftypes.Value{}
+	for _, n := range v {
+		vals = append(vals, number(n))
+	}
+	return tftypes.NewValue(tftypes.Set{ElementType: tftypes.Number}, vals)
+}
+
+// nested is a single nested attribute of a resource; attributes left out are null.
+func (h *harness) nested(name, attribute string, values attrs) tftypes.Value {
+	h.t.Helper()
+	typ, _ := h.typeOf(name)
+	return object(typ.AttributeTypes[attribute].(tftypes.Object), values)
+}
+
+// nestedSet is a set nested attribute of a resource.
+func (h *harness) nestedSet(name, attribute string, items ...attrs) tftypes.Value {
+	h.t.Helper()
+	typ, _ := h.typeOf(name)
+	set := typ.AttributeTypes[attribute].(tftypes.Set)
+	vals := []tftypes.Value{}
+	for _, item := range items {
+		vals = append(vals, object(set.ElementType.(tftypes.Object), item))
+	}
+	return tftypes.NewValue(set, vals)
+}
+
+// inner reads a single nested attribute of a state.
+func (h *harness) inner(state tftypes.Value, attribute string) map[string]any {
+	h.t.Helper()
+	var raw attrs
+	if err := state.As(&raw); err != nil {
+		h.t.Fatal(err)
+	}
+	return h.fields(raw[attribute])
 }
 
 func newHarness(t *testing.T, endpoint string, providerConfig attrs) *harness {
@@ -64,9 +103,13 @@ func failOn(t *testing.T, what string, diags []*tfprotov6.Diagnostic) {
 }
 
 func errorsIn(diags []*tfprotov6.Diagnostic) string {
+	return diagsOf(diags, tfprotov6.DiagnosticSeverityError)
+}
+
+func diagsOf(diags []*tfprotov6.Diagnostic, severity tfprotov6.DiagnosticSeverity) string {
 	var out []string
 	for _, d := range diags {
-		if d.Severity == tfprotov6.DiagnosticSeverityError {
+		if d.Severity == severity {
 			out = append(out, d.Summary+": "+d.Detail)
 		}
 	}
@@ -241,6 +284,7 @@ func (h *harness) apply(name string, prior tftypes.Value, config attrs) (tftypes
 	if err != nil {
 		h.t.Fatal(err)
 	}
+	h.warnings = diagsOf(resp.Diagnostics, tfprotov6.DiagnosticSeverityWarning)
 	state := h.value(typ, resp.NewState)
 	if !state.IsNull() && !state.IsFullyKnown() {
 		h.t.Fatalf("%s: state has unknown values after apply: %s", name, state)
@@ -265,6 +309,7 @@ func (h *harness) read(name string, state tftypes.Value) tftypes.Value {
 		h.t.Fatal(err)
 	}
 	failOn(h.t, "read "+name, resp.Diagnostics)
+	h.warnings = diagsOf(resp.Diagnostics, tfprotov6.DiagnosticSeverityWarning)
 	return h.value(typ, resp.NewState)
 }
 
