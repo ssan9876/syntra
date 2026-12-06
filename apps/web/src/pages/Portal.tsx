@@ -172,6 +172,20 @@ function TileSection({
  * Categories are ordered by name, not by tile count. A page whose headings
  * move when somebody is assigned an application is a page nobody can learn.
  */
+/** What the portal says when a tile did not open. Exported for its test. */
+export function launchErrorText(name: string, cause: unknown): string {
+  if (cause instanceof ApiError) {
+    if (cause.problem.status === 403) return `${name} is not available to you right now.`;
+    if (cause.kind === 'not-launchable') {
+      const reason = (cause.problem as { reason?: unknown }).reason;
+      return reason === 'app-password'
+        ? `${name} has no page to open. Sign in to it with an app password: Security, then App passwords.`
+        : `${name} has no launch address. Ask an administrator to set one.`;
+    }
+  }
+  return `${name} could not be opened. Try again.`;
+}
+
 function groupTiles(tiles: ApplicationTile[]) {
   const byCategory = new Map<string | null, ApplicationTile[]>();
   for (const tile of tiles) {
@@ -298,11 +312,7 @@ export function Portal() {
       }
     } catch (cause) {
       tab?.close();
-      setLaunchError(
-        cause instanceof ApiError && cause.problem.status === 403
-          ? `${tile.name} is not available to you right now.`
-          : `${tile.name} could not be opened. Try again.`,
-      );
+      setLaunchError(launchErrorText(tile.name, cause));
     } finally {
       setBusy(null);
     }

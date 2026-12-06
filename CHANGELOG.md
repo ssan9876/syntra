@@ -16,6 +16,7 @@ message, shown on the GitHub release and in Administration → Updates.
 - Console search (Ctrl+K): an **Actions** group, listing only what the signed-in administrator holds the permission for. It opens the create forms for a person, group, application, target, directory source and HR feed, opens **Access explained** for a found person, and starts a run of a directory source, HR feed or target system after a **Run now** confirmation that names it. `/admin/groups?new=1` opens the **New group** form; `/admin/applications?add=catalog` and `?add=hand` open the two application forms.
 
 ### Fixed
+- Portal: the tile of an LDAP application with no launch address answered "could not be opened. Try again." It now says the application is signed in to with an app password, made under **Security → App passwords**. A tile whose application has no launch address says so and no longer says "Try again".
 - Proxmox LXC: `syntra-ct-update` removed every file in `/opt/syntra` except `.env` and `docker-compose.override.yml`, so a certificate folder mounted by the override file was gone after an update and the API started without it. The updater now replaces only the top-level files and folders the release ships. After an update with an older updater, copy such files back from `/opt/syntra.prev-<version>`.
 
 ### Changed
