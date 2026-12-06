@@ -187,7 +187,7 @@ or update by token answers:
 4. On `applied`, `objectId` is the id of the endpoint created or changed. The
    provider stores it and reads `GET /webhooks/{id}`. The signing secret of a
    created endpoint goes to the approver, not to the token: the provider
-   leaves `secret` unknown and sets `secret_version` to rotate it.
+   stores `secret` as null, and a change of `secret_version` rotates it.
 5. On any other final status, the apply fails, naming the change request and
    its status.
 
@@ -196,9 +196,9 @@ withdraw one: those routes refuse tokens (`403 token-not-accepted`), and an
 approver must be a second person with a stepped-up session. The provider waits
 at most its `approval_timeout` (default 10 minutes).
 
-A request still pending then is recorded in the resource's
-`change_request_id`, and the next apply, refresh or destroy reads the same
-request before it sends anything:
+A request still pending then, or one the provider could not read while it
+waited, is recorded in the resource's `change_request_id`, and the next apply,
+refresh or destroy reads the same request before it sends anything:
 
 - A held update fails the apply. Terraform keeps the state of a failed update.
 - A held create ends the apply with a warning, with `id` null. Terraform
@@ -215,6 +215,10 @@ request before it sends anything:
   refresh, with a warning; a held update is sent again by the next apply.
 - Destroy of a pending create fails and names the change request: a token
   cannot withdraw it.
+- A recorded request that reads `404` (another account's token, or a tenant
+  restored to a point before it) fails the refresh, apply or destroy and
+  names it. The provider neither sends the write again nor drops it from
+  state: `terraform state rm`, then an import by name, is the way out.
 
 ### Tests
 
@@ -291,7 +295,7 @@ id, or by `slug` through `GET /applications`. Token scopes: `access.read`,
 | `category` | `category` | |
 | `visibility` | `visibility` | `assigned` or `hidden`. |
 | `status` | `status` | `active` or `inactive`; update only, so a create with `inactive` is followed by a `PUT`. |
-| `catalog_key`, `created_at`, `updated_at` | `catalogKey`, `createdAt`, `updatedAt` | Computed. |
+| `catalog_key`, `created_at` | `catalogKey`, `createdAt` | Computed. `updatedAt` is not an attribute: every write changes it. |
 
 Attribute `saml` (an object; `type = "saml"`): `PUT` / `GET /applications/{id}/saml`.
 Attributes match the fields of `samlConfigRequest`: `sp_entity_id`
