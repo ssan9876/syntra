@@ -139,6 +139,23 @@ describe('review authority comes from resolution, never from a permission', () =
     expect(item.systemName).toBeTruthy();
   });
 
+  it('sorts by last use, least recent first and unknown last, when asked', async () => {
+    await withTenant(ctx.tenantId, async (tx) => {
+      await tx.campaignItem.update({
+        where: { id: ownItemId },
+        data: { lastUseStatus: 'used', lastUsedAt: new Date('2026-01-01T00:00:00Z') },
+      });
+    });
+    const cookie = await portalCookie('jan');
+    const byLastUse = (await get('/api/portal/govern/reviews?sort=last_used', cookie)).json() as {
+      items: { id: string; lastUseStatus: string | null; lastUsedAt: string | null }[];
+    };
+    expect(byLastUse.items.map((i) => i.id)).toEqual([ownItemId, itemId]);
+    expect(byLastUse.items[0]).toMatchObject({ lastUseStatus: 'used', lastUsedAt: '2026-01-01T00:00:00.000Z' });
+    const byName = (await get('/api/portal/govern/reviews', cookie)).json() as { items: { id: string }[] };
+    expect(byName.items.map((i) => i.id)).toEqual([itemId, ownItemId]);
+  });
+
   it('serves NOTHING to a person who is nobody’s reviewer', async () => {
     const res = await get('/api/portal/govern/reviews', await portalCookie('anna'));
     expect(res.statusCode).toBe(200);
