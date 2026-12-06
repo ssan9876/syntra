@@ -1,7 +1,7 @@
 import { withTenant, type TenantClient } from '@syntra/db';
 import { recordEvent } from '../audit/audit-service.js';
 import { isApplicationAssigned } from '../access/resolve.js';
-import { appPasswordPublicId, findLiveAppPassword, touchAppPassword } from '../access/ldap/app-password-service.js';
+import { appPasswordPublicId, findAppPasswordForBind, touchAppPassword } from '../access/ldap/app-password-service.js';
 import {
   clearLdapBindFailures,
   ldapThrottleBlockedUntil,
@@ -36,6 +36,11 @@ import { hashPassword, verifyPassword } from './password.js';
  * let five wrong binds from anybody stop an application's service account,
  * and twenty mistyped passwords from one application server stop every bind
  * that server makes.
+ *
+ * An expired app password is checked like a live one and then refused as
+ * `app_password_expired`. The listener answers that exactly as it answers an
+ * unknown password; only the audit event and the log line name the cause,
+ * and only for the holder of the right value.
  */
 export interface LdapBindInput {
   login: string;
@@ -53,7 +58,14 @@ export type LdapIdentified =
   | {
       ok: false;
       userId: string | null;
-      reason: 'invalid_credentials' | 'user_inactive' | 'account_locked' | 'factor_locked' | 'not_assigned' | 'throttled';
+      reason:
+        | 'invalid_credentials'
+        | 'app_password_expired'
+        | 'user_inactive'
+        | 'account_locked'
+        | 'factor_locked'
+        | 'not_assigned'
+        | 'throttled';
     };
 
 /** Verified against when there is nothing real to check, so every path costs one verification. */
@@ -81,15 +93,27 @@ export async function identifyLdapBind(
     });
     if (!user || !app || app.status !== 'active' || app.type !== 'ldap') return { blocked: false as const, throttled, user: null };
 
-    let candidate: { kind: LdapCredential; hash: string; appPassword: { id: string; lastUsedAt: Date | null } | null } | null = null;
+    let candidate: {
+      kind: LdapCredential;
+      hash: string;
+      expired: boolean;
+      appPassword: { id: string; lastUsedAt: Date | null } | null;
+    } | null = null;
     if (publicId) {
-      const row = await findLiveAppPassword(tx, { publicId, userId: user.id, applicationId: input.applicationId, now });
-      if (row) candidate = { kind: 'app_password', hash: row.hash, appPassword: { id: row.id, lastUsedAt: row.lastUsedAt } };
+      const row = await findAppPasswordForBind(tx, { publicId, userId: user.id, applicationId: input.applicationId });
+      if (row) {
+        candidate = {
+          kind: 'app_password',
+          hash: row.hash,
+          expired: row.expiresAt !== null && row.expiresAt <= now,
+          appPassword: { id: row.id, lastUsedAt: row.lastUsedAt },
+        };
+      }
     } else if (input.accountKind === 'person') {
       const policy = await tx.authPolicy.findFirst({ select: { ldapPrimaryPasswordAppIds: true } });
       if (policy?.ldapPrimaryPasswordAppIds.includes(input.applicationId)) {
         const primary = await tx.passwordCredential.findUnique({ where: { userId: user.id }, select: { hash: true } });
-        if (primary) candidate = { kind: 'primary_password', hash: primary.hash, appPassword: null };
+        if (primary) candidate = { kind: 'primary_password', hash: primary.hash, expired: false, appPassword: null };
       }
     }
     return { blocked: false as const, throttled, user, candidate, lockout: await readLockout(tx, user.id) };
@@ -103,7 +127,10 @@ export async function identifyLdapBind(
   // Phase 2: exactly one Argon2 verification, outside every transaction.
   const candidate = 'candidate' in found ? found.candidate : null;
   const verified = await verifyPassword(candidate?.hash ?? (await DUMMY_HASH_PROMISE), input.password);
-  const passwordOk = candidate !== null && verified;
+  // The right value of an expired app password: refused, and the cause is
+  // said only in the audit event. A wrong value stays `invalid_credentials`.
+  const expired = candidate !== null && verified && candidate.expired;
+  const passwordOk = candidate !== null && verified && !expired;
 
   // Phase 3: record the outcome.
   const fail = async (
@@ -117,8 +144,9 @@ export async function identifyLdapBind(
 
   if (!found.user || !passwordOk || !candidate) {
     const userId = found.user?.id ?? null;
+    const reason = found.user && expired ? 'app_password_expired' : 'invalid_credentials';
     // During a block the trip is already audited, and nothing is counted.
-    if (found.throttled) return { ok: false, userId, reason: 'invalid_credentials' };
+    if (found.throttled) return { ok: false, userId, reason };
     return withTenant(tenantId, async (tx) => {
       await recordLdapBindFailure(tx, {
         tenantId,
@@ -129,7 +157,7 @@ export async function identifyLdapBind(
         sourceIp: input.sourceIp,
         now,
       });
-      return fail(tx, userId, 'invalid_credentials');
+      return fail(tx, userId, reason);
     });
   }
 

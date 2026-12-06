@@ -46,6 +46,7 @@ const INVALID = { ok: false as const, code: ResultCode.invalidCredentials, messa
 /** Plain words for the log line, never sent to the client. */
 const CAUSE: Record<DenyReason, string> = {
   invalid_credentials: 'wrong password or unknown login',
+  app_password_expired: 'app password expired',
   throttled: 'too many failed binds for this login or address',
   user_inactive: 'login is deactivated',
   account_locked: 'login is locked out',

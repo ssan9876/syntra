@@ -185,10 +185,29 @@ describe('bind', () => {
     await bindFails('uid=john,ou=people,dc=acme,dc=syntra', password);
   });
 
-  it('refuses an expired app password', async () => {
+  it('refuses an expired app password as it refuses an unknown one, and audits that it expired', async () => {
     const { password } = await appPassword(world.acme.tenantId, world.acme.john, world.acme.appId, new Date(Date.now() + 1000));
     await new Promise((r) => setTimeout(r, 1200));
-    await bindFails('uid=john,ou=people,dc=acme,dc=syntra', password);
+    const answer = async (value: string) => {
+      const c = client();
+      const error = (await c.bind('uid=john,ou=people,dc=acme,dc=syntra', value).then(
+        () => null,
+        (cause: unknown) => cause,
+      )) as InvalidCredentialsError | null;
+      await c.unbind();
+      return error;
+    };
+    const expired = await answer(password);
+    const unknown = await answer(password.replace(/^sap_[a-z0-9]{8}/, 'sap_zzzzzzzz'));
+    expect(expired).toBeInstanceOf(InvalidCredentialsError);
+    expect(unknown).toBeInstanceOf(InvalidCredentialsError);
+    // The same code and the same words: the client cannot tell them apart.
+    expect({ code: expired!.code, message: expired!.message }).toEqual({ code: unknown!.code, message: unknown!.message });
+
+    const events = await ldapBindEvents(world.acme.tenantId);
+    expect(events.slice(-2).map((e) => (e.payload as { reason?: string }).reason)).toEqual(['app_password_expired', 'invalid_credentials']);
+    expect(events.at(-2)).toMatchObject({ outcome: 'failure', actorUserId: world.acme.john, targetId: world.acme.appId });
+    expect(logs).toContain('ldap bind failed: app password expired');
   });
 
   it('refuses the primary password by default, and accepts it once the policy allows', async () => {

@@ -58,6 +58,7 @@ export const CONVERTED = [
   // LDAP.
   'src/pages/security/AppPasswordsPanel.tsx',
   'src/pages/admin/ApplicationLdap.tsx',
+  'src/pages/admin/ApplicationLdapActivity.tsx',
   'src/pages/admin/AccountAppPasswords.tsx',
 ];
 
