@@ -73,6 +73,7 @@ export * from './rbac/permissions.js';
 export * from './rbac/rbac-service.js';
 export * from './auth/password.js';
 export * from './auth/password-policy.js';
+export * from './auth/breached-passwords.js';
 export * from './auth/refresh-token.js';
 export * from './auth/password-change.js';
 export * from './auth/password-reset.js';

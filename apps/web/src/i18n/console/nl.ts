@@ -234,6 +234,17 @@ export const catalog: ConsoleCatalog = {
   'sweeps.end_held_done': 'Aangehouden toekenningen eindigen binnen 5 minuten',
   'sweeps.end_held_failed': 'Aangehouden toekenningen niet vrijgegeven. Probeer het opnieuw.',
 
+  // Settings, Sign-in: the breached-password check.
+  'signin.breach.mode': 'Nieuwe wachtwoorden controleren op gelekte wachtwoorden',
+  'signin.breach.mode_off': 'Uit',
+  'signin.breach.mode_online': 'Online (Have I Been Pwned)',
+  'signin.breach.mode_offline': 'Offline lijst op deze server',
+  'signin.breach.unavailable': 'Als de lijst niet bereikbaar is',
+  'signin.breach.unavailable_allow': 'Wachtwoord accepteren en vastleggen',
+  'signin.breach.unavailable_refuse': 'Wachtwoord weigeren',
+  'signin.breach.sign_in': 'Ook bij aanmelden controleren en een wijziging eisen als het gelekt is',
+  'signin.breach.refuse_warning': 'Zolang de lijst niet bereikbaar is, kan geen wachtwoord worden ingesteld.',
+
   // Settings, Webhooks.
   'webhooks.group_lifecycle_alerts': 'Levenscycluswaarschuwingen',
   'webhooks.group_lifecycle_steps': 'Levenscyclusstappen voor een persoon',

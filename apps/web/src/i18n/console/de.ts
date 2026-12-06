@@ -235,6 +235,17 @@ export const catalog: ConsoleCatalog = {
   'sweeps.end_held_done': 'Angehaltene Berechtigungen enden innerhalb von 5 Minuten',
   'sweeps.end_held_failed': 'Angehaltene Berechtigungen nicht freigegeben. Erneut versuchen.',
 
+  // Settings, Sign-in: the breached-password check.
+  'signin.breach.mode': 'Neue Passwörter gegen geleakte Passwörter prüfen',
+  'signin.breach.mode_off': 'Aus',
+  'signin.breach.mode_online': 'Online (Have I Been Pwned)',
+  'signin.breach.mode_offline': 'Offline-Liste auf diesem Server',
+  'signin.breach.unavailable': 'Wenn die Liste nicht erreichbar ist',
+  'signin.breach.unavailable_allow': 'Passwort annehmen und protokollieren',
+  'signin.breach.unavailable_refuse': 'Passwort ablehnen',
+  'signin.breach.sign_in': 'Auch bei der Anmeldung prüfen und bei Fund eine Änderung verlangen',
+  'signin.breach.refuse_warning': 'Solange die Liste nicht erreichbar ist, kann kein Passwort gesetzt werden.',
+
   // Settings, Webhooks.
   'webhooks.group_lifecycle_alerts': 'Lebenszyklus-Warnungen',
   'webhooks.group_lifecycle_steps': 'Lebenszyklusschritte für eine Person',
