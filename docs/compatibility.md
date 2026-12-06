@@ -16,7 +16,7 @@ Found something that works, or does not? Open an issue or a discussion on
 
 ## Provisioning targets
 
-Where Syntra creates, updates, disables and archives accounts. All four types
+Where Syntra creates, updates, disables and archives accounts. All five types
 are adapter release 1.0.0 on the stable channel.
 
 | Target | Status | Tested against | Known limits |
@@ -24,7 +24,8 @@ are adapter release 1.0.0 on the stable channel.
 | Active Directory | Supported | Samba AD domain controller (`nowsci/samba-domain`, pinned) in the integration suite; a Windows domain behind HTTPS, written up in [Active Directory in practice](operate.md#active-directory-in-practice). Windows Server versions are not recorded. Runs every 15 minutes against a Windows domain controller over LDAPS in the maintainer's lab. | LDAPS or StartTLS only. The only target that places accounts in OUs and mirrors org units. A domain controller on loopback or a link-local address needs `OUTBOUND_ALLOW_PRIVATE=true` ([Directory addresses](configure.md#directory-addresses)). |
 | Microsoft Entra ID (native) | Preview | A fake Microsoft Graph in the test suite. Certification is `partial`: evidence against a real tenant with direct groups is still required. `pnpm entra:validate` checks a real tenant. Runs every 15 minutes against a real tenant in the maintainer's lab (user accounts; group membership not exercised there). | Direct group memberships only; nested and dynamic groups are not managed. No containers. Account delete is verified against the fake Graph only. |
 | SCIM 2.0 | Supported | A disposable SCIM service in the test suite, and a self-hosted SCIM 2.0 application in the maintainer's lab. | No containers. Entitlements are group memberships only. |
-| REST API (connector document) | Preview | The shared certification suite. | Only what the document declares. No document can delete an account. Containers only if the document describes them. |
+| REST API (connector document) | Preview | The shared certification suite. | Only what the document declares. Account delete only where the document declares `account.delete` and an enabled state; **Untested** against a real system. Containers only if the document describes them. |
+| Connector service | Preview | The shared certification suite against the SDK's in-memory example service, protocol 1. | Only what the service declares. Account delete only for a target with `deleteAccounts` on and a service that declares `delete_account`; **Untested** against a real service. |
 
 ### Shipped connector documents
 
@@ -35,8 +36,8 @@ be edited there.
 |---|---|---|---|
 | Snipe-IT (REST API v1) | Preview | An in-memory Snipe-IT that follows the API reference, and Snipe-IT 8.7.2 in the maintainer's lab: create, update (including job title) and SAML sign-in of the provisioned users. | Users only: no groups, permissions, departments, locations or companies. No delete or archive; leavers are deactivated. |
 | Mattermost (REST API v4) | Preview | An in-memory Mattermost that follows the API v4 reference, and Mattermost 11.11.1 in the maintainer's lab: create, update, adopting existing users, and switching existing users to SAML sign-in, followed by a SAML sign-in. | Users and team membership. No channels, archive or delete. SAML sign-in switch needs Mattermost Enterprise. |
-| Google Workspace (Admin SDK Directory API) | Untested | Unit tests against a mocked token endpoint and API. Not yet verified against a real tenant. | Signs in as a service account with domain-wide delegation (`google_service_account`). No archive: suspension only. |
-| Microsoft Entra ID (document) | Preview | As REST API. | Superseded by the native connector; a document target converts in place. |
+| Google Workspace (Admin SDK Directory API) | Untested | Unit tests against a mocked token endpoint and API. Not yet verified against a real tenant. | Signs in as a service account with domain-wide delegation (`google_service_account`). No archive: suspension only. No delete. |
+| Microsoft Entra ID (document) | Preview | As REST API. | Superseded by the native connector; a document target converts in place. Declares a delete (`DELETE /users/{id}`, `204`): **Untested** against a real tenant. |
 
 For Snipe-IT and Mattermost, the docs ask for one real create, change and
 deactivate against a test instance before you turn on writes.

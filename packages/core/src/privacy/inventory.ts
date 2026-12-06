@@ -145,7 +145,7 @@ export const INVENTORY_PROFILES = {
     title: 'Target-system account',
     purpose: 'Know which account each person holds in each connected system, and what it was granted, so access follows employment.',
     source: 'Provisioning runs and the target systems they read.',
-    retention: 'For as long as the target is connected. Disabled and archived; deleted at Active Directory and Entra ID targets after `deleteAfterDays`, when set, with the row kept as `deleted`; pseudonymised by a data-subject erasure; removed with the target or tenant.',
+    retention: 'For as long as the target is connected. Disabled and archived; deleted after `deleteAfterDays`, when set, at Active Directory and Entra ID targets and at REST API and connector service targets that declare a delete, with the row kept as `deleted`; pseudonymised by a data-subject erasure; removed with the target or tenant.',
     legalBasis: `${PLACEHOLDER} Typically performance of the employment contract (6(1)(b)) and legitimate interests in securing systems (6(1)(f)).`,
     access: '`provision.read`, `provision.manage`; `privacy.manage`.',
   },
@@ -1349,7 +1349,7 @@ const RAW = {
   }, {
     links: {person: ['personId']},
     erasure: 'pseudonymize',
-    why: "Accounts are disabled or archived before an erasure. The login Syntra generated and the attributes it last wrote are replaced; the target's immutable object id is kept so a later run recognises the account. The copy in the target system itself must be erased there, unless the target's `deleteAfterDays` has already deleted it (Active Directory and Entra ID only).",
+    why: "Accounts are disabled or archived before an erasure. The login Syntra generated and the attributes it last wrote are replaced; the target's immutable object id is kept so a later run recognises the account. The copy in the target system itself must be erased there, unless the target's `deleteAfterDays` has already deleted it (Active Directory, Entra ID, and REST API and connector service targets that declare a delete).",
   }),
   CredentialPickup: table('provisioning', {
     id: 'identity',

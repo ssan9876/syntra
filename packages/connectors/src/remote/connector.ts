@@ -117,6 +117,12 @@ export const remoteTargetConnector: TargetConnector<Config> & {
             : `Connector service "${described.connector.name}" places accounts in no container. Turn off placesAccountsInContainers.`,
         };
       }
+      if (settings.deleteAccounts && !described.capabilities.operations.includes('delete_account')) {
+        return {
+          ok: false,
+          message: `Connector service "${described.connector.name}" does not declare delete_account. Turn off deleteAccounts.`,
+        };
+      }
       const tested = await client.test();
       const name = `"${described.connector.name}" ${described.connector.version}`;
       return {
@@ -144,13 +150,18 @@ export const remoteTargetConnector: TargetConnector<Config> & {
   },
 
   async write(rawConfig, operation): Promise<WriteResult> {
-    let client;
+    let resolved;
     try {
-      client = resolve(rawConfig).client;
+      resolved = resolve(rawConfig);
     } catch (cause) {
       return { ok: false, failure: 'rejected', message: messageOf(cause) };
     }
-    return client.write(toWire(operation));
+    if (operation.op === 'delete_account' && !resolved.settings.deleteAccounts) {
+      return { ok: false, failure: 'rejected', message: 'Not deleted: deleteAccounts is off for this target.' };
+    }
+    // The client asks the service first and sends a delete only to one that
+    // declares `delete_account`.
+    return resolved.client.write(toWire(operation));
   },
 
   async *listEntitlements(rawConfig): AsyncIterable<DiscoveredEntitlement> {

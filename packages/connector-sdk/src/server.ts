@@ -103,6 +103,11 @@ export interface ConnectorDefinition {
    * write after a timeout, and a repeated `create_account` must return the
    * anchor of the account the first attempt created. Record the action id on
    * the account where the target has room for it.
+   *
+   * `delete_account` is optional. With a handler, `describe` lists it and
+   * Syntra may send it for a target with deletes turned on; without one,
+   * Syntra never sends it. Delete only a disabled account, and answer `ok`
+   * for an anchor that is already gone, so a repeated delete succeeds.
    */
   write: WriteHandlers;
 }

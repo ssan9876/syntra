@@ -1861,8 +1861,9 @@ approval, kept on the case (**Download receipt**), and recorded as
 `privacy.erasure.completed`, with `person.erased` on the person.
 
 **Outside Syntra.** Target systems keep their own copy of the account unless
-the target's `deleteAfterDays` has already deleted it (Active Directory and
-Entra ID only): erase it there. Backups taken
+the target's `deleteAfterDays` has already deleted it (Active Directory, Entra
+ID, and REST API or connector service targets that declare a delete): erase it
+there. Backups taken
 before the erasure still hold the person until they expire, as for
 [deleted tenants](#deleted-tenants-and-backups); restoring one brings the
 person back, so re-run the erasure (the receipt lists what to expect).
@@ -3077,12 +3078,17 @@ gives the same total.
 ### Deleting leavers' accounts
 
 The last rung of the leaver ladder. *Delete accounts after N days inactive*
-(`deleteAfterDays`) on an Active Directory or Entra ID target proposes
+(`deleteAfterDays`) on a target that deletes proposes
 `delete_account` for a leaver that many days after the departure date the
 ladder uses: the contract end, or for a person deactivated from the console
-the day they were marked inactive. New targets of those types start at 30;
-targets created before the setting existed have it empty, which is never.
-Other connectors refuse the setting.
+the day they were marked inactive. Active Directory and Entra ID delete; so
+does a REST API target whose document declares `account.delete` and a
+connector service target with `deleteAccounts` on
+([REST API connector documents](configure.md#rest-api-connector-documents),
+[Connector service targets](configure.md#connector-service-targets)). New
+Active Directory and Entra ID targets start at 30; REST API and connector
+service targets, and targets created before the setting existed, start empty,
+which is never. Other connectors refuse the setting.
 
 - Proposed only for an account the target shows **disabled**, never for a
   person who needs the account again, and never for a person whose processing
@@ -3095,7 +3101,11 @@ Other connectors refuse the setting.
 - Active Directory resolves the object by objectGUID and refuses one that is
   enabled or outside the base DN and the archive container. Entra ID reads the
   user first, refuses an enabled one, then `DELETE /users/{id}`; Entra keeps a
-  deleted user for 30 days. An object already gone counts as deleted.
+  deleted user for 30 days. A REST API document reads the account first and
+  refuses one that is enabled or whose enabled state it cannot read; a
+  connector service is asked only when it declares `delete_account`. An object
+  already gone counts as deleted. A timeout or a 5xx is retried, never
+  recorded as deleted.
 - The account is then recorded `deleted` and audited as
   `provision.account.deleted`. It is not recreated for the leaver and not
   reported missing; if it comes back at the target it is reported as

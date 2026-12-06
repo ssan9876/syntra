@@ -110,7 +110,7 @@ An erasure finds rows through each table's *subject links* and then, per table, 
 | `SweepAction` | person: `subjectPersonId` | retain | Identifiers only. |
 | `SweepException` | person: `personId` | pseudonymize | The message can name the person and is replaced. |
 | `SyncChange` | any: `targetId` | pseudonymize | Kept as the record of what a sync did; the before and after values are cleared. |
-| `TargetAccount` | person: `personId` | pseudonymize | Accounts are disabled or archived before an erasure. The login Syntra generated and the attributes it last wrote are replaced; the target's immutable object id is kept so a later run recognises the account. The copy in the target system itself must be erased there, unless the target's `deleteAfterDays` has already deleted it (Active Directory and Entra ID only). |
+| `TargetAccount` | person: `personId` | pseudonymize | Accounts are disabled or archived before an erasure. The login Syntra generated and the attributes it last wrote are replaced; the target's immutable object id is kept so a later run recognises the account. The copy in the target system itself must be erased there, unless the target's `deleteAfterDays` has already deleted it (Active Directory, Entra ID, and REST API and connector service targets that declare a delete). |
 | `TargetPersonExclusion` | person: `personId`; user: `createdByUserId` | retain | That a person is left out of one target, who decided it and why. Kept through an erasure: removing it would hand the person back to the business rules and create an account for them. |
 | `TotpCredential` | user: `userId` | delete | Credential material; the vault secret it names is deleted with it. |
 | `UpstreamLink` | user: `userId` | pseudonymize | The upstream provider's subject identifier is replaced by a pseudonym so the binding can no longer be used to recognise the person. |
@@ -746,7 +746,7 @@ Not personal data: `tenantId`.
 
 - **Purpose.** Know which account each person holds in each connected system, and what it was granted, so access follows employment.
 - **Source.** Provisioning runs and the target systems they read.
-- **Retention.** For as long as the target is connected. Disabled and archived; deleted at Active Directory and Entra ID targets after `deleteAfterDays`, when set, with the row kept as `deleted`; pseudonymised by a data-subject erasure; removed with the target or tenant.
+- **Retention.** For as long as the target is connected. Disabled and archived; deleted after `deleteAfterDays`, when set, at Active Directory and Entra ID targets and at REST API and connector service targets that declare a delete, with the row kept as `deleted`; pseudonymised by a data-subject erasure; removed with the target or tenant.
 - **Legal basis.** PLACEHOLDER -- to be confirmed by the controller. Typically performance of the employment contract (6(1)(b)) and legitimate interests in securing systems (6(1)(f)).
 - **Access.** `provision.read`, `provision.manage`; `privacy.manage`.
 
@@ -806,7 +806,7 @@ Not personal data: `tenantId`.
 
 #### `TargetAccount`
 
-Linked to a data subject by person: `personId`. Erasure: **pseudonymize** -- Accounts are disabled or archived before an erasure. The login Syntra generated and the attributes it last wrote are replaced; the target's immutable object id is kept so a later run recognises the account. The copy in the target system itself must be erased there, unless the target's `deleteAfterDays` has already deleted it (Active Directory and Entra ID only).
+Linked to a data subject by person: `personId`. Erasure: **pseudonymize** -- Accounts are disabled or archived before an erasure. The login Syntra generated and the attributes it last wrote are replaced; the target's immutable object id is kept so a later run recognises the account. The copy in the target system itself must be erased there, unless the target's `deleteAfterDays` has already deleted it (Active Directory, Entra ID, and REST API and connector service targets that declare a delete).
 
 | Column | Category | Erasure | Notes |
 | --- | --- | --- | --- |

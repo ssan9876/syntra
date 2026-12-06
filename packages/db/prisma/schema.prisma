@@ -2332,8 +2332,9 @@ model TargetSystem {
   /// managed entitlements, so it is opted into.
   archiveAfterDays                Int?
   /// Null means never. Deletes a leaver's disabled account this many days
-  /// after departure; Active Directory and Entra ID only. New targets of those
-  /// types start at 30. At or after `disableGraceDays` and `archiveAfterDays`.
+  /// after departure; Active Directory, Entra ID, and REST API or connector
+  /// service targets that declare a delete. New Active Directory and Entra ID
+  /// targets start at 30. At or after `disableGraceDays` and `archiveAfterDays`.
   deleteAfterDays                 Int?
   /// Re-enabling an account disabled for longer than this is confirmable.
   /// Deliberately not derived from disableGraceDays: with that at its default
