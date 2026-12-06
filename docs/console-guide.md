@@ -58,6 +58,20 @@ The rail on the left groups the console into Directory, Access, Connected
 systems and System. Click a group's heading to fold it away; the console
 remembers, and the group holding the page you are on always stays open.
 
+**Search** in the header, or Ctrl+K (⌘K on a Mac), finds pages, people,
+accounts, groups, applications and target systems. Arrow keys move, Enter
+opens, Escape closes. It lists only what you may read.
+
+Typing also lists **Actions** you hold the permission for:
+
+- **Add someone**, **New group**, **Add application from the catalog**, **Add
+  application by hand**, **New target**, **New directory source** and **New HR
+  feed** open that form.
+- **Explain access for** a found person opens their Access explained page.
+- **Run "name" now** starts a run of an enabled directory source, HR feed or
+  target system. It asks first; choose **Run now** to start it, or **Cancel**.
+  The run's page opens.
+
 ## Employee work
 
 ![Employee work](images/console/11-employee-work.png)

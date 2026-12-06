@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ApplicationIconView } from '@syntra/contracts';
 import { AppLogo } from '../../components/AppLogo.js';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Alert,
   Button,
@@ -298,6 +298,20 @@ export function ApplicationsPage() {
 
   const [adding, setAdding] = useState(false);
   const [picking, setPicking] = useState(false);
+
+  // `?add=catalog` and `?add=hand` open the two forms, from the console
+  // search. Taken out of the URL once read, so a reload does not reopen one.
+  const [params, setParams] = useSearchParams();
+  const add = params.get('add');
+  useEffect(() => {
+    if (add === null) return;
+    setPicking(add === 'catalog');
+    setAdding(add === 'hand');
+    const rest = new URLSearchParams(params);
+    rest.delete('add');
+    setParams(rest, { replace: true });
+  }, [add, params, setParams]);
+
   return (
     <>
       <PageHeader
