@@ -26,8 +26,10 @@ import {
 } from './client.js';
 import {
   httpTargetConfigSchema,
+  lookupReferences,
   type FieldEquals,
   type HttpTargetConfig,
+  type LookupSpec,
   type ResolvedHttpConnectorDocument,
   type ResolvedHttpTargetConfig,
   type WriteSpec,
@@ -280,6 +282,119 @@ async function runWrite(
     ? asValues(readPath(response.body, spec.anchorAt))?.[0]
     : undefined;
   return { ok: true, message: what, ...(anchor === undefined ? {} : { anchor }) };
+}
+
+/** The five entities an HTML escaper produces, and their numeric spellings. */
+function unescapeHtml(text: string): string {
+  return text.replace(/&(amp|lt|gt|quot|apos|#0*39|#x0*27);/gi, (_match, entity: string) => {
+    switch (entity.toLowerCase()) {
+      case 'amp':
+        return '&';
+      case 'lt':
+        return '<';
+      case 'gt':
+        return '>';
+      case 'quot':
+        return '"';
+      default:
+        return "'";
+    }
+  });
+}
+
+/** A name as lookups compare it: trimmed, and case folded. */
+function foldName(text: string): string {
+  return text.trim().toLocaleLowerCase();
+}
+
+type Lookups = { ok: true; lookups: Record<string, string> } | { ok: false; result: WriteResult };
+
+/** The ids of the items `spec.list` answers whose name is `value`. */
+async function matchingIds(config: Resolved, spec: LookupSpec, value: string): Promise<string[]> {
+  const { document, credential } = config;
+  const vars = { value };
+  const wanted = foldName(value);
+  const ids = new Set<string>();
+  for await (const item of paginate(
+    document,
+    credential,
+    { ...spec.list, path: renderPath(spec.list.path, vars) },
+    vars,
+  )) {
+    const name = asValues(readPath(item, spec.nameAt))?.[0];
+    if (name === undefined) continue;
+    if (foldName(spec.htmlEscaped ? unescapeHtml(name) : name) !== wanted) continue;
+    const id = asValues(readPath(item, spec.idAt))?.[0];
+    if (id !== undefined) ids.add(id);
+  }
+  return [...ids];
+}
+
+/**
+ * The id of the one item named `value`, creating it when the lookup may.
+ *
+ * A read that fails throws, as every other read here does, so the write is
+ * retried rather than made without the field.
+ */
+async function resolveLookup(
+  config: Resolved,
+  name: string,
+  spec: LookupSpec,
+  value: string,
+  actionId: string,
+): Promise<{ ok: true; id: string } | { ok: false; result: WriteResult }> {
+  const refuse = (message: string): { ok: false; result: WriteResult } => ({
+    ok: false,
+    result: { ok: false, message, failure: 'rejected' },
+  });
+  const pick = (ids: string[]) =>
+    ids.length > 1
+      ? refuse(`${ids.length} ${name} entries at the target are named "${value}". Rename or remove all but one.`)
+      : ({ ok: true, id: ids[0]! } as const);
+
+  const found = await matchingIds(config, spec, value);
+  if (found.length > 0) return pick(found);
+  if (spec.create === undefined) {
+    return refuse(`There is no ${name} named "${value}" at the target, and the document does not create one.`);
+  }
+
+  const created = await runWrite(config, spec.create, { actionId, value }, `create ${name} "${value}"`);
+  if (created.ok && created.anchor !== undefined) return { ok: true, id: created.anchor };
+  if (!created.ok && created.failure === 'conflict') {
+    // Made by somebody else, or by another write, since the read: use it.
+    const again = await matchingIds(config, spec, value);
+    if (again.length > 0) return pick(again);
+  }
+  if (created.ok) return refuse(`Created ${name} "${value}", but the target returned no id for it.`);
+  return { ok: false, result: { ...created, message: `Creating ${name} "${value}" failed: ${created.message}` } };
+}
+
+/**
+ * The ids every lookup the given writes refer to resolves to, for these
+ * attributes. A lookup whose attribute has no value is left out, so its
+ * placeholder renders as nothing and its field is not sent.
+ */
+async function resolveLookups(
+  config: Resolved,
+  specs: (WriteSpec | undefined)[],
+  attributes: Record<string, string[]> | undefined,
+  actionId: string,
+): Promise<Lookups> {
+  const declared = config.document.lookups;
+  const lookups: Record<string, string> = {};
+  const names = new Set(specs.flatMap((spec) => (spec === undefined ? [] : lookupReferences(spec))));
+  for (const name of names) {
+    if (!Object.hasOwn(declared, name)) continue;
+    const spec = declared[name]!;
+    const value = attributes !== undefined && Object.hasOwn(attributes, spec.attribute)
+      ? attributes[spec.attribute]?.[0]?.trim()
+      : undefined;
+    if (value === undefined || value === '') continue;
+    const resolved = await resolveLookup(config, name, spec, value, actionId);
+    if (!resolved.ok) return resolved;
+    lookups[name] = resolved.id;
+  }
+  return { ok: true, lookups };
 }
 
 /** Whether `attributes` carries a non-empty value for `name`. */
@@ -554,12 +669,15 @@ async function writeOperation(config: Resolved, op: WriteOperation): Promise<Wri
           failure: 'rejected',
         };
       }
+      const followUps = account.followUps.filter((spec) => hasValue(op.attributes, spec.when));
+      // Filled in once the collision check has passed: an account that
+      // already exists and is not ours must not create a department first.
+      let lookups: Record<string, string> = {};
       // A target whose create always enables gets the disable straight
       // after, and again on an adopting retry: the first attempt may have
       // created the account and never got as far as disabling it.
       const settle = async (created: WriteResult): Promise<WriteResult> => {
         if (!created.ok) return created;
-        const followUps = account.followUps.filter((spec) => hasValue(op.attributes, spec.when));
         if (!followWithDisable && followUps.length === 0) return created;
         if (created.anchor === undefined) {
           return { ok: false, message: `Created ${op.correlationKey}, but the target returned no id to write to.`, failure: 'rejected' };
@@ -568,6 +686,7 @@ async function writeOperation(config: Resolved, op: WriteOperation): Promise<Wri
           actionId: op.actionId,
           anchor: created.anchor,
           attributes: op.attributes,
+          lookups,
         });
         if (!followed.ok) {
           return { ...followed, message: `Created ${op.correlationKey}, but ${followed.message}` };
@@ -585,13 +704,33 @@ async function writeOperation(config: Resolved, op: WriteOperation): Promise<Wri
       };
 
       const existing = await findCreateCollision(config, op.correlationKey);
+      const adoptable =
+        existing === undefined
+          ? undefined
+          : asValues(readPath(existing, account.anchorAt))?.[0];
+      const ours =
+        existing !== undefined &&
+        adoptable !== undefined &&
+        provenanceValues(existing, account.provenance).includes(op.actionId);
+      if (existing === undefined || ours) {
+        // An adopted account still gets its follow-ups, so they need theirs.
+        const resolved = await resolveLookups(
+          config,
+          [...(existing === undefined ? [account.create] : []), ...followUps],
+          op.attributes,
+          op.actionId,
+        );
+        if (!resolved.ok) {
+          return { ...resolved.result, message: `Not created: ${op.correlationKey}. ${resolved.result.message}` };
+        }
+        lookups = resolved.lookups;
+      }
       if (existing !== undefined) {
-        const anchor = asValues(readPath(existing, account.anchorAt))?.[0];
-        if (anchor !== undefined && provenanceValues(existing, account.provenance).includes(op.actionId)) {
+        if (ours && adoptable !== undefined) {
           return settle({
             ok: true,
             message: 'adopted the account this action already created',
-            anchor,
+            anchor: adoptable,
           });
         }
         return {
@@ -610,6 +749,7 @@ async function writeOperation(config: Resolved, op: WriteOperation): Promise<Wri
             attributes: op.attributes,
             enabled: op.enabled,
             initialPassword: op.initialPassword,
+            lookups,
           },
           'create an account',
         ),
@@ -617,14 +757,19 @@ async function writeOperation(config: Resolved, op: WriteOperation): Promise<Wri
     }
 
     case 'update_account': {
-      const vars = { actionId: op.actionId, anchor: op.anchor, attributes: op.attributes };
+      const followUps = account.followUps.filter((spec) => hasValue(op.attributes, spec.when));
+      // Only for a document that can update at all: `runWrite` refuses the
+      // rest, and a lookup must not create anything for a write never made.
+      let lookups: Record<string, string> = {};
+      if (account.update !== undefined) {
+        const resolved = await resolveLookups(config, [account.update, ...followUps], op.attributes, op.actionId);
+        if (!resolved.ok) return { ...resolved.result, message: `Not updated. ${resolved.result.message}` };
+        lookups = resolved.lookups;
+      }
+      const vars = { actionId: op.actionId, anchor: op.anchor, attributes: op.attributes, lookups };
       const updated = await runWrite(config, account.update, vars, 'update an account');
       if (!updated.ok) return updated;
-      const followed = await runFollowUps(
-        config,
-        account.followUps.filter((spec) => hasValue(op.attributes, spec.when)),
-        vars,
-      );
+      const followed = await runFollowUps(config, followUps, vars);
       return followed.ok ? updated : { ...followed, message: `Updated the account, but ${followed.message}` };
     }
 

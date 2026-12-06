@@ -19,6 +19,10 @@ export interface TemplateVars {
   reason?: string | undefined;
   enabled?: boolean | undefined;
   attributes?: Record<string, string[]> | undefined;
+  /** Ids a document's `lookups` resolved for this write: `{{lookup.<name>}}`. */
+  lookups?: Record<string, string> | undefined;
+  /** The name a lookup is looking up: `{{value}}` in its list and create. */
+  value?: string | undefined;
 }
 
 /**
@@ -101,6 +105,12 @@ function lookupName(name: string, vars: TemplateVars, place: Place): unknown {
     if (values === undefined) return MISSING;
     return wantsList ? values : values[0];
   }
+  if (name.startsWith('lookup.')) {
+    const key = name.slice(7);
+    const lookups = vars.lookups;
+    if (lookups === undefined || !Object.prototype.hasOwnProperty.call(lookups, key)) return MISSING;
+    return lookups[key] ?? MISSING;
+  }
   switch (name) {
     case 'anchor':
       return vars.anchor ?? MISSING;
@@ -116,6 +126,8 @@ function lookupName(name: string, vars: TemplateVars, place: Place): unknown {
       return vars.reason ?? MISSING;
     case 'enabled':
       return vars.enabled ?? MISSING;
+    case 'value':
+      return vars.value ?? MISSING;
     default:
       // An unknown name is missing, not an error and not left in place. Left
       // in place it would be sent to the target verbatim, which is how

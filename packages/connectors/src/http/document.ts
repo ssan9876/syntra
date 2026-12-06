@@ -330,6 +330,68 @@ const containerResource = z.object({
 });
 
 /**
+ * A lookup name: what follows `lookup.` in a placeholder.
+ */
+const lookupName = z.string().regex(/^[a-zA-Z_][a-zA-Z0-9_-]*$/, {
+  message: 'A lookup name is letters, digits, "_" and "-", e.g. "department"',
+});
+
+/**
+ * Turns a NAME an attribute holds into the target's own id for it.
+ *
+ * Snipe-IT takes a user's department as `department_id: 7`, never as
+ * `"Nursing"`, and a profile template knows the name. A lookup closes that
+ * gap without an expression language: it reads `list` (where `{{value}}` is
+ * the attribute's value), keeps the items whose `nameAt` equals the value,
+ * ignoring case and surrounding space, and hands the one item's `idAt` to the
+ * account write as `{{lookup.<name>}}`.
+ *
+ * Exactly one match, or the write fails. Two items with the same name is a
+ * question for an administrator, not a coin toss. No match fails too, unless
+ * the document declares `create`, which makes the item (with `{{value}}` in
+ * its body) and uses the id it answers with. An attribute with no value
+ * leaves `{{lookup.<name>}}` without one, so the field is left out of the
+ * request, as for any other missing value.
+ *
+ * Resolved only when a create or an update is APPLIED. A preview never reads
+ * or creates anything through a lookup.
+ */
+const lookupSpec = z
+  .object({
+    /** The Syntra attribute holding the name, e.g. `department`. */
+    attribute: trimmed,
+    /** Reads the candidates. `{{value}}` is the name, e.g. `{"search": "{{value}}"}`. */
+    list: listSpec,
+    /** Where each candidate's name is. */
+    nameAt: jsonPath,
+    /** Where each candidate's id is. */
+    idAt: jsonPath,
+    /**
+     * The target HTML-escapes the names it answers with: Snipe-IT sends
+     * `R&amp;D` for `R&D`. Compared after unescaping, or a name with an `&`
+     * in it would never match and, with `create`, be created on every write.
+     */
+    htmlEscaped: z.boolean().default(false),
+    /** Creates the item when none matches. Its `anchorAt` is required. */
+    create: writeSpec(z.literal('POST'))
+      .refine((spec) => spec.anchorAt !== undefined, {
+        message: 'A lookup create must say where the new id is (anchorAt)',
+        path: ['anchorAt'],
+      })
+      .optional(),
+  })
+  .strict();
+
+/** `{{lookup.<name>}}` and `{{ lookup.<name>|number }}` alike. */
+const LOOKUP_REFERENCE = /\{\{\s*lookup\.([a-zA-Z_][a-zA-Z0-9_-]*)/g;
+
+/** The lookup names a piece of a document refers to. */
+export function lookupReferences(template: unknown): string[] {
+  const text = JSON.stringify(template ?? null);
+  return [...new Set([...text.matchAll(LOOKUP_REFERENCE)].map((match) => match[1]!))];
+}
+
+/**
  * How this target authenticates.
  *
  * The document names the SHAPE; the credential itself comes from the vault at
@@ -525,8 +587,59 @@ export const httpConnectorDocument = z
     naming: httpNamingPolicy.optional(),
     entitlement: entitlementResource.optional(),
     container: containerResource.optional(),
+    /** Name → id lookups for account writes. See `lookupSpec`. */
+    lookups: z
+      .record(lookupName, lookupSpec)
+      .refine((lookups) => Object.keys(lookups).length <= 10, {
+        message: 'A document may declare at most 10 lookups',
+      })
+      .default({}),
   })
-  .strict();
+  .strict()
+  .superRefine((document, ctx) => {
+    // A lookup is resolved for a create, an update and their follow-ups, and
+    // nowhere else. Anywhere else a reference would render as nothing on
+    // every request, silently; and an undeclared one is a typo that would do
+    // the same. Both are refused when the document is saved.
+    const { account, entitlement } = document;
+    const resolved: [string, unknown][] = [
+      ['account.create', account.create],
+      ['account.update', account.update],
+      ...account.followUps.map((spec, index): [string, unknown] => [`account.followUps.${index}`, spec]),
+    ];
+    const unresolved: [string, unknown][] = [
+      ['account.list', account.list],
+      ['account.find', account.find],
+      ['account.read', account.read],
+      ['account.enable', account.enable],
+      ['account.disable', account.disable],
+      ['account.archive', account.archive],
+      ['account.rename', account.rename],
+      ['entitlement', entitlement],
+      ['container', document.container],
+      ['lookups', document.lookups],
+    ];
+    for (const [where, part] of resolved) {
+      for (const name of lookupReferences(part)) {
+        if (!Object.hasOwn(document.lookups, name)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: where.split('.'),
+            message: `{{lookup.${name}}} is used here, but lookups.${name} is not declared`,
+          });
+        }
+      }
+    }
+    for (const [where, part] of unresolved) {
+      for (const name of lookupReferences(part)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: where.split('.'),
+          message: `{{lookup.${name}}} only works in account.create, account.update and account.followUps`,
+        });
+      }
+    }
+  });
 
 export type HttpConnectorDocument = z.input<typeof httpConnectorDocument>;
 export type ResolvedHttpConnectorDocument = z.output<typeof httpConnectorDocument>;
@@ -535,6 +648,7 @@ export type WriteSpec = z.output<ReturnType<typeof writeSpec>>;
 export type ReadOneSpec = z.output<typeof readOneSpec>;
 export type BodyFailureSpec = z.output<typeof bodyFailure>;
 export type FieldEquals = z.output<typeof fieldEquals>;
+export type LookupSpec = z.output<typeof lookupSpec>;
 
 /**
  * The stored configuration of one `httpJson` target.

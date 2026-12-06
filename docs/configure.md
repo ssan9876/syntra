@@ -1391,6 +1391,18 @@ shows the same document as text; keys the form has no control for are kept.
   a pre-hire create is followed by the document's `disable`; `followUps` are
   further writes after a create or update, each made only when the account
   has a value for its `when` attribute (Mattermost's sign-in method).
+- **Lookups** turn a name into the target's id for it, for an API that takes
+  a related record by id (Snipe-IT's `department_id`). Each entry under
+  `lookups` names the `attribute` holding the name, a `list` to read (with
+  `{{value}}` as the name, e.g. `"query": {"search": "{{value}}"}`), and where
+  each item's `nameAt` and `idAt` are. The item whose name equals the value,
+  ignoring case and surrounding spaces, gives `{{lookup.<name>}}` in
+  `account.create`, `account.update` and `account.followUps`; use
+  `{{lookup.department|number}}` for a numeric id. `create` (a `POST` with
+  `anchorAt`) makes the item when none matches; without it, the write fails.
+  Two items with the same name always fail it. `htmlEscaped: true` compares
+  names a target sends HTML-escaped (`R&amp;D`). An attribute with no value
+  sends no field. Lookups run when an action is applied, never for a preview.
 - **Only what the document declares is possible.** A document with no create
   cannot create, and no document can express `DELETE` on an account.
 - **Refusals**: HTTP status lists for unauthorized, not-found, conflict and
@@ -1474,22 +1486,34 @@ REST API v1:
 | Operation | Request | Notes |
 | --- | --- | --- |
 | Read accounts | `GET /api/v1/users?sort=id&order=asc&limit=500&offset=N` | Offset paging, held to the response's `total`. |
-| Create | `POST /api/v1/users` | `first_name`, `last_name`, `username`, `email`, `jobtitle`, `password` and `password_confirmation` (the run's initial password), `activated`, and Syntra's marker in `employee_num`. |
-| Update | `PATCH /api/v1/users/{id}` | `first_name`, `last_name`, `email`, `jobtitle`. |
+| Create | `POST /api/v1/users` | `first_name`, `last_name`, `username`, `email`, `jobtitle`, `department_id`, `password` and `password_confirmation` (the run's initial password), `activated`, and Syntra's marker in `employee_num`. |
+| Update | `PATCH /api/v1/users/{id}` | `first_name`, `last_name`, `email`, `jobtitle`, `department_id`. |
+| Department | `GET /api/v1/departments?search=<name>`, then `POST /api/v1/departments` if none matches | Before a create or update of an account with a `department` attribute. The id found or made is sent as `department_id`. |
 | Rename | `PATCH /api/v1/users/{id}` | `username`. |
 | Disable / enable | `PATCH /api/v1/users/{id}` | `activated: false` / `true` — Snipe-IT's *This user can login*. |
 | Read-back | `GET /api/v1/users/{id}` | |
 
 No groups, permissions or entitlements; no delete and no archive (Snipe-IT
-keeps a user's checkout history, so a leaver is deactivated); no departments,
-locations, companies or managers, which Snipe-IT takes by numeric id and a
-profile template cannot know.
+keeps a user's checkout history, so a leaver is deactivated); no locations,
+companies or managers.
+
+**Departments.** The department is matched by name, ignoring case: a person
+whose `department` attribute is `Nursing` is put in Snipe-IT's *Nursing*
+department, which Syntra creates if it does not exist. Two Snipe-IT
+departments with the same name fail the write until one is renamed. A person
+with no department sends none, and Snipe-IT keeps whatever it has. A target
+created before this release keeps its stored document: in **Configure
+connector**, pick **Snipe-IT** under **System** again to load the shipped
+document, put your `baseUrl` back, and save. An account already provisioned
+gets its department the next time Syntra updates it: a run compares a
+person's attributes with the ones it last applied, not with what Snipe-IT
+holds, so an account whose attributes have not changed is not written.
 
 **Setting it up.**
 
 1. Sign in to Snipe-IT as the account Syntra should act as. It needs to view,
-   create and edit users; a permission group with the Users permissions is
-   better than a superuser.
+   create and edit users, and to view and create departments; a permission
+   group with those permissions is better than a superuser.
 2. User menu → **Manage API Keys** → **Create New Token**, and copy it (it is
    shown once).
 3. **Target systems → New target → REST API → Snipe-IT**, and paste the token
@@ -1503,7 +1527,8 @@ profile template cannot know.
 **Account profile.** Correlation key `%person.businessEmail%`; attributes
 `givenName` = `%person.givenName%` (Snipe-IT refuses a user with no first
 name), `familyName` = `%person.familyName%`, `mail` = `%person.businessEmail%`,
-`title` = `%contract.jobTitle%`; no `displayName`. The generated initial
+`title` = `%contract.jobTitle%`, `department` = `%contract.department%`; no
+`displayName`. The generated initial
 password is sent as both password fields, so it must satisfy the instance's
 password policy (eight characters by default). **Use the email address as the
 username when people sign in to Snipe-IT through SAML**: Snipe-IT matches the
