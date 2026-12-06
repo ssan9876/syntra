@@ -10,8 +10,13 @@ import type { HttpConnectorDocument } from '../document.js';
  * Keys → Create New Token) of an account allowed to view, create and edit
  * users. Sent as `Authorization: Bearer <key>`.
  *
- * **Users only.** No groups, no departments or locations (Snipe-IT takes
- * those by numeric id, which a template cannot know).
+ * **Users, and their department.** No groups, locations or companies.
+ * Snipe-IT takes a department by numeric id, so `lookups.department` finds
+ * the department named by the account's `department` attribute (creating it
+ * when there is none) and the writes send its id as `department_id`. That
+ * needs the API key's account to view and create departments too. A person
+ * with no department sends no `department_id`, which leaves Snipe-IT's as it
+ * is rather than clearing it.
  *
  * **Snipe-IT answers `200 OK` to a refused request**, with
  * `{"status":"error","messages":...}` in the body. `failures.body` is what
@@ -85,6 +90,9 @@ export const snipeItDocument: HttpConnectorDocument = {
       last_name: 'familyName',
       email: 'mail',
       jobtitle: 'title',
+      // `{"id": 7, "name": "Nursing"}`, HTML-escaped like every name Snipe-IT
+      // answers with.
+      'department.name': 'department',
       activated: 'enabled',
     },
     read: { path: '/users/{{anchor}}' },
@@ -97,6 +105,7 @@ export const snipeItDocument: HttpConnectorDocument = {
         username: '{{correlationKey}}',
         email: '{{attr.mail}}',
         jobtitle: '{{attr.title}}',
+        department_id: '{{lookup.department|number}}',
         // Snipe-IT requires both on create.
         password: '{{initialPassword}}',
         password_confirmation: '{{initialPassword}}',
@@ -113,6 +122,7 @@ export const snipeItDocument: HttpConnectorDocument = {
         last_name: '{{attr.familyName}}',
         email: '{{attr.mail}}',
         jobtitle: '{{attr.title}}',
+        department_id: '{{lookup.department|number}}',
       },
     },
     enable: {
@@ -129,6 +139,27 @@ export const snipeItDocument: HttpConnectorDocument = {
       method: 'PATCH',
       path: '/users/{{anchor}}',
       body: { username: '{{correlationKey}}' },
+    },
+  },
+  lookups: {
+    department: {
+      attribute: 'department',
+      list: {
+        path: '/departments',
+        // `search` narrows the read; the exact name is still compared here.
+        query: { search: '{{value}}', sort: 'id', order: 'asc' },
+        itemsAt: 'rows',
+        paging: { style: 'offset', limitParam: 'limit', offsetParam: 'offset', pageSize: 500, totalAt: 'total' },
+      },
+      nameAt: 'name',
+      idAt: 'id',
+      htmlEscaped: true,
+      create: {
+        method: 'POST',
+        path: '/departments',
+        body: { name: '{{value}}' },
+        anchorAt: 'payload.id',
+      },
     },
   },
 };

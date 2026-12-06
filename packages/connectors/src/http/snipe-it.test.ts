@@ -91,6 +91,32 @@ describe('the Snipe-IT document', () => {
     });
   });
 
+  it('refuses a lookup that is not declared, or used where it is never resolved', () => {
+    const undeclared = httpConnectorDocument.safeParse({ ...snipeItDocument, lookups: {} });
+    expect(undeclared.success).toBe(false);
+    expect(undeclared.error?.issues.map((i) => i.message)).toContain(
+      '{{lookup.department}} is used here, but lookups.department is not declared',
+    );
+    const misplaced = httpConnectorDocument.safeParse({
+      ...snipeItDocument,
+      account: {
+        ...snipeItDocument.account,
+        rename: { method: 'PATCH', path: '/users/{{anchor}}', body: { department_id: '{{ lookup.department|number }}' } },
+      },
+    });
+    expect(misplaced.success).toBe(false);
+    expect(misplaced.error?.issues[0]?.path).toEqual(['account', 'rename']);
+  });
+
+  it('refuses a lookup create that does not say where the new id is', () => {
+    const lookup = snipeItDocument.lookups!.department!;
+    const parsed = httpConnectorDocument.safeParse({
+      ...snipeItDocument,
+      lookups: { department: { ...lookup, create: { method: 'POST', path: '/departments', body: { name: '{{value}}' } } } },
+    });
+    expect(parsed.success).toBe(false);
+  });
+
   it('describes users only, with no delete, no archive and no entitlements', () => {
     expect(snipeItDocument.entitlement).toBeUndefined();
     expect(snipeItDocument.container).toBeUndefined();
@@ -140,7 +166,9 @@ describe('Snipe-IT through the document-driven connector', () => {
   });
 
   it('maps Snipe-IT fields to Syntra attribute names', async () => {
+    snipe.seedDepartment('IT');
     snipe.seed({
+      department_id: 1,
       username: 'jdoe',
       first_name: 'Jane',
       last_name: 'Doe',
@@ -154,6 +182,7 @@ describe('Snipe-IT through the document-driven connector', () => {
       dn: 'jdoe',
       attributes: {
         userName: ['jdoe'],
+        department: ['IT'],
         givenName: ['Jane'],
         familyName: ['Doe'],
         mail: ['jane.doe@example.test'],
@@ -323,6 +352,123 @@ describe('Snipe-IT through the document-driven connector', () => {
     await expect(collect(httpTargetConnector.read(config()))).rejects.toThrow(/refused the request: Forbidden/);
     const tested = await httpTargetConnector.test(config());
     expect(tested.ok).toBe(false);
+  });
+
+  describe('departments', () => {
+    const withDepartment = (department: string, over: Parameters<typeof create>[0] = {}) => {
+      const op = create(over);
+      return { ...op, attributes: { ...op.attributes, department: [department] } };
+    };
+    const update = (department: string | undefined, anchor = '1') => ({
+      op: 'update_account' as const,
+      actionId: 'act-update-dept',
+      anchor,
+      attributes: {
+        givenName: ['Jane'],
+        familyName: ['Doe'],
+        ...(department === undefined ? {} : { department: [department] }),
+      },
+    });
+
+    it('sends the id of the department the attribute names, matched exactly', async () => {
+      snipe.seedDepartment('Nursing Admin');
+      const nursing = snipe.seedDepartment('Nursing');
+      const result = await httpTargetConnector.write(config(), withDepartment('nursing '));
+      expect(result).toMatchObject({ ok: true, anchor: '1' });
+      const post = snipe.requests.find((r) => r.method === 'POST' && r.url.endsWith('/users'));
+      expect((post?.body as { department_id?: unknown }).department_id).toBe(nursing.id);
+      expect(snipe.departments.size).toBe(2);
+      const search = snipe.requests.find((r) => new URL(r.url).pathname.endsWith('/departments'));
+      expect(new URL(search!.url).searchParams.get('search')).toBe('nursing');
+    });
+
+    it('creates a department that does not exist yet, once', async () => {
+      const first = await httpTargetConnector.write(config(), withDepartment('Automotive'));
+      expect(first.ok).toBe(true);
+      expect([...snipe.departments.values()].map((d) => d.name)).toEqual(['Automotive']);
+      expect(snipe.users.get(1)?.department_id).toBe(1);
+      const second = await httpTargetConnector.write(
+        config(),
+        withDepartment('automotive', { actionId: 'act-create-2', correlationKey: 'jroe' }),
+      );
+      expect(second.ok).toBe(true);
+      expect(snipe.departments.size).toBe(1);
+      expect(snipe.users.get(2)?.department_id).toBe(1);
+    });
+
+    it('matches a name Snipe-IT answers HTML-escaped instead of creating it again', async () => {
+      const rnd = snipe.seedDepartment('R&D');
+      const result = await httpTargetConnector.write(config(), withDepartment('R&D'));
+      expect(result.ok).toBe(true);
+      expect(snipe.departments.size).toBe(1);
+      expect(snipe.users.get(1)?.department_id).toBe(rnd.id);
+    });
+
+    it('moves a user to another department on update, and reads it back by name', async () => {
+      snipe.seedDepartment('IT');
+      const hr = snipe.seedDepartment('HR');
+      snipe.seed({ username: 'jdoe', department_id: 1 });
+      const result = await httpTargetConnector.write(config(), update('HR'));
+      expect(result.ok).toBe(true);
+      const patch = snipe.requests.find((r) => r.method === 'PATCH');
+      expect(patch?.body).toEqual({ first_name: 'Jane', last_name: 'Doe', department_id: hr.id });
+      const observed = await readBackTarget(httpTargetConnector, config(), '1');
+      expect(observed.account?.attributes.department).toEqual(['HR']);
+    });
+
+    it('leaves the department alone, and reads nothing, when the person has none', async () => {
+      snipe.seedDepartment('IT');
+      snipe.seed({ username: 'jdoe', department_id: 1 });
+      const result = await httpTargetConnector.write(config(), update(undefined));
+      expect(result.ok).toBe(true);
+      expect(snipe.requests.some((r) => r.url.includes('/departments'))).toBe(false);
+      const patch = snipe.requests.find((r) => r.method === 'PATCH');
+      expect(patch?.body).not.toHaveProperty('department_id');
+      expect(snipe.users.get(1)?.department_id).toBe(1);
+    });
+
+    it('refuses, rather than guesses, when two departments share the name', async () => {
+      snipe.seedDepartment('IT');
+      snipe.departments.set(9, { id: 9, name: 'it' });
+      snipe.seed({ username: 'jdoe' });
+      const result = await httpTargetConnector.write(config(), update('IT'));
+      expect(result).toMatchObject({ ok: false, failure: 'rejected' });
+      expect(result.message).toMatch(/2 department entries at the target are named "IT"/);
+      expect(snipe.requests.some((r) => r.method === 'PATCH')).toBe(false);
+    });
+
+    it('does not create a department for an account it will not create', async () => {
+      snipe.seed({ username: 'jdoe' });
+      const result = await httpTargetConnector.write(config(), withDepartment('Sales'));
+      expect(result).toMatchObject({ ok: false, failure: 'conflict' });
+      expect(snipe.departments.size).toBe(0);
+    });
+
+    it('uses a department made by somebody else between the read and the create', async () => {
+      const original = snipe.handle.bind(snipe);
+      let raced = false;
+      snipe.handle = (request) => {
+        if (!raced && request.method === 'POST' && request.url.endsWith('/departments')) {
+          raced = true;
+          snipe.seedDepartment('Finance');
+        }
+        return original(request);
+      };
+      const result = await httpTargetConnector.write(config(), withDepartment('Finance'));
+      expect(result.ok).toBe(true);
+      expect(snipe.departments.size).toBe(1);
+      expect(snipe.users.get(1)?.department_id).toBe(1);
+    });
+
+    it('fails the write when the department cannot be read, so it is retried', async () => {
+      const original = snipe.handle.bind(snipe);
+      snipe.handle = (request) =>
+        request.url.includes('/departments')
+          ? { status: 200, body: { status: 'error', messages: 'Forbidden' } }
+          : original(request);
+      await expect(httpTargetConnector.write(config(), withDepartment('IT'))).rejects.toThrow(/Forbidden/);
+      expect(snipe.users.size).toBe(0);
+    });
   });
 
   it('passes the shared certification contract, users only', async () => {

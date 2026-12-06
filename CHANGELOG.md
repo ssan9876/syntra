@@ -8,6 +8,10 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Added
+- Connector documents: `lookups` turn a name an attribute holds into the target's id for it, for APIs that take a related record by id. A lookup reads a list endpoint (`{{value}}` is the name), matches the name exactly apart from case and surrounding spaces, and gives the account write `{{lookup.<name>}}`; with `create`, it makes the record when there is none. Two records with the same name fail the write. Resolved only when a create or update is applied. Used in `account.create`, `account.update` and `account.followUps`, and refused anywhere else.
+- Snipe-IT: a user's department. The shipped document looks up the department named by the account's `department` attribute, creates it when Snipe-IT has none, and sends `department_id` on create and update. It reads the department back by name. The API key's account now also needs to view and create departments. An existing Snipe-IT target keeps its stored document until you load the new one; see `docs/configure.md#snipe-it`.
+
 ## [1.27.0] - 2026-12-05
 
 ### Security
