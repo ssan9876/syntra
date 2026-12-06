@@ -219,8 +219,12 @@ export type IssueSetupOutcome =
 
 export interface IssuePasswordSetupInput {
   userId: string;
-  /** The administrator, who is the actor on the audit event. */
-  actorUserId: string;
+  /**
+   * The administrator, who is the actor on the audit event. Null when Syntra
+   * mints it unprompted: the welcome email for an account created by
+   * onboarding or by an automatic process.
+   */
+  actorUserId: string | null;
   sourceIp: string | null;
   now?: Date | undefined;
   lifetimeMs?: number | undefined;

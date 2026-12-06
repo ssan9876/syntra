@@ -2999,6 +2999,10 @@ minting another (or the person requesting a self-service reset) kills the
 first. Every issuance is audited as `auth.password_setup_issued` with the
 administrator who minted it — the link is a bearer credential. It is refused
 for an account whose password lives at an upstream identity provider.
+**Send welcome email** beside it mails the same kind of link, valid 72 hours,
+to the person's personal email instead; with the tenant's welcome email on,
+that happens when the login is created. See
+[Configure → A new Syntra login](configure.md#a-new-syntra-login).
 
 **With password write-back on, the domain's policy applies, not only
 Syntra's.** A change the domain refuses is reported as refused by the

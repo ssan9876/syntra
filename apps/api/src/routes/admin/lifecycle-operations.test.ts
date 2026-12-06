@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { assignRole, createRole, createSession, createUser, PERMISSIONS } from '@syntra/core';
+import { assignRole, createRole, createSession, createUser, notificationsSettled, PERMISSIONS } from '@syntra/core';
 import { withTenant } from '@syntra/db';
 import { buildTestApp } from '../../test-support.js';
 
@@ -327,5 +327,37 @@ describe('lifecycle operation routes', () => {
     expect(response.statusCode).toBe(200);
     expect(response.json().result).toMatchObject({ matches: true, completeness: 'complete' });
     expect(response.json().operation).toMatchObject({ status: 'completed' });
+  });
+});
+
+describe('onboarding welcome email', () => {
+  it('mails the new login a setup link on the first request, and not on a replay', async () => {
+    await withTenant(ctx.tenantId, (tx) =>
+      tx.tenant.update({ where: { id: ctx.tenantId }, data: { welcomeEmailEnabled: true } }),
+    );
+    const payload = {
+      idempotencyKey: 'HR-3001',
+      person: { givenName: 'Lena', familyName: 'Berg', personalEmail: 'lena.private@mail.test' },
+      contract: { sequence: 1, isPrimary: true, startDate: '2026-10-01' },
+      login: { login: 'lena.berg', email: 'lena@acme.test', displayName: 'Lena Berg' },
+      targetIds: [],
+    };
+    const post = () =>
+      ctx.app.inject({
+        method: 'POST',
+        url: '/api/admin/lifecycle-operations/onboard',
+        headers: { host: ctx.host, cookie },
+        payload,
+      });
+
+    const first = await post();
+    const replay = await post();
+
+    expect(first.statusCode).toBe(201);
+    expect(first.json().welcome).toMatchObject({ sent: true });
+    expect(replay.statusCode).toBe(200);
+    expect(replay.json().welcome).toBeUndefined();
+    await notificationsSettled();
+    expect(ctx.mail.sent.filter((m) => m.to === 'lena.private@mail.test')).toHaveLength(1);
   });
 });

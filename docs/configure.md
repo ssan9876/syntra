@@ -2584,6 +2584,37 @@ deleted by the nightly lifecycle retention job (`oidcArtifactsRemoved`).
 
 ## New accounts' sign-in details
 
+### A new Syntra login
+
+A Syntra login is created with no password. With **Settings → Sign-in →
+Passwords → Email new people a password setup link at their personal email**
+on (`welcomeEmailEnabled`, off by default), Syntra emails the new login a
+**welcome email** when it is created in the console, through
+`POST /api/admin/users` or by onboarding:
+
+- It goes to the linked person's **personal email**, never the account's work
+  address, which may not exist on the first day.
+- It names the username, carries a one-time link to choose the first password
+  (`<site>/reset-password?token=…`, on the tenant's primary domain) and the
+  sign-in address. The link expires after **72 hours** and is spent only when a
+  password is saved, so a mail scanner opening it does nothing. The password
+  goes through the same policy as any other.
+- Minting it ends any earlier setup or reset link for the account.
+
+No email is sent to a service account, an inactive or federated account, an
+account that already has a password, or one with no person or whose person has
+no personal email. The create response's `welcome` member says what happened,
+the console shows it, and a skip is audited as `user.welcome_skipped` (a send
+as `user.welcome_sent`, with neither the address nor the link).
+
+**Send welcome email** on an account's page
+(`POST /api/admin/users/:id/welcome`, `directory.write`, refused to API tokens)
+sends one now, whatever the setting, and waits for the mail server's answer.
+Accounts created by directory sync, SCIM or upstream sign-in are not sent one
+automatically.
+
+### Target accounts
+
 When Provision creates an account, its initial password is sealed into the
 vault. If the account profile's **Delivery** is the person's personal email or
 their manager, that address is sent a **one-time link**, never the password:

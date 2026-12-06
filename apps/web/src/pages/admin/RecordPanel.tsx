@@ -134,7 +134,8 @@ export function RecordPanel({
   /** Turns the raw values into the request body. */
   build(values: Record<string, string>): unknown;
   path: string;
-  onCreated(): void;
+  /** Called with what the server answered, for a caller with more to say. */
+  onCreated(saved?: unknown): void;
   /** Set when the thing cannot be created yet, e.g. no org unit exists. */
   disabled?: boolean;
   disabledReason?: string;
@@ -255,7 +256,7 @@ export function RecordPanel({
     setErrors({});
     setPending(null);
     try {
-      await api(path, {
+      const saved = await api<unknown>(path, {
         method,
         body: JSON.stringify({ ...(build(values) as object), ...extra }),
       });
@@ -270,7 +271,7 @@ export function RecordPanel({
       // The list reloads rather than optimistically appending. What the server
       // stored is the truth — a name it trimmed, a default it filled in — and
       // showing a guess of it teaches people to distrust the screen.
-      onCreated();
+      onCreated(saved);
     } catch (cause) {
       if (cause instanceof ApiError) {
         const ask = confirmable?.(cause.problem) ?? null;

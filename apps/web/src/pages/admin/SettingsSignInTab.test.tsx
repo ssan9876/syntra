@@ -12,6 +12,7 @@ const settings = {
   additionalDomains: [] as string[],
   adminMfaRequired: false,
   selfEnrolmentEnabled: true,
+  welcomeEmailEnabled: false,
   passwordMinLength: 12,
   lockoutThreshold: 0,
   lockoutWindowMinutes: 15,
@@ -123,6 +124,22 @@ describe('SettingsSignInTab', () => {
         adminMfaRequired: true,
         selfEnrolmentEnabled: true,
       });
+    });
+  });
+
+  it('saves the welcome email setting', async () => {
+    stub();
+    renderPage();
+
+    await userEvent.click(
+      await screen.findByRole('checkbox', { name: /password setup link at their personal email/i }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: /save settings/i }));
+
+    await waitFor(() => {
+      const put = calls.find((c) => c.init?.method === 'PUT');
+      expect(put).toBeDefined();
+      expect(JSON.parse(String(put!.init!.body))).toMatchObject({ welcomeEmailEnabled: true });
     });
   });
 

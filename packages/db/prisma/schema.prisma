@@ -33,6 +33,12 @@ model Tenant {
   /// self-service way back. A tenant that issues hardware keys by hand turns
   /// this off, and then a missing factor really is a refusal.
   selfEnrolmentEnabled   Boolean  @default(true)
+  /// Whether a new person's login is sent a welcome email, at the person's
+  /// personal address, carrying a one-time link to choose its first password.
+  ///
+  /// False by default: an existing tenant must not start mailing people's
+  /// private addresses because it upgraded.
+  welcomeEmailEnabled    Boolean  @default(false)
   /// Failed password attempts before an account stops accepting even its own
   /// password. Zero disables lockout and is the default, because switching it
   /// on for a tenant that never asked for it is how the first administrator

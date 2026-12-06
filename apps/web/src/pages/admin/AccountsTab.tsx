@@ -21,6 +21,7 @@ import {
   type ColumnDef,
   AsyncCombobox,
   type ComboOption,
+  useToast,
 } from '@syntra/ui';
 import { api } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
@@ -108,6 +109,7 @@ const COLUMNS: ColumnDef[] = [
  * of it.
  */
 export function AccountsTab() {
+  const toast = useToast();
   const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
   const status = params.get('status') ?? '';
@@ -236,7 +238,14 @@ export function AccountsTab() {
         title="New user"
         submitLabel="New user"
         path="/api/admin/users"
-        onCreated={reload}
+        onCreated={(saved) => {
+          // Said only when the tenant sends welcome emails, which is when the
+          // server includes it. A skipped one is a warning: the person was
+          // expecting an email and will not get one.
+          const welcome = (saved as { welcome?: { sent: boolean; message: string } } | undefined)?.welcome;
+          if (welcome) toast({ tone: welcome.sent ? 'success' : 'warning', title: welcome.message });
+          reload();
+        }}
         build={(v) => ({
           login: v.login ?? '',
           email: v.email ?? '',
