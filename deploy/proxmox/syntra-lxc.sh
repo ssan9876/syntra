@@ -389,21 +389,61 @@ cat > /usr/local/sbin/syntra-ct-update <<'SH'
 #                               # check a release's provenance, change nothing
 #
 # Dumps the database first, keeps the previous files in /opt/syntra.prev-<v>,
-# and keeps .env and docker-compose.override.yml across the update.
+# and replaces only the top-level files and folders the release ships: .env,
+# docker-compose.override.yml and folders of your own (certs, ldap-tls) stay.
 #
 # A release is installed only when its Sigstore attestation names this
 # repository, its release workflow and the release's tag (gh attestation
-# verify, gh 2.102.0 or later). SYNTRA_UPDATE_CHECKSUM_ONLY=1 skips that check
-# and relies on the .sha256 from the same release alone.
+# verify, gh 2.102.0 or later). gh and jq are installed from GitHub's apt
+# repository when they are missing. SYNTRA_UPDATE_CHECKSUM_ONLY=1 skips that
+# check and relies on the .sha256 from the same release alone.
+#
+# The updater replaces itself with the one in the release it installs
+# (deploy/proxmox/syntra-ct-update.sh) and hands the update over to it.
+#
+# This file is also embedded in syntra-lxc.sh, which is run as a single file
+# on the Proxmox host. CI fails when the two differ.
 set -euo pipefail
 REPO=ssan9876/syntra
 DIR=/opt/syntra
 DUMPS=/opt/syntra-dumps
 GH_MIN=2.102.0
+SELF=/usr/local/sbin/syntra-ct-update
 die() { echo "syntra-ct-update: $*" >&2; exit 1; }
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+
+gh_version() {
+  gh --version 2>/dev/null | sed -n 's/^gh version \([0-9][0-9.]*\).*/\1/p' | head -1
+}
+
+# A container made before the provenance check has no gh or jq, or Debian's
+# older gh. Both come from apt; gh from GitHub's own repository.
+install_gh() {
+  local ghv
+  ghv=$(gh_version) || ghv=""
+  if [ -n "$ghv" ] && [ "$(printf '%s\n%s\n' "$GH_MIN" "$ghv" | sort -V | head -1)" = "$GH_MIN" ] \
+    && command -v jq >/dev/null 2>&1; then
+    return 0
+  fi
+  if [ "$(id -u)" != 0 ] || ! command -v apt-get >/dev/null 2>&1; then
+    return 0
+  fi
+  echo "==> Installing gh and jq for the provenance check"
+  (
+    set -e
+    export DEBIAN_FRONTEND=noninteractive
+    install -m 0755 -d /etc/apt/keyrings
+    curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /etc/apt/keyrings/githubcli-archive-keyring.gpg
+    chmod a+r /etc/apt/keyrings/githubcli-archive-keyring.gpg
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
+      > /etc/apt/sources.list.d/github-cli.list
+    apt-get update -q
+    apt-get install -y -q gh jq
+  ) >"$tmp/gh-install.log" 2>&1 \
+    || echo "syntra-ct-update: gh and jq were not installed: $(tail -1 "$tmp/gh-install.log")" >&2
+}
 
 # Fails closed: no gh, an old gh, no attestation or a mismatch all stop here.
 verify_provenance() {
@@ -413,7 +453,8 @@ verify_provenance() {
       echo "==> Provenance check skipped: SYNTRA_UPDATE_CHECKSUM_ONLY is set" >&2
       return 0 ;;
   esac
-  ghv=$(gh --version 2>/dev/null | sed -n 's/^gh version \([0-9][0-9.]*\).*/\1/p' | head -1) || ghv=""
+  install_gh
+  ghv=$(gh_version) || ghv=""
   [ -n "$ghv" ] || die "gh not found, so the provenance of $version cannot be checked. Install gh $GH_MIN or later, or run with SYNTRA_UPDATE_CHECKSUM_ONLY=1 to update on the checksum alone."
   [ "$(printf '%s\n%s\n' "$GH_MIN" "$ghv" | sort -V | head -1)" = "$GH_MIN" ] \
     || die "gh $ghv is older than $GH_MIN, so the provenance of $version cannot be checked. Upgrade gh, or run with SYNTRA_UPDATE_CHECKSUM_ONLY=1."
@@ -474,6 +515,18 @@ verify_provenance "$tmp/syntra-$target.tar.gz" "$target"
 mkdir "$tmp/new"
 tar -xzf "$tmp/syntra-$target.tar.gz" --strip-components=1 -C "$tmp/new"
 
+# The release's own updater does the update. It downloads and checks the
+# release again under its own rules.
+newer="$tmp/new/deploy/proxmox/syntra-ct-update.sh"
+if [ -z "${SYNTRA_CT_UPDATE_REPLACED:-}" ] && [ -f "$newer" ] && ! cmp -s "$newer" "$SELF"; then
+  bash -n "$newer" || die "The updater in release $target does not parse. Nothing was changed."
+  echo "==> Replacing $SELF with the updater from $target"
+  install -m 0755 "$newer" "$SELF.new"
+  mv -f "$SELF.new" "$SELF"
+  rm -rf "$tmp"
+  SYNTRA_CT_UPDATE_REPLACED=1 exec "$SELF" "$target"
+fi
+
 cd "$DIR"
 umask 077
 mkdir -p "$DUMPS" && chmod 0700 "$DUMPS"
@@ -481,10 +534,17 @@ dump="$DUMPS/pre-$target-from-$current-$(date +%Y%m%d-%H%M%S).dump"
 echo "==> Dumping the database to $dump"
 docker compose exec -T postgres pg_dump -U syntra -Fc syntra > "$dump" || die "Database dump failed. Nothing was changed."
 
-echo "==> Replacing the files in $DIR (keeping .env and docker-compose.override.yml)"
+# Only what the release ships is replaced. A folder of the operator's own
+# beside it (certs, ldap-tls) is mounted by the override file and stays.
+echo "==> Replacing the release's files in $DIR"
 rm -rf "/opt/syntra.prev-$current"
 cp -a "$DIR" "/opt/syntra.prev-$current"
-find "$DIR" -mindepth 1 -maxdepth 1 ! -name .env ! -name docker-compose.override.yml -exec rm -rf {} +
+for entry in "$tmp/new"/* "$tmp/new"/.[!.]*; do
+  [ -e "$entry" ] || continue
+  name=${entry##*/}
+  case "$name" in .env|docker-compose.override.yml) rm -rf "$entry"; continue ;; esac
+  rm -rf "${DIR:?}/$name"
+done
 cp -a "$tmp/new/." "$DIR/"
 if grep -q '^SYNTRA_VERSION=' .env; then
   sed -i "s/^SYNTRA_VERSION=.*/SYNTRA_VERSION=$target/" .env

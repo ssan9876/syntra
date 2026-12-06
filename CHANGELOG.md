@@ -12,6 +12,13 @@ message, shown on the GitHub release and in Administration → Updates.
 - LDAP: a bind with an expired app password is audited as expired. The application gets *invalid credentials*, the same answer as for an unknown password; the `ldap.bind` audit event records the reason `app_password_expired` and the listener logs `ldap bind failed: app password expired`. **Expires** offers **Never**, **In 30 days**, **In 90 days** and **In 1 year** (was **In 365 days**). The portal list and an account's page in the console show **Expires** with the date, **No expiry**, or **Expired** with the date. No migration: `AppPassword.expiresAt` shipped in `20261205040000_ldap_interface`, and no data is rewritten.
 - Console: an LDAP application's page lists **Recent binds** (the 10 newest `ldap.bind` events: time, login, address, result) with a link to **Activity** filtered to them, and **Blocked now** (the logins and addresses the bind throttle is refusing, with the time each block lifts). Read-only, with `audit.read`. `/admin/activity?tab=all` accepts `action`, `target` and `outcome` in the link.
 - API: `GET /applications/{id}/ldap/activity` returns an LDAP application's recent binds and current bind blocks (`audit.read`). The app password operations publish their response schemas, with `expiresAt`. The contract version (`info.version`) is now 1.2.0.
+- Console search (Ctrl+K): an **Actions** group, listing only what the signed-in administrator holds the permission for. It opens the create forms for a person, group, application, target, directory source and HR feed, opens **Access explained** for a found person, and starts a run of a directory source, HR feed or target system after a **Run now** confirmation that names it. `/admin/groups?new=1` opens the **New group** form; `/admin/applications?add=catalog` and `?add=hand` open the two application forms.
+
+### Fixed
+- Proxmox LXC: `syntra-ct-update` removed every file in `/opt/syntra` except `.env` and `docker-compose.override.yml`, so a certificate folder mounted by the override file was gone after an update and the API started without it. The updater now replaces only the top-level files and folders the release ships. After an update with an older updater, copy such files back from `/opt/syntra.prev-<version>`.
+
+### Changed
+- Proxmox LXC: `syntra-ct-update` replaces itself with the updater in the release it installs, and installs `gh` and `jq` when the container lacks them, so an older container checks a release's provenance too. A container made before this release needs its updater replaced once; see `deploy/proxmox/README.md`.
 
 ## [1.27.0] - 2026-12-05
 
