@@ -110,9 +110,17 @@ for example), pass `--checksum-only` to `syntra-lxc.sh`, and run
 pct exec <ctid> -- env SYNTRA_UPDATE_CHECKSUM_ONLY=1 /usr/local/sbin/syntra-ct-update
 ```
 
-A container created by an older `syntra-lxc.sh` keeps the `syntra-ct-update`
-it was given, which checks the checksum only. Running the current
-`syntra-lxc.sh` creates a new container; the updater is not replaced in place.
+`syntra-ct-update` installs `gh` and `jq` itself when the container lacks
+them, and replaces itself with the updater in the release it installs
+(`deploy/proxmox/syntra-ct-update.sh`).
+
+A container created before 1.28.0 has an updater that does neither, and one
+created before 1.26.0 checks the checksum only. Replace it once, after
+updating to 1.28.0 or later:
+
+```bash
+pct exec <ctid> -- install -m 0755 /opt/syntra/deploy/proxmox/syntra-ct-update.sh /usr/local/sbin/syntra-ct-update
+```
 
 ## What is where
 

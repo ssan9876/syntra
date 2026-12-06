@@ -8,6 +8,9 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Changed
+- Proxmox LXC: `syntra-ct-update` replaces itself with the updater in the release it installs, and installs `gh` and `jq` when the container lacks them, so an older container checks a release's provenance too. A container made before this release needs its updater replaced once; see `deploy/proxmox/README.md`.
+
 ## [1.27.0] - 2026-12-05
 
 ### Security
