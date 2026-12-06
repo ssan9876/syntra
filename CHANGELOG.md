@@ -8,6 +8,9 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Added
+- Terraform provider, second version: `syntra_product` and `syntra_target_system`, and the `saml` and `oidc` settings of `syntra_application`. A webhook change that Change control still holds at `approval_timeout` is kept in `change_request_id` and followed by the next apply, with no second request; a held create now ends that apply with a warning, was an error. See `terraform-provider-syntra/README.md`.
+
 ## [1.27.0] - 2026-12-05
 
 ### Security
