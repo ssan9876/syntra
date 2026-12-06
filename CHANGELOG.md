@@ -8,6 +8,9 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Added
+- Console search (Ctrl+K): an **Actions** group, listing only what the signed-in administrator holds the permission for. It opens the create forms for a person, group, application, target, directory source and HR feed, opens **Access explained** for a found person, and starts a run of a directory source, HR feed or target system after a **Run now** confirmation that names it. `/admin/groups?new=1` opens the **New group** form; `/admin/applications?add=catalog` and `?add=hand` open the two application forms.
+
 ## [1.27.0] - 2026-12-05
 
 ### Security
