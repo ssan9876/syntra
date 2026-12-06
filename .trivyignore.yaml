@@ -44,7 +44,13 @@ vulnerabilities:
   - id: CVE-2026-13149
     statement: pnpm 9.12.0 in the api image (corepack, from package.json packageManager); fixed by pnpm 10
     expired_at: 2027-01-15
+  - id: CVE-2026-137197
+    statement: pnpm 9.12.0 in the api image (corepack, from package.json packageManager); fixed by pnpm 10
+    expired_at: 2027-01-15
   - id: CVE-2026-137199
+    statement: pnpm 9.12.0 in the api image (corepack, from package.json packageManager); fixed by pnpm 10
+    expired_at: 2027-01-15
+  - id: CVE-2026-140229
     statement: pnpm 9.12.0 in the api image (corepack, from package.json packageManager); fixed by pnpm 10
     expired_at: 2027-01-15
   - id: CVE-2026-140230
