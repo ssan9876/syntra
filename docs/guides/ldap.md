@@ -93,6 +93,11 @@ LDAP_TLS_KEY_FILE=/tls/privkey.pem
 
 and start it with `docker compose --profile ldap up -d`.
 
+To keep it running across updates, add `COMPOSE_PROFILES=ldap` to `.env`
+instead of passing `--profile`. `docker compose up -d`, `syntra-ct-update` and
+a console update then pull and restart the listener with the rest. Without
+it, the listener stays on the version it was started with.
+
 **Helm:** set `ldap.enabled: true`. It uses the first `ingress.tls` Secret
 unless `ldap.tls.secretName` names another. Set `ldap.service.type` to
 `LoadBalancer` or `NodePort` to reach it from outside the cluster, and
