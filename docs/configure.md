@@ -2969,7 +2969,7 @@ error:
 
 ### Versioning and deprecation
 
-The contract's version is `info.version` (1.1.1 today), semantically versioned,
+The contract's version is `info.version` (1.2.0 today), semantically versioned,
 and it is the version of the **API**, not of the product. **Within major version
 1 only additive changes ship**: a new operation, a new optional request field or
 query parameter, a new response field, a new enum value in a response, a new

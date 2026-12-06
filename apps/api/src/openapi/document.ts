@@ -20,7 +20,7 @@ import { toJsonSchema, type JsonSchema } from './json-schema.js';
  * `apps/api/openapi.json` is checked for freshness in CI, and a document that
  * changed on every release would make that check meaningless.
  */
-export const API_VERSION = '1.1.1';
+export const API_VERSION = '1.2.0';
 
 /**
  * The key each paged list returns its rows under, by `METHOD url`.

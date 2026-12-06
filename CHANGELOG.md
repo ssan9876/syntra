@@ -8,6 +8,11 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Added
+- LDAP: a bind with an expired app password is audited as expired. The application gets *invalid credentials*, the same answer as for an unknown password; the `ldap.bind` audit event records the reason `app_password_expired` and the listener logs `ldap bind failed: app password expired`. **Expires** offers **Never**, **In 30 days**, **In 90 days** and **In 1 year** (was **In 365 days**). The portal list and an account's page in the console show **Expires** with the date, **No expiry**, or **Expired** with the date. No migration: `AppPassword.expiresAt` shipped in `20261205040000_ldap_interface`, and no data is rewritten.
+- Console: an LDAP application's page lists **Recent binds** (the 10 newest `ldap.bind` events: time, login, address, result) with a link to **Activity** filtered to them, and **Blocked now** (the logins and addresses the bind throttle is refusing, with the time each block lifts). Read-only, with `audit.read`. `/admin/activity?tab=all` accepts `action`, `target` and `outcome` in the link.
+- API: `GET /applications/{id}/ldap/activity` returns an LDAP application's recent binds and current bind blocks (`audit.read`). The app password operations publish their response schemas, with `expiresAt`. The contract version (`info.version`) is now 1.2.0.
+
 ## [1.27.0] - 2026-12-05
 
 ### Security

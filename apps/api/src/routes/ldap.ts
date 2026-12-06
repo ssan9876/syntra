@@ -6,6 +6,7 @@ import {
   ldapConfigRequest,
   type AppPasswordCreated,
   type AppPasswordView,
+  type LdapBindActivityResponse,
   type LdapConfigResponse,
 } from '@syntra/contracts';
 import {
@@ -22,6 +23,8 @@ import {
   isLdapBaseDnTaken,
   isRecentSecondFactor,
   listAppPasswords,
+  listLdapBindBlocks,
+  listRecentLdapBinds,
   prepareAppPassword,
   recordEvent,
   resolveApplicationIdsForUser,
@@ -143,6 +146,7 @@ export async function registerAdminLdapRoutes(app: FastifyInstance): Promise<voi
   const manage = { preHandler: requirePermission(PERMISSIONS.ACCESS_MANAGE) };
   const read = { preHandler: requirePermission(PERMISSIONS.ACCESS_READ) };
   const tokens = { preHandler: requirePermission(PERMISSIONS.TOKEN_MANAGE) };
+  const audit = { preHandler: requirePermission(PERMISSIONS.AUDIT_READ) };
 
   const requireLdapApplication = async (request: FastifyRequest, id: string) => {
     const application = await request.db((tx) => findApplication(tx, id));
@@ -214,6 +218,20 @@ export async function registerAdminLdapRoutes(app: FastifyInstance): Promise<voi
         payload: { baseDn, attributeMapping: saved.attributeMapping, primaryPasswordAllowed },
       });
       return configResponse({ ...saved, primaryPasswordAllowed });
+    });
+  });
+
+  // Read from the audit log, so it needs what reading the audit log needs.
+  app.get('/applications/:id/ldap/activity', audit, async (request): Promise<LdapBindActivityResponse> => {
+    const { id } = idParam.parse(request.params);
+    await requireLdapApplication(request, id);
+    return request.db(async (tx) => {
+      const recentBinds = await listRecentLdapBinds(tx, id);
+      const blocked = await listLdapBindBlocks(tx, id, new Date());
+      return {
+        recentBinds: recentBinds.map((bind) => ({ ...bind, occurredAt: bind.occurredAt.toISOString() })),
+        blocked: blocked.map((block) => ({ ...block, blockedUntil: block.blockedUntil.toISOString() })),
+      };
     });
   });
 
