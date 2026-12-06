@@ -188,7 +188,7 @@ describe('discovery', () => {
     expect(res.statusCode).toBe(200);
     const body = res.json();
     expect(body.patch.supported).toBe(true);
-    expect(body.bulk.supported).toBe(false);
+    expect(body.bulk.supported).toBe(true);
     expect(body.filter.supported).toBe(true);
     expect(body.filter.maxResults).toEqual(expect.any(Number));
   });
@@ -495,20 +495,22 @@ describe('deactivating', () => {
 
 describe('listing', () => {
   it('refuses an unsupported filter, naming what works', async () => {
-    const res = await scim('GET', '/Users?filter=userName co "ad"', token);
+    const res = await scim('GET', '/Users?filter=title eq "Engineer"', token);
 
     expect(res.statusCode).toBe(400);
     expect(res.json().scimType).toBe('invalidFilter');
     expect(res.json().detail).toContain('userName');
   });
 
-  it('paginates from 1 and refuses startIndex=0', async () => {
-    // The RFC is 1-based. Silently reading 0 as 1 hides the client's bug
-    // until a page is skipped.
+  it('paginates from 1, and reads startIndex=0 as 1 as the RFC says', async () => {
+    // RFC 7644 3.4.2.4: "A value less than 1 SHALL be interpreted as 1."
     await createAda();
 
     expect((await scim('GET', '/Users?startIndex=1&count=1', token)).json().startIndex).toBe(1);
-    expect((await scim('GET', '/Users?startIndex=0', token)).statusCode).toBe(400);
+    const zero = await scim('GET', '/Users?startIndex=0', token);
+    expect(zero.statusCode).toBe(200);
+    expect(zero.json().startIndex).toBe(1);
+    expect((await scim('GET', '/Users?startIndex=one', token)).statusCode).toBe(400);
   });
 
   it('builds meta.location from the public URL, whatever forwarded headers claim', async () => {
