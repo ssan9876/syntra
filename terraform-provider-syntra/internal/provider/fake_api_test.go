@@ -31,6 +31,8 @@ type fakeAPI struct {
 	oidcSecrets                   int
 
 	holdWebhooks bool
+	// changesDown answers every read of a change request with 503.
+	changesDown  bool
 	pendingBody  map[string]row // change request id -> held webhook body
 	calls        []string
 	deleteBodies []string
@@ -145,6 +147,10 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 	case "targets":
 		f.serveTargets(w, r, at(1), body)
 	case "change-requests":
+		if f.changesDown {
+			fail(w, 503, "unavailable", "Service Unavailable")
+			return
+		}
 		if c, ok := f.changes[at(1)]; ok {
 			send(w, 200, c)
 		} else {

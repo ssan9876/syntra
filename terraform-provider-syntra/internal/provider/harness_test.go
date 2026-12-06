@@ -303,14 +303,23 @@ func (h *harness) mustApply(name string, prior tftypes.Value, config attrs) tfty
 
 func (h *harness) read(name string, state tftypes.Value) tftypes.Value {
 	h.t.Helper()
+	next, msg := h.tryRead(name, state)
+	if msg != "" {
+		h.t.Fatalf("read %s: %s", name, msg)
+	}
+	return next
+}
+
+// tryRead refreshes state. It returns the new state and any error text.
+func (h *harness) tryRead(name string, state tftypes.Value) (tftypes.Value, string) {
+	h.t.Helper()
 	typ, _ := h.typeOf(name)
 	resp, err := h.srv.ReadResource(context.Background(), &tfprotov6.ReadResourceRequest{TypeName: name, CurrentState: h.dynamic(typ, state)})
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	failOn(h.t, "read "+name, resp.Diagnostics)
 	h.warnings = diagsOf(resp.Diagnostics, tfprotov6.DiagnosticSeverityWarning)
-	return h.value(typ, resp.NewState)
+	return h.value(typ, resp.NewState), errorsIn(resp.Diagnostics)
 }
 
 // importState imports by id, then reads, as `terraform import` does.

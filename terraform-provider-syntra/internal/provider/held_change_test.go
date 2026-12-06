@@ -90,22 +90,103 @@ func TestHeldCreateIsPickedUpByARefresh(t *testing.T) {
 	h.noChanges(webhook, state, config)
 }
 
-func TestHeldCreateRejectedIsRequestedAgain(t *testing.T) {
+func TestHeldCreateNotAppliedIsRequestedAgain(t *testing.T) {
+	for _, status := range []string{"rejected", "withdrawn", "expired", "invalidated"} {
+		t.Run(status, func(t *testing.T) {
+			api, h := heldSetup(t)
+			config := attrs{"name": str("siem"), "url": str("https://siem.example/hook")}
+			state := pendingCreate(t, h, config)
+			posts := api.called("POST /webhooks")
+
+			api.decide(status)
+			if !h.read(webhook, state).IsNull() {
+				t.Fatalf("a create that was %s is still in state", status)
+			}
+			if !strings.Contains(h.warnings, "was "+status) || !strings.Contains(h.warnings, `webhook endpoint "siem"`) {
+				t.Fatalf("warning: %q", h.warnings)
+			}
+			pendingCreate(t, h, config)
+			if api.called("POST /webhooks") == posts {
+				t.Fatalf("no new request after the first was %s", status)
+			}
+			if len(api.webhooks) != 0 {
+				t.Fatalf("%d endpoints", len(api.webhooks))
+			}
+		})
+	}
+}
+
+func TestHeldChangeWaitThatFailsIsRecorded(t *testing.T) {
+	api, h := heldSetup(t)
+	config := attrs{"name": str("siem"), "url": str("https://siem.example/hook")}
+
+	// The change request cannot be read: the create is recorded, not lost.
+	api.changesDown = true
+	state := h.mustApply(webhook, tftypes.Value{}, config)
+	if !strings.Contains(h.warnings, "Change request not read") || !strings.Contains(h.warnings, "failed: 503") || !strings.Contains(h.warnings, `webhook endpoint "siem"`) {
+		t.Fatalf("warning: %q", h.warnings)
+	}
+	got := h.fields(state)
+	want(t, got, "id", nil)
+	if got["change_request_id"] == nil {
+		t.Fatal("the change request is not in state")
+	}
+	posts := api.called("POST /webhooks")
+
+	// A refresh that cannot read it fails and changes nothing.
+	if next, msg := h.tryRead(webhook, state); !strings.Contains(msg, "failed: 503") || !next.Equal(state) {
+		t.Fatalf("refresh while the request cannot be read: %q", msg)
+	}
+
+	// Readable and approved: the same request becomes the endpoint.
+	api.changesDown = false
+	api.decide("applied")
+	state = h.mustApply(webhook, state, config)
+	if h.fields(state)["id"] == nil || api.called("POST /webhooks") != posts || len(api.webhooks) != 1 {
+		t.Fatalf("after approval: id %v, %d more POST, %d endpoints", h.fields(state)["id"], api.called("POST /webhooks")-posts, len(api.webhooks))
+	}
+	h.noChanges(webhook, h.read(webhook, state), config)
+
+	// An update whose wait fails keeps its request, and is not sent again.
+	config["url"] = str("https://siem.example/v2")
+	api.changesDown = true
+	state, msg := h.apply(webhook, state, config)
+	if !strings.Contains(msg, "Webhook endpoint not updated") || !strings.Contains(msg, "The next apply reads change request") {
+		t.Fatalf("update while the request cannot be read: %q", msg)
+	}
+	if h.fields(state)["change_request_id"] == nil {
+		t.Fatal("the change request of the update is not in state")
+	}
+	puts := api.called("PUT /webhooks/")
+	api.changesDown = false
+	api.decide("applied")
+	state = h.mustApply(webhook, state, config)
+	want(t, h.fields(state), "url", "https://siem.example/v2")
+	if api.called("PUT /webhooks/") != puts {
+		t.Fatal("the update was sent a second time")
+	}
+}
+
+func TestHeldChangeRequestNotFound(t *testing.T) {
 	api, h := heldSetup(t)
 	config := attrs{"name": str("siem"), "url": str("https://siem.example/hook")}
 	state := pendingCreate(t, h, config)
 	posts := api.called("POST /webhooks")
 
-	api.decide("rejected")
-	if !h.read(webhook, state).IsNull() {
-		t.Fatal("a rejected create is still in state")
+	// Another account's token reads no request; nor does a tenant restored to before it.
+	api.changes = map[string]row{}
+	next, msg := h.tryRead(webhook, state)
+	if !strings.Contains(msg, "was not found") || !strings.Contains(msg, `webhook endpoint "siem"`) || !strings.Contains(msg, "terraform state rm") || !next.Equal(state) {
+		t.Fatalf("refresh: %q", msg)
 	}
-	if !strings.Contains(h.warnings, "was rejected") || !strings.Contains(h.warnings, `webhook endpoint "siem"`) {
-		t.Fatalf("rejection warning: %q", h.warnings)
+	if _, msg := h.apply(webhook, state, config); !strings.Contains(msg, "was not found") {
+		t.Fatalf("apply: %q", msg)
 	}
-	pendingCreate(t, h, config)
-	if api.called("POST /webhooks") == posts {
-		t.Fatal("no new request after a rejection")
+	if _, msg := h.apply(webhook, state, nil); !strings.Contains(msg, "was not found") {
+		t.Fatalf("destroy: %q", msg)
+	}
+	if api.called("POST /webhooks") != posts || api.called("DELETE /webhooks/") != 0 {
+		t.Fatal("a request that cannot be read was replaced or deleted")
 	}
 }
 

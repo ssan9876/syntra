@@ -173,6 +173,24 @@ func stillPending(err error) bool {
 	return errors.As(err, &held) && held.Status == "pending"
 }
 
+// undecided reports whether a wait for a held change ended with no decision
+// known: still pending at approval_timeout, or the request was not read.
+func undecided(err error) bool {
+	var held *client.ErrHeld
+	return err != nil && (!errors.As(err, &held) || held.Status == "pending")
+}
+
+// changeRequestNotRead names the change request state follows and the
+// endpoint it is for.
+func changeRequestNotRead(diags *diag.Diagnostics, state webhookEndpointModel, err error) {
+	detail := err.Error()
+	if client.IsNotFound(err) {
+		detail = fmt.Sprintf("Change request %s for webhook endpoint %q was not found. Use a token of the account that requested it, or run terraform state rm on the endpoint and import it by name.",
+			state.ChangeRequestID.ValueString(), state.Name.ValueString())
+	}
+	diags.AddError("Change request not read", detail)
+}
+
 func (r *webhookEndpointResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan webhookEndpointModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -193,16 +211,22 @@ func (r *webhookEndpointResource) Create(ctx context.Context, req resource.Creat
 		// The secret goes to the approver.
 		plan.Secret = types.StringNull()
 		id, err := r.c.WaitForChange(ctx, held.ChangeRequestID)
-		if stillPending(err) {
+		if undecided(err) {
 			// Terraform keeps nothing of a failed create, and the next apply
 			// would send a second request. The request is recorded and the
 			// apply ends with a warning.
 			plan.ID = types.StringNull()
 			plan.ChangeRequestID = types.StringValue(held.ChangeRequestID)
 			resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
-			resp.Diagnostics.AddWarning("Webhook endpoint waiting for approval", fmt.Sprintf(
-				"Change request %s for webhook endpoint %q is pending: %s. Apply again after it is approved.",
-				held.ChangeRequestID, plan.Name.ValueString(), r.c.Link(held.ChangeRequestID)))
+			if stillPending(err) {
+				resp.Diagnostics.AddWarning("Webhook endpoint waiting for approval", fmt.Sprintf(
+					"Change request %s for webhook endpoint %q is pending: %s. Apply again after it is approved.",
+					held.ChangeRequestID, plan.Name.ValueString(), r.c.Link(held.ChangeRequestID)))
+			} else {
+				resp.Diagnostics.AddWarning("Change request not read", fmt.Sprintf(
+					"Change request %s for webhook endpoint %q was not read: %s. The next apply reads it again.",
+					held.ChangeRequestID, plan.Name.ValueString(), err.Error()))
+			}
 			return
 		}
 		if err != nil {
@@ -227,7 +251,7 @@ func (r *webhookEndpointResource) Read(ctx context.Context, req resource.ReadReq
 		id := state.ChangeRequestID.ValueString()
 		cr, err := r.c.ChangeRequest(ctx, id)
 		if err != nil {
-			resp.Diagnostics.AddError("Change request not read", err.Error()+". Use a token of the account that requested it.")
+			changeRequestNotRead(&resp.Diagnostics, state, err)
 			return
 		}
 		created := state.ID.IsNull()
@@ -298,7 +322,7 @@ func (r *webhookEndpointResource) Update(ctx context.Context, req resource.Updat
 			resp.Diagnostics.AddError("Webhook endpoint not updated", err.Error()+". Apply again after it is approved.")
 			return
 		default:
-			resp.Diagnostics.AddError("Change request not read", err.Error())
+			changeRequestNotRead(&resp.Diagnostics, state, err)
 			return
 		}
 		next.ID = types.StringValue(id)
@@ -336,10 +360,14 @@ func (r *webhookEndpointResource) Update(ctx context.Context, req resource.Updat
 	held, err := r.c.DoHeldable(ctx, http.MethodPut, "/webhooks/"+url.PathEscape(id), body, &out)
 	if err == nil && held != nil {
 		_, err = r.c.WaitForChange(ctx, held.ChangeRequestID)
-		if stillPending(err) {
+		if undecided(err) {
 			// A failed update keeps its state: the next apply follows this request.
 			resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("change_request_id"), held.ChangeRequestID)...)
-			resp.Diagnostics.AddError("Webhook endpoint not updated", err.Error()+". Apply again after it is approved.")
+			then := ". Apply again after it is approved."
+			if !stillPending(err) {
+				then = ". The next apply reads change request " + held.ChangeRequestID + " again."
+			}
+			resp.Diagnostics.AddError("Webhook endpoint not updated", err.Error()+then)
 			return
 		}
 		if err == nil {
@@ -365,7 +393,7 @@ func (r *webhookEndpointResource) Delete(ctx context.Context, req resource.Delet
 		crID := state.ChangeRequestID.ValueString()
 		cr, err := r.c.ChangeRequest(ctx, crID)
 		if err != nil {
-			resp.Diagnostics.AddError("Change request not read", err.Error()+". Use a token of the account that requested it.")
+			changeRequestNotRead(&resp.Diagnostics, state, err)
 			return
 		}
 		switch cr.Status {
