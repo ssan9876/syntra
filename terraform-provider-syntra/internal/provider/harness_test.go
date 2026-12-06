@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"math/big"
 	"strings"
 	"testing"
 
@@ -17,6 +18,8 @@ type harness struct {
 	srv     tfprotov6.ProviderServer
 	schemas map[string]*tfprotov6.Schema
 	data    map[string]*tfprotov6.Schema
+	// warnings of the last apply or read.
+	warnings string
 }
 
 type attrs = map[string]tftypes.Value
@@ -30,6 +33,43 @@ func strSet(v ...string) tftypes.Value {
 		vals = append(vals, str(s))
 	}
 	return tftypes.NewValue(tftypes.Set{ElementType: tftypes.String}, vals)
+}
+
+func numSet(v ...int) tftypes.Value {
+	vals := []tftypes.Value{}
+	for _, n := range v {
+		vals = append(vals, number(n))
+	}
+	return tftypes.NewValue(tftypes.Set{ElementType: tftypes.Number}, vals)
+}
+
+// nested is a single nested attribute of a resource; attributes left out are null.
+func (h *harness) nested(name, attribute string, values attrs) tftypes.Value {
+	h.t.Helper()
+	typ, _ := h.typeOf(name)
+	return object(typ.AttributeTypes[attribute].(tftypes.Object), values)
+}
+
+// nestedSet is a set nested attribute of a resource.
+func (h *harness) nestedSet(name, attribute string, items ...attrs) tftypes.Value {
+	h.t.Helper()
+	typ, _ := h.typeOf(name)
+	set := typ.AttributeTypes[attribute].(tftypes.Set)
+	vals := []tftypes.Value{}
+	for _, item := range items {
+		vals = append(vals, object(set.ElementType.(tftypes.Object), item))
+	}
+	return tftypes.NewValue(set, vals)
+}
+
+// inner reads a single nested attribute of a state.
+func (h *harness) inner(state tftypes.Value, attribute string) map[string]any {
+	h.t.Helper()
+	var raw attrs
+	if err := state.As(&raw); err != nil {
+		h.t.Fatal(err)
+	}
+	return h.fields(raw[attribute])
 }
 
 func newHarness(t *testing.T, endpoint string, providerConfig attrs) *harness {
@@ -64,9 +104,13 @@ func failOn(t *testing.T, what string, diags []*tfprotov6.Diagnostic) {
 }
 
 func errorsIn(diags []*tfprotov6.Diagnostic) string {
+	return diagsOf(diags, tfprotov6.DiagnosticSeverityError)
+}
+
+func diagsOf(diags []*tfprotov6.Diagnostic, severity tfprotov6.DiagnosticSeverity) string {
 	var out []string
 	for _, d := range diags {
-		if d.Severity == tfprotov6.DiagnosticSeverityError {
+		if d.Severity == severity {
 			out = append(out, d.Summary+": "+d.Detail)
 		}
 	}
@@ -138,12 +182,11 @@ func (h *harness) fields(state tftypes.Value) map[string]any {
 			_ = v.As(&b)
 			out[k] = b
 		case v.Type().Is(tftypes.Number):
-			f, _ := func() (float64, error) {
-				var n float64
-				err := v.As(&n)
-				return n, err
-			}()
-			out[k] = f
+			var n big.Float
+			if err := v.As(&n); err != nil {
+				h.t.Fatal(err)
+			}
+			out[k], _ = n.Float64()
 		default:
 			var items []tftypes.Value
 			_ = v.As(&items)
@@ -241,6 +284,7 @@ func (h *harness) apply(name string, prior tftypes.Value, config attrs) (tftypes
 	if err != nil {
 		h.t.Fatal(err)
 	}
+	h.warnings = diagsOf(resp.Diagnostics, tfprotov6.DiagnosticSeverityWarning)
 	state := h.value(typ, resp.NewState)
 	if !state.IsNull() && !state.IsFullyKnown() {
 		h.t.Fatalf("%s: state has unknown values after apply: %s", name, state)
@@ -259,13 +303,23 @@ func (h *harness) mustApply(name string, prior tftypes.Value, config attrs) tfty
 
 func (h *harness) read(name string, state tftypes.Value) tftypes.Value {
 	h.t.Helper()
+	next, msg := h.tryRead(name, state)
+	if msg != "" {
+		h.t.Fatalf("read %s: %s", name, msg)
+	}
+	return next
+}
+
+// tryRead refreshes state. It returns the new state and any error text.
+func (h *harness) tryRead(name string, state tftypes.Value) (tftypes.Value, string) {
+	h.t.Helper()
 	typ, _ := h.typeOf(name)
 	resp, err := h.srv.ReadResource(context.Background(), &tfprotov6.ReadResourceRequest{TypeName: name, CurrentState: h.dynamic(typ, state)})
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	failOn(h.t, "read "+name, resp.Diagnostics)
-	return h.value(typ, resp.NewState)
+	h.warnings = diagsOf(resp.Diagnostics, tfprotov6.DiagnosticSeverityWarning)
+	return h.value(typ, resp.NewState), errorsIn(resp.Diagnostics)
 }
 
 // importState imports by id, then reads, as `terraform import` does.

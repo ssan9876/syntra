@@ -93,6 +93,11 @@ LDAP_TLS_KEY_FILE=/tls/privkey.pem
 
 and start it with `docker compose --profile ldap up -d`.
 
+To keep it running across updates, add `COMPOSE_PROFILES=ldap` to `.env`
+instead of passing `--profile`. `docker compose up -d`, `syntra-ct-update` and
+a console update then pull and restart the listener with the rest. Without
+it, the listener stays on the version it was started with.
+
 **Helm:** set `ldap.enabled: true`. It uses the first `ingress.tls` Secret
 unless `ldap.tls.secretName` names another. Set `ldap.service.type` to
 `LoadBalancer` or `NodePort` to reach it from outside the cluster, and
@@ -119,15 +124,42 @@ ldapsearch -H ldaps://idm.example.com -x -b "" -s base supportedLDAPVersion
 ## 3. Make passwords
 
 - **A person**: in the portal, **Security → App passwords**, choose the
-  application, name it and **Create app password**. This needs a sign-in with
+  application, name it, choose **Expires** and **Create app password**. This needs a sign-in with
   a second factor from the last 10 minutes; if it has been longer, **Sign in
   again** asks for one. The password and the bind DN are shown once.
 - **A service account** for the application's searches: **Accounts →** the
   service account **→ App passwords**, from a console session elevated in the
   last 10 minutes. Make the account a service account first.
 
-Every account's page in the console lists its app passwords, with when each
-was made, last used and expires, and **Revoke**.
+**Expires** is **Never**, **In 30 days**, **In 90 days** or **In 1 year**,
+chosen when the app password is made. It cannot be changed afterwards: make a
+new one and revoke the old. Over the API, `expiresAt` takes any future date.
+
+After its expiry an app password no longer binds. The application gets
+*invalid credentials*, the same answer as for an unknown password; the
+`ldap.bind` event records the reason `app_password_expired`. A connection
+that bound with it is closed at its next search.
+
+The portal list and every account's page in the console list the app
+passwords, with when each was made, last used and expires, and **Revoke**.
+One past its expiry shows **Expired** and the date.
+
+## See who binds
+
+An LDAP application's page in the console has two read-only lists. Both need
+`audit.read`.
+
+- **Recent binds**: the 10 newest `ldap.bind` events of the application, with
+  time, login, address and result. **All binds in Activity** opens **Activity
+  → All events** filtered to them. A bind the sign-in policy refused after the
+  password was accepted is recorded as `ldap.bind_denied` on the account, and
+  is in Activity only.
+- **Blocked now**: the logins and addresses the bind throttle is refusing,
+  with the time each block lifts. A login is blocked on this application
+  only; an address is blocked on every LDAP application of the tenant. A
+  block lifts by itself, and there is no unblock.
+
+`GET /api/admin/applications/{id}/ldap/activity` returns both lists.
 
 ## Jenkins
 
@@ -183,6 +215,7 @@ The application sees *invalid credentials* for every refusal. The cause is in
 | Log line | What to do |
 |---|---|
 | `ldap bind failed: wrong password or unknown login` | Check the login in the bind DN and the app password. |
+| `ldap bind failed: app password expired` | Make a new app password and enter it in the application. |
 | `ldap bind failed: person is not assigned to the application` | Assign them on the application. |
 | `ldap bind failed: login is locked out` | The account is locked for portal sign-in too. Unlock it, or wait for the lock to lift. |
 | `ldap bind failed: too many failed binds for this login or address` | Wait for the block to lift (1 minute, doubling on each repeat), or bind with an app password: those are not blocked. |
@@ -194,4 +227,5 @@ A bind without TLS answers *confidentiality required*: use LDAPS or StartTLS.
 An empty password answers *unwilling to perform*.
 
 Revoking an app password stops new binds at once, and an open connection
-that bound with it is closed at its next search.
+that bound with it is closed at its next search. An app password that expires
+ends the same way.

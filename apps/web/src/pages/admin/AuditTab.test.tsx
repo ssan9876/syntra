@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { AuditTab, auditQuery } from './AuditTab.js';
+import { AuditTab, auditQuery, filtersFromLink } from './AuditTab.js';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -61,6 +61,22 @@ describe('AuditTab', () => {
       '/api/admin/audit?limit=50&action=auth.&outcome=failure&before=40',
     );
     expect(auditQuery({}, null)).toBe('/api/admin/audit?limit=50');
+  });
+
+  it('opens on the filters a link carries, and ignores a target that is not an id', async () => {
+    const target = '00000000-0000-4000-8000-0000000000aa';
+    const calls = mockApi();
+    render(
+      <MemoryRouter initialEntries={[`/admin/activity?tab=all&action=ldap.bind&target=${target}`]}>
+        <AuditTab />
+      </MemoryRouter>,
+    );
+    await screen.findByText('2');
+    expect(calls.some((c) => c.url === `/api/admin/audit?limit=50&action=ldap.bind&target=${target}`)).toBe(true);
+    expect(screen.getByLabelText('Action starts with')).toHaveValue('ldap.bind');
+
+    expect(filtersFromLink(new URLSearchParams('target=nope&outcome=maybe&tab=all'))).toEqual({});
+    expect(filtersFromLink(new URLSearchParams('outcome=failure'))).toEqual({ outcome: 'failure' });
   });
 
   it('searches on the server with the filters as submitted', async () => {

@@ -98,6 +98,7 @@ export function RecordPanel({
   disabledReason,
   confirmable,
   savedTitle,
+  openRequest,
 }: {
   /** The panel's heading when open, e.g. "New group". */
   title: string;
@@ -163,6 +164,11 @@ export function RecordPanel({
    * worth naming ("Group created") passes its own.
    */
   savedTitle?: string | undefined;
+  /**
+   * Opens the form each time it changes to a new number above zero. For a
+   * link from elsewhere in the console that lands on the form, not the list.
+   */
+  openRequest?: number | undefined;
 }) {
   const toast = useToast();
   const t = useT();
@@ -192,6 +198,14 @@ export function RecordPanel({
 
   const set = (key: string, value: string) =>
     setValues((current) => ({ ...current, [key]: value }));
+
+  useEffect(() => {
+    if (!openRequest || disabled) return;
+    setValues(initial ?? {});
+    setOpen(true);
+    // Only a new request opens it; `initial` is read as the trigger reads it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openRequest]);
 
   const close = () => {
     // Send focus back where it came from. The trigger is unmounted while the

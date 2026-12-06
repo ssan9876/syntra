@@ -170,6 +170,12 @@ export type AuthorizeRequest =
 
 export type DenyReason =
   | 'invalid_credentials'
+  /**
+   * An LDAP bind with the right value of an app password past its expiry.
+   * The listener answers it as `invalid_credentials`; the audit event and
+   * the log line carry this.
+   */
+  | 'app_password_expired'
   | 'user_inactive'
   /**
    * A machine token was presented and policy asked for something a machine

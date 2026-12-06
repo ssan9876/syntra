@@ -86,6 +86,41 @@ describe('AppPasswordsPanel', () => {
     expect(screen.queryByText('sap_ab12cd34_abcde-fghjk-mnpqr-stuvw-xyz12')).not.toBeInTheDocument();
   });
 
+  it('offers Never, 30 days, 90 days and 1 year, and sends the expiry chosen', async () => {
+    render(<AppPasswordsPanel base={BASE} load={load} />);
+    await screen.findByText(/NAS at home/);
+    const select = screen.getByLabelText('Expires');
+    expect([...select.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Never', 'In 30 days', 'In 90 days', 'In 1 year']);
+
+    await userEvent.selectOptions(select, 'In 90 days');
+    await userEvent.type(screen.getByLabelText('Name'), 'Laptop');
+    const before = Date.now();
+    await userEvent.click(screen.getByRole('button', { name: 'Create app password' }));
+    await screen.findByText('Shown once. Copy it now.');
+    const sent = Date.parse((posted[0] as { expiresAt: string }).expiresAt);
+    expect(sent).toBeGreaterThanOrEqual(before + 90 * 86_400_000);
+    expect(sent).toBeLessThanOrEqual(Date.now() + 90 * 86_400_000);
+  });
+
+  it('shows the expiry date, Expired once it is past, and No expiry without one', async () => {
+    rows = [
+      row({ name: 'Old NAS', expiresAt: '2026-01-15T12:00:00.000Z' }),
+      row({ id: '00000000-0000-4000-8000-000000000003', name: 'New NAS', expiresAt: '2999-01-15T12:00:00.000Z' }),
+      row({ id: '00000000-0000-4000-8000-000000000004', name: 'Printer' }),
+    ];
+    render(<AppPasswordsPanel base={BASE} load={load} />);
+    const old = (await screen.findByText(/Old NAS · Synology/)).closest('li')!;
+    expect(old).toHaveTextContent('Expired');
+    expect(old).toHaveTextContent(/Expired .*2026/);
+    expect(old).not.toHaveTextContent(/Expires/);
+
+    const live = screen.getByText(/New NAS · Synology/).closest('li')!;
+    expect(live).toHaveTextContent(/Expires .*2999/);
+    expect(live).not.toHaveTextContent('Expired');
+
+    expect(screen.getByText(/Printer · Synology/).closest('li')!).toHaveTextContent('No expiry');
+  });
+
   it('revokes one', async () => {
     render(<AppPasswordsPanel base={BASE} load={load} />);
     await screen.findByText(/NAS at home/);

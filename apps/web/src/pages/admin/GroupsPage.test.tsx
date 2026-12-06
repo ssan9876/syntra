@@ -113,4 +113,20 @@ describe('GroupsPage', () => {
     expect(screen.getByText('900')).toBeVisible();
     expect(screen.getByText('7')).toBeVisible();
   });
+
+  it('opens the New group form when the URL asks for it', async () => {
+    // Where the console search's "New group" lands.
+    mockReads([]);
+    renderAt('/admin/groups?new=1');
+
+    expect(await screen.findByLabelText('Name')).toHaveFocus();
+  });
+
+  it('keeps the New group form closed otherwise', async () => {
+    mockReads([]);
+    renderAt('/admin/groups');
+
+    await screen.findByLabelText('Search groups');
+    expect(screen.queryByLabelText('Name')).not.toBeInTheDocument();
+  });
 });

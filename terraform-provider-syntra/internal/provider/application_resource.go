@@ -6,6 +6,7 @@ import (
 	"net/url"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -13,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/ssan9876/syntra/terraform-provider-syntra/internal/client"
@@ -33,6 +35,8 @@ type applicationModel struct {
 	Status      types.String `tfsdk:"status"`
 	CatalogKey  types.String `tfsdk:"catalog_key"`
 	CreatedAt   types.String `tfsdk:"created_at"`
+	SAML        types.Object `tfsdk:"saml"`
+	OIDC        types.Object `tfsdk:"oidc"`
 }
 
 type apiApplication struct {
@@ -50,6 +54,7 @@ type apiApplication struct {
 	CreatedAt   string  `json:"createdAt"`
 }
 
+// model has no SAML or OpenID Connect settings: they are read on their own.
 func (a apiApplication) model() applicationModel {
 	return applicationModel{
 		ID:          types.StringValue(a.ID),
@@ -64,6 +69,8 @@ func (a apiApplication) model() applicationModel {
 		Status:      types.StringValue(a.Status),
 		CatalogKey:  optString(a.CatalogKey),
 		CreatedAt:   types.StringValue(a.CreatedAt),
+		SAML:        types.ObjectNull(samlTypes),
+		OIDC:        types.ObjectNull(oidcTypes),
 	}
 }
 
@@ -87,7 +94,7 @@ func (r *applicationResource) Metadata(_ context.Context, req resource.MetadataR
 
 func (r *applicationResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "An application on the portal. SAML and OpenID Connect settings are not managed by this version. Token scopes: `access.read`, `access.manage` and, to destroy, `access.delete`.",
+		MarkdownDescription: "An application on the portal, with its SAML or OpenID Connect settings. Token scopes: `access.read`, `access.manage` and, to destroy, `access.delete`.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
@@ -139,6 +146,8 @@ func (r *applicationResource) Schema(_ context.Context, _ resource.SchemaRequest
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
+			"saml": samlAttribute(),
+			"oidc": oidcAttribute(),
 		},
 	}
 }
@@ -156,6 +165,55 @@ func (r *applicationResource) ValidateConfig(ctx context.Context, req resource.V
 	if cfg.LaunchURL.IsNull() && cfg.Type.ValueString() != "saml" {
 		resp.Diagnostics.AddAttributeError(path.Root("launch_url"), "Launch URL not set", "launch_url is required unless type is saml.")
 	}
+	kind := cfg.Type.ValueString()
+	if kind == "" {
+		kind = "bookmark"
+	}
+	if !cfg.SAML.IsNull() && !cfg.SAML.IsUnknown() && kind != "saml" {
+		resp.Diagnostics.AddAttributeError(path.Root("saml"), "SAML settings on another type", "saml is set and type is "+kind+". Set type to saml.")
+	}
+	if !cfg.OIDC.IsNull() && !cfg.OIDC.IsUnknown() && kind != "oidc" {
+		resp.Diagnostics.AddAttributeError(path.Root("oidc"), "OpenID Connect settings on another type", "oidc is set and type is "+kind+". Set type to oidc.")
+	}
+}
+
+// ModifyPlan keeps the stored client secret unless client_secret_version
+// changes or the settings are new.
+func (r *applicationResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() {
+		return
+	}
+	var plan applicationModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() || plan.OIDC.IsNull() || plan.OIDC.IsUnknown() {
+		return
+	}
+	secret := types.StringUnknown()
+	if !req.State.Raw.IsNull() {
+		var state applicationModel
+		resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		if !state.OIDC.IsNull() {
+			want := objectAs[oidcModel](ctx, plan.OIDC, &resp.Diagnostics)
+			have := objectAs[oidcModel](ctx, state.OIDC, &resp.Diagnostics)
+			if want.ClientSecretVersion.Equal(have.ClientSecretVersion) {
+				secret = have.ClientSecret
+			}
+		}
+	}
+	resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("oidc").AtName("client_secret"), secret)...)
+}
+
+// writeProtocols writes the SAML and OpenID Connect settings of the plan and
+// records the application with them.
+func (r *applicationResource) writeProtocols(ctx context.Context, out applicationModel, plan, prior applicationModel, state *tfsdk.State, diags *diag.Diagnostics) {
+	id := out.ID.ValueString()
+	out.SAML = r.writeSAML(ctx, id, plan.SAML, prior.SAML, diags)
+	out.OIDC = r.writeOIDC(ctx, id, plan.OIDC, prior.OIDC, diags)
+	// Recorded with errors too: what was written is in state.
+	diags.Append(state.Set(ctx, out)...)
 }
 
 // writable is the body of fields both create and update take.
@@ -200,6 +258,7 @@ func (r *applicationResource) Create(ctx context.Context, req resource.CreateReq
 		}
 		resp.Diagnostics.Append(resp.State.Set(ctx, out.model())...)
 	}
+	r.writeProtocols(ctx, out.model(), plan, out.model(), &resp.State, &resp.Diagnostics)
 }
 
 func (r *applicationResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -218,12 +277,18 @@ func (r *applicationResource) Read(ctx context.Context, req resource.ReadRequest
 		resp.Diagnostics.AddError("Application not read", err.Error())
 		return
 	}
-	resp.Diagnostics.Append(resp.State.Set(ctx, out.model())...)
+	next := out.model()
+	next.SAML, next.OIDC = r.readProtocol(ctx, out.ID, state, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, next)...)
 }
 
 func (r *applicationResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan applicationModel
+	var plan, state applicationModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -234,7 +299,7 @@ func (r *applicationResource) Update(ctx context.Context, req resource.UpdateReq
 		resp.Diagnostics.AddError("Application not updated", err.Error())
 		return
 	}
-	resp.Diagnostics.Append(resp.State.Set(ctx, out.model())...)
+	r.writeProtocols(ctx, out.model(), plan, state, &resp.State, &resp.Diagnostics)
 }
 
 func (r *applicationResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {

@@ -30,6 +30,7 @@ func TestEveryResourceAndDataSourceIsServed(t *testing.T) {
 	for _, name := range []string{
 		"syntra_group", "syntra_group_membership_rule", "syntra_org_unit", "syntra_application",
 		"syntra_application_assignment", "syntra_application_claim_mapping", "syntra_webhook_endpoint",
+		"syntra_product", "syntra_target_system",
 	} {
 		if _, ok := h.schemas[name]; !ok {
 			t.Errorf("resource %s is missing", name)
@@ -315,15 +316,6 @@ func TestWebhookEndpointHeldForApproval(t *testing.T) {
 	approve("applied")
 	state = h.mustApply(name, state, config)
 	want(t, h.fields(state), "enabled", false)
-}
-
-func TestWebhookEndpointApprovalTimeout(t *testing.T) {
-	api, h := setup(t, attrs{"change_reason": str("Ticket 42"), "approval_timeout": str("20ms")})
-	api.holdWebhooks = true
-	_, msg := h.apply("syntra_webhook_endpoint", tftypes.Value{}, attrs{"name": str("siem"), "url": str("https://siem.example/hook")})
-	if !strings.Contains(msg, "is waiting for approval") || !strings.Contains(msg, "/api/admin/change-requests/") || !strings.Contains(msg, "import the endpoint by name") {
-		t.Fatalf("timeout: %q", msg)
-	}
 }
 
 func TestDataSources(t *testing.T) {

@@ -55,7 +55,7 @@ export function AppPasswordsPanel({
   const [error, setError] = useState<string | null>(null);
   const [applicationId, setApplicationId] = useState('');
   const [name, setName] = useState('');
-  const [expiry, setExpiry] = useState<(typeof EXPIRY_DAYS)[number]>('never');
+  const [expiresIn, setExpiresIn] = useState<(typeof EXPIRY_DAYS)[number]>('never');
   const [created, setCreated] = useState<AppPasswordCreated | null>(null);
   const [busy, setBusy] = useState(false);
   const [stepUp, setStepUp] = useState<string | null>(null);
@@ -80,7 +80,7 @@ export function AppPasswordsPanel({
     setError(null);
     setStepUp(null);
     try {
-      const expiresAt = expiry === 'never' ? null : new Date(Date.now() + Number(expiry) * 86_400_000).toISOString();
+      const expiresAt = expiresIn === 'never' ? null : new Date(Date.now() + Number(expiresIn) * 86_400_000).toISOString();
       const result = await api<AppPasswordCreated>(base, {
         method: 'POST',
         body: JSON.stringify({ applicationId, name: name.trim(), expiresAt }),
@@ -114,12 +114,13 @@ export function AppPasswordsPanel({
     }
   }
 
+  const expired = (row: AppPasswordView) => row.expiresAt !== null && new Date(row.expiresAt) <= new Date();
   const state = (row: AppPasswordView) =>
-    row.revokedAt
-      ? t('app_passwords.revoked')
-      : row.expiresAt && new Date(row.expiresAt) <= new Date()
-        ? t('app_passwords.expired')
-        : null;
+    row.revokedAt ? t('app_passwords.revoked') : expired(row) ? t('app_passwords.expired') : null;
+  const expiry = (row: AppPasswordView) =>
+    row.expiresAt === null
+      ? t('app_passwords.no_expiry')
+      : t(expired(row) ? 'app_passwords.expired_on' : 'app_passwords.expires_on', { date: format.date(row.expiresAt) });
 
   return (
     <Panel title={t('app_passwords.title')} bodyClassName="p-4 space-y-4">
@@ -180,7 +181,8 @@ export function AppPasswordsPanel({
                   {row.lastUsedAt
                     ? t('app_passwords.last_used', { date: format.dateTime(row.lastUsedAt) })
                     : t('app_passwords.never_used')}
-                  {row.expiresAt && ` · ${t('app_passwords.expires_on', { date: format.date(row.expiresAt) })}`}
+                  {' · '}
+                  {expiry(row)}
                 </div>
               </div>
               {mayManage && !row.revokedAt && (
@@ -217,11 +219,16 @@ export function AppPasswordsPanel({
           <Select
             name="expiry"
             label={t('app_passwords.expires')}
-            value={expiry}
-            onChange={(v) => setExpiry(v as (typeof EXPIRY_DAYS)[number])}
+            value={expiresIn}
+            onChange={(v) => setExpiresIn(v as (typeof EXPIRY_DAYS)[number])}
             options={EXPIRY_DAYS.map((d) => ({
               value: d,
-              label: d === 'never' ? t('app_passwords.expires_never') : t('app_passwords.expires_days', { count: Number(d) }),
+              label:
+                d === 'never'
+                  ? t('app_passwords.expires_never')
+                  : d === '365'
+                    ? t('app_passwords.expires_year')
+                    : t('app_passwords.expires_days', { count: Number(d) }),
             }))}
           />
           <Button type="submit" variant="primary" loading={busy} disabled={name.trim() === ''}>

@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   Alert,
@@ -88,6 +88,16 @@ export function GroupsPage() {
     [update],
   );
   const onPage = useCallback((next: number) => update({ page: String(next) }), [update]);
+
+  // `?new=1` opens the form, from the console search. Taken out of the URL
+  // once read, so asking again opens it again and a reload does not.
+  const wantsNew = params.get('new') !== null;
+  const [openRequest, setOpenRequest] = useState(0);
+  useEffect(() => {
+    if (!wantsNew) return;
+    setOpenRequest((n) => n + 1);
+    update({ new: '' }, true);
+  }, [wantsNew, update]);
   // Narrowed once, and reused by both the summary cards and the table.
   // The optional chain used to guard `data` and then walk straight into
   // the collection, so a 200 arriving without it threw inside render.
@@ -145,6 +155,7 @@ export function GroupsPage() {
         submitLabel="New group"
         path="/api/admin/groups"
         onCreated={reload}
+        openRequest={openRequest}
         build={(v) => ({
           name: v.name ?? '',
           // Omitted rather than sent empty: the schema takes `description` as

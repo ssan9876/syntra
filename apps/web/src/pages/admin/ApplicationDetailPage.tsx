@@ -8,6 +8,7 @@ import { SaveAsCatalogEntry } from './SaveAsCatalogEntry.js';
 import { PageHeader } from './PageHeader.js';
 import { ApplicationSso } from './ApplicationSso.js';
 import { ApplicationLdap } from './ApplicationLdap.js';
+import { ApplicationLdapActivity } from './ApplicationLdapActivity.js';
 import { AppLogoPicker } from './AppLogoPicker.js';
 import { ApplicationDangerZone } from './ApplicationDangerZone.js';
 import type { ApplicationIconView } from '@syntra/contracts';
@@ -270,6 +271,7 @@ export function ApplicationDetailPage() {
             onApplicationSaved={reloadApplications}
           />
           {application?.type === 'ldap' && <ApplicationLdap applicationId={id} />}
+          {application?.type === 'ldap' && <ApplicationLdapActivity applicationId={id} />}
         </div>
       )}
 

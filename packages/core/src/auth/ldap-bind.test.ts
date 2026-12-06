@@ -91,6 +91,50 @@ describe('identifyLdapBind: constant cost', () => {
   });
 });
 
+describe('identifyLdapBind: an expired app password', () => {
+  /** Moves the expiry of the app password `value` names into the past. */
+  const expire = (value: string) =>
+    withTenant(tenantId, (tx) =>
+      tx.appPassword.updateMany({ where: { publicId: value.slice(4, 12) }, data: { expiresAt: new Date(Date.now() - 1000) } }),
+    );
+  const lastBind = () =>
+    withTenant(tenantId, (tx) => tx.auditEvent.findFirstOrThrow({ where: { action: 'ldap.bind' }, orderBy: { sequence: 'desc' } }));
+
+  it('refuses the right value, audits that it expired, and costs one verification', async () => {
+    await expire(janePw);
+    const before = probe.verifications;
+    expect(await bind()).toEqual({ ok: false, userId: janeId, reason: 'app_password_expired' });
+    expect(probe.verifications - before).toBe(1);
+    expect(await lastBind()).toMatchObject({
+      outcome: 'failure',
+      targetId: appId,
+      payload: expect.objectContaining({ login: 'jane', reason: 'app_password_expired' }),
+    });
+    // Not marked used, and counted by the throttle like any failed bind.
+    const row = await withTenant(tenantId, (tx) => tx.appPassword.findFirstOrThrow({ where: { publicId: janePw.slice(4, 12) } }));
+    expect(row.lastUsedAt).toBeNull();
+    expect(await withTenant(tenantId, (tx) => tx.ldapBindThrottle.count({ where: { failures: 1 } }))).toBe(2);
+  });
+
+  it('refuses a wrong value for it as invalid credentials', async () => {
+    await expire(janePw);
+    const wrong = `${janePw.slice(0, -1)}${janePw.endsWith('a') ? 'b' : 'a'}`;
+    expect(await bind({ password: wrong })).toMatchObject({ ok: false, reason: 'invalid_credentials' });
+    expect((await lastBind()).payload).toMatchObject({ reason: 'invalid_credentials' });
+  });
+
+  it('binds until the expiry, and another app password of the login still binds after it', async () => {
+    const other = await makeAppPassword(janeId);
+    await withTenant(tenantId, (tx) =>
+      tx.appPassword.updateMany({ where: { publicId: janePw.slice(4, 12) }, data: { expiresAt: new Date(Date.now() + 60_000) } }),
+    );
+    expect(await bind()).toMatchObject({ ok: true, credential: 'app_password' });
+    await expire(janePw);
+    expect(await bind()).toMatchObject({ ok: false, reason: 'app_password_expired' });
+    expect(await bind({ password: other })).toMatchObject({ ok: true, credential: 'app_password' });
+  });
+});
+
 describe('identifyLdapBind: while second-factor verification is locked', () => {
   const lockFactors = () =>
     withTenant(tenantId, (tx) =>

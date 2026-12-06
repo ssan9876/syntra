@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Alert,
   Button,
@@ -112,9 +112,28 @@ const draftOf = (f: AuditFilters): Record<keyof AuditFilters, string> => ({
   to: toLocal(f.to),
 });
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The filters a link opens the log on: `?action=`, `?target=` and
+ * `?outcome=`, as a page links to "its" events. Read once, when the tab
+ * mounts; from then on the form owns the filters.
+ */
+export function filtersFromLink(params: URLSearchParams): AuditFilters {
+  const out: AuditFilters = {};
+  const action = params.get('action')?.trim();
+  const target = params.get('target')?.trim();
+  const outcome = params.get('outcome');
+  if (action) out.action = action;
+  if (target && UUID.test(target)) out.target = target;
+  if (outcome === 'success' || outcome === 'failure') out.outcome = outcome;
+  return out;
+}
+
 export function AuditTab() {
-  const [filters, setFilters] = useState<AuditFilters>({});
-  const [draft, setDraft] = useState(draftOf({}));
+  const [linked] = useSearchParams();
+  const [filters, setFilters] = useState<AuditFilters>(() => filtersFromLink(linked));
+  const [draft, setDraft] = useState(() => draftOf(filtersFromLink(linked)));
   // Keyset paging: the cursors of the pages behind this one, so "Newer" can
   // go back without the server having to page upwards.
   const [cursors, setCursors] = useState<(number | null)[]>([null]);

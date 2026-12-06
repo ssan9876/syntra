@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { api } from '../../session/api.js';
+import { Alert, Button } from '@syntra/ui';
+import { api, problemMessage } from '../../session/api.js';
 import { useCan } from '../../session/SessionProvider.js';
 import { Icon, type IconName } from '../../components/icons.js';
 import { useConsoleT, type ConsoleKey } from '../../i18n/console/index.js';
@@ -19,6 +20,12 @@ import { searchGroups, searchPeople, searchUsers } from './PickerNote.js';
  * It offers only what the reader may open: each kind of record is searched
  * when they hold the permission its list asks for, exactly as the rail hides
  * a link. The server refuses the rest either way.
+ *
+ * It also offers actions, under the same rule: each is listed when the reader
+ * holds the permission its request asks for. One that opens a form or a page
+ * is a navigation. One that changes something asks first, in the palette,
+ * naming what it is about to run; Enter on a result never sends a request
+ * that writes.
  */
 
 /** Rows shown per kind. A palette is a way to one record, not a list screen. */
@@ -29,10 +36,25 @@ const DEBOUNCE_MS = 200;
 
 interface Item {
   id: string;
+  /** Where choosing it goes. Unused when `confirm` is set. */
   to: string;
   label: string;
   detail?: string | undefined;
   icon: IconName;
+  /** Matched as the label is, never shown. */
+  keywords?: string | undefined;
+  /** Set on an action that changes something: asked about before it is sent. */
+  confirm?: Confirm | undefined;
+}
+
+/** A request the palette sends only after the reader confirms it. */
+interface Confirm {
+  /** The object's name, for the question and for a failure. */
+  name: string;
+  /** `POST`ed with no body. */
+  path: string;
+  /** Where the page that reports on it is, given the response. */
+  landing: (body: { id?: string }) => string;
 }
 
 interface Section {
@@ -44,7 +66,17 @@ interface Section {
 interface Named {
   id: string;
   name: string;
+  enabled?: boolean;
 }
+
+/** The short lists read once per opening, and where each comes from. */
+const LISTS = {
+  applications: { path: '/api/admin/applications', key: 'applications' },
+  targets: { path: '/api/admin/targets', key: 'targets' },
+  sources: { path: '/api/admin/sources', key: 'sources' },
+  personSources: { path: '/api/admin/person-sources', key: 'sources' },
+} as const;
+type ListName = keyof typeof LISTS;
 
 type RemoteState = 'idle' | 'loading' | 'done' | 'failed';
 
@@ -65,19 +97,36 @@ export function CommandPalette() {
   const [remote, setRemote] = useState<Section[]>([]);
   const [state, setState] = useState<RemoteState>('idle');
   const [active, setActive] = useState(0);
+  const [remoteActions, setRemoteActions] = useState<Item[]>([]);
+  const [pending, setPending] = useState<Confirm | null>(null);
+  const [sending, setSending] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  /** Counts openings, so an answer to a palette since closed is not followed. */
+  const opening = useRef(0);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listId = useId();
   const titleId = useId();
+  const questionId = useId();
 
   // Applications and targets have no search of their own and are short lists:
   // read once per opening, filtered here.
-  const lists = useRef<{ applications?: Promise<Named[]>; targets?: Promise<Named[]> }>({});
+  const lists = useRef<Partial<Record<ListName, Promise<Named[]>>>>({});
 
   const mayPeople = can('identity.read');
   const mayDirectory = can('directory.read');
   const mayApplications = can('access.read');
   const mayTargets = can('provision.read');
+  // The permission each request asks for, as the pages' own buttons do.
+  const mayAddPerson = can('identity.write');
+  const mayAddGroup = can('directory.write');
+  const mayAddApplication = can('access.manage');
+  const mayAddTarget = can('provision.manage');
+  const mayRunTargets = mayTargets && can('provision.manage');
+  const mayAddSource = can('sync.manage');
+  const mayRunSources = can('sync.read') && can('sync.manage');
+  const mayExplainAccess = mayPeople && can('provision.read');
 
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
@@ -105,8 +154,13 @@ export function CommandPalette() {
     if (!open) {
       setQuery('');
       setRemote([]);
+      setRemoteActions([]);
       setState('idle');
+      setPending(null);
+      setSending(false);
+      setProblem(null);
       lists.current = {};
+      opening.current += 1;
     }
   }, [open]);
 
@@ -134,9 +188,70 @@ export function CommandPalette() {
       .filter((item) => needle === '' || matches(item.label, needle) || (item.detail ? matches(item.detail, needle) : false));
   }, [can, t, needle]);
 
+  // The forms and pages the console already has for making something new.
+  const creates = useMemo<Item[]>(() => {
+    if (needle === '') return [];
+    const all: (Item | false)[] = [
+      mayAddPerson && {
+        id: 'action:new-person',
+        to: '/admin/people/new',
+        label: t('console.palette.add_someone'),
+        detail: t('console.palette.people'),
+        keywords: t('console.palette.add_someone_keywords'),
+        icon: 'users',
+      },
+      mayAddGroup && {
+        id: 'action:new-group',
+        to: '/admin/groups?new=1',
+        label: t('console.palette.new_group'),
+        detail: t('console.nav.groups'),
+        icon: 'groups',
+      },
+      mayAddApplication && {
+        id: 'action:add-application-catalog',
+        to: '/admin/applications?add=catalog',
+        label: t('console.palette.add_application_catalog'),
+        detail: t('console.nav.applications'),
+        icon: 'applications',
+      },
+      mayAddApplication && {
+        id: 'action:add-application-hand',
+        to: '/admin/applications?add=hand',
+        label: t('console.palette.add_application_hand'),
+        detail: t('console.nav.applications'),
+        icon: 'applications',
+      },
+      mayAddTarget && {
+        id: 'action:new-target',
+        to: '/admin/targets/new',
+        label: t('targets.new'),
+        detail: t('console.nav.targets'),
+        icon: 'targets',
+      },
+      mayAddSource && {
+        id: 'action:new-source',
+        to: '/admin/sources/new',
+        label: t('console.palette.new_directory_source'),
+        detail: t('console.nav.sources'),
+        icon: 'sources',
+      },
+      mayAddSource && {
+        id: 'action:new-person-source',
+        to: '/admin/person-sources/new',
+        label: t('console.palette.new_hr_feed'),
+        detail: t('console.nav.sources'),
+        icon: 'sources',
+      },
+    ];
+    return all
+      .filter((item): item is Item => item !== false)
+      .filter((item) => matches(item.label, needle) || matches(item.detail, needle) || matches(item.keywords, needle));
+  }, [t, needle, mayAddPerson, mayAddGroup, mayAddApplication, mayAddTarget, mayAddSource]);
+
   useEffect(() => {
     if (!open || needle.length < MIN_QUERY) {
       setRemote([]);
+      setRemoteActions([]);
       setState('idle');
       return;
     }
@@ -144,14 +259,58 @@ export function CommandPalette() {
     const { signal } = controller;
     setState('loading');
 
-    const named = (kind: 'applications' | 'targets'): Promise<Named[]> =>
-      (lists.current[kind] ??= api<Record<string, Named[]>>(`/api/admin/${kind}`).then((body) => body[kind] ?? []));
+    const named = (kind: ListName): Promise<Named[]> =>
+      (lists.current[kind] ??= api<Record<string, Named[]>>(LISTS[kind].path).then((body) => body[LISTS[kind].key] ?? []));
+
+    /**
+     * "Run now" for each enabled row of a list, as an action that asks first.
+     * A disabled source is refused by the server and a disabled target's run
+     * is dropped by the worker, so neither is offered.
+     */
+    const runs = (
+      kind: ListName,
+      detail: ConsoleKey,
+      icon: IconName,
+      path: (id: string) => string,
+      landing: (id: string, body: { id?: string }) => string,
+    ): Promise<Section> =>
+      named(kind).then((rows) => ({
+        key: `actions:${kind}`,
+        label: 'console.palette.actions',
+        items: rows
+          .filter((row) => row.enabled !== false)
+          .map((row) => ({
+            id: `run:${kind}:${row.id}`,
+            to: '',
+            label: t('console.palette.run_now', { name: row.name }),
+            detail: t(detail),
+            icon,
+            confirm: { name: row.name, path: path(row.id), landing: (body: { id?: string }) => landing(row.id, body) },
+          }))
+          .filter((item) => matches(item.label, needle) || matches(item.detail, needle)),
+      }));
 
     const timer = setTimeout(() => {
       const jobs: Promise<Section>[] = [];
       if (mayPeople) {
+        const people = searchPeople(needle, signal);
+        if (mayExplainAccess) {
+          jobs.push(
+            people.then((found) => ({
+              key: 'actions:people',
+              label: 'console.palette.actions',
+              items: found.map((p) => ({
+                id: `access:${p.value}`,
+                to: `/admin/people/${p.value}/access`,
+                label: t('console.palette.explain_access', { name: p.label }),
+                detail: p.detail,
+                icon: 'users',
+              })),
+            })),
+          );
+        }
         jobs.push(
-          searchPeople(needle, signal).then((found) => ({
+          people.then((found) => ({
             key: 'people',
             label: 'console.palette.people',
             items: found.map((p) => ({ id: `person:${p.value}`, to: `/admin/people/${p.value}`, label: p.label, detail: p.detail, icon: 'users' })),
@@ -194,13 +353,29 @@ export function CommandPalette() {
           })),
         );
       }
+      if (mayRunSources) {
+        jobs.push(
+          runs('sources', 'console.palette.kind_directory_source', 'sources', (id) => `/api/admin/sources/${id}/run`, (_id, body) => `/admin/sync-runs/${body.id ?? ''}`),
+          runs('personSources', 'console.palette.kind_hr_feed', 'sources', (id) => `/api/admin/person-sources/${id}/run`, (_id, body) => `/admin/person-import-runs/${body.id ?? ''}`),
+        );
+      }
+      if (mayRunTargets) {
+        jobs.push(runs('targets', 'console.palette.kind_target', 'targets', (id) => `/api/admin/targets/${id}/runs`, (id) => `/admin/targets/${id}/runs`));
+      }
       void Promise.allSettled(jobs).then((results) => {
         if (signal.aborted) return;
-        const sections = results
-          .flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []))
+        const answered = results.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
+        const sections = answered
+          .filter((section) => !section.key.startsWith('actions:'))
           .map((section) => ({ ...section, items: section.items.slice(0, PER_SECTION) }))
           .filter((section) => section.items.length > 0);
         setRemote(sections);
+        setRemoteActions(
+          answered
+            .filter((section) => section.key.startsWith('actions:'))
+            .flatMap((section) => section.items)
+            .slice(0, PER_SECTION),
+        );
         // A kind that failed beside ones that answered is left out; only when
         // every kind failed is there nothing true to show.
         setState(jobs.length > 0 && results.every((result) => result.status === 'rejected') ? 'failed' : 'done');
@@ -210,15 +385,20 @@ export function CommandPalette() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [open, needle, mayPeople, mayDirectory, mayApplications, mayTargets]);
+  }, [open, needle, t, mayPeople, mayDirectory, mayApplications, mayTargets, mayExplainAccess, mayRunSources, mayRunTargets]);
 
-  const sections = useMemo<Section[]>(
-    () => [...(pages.length > 0 ? [{ key: 'pages', label: 'console.palette.pages' as ConsoleKey, items: pages }] : []), ...remote],
-    [pages, remote],
-  );
+  // Actions come last: the first result, the one Enter takes, stays a place.
+  const sections = useMemo<Section[]>(() => {
+    const actions = [...creates, ...remoteActions];
+    return [
+      ...(pages.length > 0 ? [{ key: 'pages', label: 'console.palette.pages' as ConsoleKey, items: pages }] : []),
+      ...remote,
+      ...(actions.length > 0 ? [{ key: 'actions', label: 'console.palette.actions' as ConsoleKey, items: actions }] : []),
+    ];
+  }, [pages, remote, creates, remoteActions]);
   const flat = useMemo(() => sections.flatMap((section) => section.items), [sections]);
 
-  useEffect(() => setActive(0), [needle, remote]);
+  useEffect(() => setActive(0), [needle, remote, remoteActions]);
 
   const optionId = (index: number) => `${listId}-option-${index}`;
 
@@ -232,10 +412,45 @@ export function CommandPalette() {
 
   const go = (item: Item | undefined) => {
     if (!item) return;
-    // The palette closes when the path changes; choosing the page already
-    // open changes nothing, so that one is closed here.
-    if (item.to === pathname) setOpen(false);
-    else navigate(item.to);
+    if (item.confirm) {
+      setProblem(null);
+      setPending(item.confirm);
+      return;
+    }
+    // The palette closes when the path changes. A form on the page already
+    // open, or the page itself, changes no path, so those are closed here.
+    if (item.to !== pathname) navigate(item.to);
+    if (item.to.split('?')[0] === pathname) setOpen(false);
+  };
+
+  // The question takes the focus, on the button that answers it.
+  useEffect(() => {
+    if (pending) confirmRef.current?.focus();
+  }, [pending]);
+
+  const back = () => {
+    if (sending) return;
+    setPending(null);
+    setProblem(null);
+    // The input is mounted again by the render this causes.
+    setTimeout(() => inputRef.current?.focus(), 0);
+  };
+
+  const send = async (confirm: Confirm) => {
+    const asked = opening.current;
+    setSending(true);
+    setProblem(null);
+    try {
+      const body = await api<{ id?: string } | undefined>(confirm.path, { method: 'POST' });
+      if (asked !== opening.current) return;
+      navigate(confirm.landing(body ?? {}));
+      setOpen(false);
+    } catch (cause) {
+      if (asked !== opening.current) return;
+      setProblem(problemMessage(cause, t('console.palette.run_failed', { name: confirm.name })));
+    } finally {
+      if (asked === opening.current) setSending(false);
+    }
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -247,6 +462,8 @@ export function CommandPalette() {
       setActive((index) => (flat.length === 0 ? 0 : (index - 1 + flat.length) % flat.length));
     } else if (event.key === 'Enter') {
       event.preventDefault();
+      // A held key is one decision, and must not reach the question it opens.
+      if (event.repeat) return;
       go(flat[active]);
     }
   };
@@ -268,11 +485,13 @@ export function CommandPalette() {
       </button>
       <dialog
         ref={dialogRef}
-        aria-labelledby={titleId}
+        aria-labelledby={pending ? questionId : titleId}
         onClose={() => setOpen(false)}
         onCancel={(event) => {
           event.preventDefault();
-          setOpen(false);
+          // Escape leaves the question first, then the palette.
+          if (pending) back();
+          else setOpen(false);
         }}
         onClick={(event) => {
           // A click on the backdrop lands on the dialog element itself.
@@ -280,7 +499,44 @@ export function CommandPalette() {
         }}
         className="dialog-enter mx-auto mb-auto mt-[12vh] w-[min(36rem,calc(100vw-2rem))] rounded-panel border border-border-subtle bg-bg p-0 text-ink shadow-overlay backdrop:bg-ink/30"
       >
-        {open && (
+        {open && pending && (
+          <div
+            className="p-4"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                back();
+              }
+            }}
+          >
+            <h2 id={questionId} className="text-md font-semibold text-ink">
+              {t('console.palette.run_confirm', { name: pending.name })}
+            </h2>
+            {problem && (
+              <div className="mt-3">
+                <Alert tone="danger">{problem}</Alert>
+              </div>
+            )}
+            <div className="mt-4 flex justify-end gap-2">
+              <Button variant="secondary" onClick={back} disabled={sending}>
+                {t('common.cancel')}
+              </Button>
+              <Button
+                ref={confirmRef}
+                variant="primary"
+                loading={sending}
+                onKeyDown={(event) => {
+                  // The Enter that opened the question, still held.
+                  if (event.repeat) event.preventDefault();
+                }}
+                onClick={() => void send(pending)}
+              >
+                {t('console.palette.run_confirm_button')}
+              </Button>
+            </div>
+          </div>
+        )}
+        {open && !pending && (
           <div>
             <h2 id={titleId} className="sr-only">
               {t('console.palette.title')}

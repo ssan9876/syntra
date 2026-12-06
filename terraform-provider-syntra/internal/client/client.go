@@ -68,6 +68,8 @@ type Problem struct {
 	Errors []FieldError `json:"errors"`
 	Method string       `json:"-"`
 	Path   string       `json:"-"`
+	// Body is the answer as sent, for members a problem type adds.
+	Body []byte `json:"-"`
 }
 
 // Kind is the last segment of the problem type, such as "name-taken".
@@ -171,7 +173,7 @@ func (c *Client) send(ctx context.Context, method, path string, body any, header
 		return nil, nil, fmt.Errorf("%s %s failed: %w", method, path, err)
 	}
 	if res.StatusCode >= 400 {
-		p := &Problem{Method: method, Path: path}
+		p := &Problem{Method: method, Path: path, Body: raw}
 		if json.Unmarshal(raw, p) != nil || p.Status == 0 {
 			p.Status = res.StatusCode
 			p.Title = http.StatusText(res.StatusCode)

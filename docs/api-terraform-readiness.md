@@ -187,16 +187,38 @@ or update by token answers:
 4. On `applied`, `objectId` is the id of the endpoint created or changed. The
    provider stores it and reads `GET /webhooks/{id}`. The signing secret of a
    created endpoint goes to the approver, not to the token: the provider
-   leaves `secret` unknown and sets `secret_version` to rotate it.
+   stores `secret` as null, and a change of `secret_version` rotates it.
 5. On any other final status, the apply fails, naming the change request and
    its status.
 
 A token cannot list held changes (`GET /change-control`) or approve, reject or
 withdraw one: those routes refuse tokens (`403 token-not-accepted`), and an
 approver must be a second person with a stepped-up session. The provider waits
-at most its `approval_timeout` (default 10 minutes), then fails the apply with
-the link; the next apply polls the same request again if it is recorded in
-state.
+at most its `approval_timeout` (default 10 minutes).
+
+A request still pending then, or one the provider could not read while it
+waited, is recorded in the resource's `change_request_id`, and the next apply,
+refresh or destroy reads the same request before it sends anything:
+
+- A held update fails the apply. Terraform keeps the state of a failed update.
+- A held create ends the apply with a warning, with `id` null. Terraform
+  discards the state of a failed create when it is null, and marks it tainted
+  when it is not; the next plan of a tainted object is a replacement, planned
+  as a new create. An error there loses the request id or sends a second
+  request.
+- While `change_request_id` is set the plan marks it, and a null `id`, as known
+  after apply. The next apply polls again up to `approval_timeout` and fails
+  while the request is pending.
+- `applied`: the object is read by `objectId`. It is written again only when
+  the configuration differs from it.
+- Any other final status: a held create is removed from state by the next
+  refresh, with a warning; a held update is sent again by the next apply.
+- Destroy of a pending create fails and names the change request: a token
+  cannot withdraw it.
+- A recorded request that reads `404` (another account's token, or a tenant
+  restored to a point before it) fails the refresh, apply or destroy and
+  names it. The provider neither sends the write again nor drops it from
+  state: `terraform state rm`, then an import by name, is the way out.
 
 ### Tests
 
@@ -273,25 +295,35 @@ id, or by `slug` through `GET /applications`. Token scopes: `access.read`,
 | `category` | `category` | |
 | `visibility` | `visibility` | `assigned` or `hidden`. |
 | `status` | `status` | `active` or `inactive`; update only, so a create with `inactive` is followed by a `PUT`. |
-| `catalog_key`, `created_at`, `updated_at` | `catalogKey`, `createdAt`, `updatedAt` | Computed. |
+| `catalog_key`, `created_at` | `catalogKey`, `createdAt` | Computed. `updatedAt` is not an attribute: every write changes it. |
 
-Block `saml` (at most one; `type = "saml"`): `PUT` / `GET /applications/{id}/saml`.
+Attribute `saml` (an object; `type = "saml"`): `PUT` / `GET /applications/{id}/saml`.
 Attributes match the fields of `samlConfigRequest`: `sp_entity_id`
 (`spEntityId`), `acs_urls`, `default_acs_url`, `name_id_format`,
 `name_id_claim`, `sp_certificates`, `want_authn_requests_signed`,
 `encrypt_assertions`, `sign_response`, `encryption_certificate`, `slo_url`,
 `slo_binding`, `allow_idp_initiated`, `ws_fed_enabled`, `assertion_lifetime_ms`.
-`PUT` takes the whole block. Removing the block replaces the application.
+`acsBinding` has one value and is not an attribute. `PUT` takes the whole
+object; the provider sends every field, with the API's defaults for those left
+out. Removing the attribute replaces the application.
 
-Block `oidc` (at most one; `type = "oidc"`): `PUT` / `GET /applications/{id}/oidc`.
+Attribute `oidc` (an object; `type = "oidc"`): `PUT` / `GET /applications/{id}/oidc`.
 `client_id`, `redirect_uris`, `post_logout_redirect_uris`,
 `backchannel_logout_uri`, `backchannel_logout_session_required`, `grant_types`,
 `client_credentials_enabled`, `scopes`, `token_endpoint_auth_method`,
-`access_token_ttl_seconds`, `refresh_token_ttl_seconds`. `client_secret`
-(`clientSecret`) is computed and sensitive: kept from the first `PUT`, never
-read back. `client_secret_version` (provider-only number): when it changes the
-provider sends `rotateSecret: true` and stores the new secret. Removing the
-block replaces the application.
+`access_token_ttl_seconds`, `refresh_token_ttl_seconds`. `requirePkce` and
+`idTokenSignedResponseAlg` have one value each and are not attributes.
+`client_secret` (`clientSecret`) is computed and sensitive: kept from the
+`PUT` that returned it, never read back. `client_secret_version` (provider-only
+number): when it changes the provider sends `rotateSecret: true` and stores the
+new secret. Removing the attribute replaces the application.
+
+Neither is a resource of its own: the API has no `DELETE` for
+`/applications/{id}/saml` or `/oidc`, and the record goes only with the
+application. Left out of the configuration, the settings are not read and not
+changed, so an application configured in the console is not replaced. After an
+import both are null, and the next apply writes the configured settings; a
+client that exists already returns no secret, so `client_secret` stays null.
 
 ### `syntra_application_claim_mapping`
 
@@ -352,7 +384,9 @@ delete `DELETE /webhooks/{id}`. Import by id or by `name` through
 `name`, `url`, `enabled`, `events`. `secret` is computed and sensitive, kept
 from create (`secret`), never read back. `secret_version` (provider-only
 number): when it changes the provider calls `POST /webhooks/{id}/secret` and
-stores the new `secret`.
+stores the new `secret`. `change_request_id` is computed: the held create or
+update the resource is waiting on, null otherwise. `id` is null while a create
+is held.
 
 A `202` on create or update: poll `links.self` until it is final, as in
 [Following a held change](#following-a-held-change); on `applied`, `objectId`
@@ -370,10 +404,19 @@ Create `POST /automate/products`; read `GET /automate/products/{id}`; update
 
 `name`, `slug`, `description`, `category`, `icon_url`, `request_instructions`,
 `kind`, `audience_condition` (JSON string; null is nobody), `workflow_id`,
-`form_schema` (JSON string), `duration_mode`, `default_duration_days`,
-`max_duration_days`, `owner_person_id`, `owner_group_id`, `status`.
-`grant` blocks, a set: `resource_type`, `resource_id`, `target_system_id`,
+`form_schema` (JSON string; left out is sent as `[]`), `duration_mode`,
+`default_duration_minutes`, `max_duration_minutes` (the day fields are
+deprecated and not used), `owner_person_id`, `owner_group_id`, `status`
+(`draft` or `active`).
+`grants`, a set of objects: `resource_type`, `resource_id`, `target_system_id`,
 `optional` (`grants[]`; grant ids are ignored).
+
+Create answers `{ id }` and update `204`, so the provider reads the product
+after each. A product whose status is `retired` reads as gone. Destroy sends
+the stored object with `status: "retired"`; the API validates the whole object
+again, so a product whose grants are no longer valid cannot be retired until
+they are fixed. `workflow_id` is given: a workflow has no read by id and no
+delete, so it is not a resource.
 
 ### `syntra_target_system`
 
@@ -386,13 +429,35 @@ not take (`ladder`, `thresholds`, `maintenance_window`, `pre_hire_days`,
 
 | Attribute | Written as | Read as |
 |---|---|---|
-| `name`, `type`, `enabled`, `schedule`, `auto_apply`, `auto_confirm_renames`, `enforcement_mode`, `paired_directory_source_id`, `pre_hire_days`, `max_attempts`, `mirror_org_units`, `org_unit_root_dn`, `sync_password` | same name | same name |
-| `config` | `config` (JSON string, replaced whole) | `config`, defaults filled in |
+| `name`, `type` (ForceNew), `enabled`, `schedule`, `auto_apply`, `auto_confirm_renames`, `enforcement_mode`, `paired_directory_source_id`, `pre_hire_days`, `max_attempts`, `mirror_org_units`, `org_unit_root_dn`, `sync_password` | same name | same name |
+| `config` | `config` (JSON string, replaced whole) | `config`, defaults filled in; state keeps the configuration as written while the read still has every member of it |
 | `bind_password` | `bindPassword`, sensitive, write-only; sent on create and when changed | never |
-| `ladder { … }` | `ladder.<field>` | the same field at top level |
-| `thresholds { … }` | `thresholds.<field>` | the same field at top level |
-| `maintenance_window { enabled, days, start_minute, duration_minutes }` | `maintenanceWindow.*` | `maintenanceWindowEnabled`, `maintenanceWindowDays`, `maintenanceWindowStartMinute`, `maintenanceWindowDurationMinutes` |
-| computed: `last_run_at`, `consecutive_skipped_runs`, `external_writes_paused_at`, `places_accounts_in_containers` | | same names |
+| `entitlement_revocation_delay_days`, `disable_grace_days`, `archive_after_days`, `delete_after_days`, `reenable_without_confirmation_days`, `rename_enabled` | `ladder.<field>` | the same field at top level |
+| `create_account_threshold_percent`, `disable_account_threshold_percent`, `archive_account_threshold_percent`, `delete_account_threshold_percent`, `revoke_entitlement_threshold_percent`, `deactivate_syntra_user_threshold_percent`, `per_entitlement_threshold_percent`, `person_population_drop_percent`, `max_container_creates_per_run` | `thresholds.<field>` | the same field at top level |
+| `maintenance_window = { enabled, days, start_minute, duration_minutes }` | `maintenanceWindow.*` | `maintenanceWindowEnabled`, `maintenanceWindowDays`, `maintenanceWindowStartMinute`, `maintenanceWindowDurationMinutes` |
+| `force_destroy` | provider only | never |
+
+The ladder and threshold settings are attributes of the resource, flat, as the
+read returns them. Those and `pre_hire_days`, `max_attempts`,
+`mirror_org_units`, `sync_password` and `rename_enabled` are optional and
+computed: left out, the API's value is kept. `archive_after_days` and
+`delete_after_days` are null in the API for never; the provider reads and
+writes that as `-1`, because the API's default for `deleteAfterDays` is 30 on
+a target that can delete and a left-out attribute must not change it.
+
+Each `PATCH` carries only what differs from state, so a new `bind_password` is
+the only thing that rotates the credential. The API cannot remove a
+maintenance window: a removed `maintenance_window` is sent with
+`enabled: false` and reads as none.
+
+`DELETE /targets/{id}` without `confirm=true` always answers
+`409 target-not-empty` with `counts`. The provider sends it first, then
+`?confirm=true` when every count is 0 or `force_destroy` is true; otherwise
+the destroy fails with the counts.
+
+Not attributes: `last_run_at`, `consecutive_skipped_runs`,
+`external_writes_paused_at` and the other run and write-stop fields, which
+change without a write, and `places_accounts_in_containers`.
 
 ### Data source `syntra_person`
 
