@@ -24,6 +24,12 @@ type fakeAPI struct {
 	assignments, claims                       map[string]map[string]row // by application id
 	persons                                   []row
 
+	products, targets, saml, oidc map[string]row
+	targetSecrets                 map[string][]string // by target id, oldest first
+	targetCounts                  map[string]row      // what a target still holds
+	targetPatches                 []row
+	oidcSecrets                   int
+
 	holdWebhooks bool
 	pendingBody  map[string]row // change request id -> held webhook body
 	calls        []string
@@ -35,6 +41,8 @@ func newFakeAPI(t *testing.T) (*fakeAPI, string) {
 		t: t, groups: map[string]row{}, orgUnits: map[string]row{}, apps: map[string]row{}, webhooks: map[string]row{},
 		changes: map[string]row{}, assignments: map[string]map[string]row{}, claims: map[string]map[string]row{},
 		pendingBody: map[string]row{},
+		products:    map[string]row{}, targets: map[string]row{}, saml: map[string]row{}, oidc: map[string]row{},
+		targetSecrets: map[string][]string{}, targetCounts: map[string]row{},
 	}
 	srv := httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(srv.Close)
@@ -128,6 +136,14 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 		f.serveApplications(w, r, at(1), at(2), at(3), body)
 	case "webhooks":
 		f.serveWebhooks(w, r, at(1), at(2), body)
+	case "automate":
+		if at(1) != "products" {
+			fail(w, 404, "not-found", "No such route")
+			return
+		}
+		f.serveProducts(w, r, at(2), body)
+	case "targets":
+		f.serveTargets(w, r, at(1), body)
 	case "change-requests":
 		if c, ok := f.changes[at(1)]; ok {
 			send(w, 200, c)
@@ -289,6 +305,10 @@ func (f *fakeAPI) serveApplications(w http.ResponseWriter, r *http.Request, id, 
 		fail(w, 404, "not-found", "Application not found")
 		return
 	}
+	if sub == "saml" || sub == "oidc" {
+		f.serveProtocol(w, r, a, sub, body)
+		return
+	}
 	if sub == "assignments" || sub == "claims" {
 		store := f.assignments
 		if sub == "claims" {
@@ -350,6 +370,8 @@ func (f *fakeAPI) serveApplications(w http.ResponseWriter, r *http.Request, id, 
 			return
 		}
 		delete(f.apps, id)
+		delete(f.saml, id)
+		delete(f.oidc, id)
 		send(w, 200, row{"deleted": true})
 		return
 	}

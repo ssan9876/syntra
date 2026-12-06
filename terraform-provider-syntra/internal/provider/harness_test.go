@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"math/big"
 	"strings"
 	"testing"
 
@@ -181,12 +182,11 @@ func (h *harness) fields(state tftypes.Value) map[string]any {
 			_ = v.As(&b)
 			out[k] = b
 		case v.Type().Is(tftypes.Number):
-			f, _ := func() (float64, error) {
-				var n float64
-				err := v.As(&n)
-				return n, err
-			}()
-			out[k] = f
+			var n big.Float
+			if err := v.As(&n); err != nil {
+				h.t.Fatal(err)
+			}
+			out[k], _ = n.Float64()
 		default:
 			var items []tftypes.Value
 			_ = v.As(&items)

@@ -30,6 +30,7 @@ func TestEveryResourceAndDataSourceIsServed(t *testing.T) {
 	for _, name := range []string{
 		"syntra_group", "syntra_group_membership_rule", "syntra_org_unit", "syntra_application",
 		"syntra_application_assignment", "syntra_application_claim_mapping", "syntra_webhook_endpoint",
+		"syntra_product", "syntra_target_system",
 	} {
 		if _, ok := h.schemas[name]; !ok {
 			t.Errorf("resource %s is missing", name)
