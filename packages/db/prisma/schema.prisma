@@ -323,6 +323,10 @@ model Tenant {
   sodExceptions             SodException[]
   auditStreams AuditStream[]
   auditStreamDeliveries AuditStreamDelivery[]
+  roleMiningSettings    RoleMiningSettings[]
+  roleMiningRuns        RoleMiningRun[]
+  roleMiningSuggestions RoleMiningSuggestion[]
+  roleMiningDismissals  RoleMiningDismissal[]
 }
 
 /// One row per user with a recent failed sign-in. Absent is the ordinary
@@ -5322,6 +5326,120 @@ model SodRule {
   exceptions SodException[]
 
   @@unique([tenantId, name])
+  @@index([tenantId])
+}
+
+/// Role mining: the thresholds an analysis run uses. One row per tenant,
+/// created on first read. Separate from `GovernSettings`, whose editable keys
+/// are a closed list with its own audit trail.
+model RoleMiningSettings {
+  id       String @id @default(uuid()) @db.Uuid
+  tenantId String @unique @db.Uuid
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  /// The smallest set of people a suggestion may describe.
+  minGroupSize         Int     @default(10)
+  /// The share of the set that must already hold the resource.
+  minConfidencePercent Int     @default(80)
+  /// How many in the set must hold it without a rule explaining it.
+  minSupport           Int     @default(5)
+  /// Also look at pairs of contract attributes, not only single ones.
+  includePairs         Boolean @default(true)
+  /// Run an analysis after every scheduled snapshot build.
+  runAfterSnapshot     Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// One analysis over one snapshot. Suggestions belong to the run; the console
+/// shows the newest complete run, older runs stay as the record.
+model RoleMiningRun {
+  id                String    @id @default(uuid()) @db.Uuid
+  tenantId          String    @db.Uuid
+  tenant            Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// Bare column: pruning a snapshot must not take the run with it.
+  snapshotId        String?   @db.Uuid
+  snapshotAsOf      DateTime?
+  /// 'manual' | 'snapshot'
+  trigger           String
+  /// 'queued' | 'running' | 'complete' | 'failed'
+  status            String    @default("queued")
+  requestedByUserId String?   @db.Uuid
+
+  createdAt  DateTime  @default(now())
+  startedAt  DateTime?
+  finishedAt DateTime?
+
+  /// The settings the run used, copied.
+  thresholds      Json    @default("{}")
+  populationCount Int     @default(0)
+  suggestionCount Int     @default(0)
+  /// Candidates left out because somebody dismissed them earlier.
+  suppressedCount Int     @default(0)
+  error           String?
+
+  suggestions RoleMiningSuggestion[]
+
+  @@index([tenantId])
+  @@index([tenantId, createdAt])
+}
+
+/// A candidate rule. Nothing acts on it: "Create rule" opens the ordinary
+/// editor prefilled, where the preview, change control and approvals apply.
+model RoleMiningSuggestion {
+  id       String        @id @default(uuid()) @db.Uuid
+  tenantId String        @db.Uuid
+  tenant   Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  runId    String        @db.Uuid
+  run      RoleMiningRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  rank     Int
+
+  /// 'businessRule' | 'groupRule' | 'appAssignment'
+  kind          String
+  /// The target system's id, or 'syntra'.
+  systemId      String
+  systemName    String
+  /// Normalised, e.g. `contract.department=finance`. Part of the dismissal key.
+  conditionKey  String
+  /// The business-rule condition, or `{ orgUnitId, orgUnitName }`.
+  condition     Json
+  matchCount    Int
+  /// Per resource: name, holders by how they hold it, people lacking it.
+  resources     Json
+  /// People in the set who lack at least one of the resources.
+  gainCount     Int
+  /// The lowest confidence across the resources, 0..1.
+  confidence    Float
+  sodConflicts  Json    @default("[]")
+  privileged    Boolean @default(false)
+  /// Why "Create rule" is not offered, or null when it is.
+  /// 'sod_conflict' | 'privileged'
+  blockedReason String?
+
+  @@index([tenantId])
+  @@index([runId, rank])
+}
+
+/// "Do not suggest this again": one row per condition and resource.
+model RoleMiningDismissal {
+  id                String   @id @default(uuid()) @db.Uuid
+  tenantId          String   @db.Uuid
+  tenant            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// `<kind>|<systemId>|<conditionKey>|<resourceKind>:<resourceId>`
+  key               String
+  kind              String
+  systemId          String
+  conditionKey      String
+  condition         Json
+  resourceKind      String
+  resourceId        String
+  resourceName      String
+  reason            String
+  dismissedByUserId String?  @db.Uuid
+  dismissedAt       DateTime @default(now())
+
+  @@unique([tenantId, key])
   @@index([tenantId])
 }
 

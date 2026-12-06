@@ -1981,6 +1981,68 @@ Linked to a data subject by person: `decidedByPersonId`. Erasure: **pseudonymize
 
 Not personal data: `tenantId`.
 
+#### `RoleMiningDismissal`
+
+| Column | Category | Erasure | Notes |
+| --- | --- | --- | --- |
+| `id` | identity |  |  |
+| `key` | operational |  |  |
+| `kind` | operational |  |  |
+| `systemId` | operational |  |  |
+| `conditionKey` | operational |  |  |
+| `condition` | operational |  |  |
+| `resourceKind` | operational |  |  |
+| `resourceId` | operational |  |  |
+| `resourceName` | operational |  |  |
+| `reason` | operational |  |  |
+| `dismissedByUserId` | identity |  |  |
+| `dismissedAt` | operational |  |  |
+
+Not personal data: `tenantId`.
+
+#### `RoleMiningRun`
+
+| Column | Category | Erasure | Notes |
+| --- | --- | --- | --- |
+| `id` | identity |  |  |
+| `snapshotId` | operational |  |  |
+| `snapshotAsOf` | operational |  |  |
+| `trigger` | operational |  |  |
+| `status` | operational |  |  |
+| `requestedByUserId` | identity |  |  |
+| `createdAt` | operational |  |  |
+| `startedAt` | operational |  |  |
+| `finishedAt` | operational |  |  |
+| `thresholds` | operational |  |  |
+| `populationCount` | operational |  |  |
+| `suggestionCount` | operational |  |  |
+| `suppressedCount` | operational |  |  |
+| `error` | operational |  |  |
+
+Not personal data: `tenantId`.
+
+#### `RoleMiningSuggestion`
+
+| Column | Category | Erasure | Notes |
+| --- | --- | --- | --- |
+| `id` | identity |  |  |
+| `runId` | operational |  |  |
+| `rank` | operational |  |  |
+| `kind` | operational |  |  |
+| `systemId` | operational |  |  |
+| `systemName` | operational |  |  |
+| `conditionKey` | operational |  |  |
+| `condition` | operational |  |  |
+| `matchCount` | operational |  |  |
+| `resources` | operational |  |  |
+| `gainCount` | operational |  |  |
+| `confidence` | operational |  |  |
+| `sodConflicts` | operational |  |  |
+| `privileged` | operational |  |  |
+| `blockedReason` | operational |  |  |
+
+Not personal data: `tenantId`.
+
 #### `SnapshotSource`
 
 | Column | Category | Erasure | Notes |
@@ -2515,6 +2577,10 @@ No personal data. Columns: `id`, `backupName`, `backupTakenAt`, `backupVersion`,
 #### `Role`
 
 No personal data. Columns: `id`, `tenantId`, `name`, `description`, `permissions`, `builtIn`, `systemKey`.
+
+#### `RoleMiningSettings`
+
+No personal data. Columns: `id`, `tenantId`, `minGroupSize`, `minConfidencePercent`, `minSupport`, `includePairs`, `runAfterSnapshot`, `createdAt`, `updatedAt`.
 
 #### `RuleEntitlement`
 
