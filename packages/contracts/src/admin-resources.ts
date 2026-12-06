@@ -85,9 +85,35 @@ export const samlConfigResponse = z.object({
   encryptionCertificate: z.string().nullable(),
   sloUrl: z.string().nullable(),
   sloBinding: samlBindingResponse,
+  sloSoapUrl: z.string().nullable(),
+  sloPropagate: z.boolean(),
   allowIdpInitiated: z.boolean(),
   wsFedEnabled: z.boolean(),
   assertionLifetimeMs: z.number().int(),
+});
+
+/**
+ * One logout delivery to an application: an OIDC back-channel logout token,
+ * or a SAML LogoutRequest (SOAP back-channel, or front-channel through the
+ * browser).
+ */
+export const logoutDeliveryResponse = z.object({
+  id: uuid,
+  protocol: z.enum(['oidc', 'saml']),
+  channel: z.enum(['back', 'front']),
+  /** delivered, pending (queued or retrying), failed (no attempts left) or skipped. */
+  state: z.enum(['delivered', 'pending', 'failed', 'skipped']),
+  userId: uuid,
+  attempts: z.number().int(),
+  lastStatus: z.number().int().nullable(),
+  lastError: z.string().nullable(),
+  nextAttemptAt: z.string(),
+  deliveredAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+
+export const logoutDeliveryListResponse = z.object({
+  deliveries: z.array(logoutDeliveryResponse),
 });
 
 const oidcClientFields = {

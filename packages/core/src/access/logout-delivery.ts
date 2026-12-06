@@ -9,7 +9,8 @@ import {
 import { httpPoster, WEBHOOK_TIMEOUT_MS, type WebhookPoster } from '../notify/webhook-jobs.js';
 import { claimExpiry, utcTimestamp } from '../notify/delivery-claim.js';
 import { mintLogoutToken } from './logout-token.js';
-import { oidcIssuerFor } from './protocol-base.js';
+import { oidcIssuerFor, samlEntityIdFor } from './protocol-base.js';
+import { closeExpiredFrontChannel, recordSamlLogoutOutcome } from './saml-logout.js';
 
 /**
  * The retry policy is IMPORTED, not restated.
@@ -22,6 +23,61 @@ import { oidcIssuerFor } from './protocol-base.js';
  * policy is the part that must not drift; the rows are the part that must not
  * be filtered by a screen built for something else.
  */
+
+export type LogoutDeliveryState = 'delivered' | 'pending' | 'failed' | 'skipped';
+
+export interface LogoutDeliveryView {
+  id: string;
+  protocol: 'oidc' | 'saml';
+  channel: 'back' | 'front';
+  state: LogoutDeliveryState;
+  userId: string;
+  attempts: number;
+  lastStatus: number | null;
+  lastError: string | null;
+  nextAttemptAt: string;
+  deliveredAt: string | null;
+  createdAt: string;
+}
+
+/**
+ * The most recent logout deliveries to one application, newest first: what
+ * the console shows under the application's single sign-on settings. Both
+ * protocols, because the table is one queue.
+ */
+export async function listLogoutDeliveries(
+  tx: TenantClient,
+  applicationId: string,
+  take = 50,
+): Promise<LogoutDeliveryView[]> {
+  const rows = await tx.logoutDelivery.findMany({
+    where: {
+      OR: [{ client: { applicationId } }, { samlConfig: { applicationId } }],
+    },
+    orderBy: { createdAt: 'desc' },
+    take,
+  });
+  return rows.map((row) => ({
+    id: row.id,
+    protocol: row.samlConfigId === null ? 'oidc' : 'saml',
+    channel: row.channel === 'front' ? 'front' : 'back',
+    state:
+      row.deliveredAt !== null
+        ? 'delivered'
+        : row.skipped
+          ? 'skipped'
+          : row.attempts >= WEBHOOK_MAX_ATTEMPTS
+            ? 'failed'
+            : 'pending',
+    userId: row.userId,
+    attempts: row.skipped ? 0 : row.attempts,
+    lastStatus: row.lastStatus,
+    lastError: row.lastError,
+    nextAttemptAt: row.nextAttemptAt.toISOString(),
+    deliveredAt: row.deliveredAt?.toISOString() ?? null,
+    createdAt: row.createdAt.toISOString(),
+  }));
+}
 
 export interface EnqueueLogoutInput {
   userId: string;
@@ -100,13 +156,93 @@ export async function enqueueLogoutDeliveries(
   return targets.length;
 }
 
+/** What a SAML back-channel attempt needs. Built by the job, sent by the sender. */
+export interface SamlLogoutAttemptInput {
+  /** Syntra's entity ID: the Issuer. */
+  idpEntityId: string;
+  /** The service provider's SOAP single logout URL. */
+  destination: string;
+  spEntityId: string;
+  /** Certificates a signed LogoutResponse is checked against. */
+  spCertificates: string[];
+  nameId: string;
+  nameIdFormat: string;
+  sessionIndex: string;
+  key: { privateKeyPem: string; certificatePem: string };
+  now: Date;
+}
+
+/** The result of one SAML back-channel attempt. */
+export type SamlLogoutAttempt =
+  | { requestId: string; status: number; delivered: true }
+  | {
+      requestId: string | null;
+      status: number | null;
+      delivered: false;
+      error: string;
+      /** No point retrying: the service provider answered, and the answer was no. */
+      permanent: boolean;
+    };
+
+/**
+ * Builds, signs and posts one SOAP LogoutRequest, and reads the answer.
+ *
+ * Injected rather than imported: the XML signing code is in
+ * `@syntra/protocols`, which depends on this package. `soapLogoutSender` there
+ * is the real one; the API passes it to `registerLogoutJobs`.
+ */
+export type SamlLogoutSender = (input: SamlLogoutAttemptInput) => Promise<SamlLogoutAttempt>;
+
 export interface LogoutJobOptions {
   now?: Date;
   /** Where this deployment is reached, for deriving the tenant's issuer. */
   publicUrl?: string;
   poster?: WebhookPoster;
+  /** Sends SAML back-channel logouts. Without it they wait, retried. */
+  samlSender?: SamlLogoutSender;
   batchSize?: number;
   allowPrivateAddresses?: boolean;
+}
+
+const NO_SOAP_URL = 'No SOAP single logout URL is configured.';
+
+/** One attempt of either protocol, read into what the row records. */
+function readAttempt(
+  attempt:
+    | { status: number }
+    | { error: string }
+    | { spent: string }
+    | { saml: SamlLogoutAttempt },
+): {
+  status: number | null;
+  error: string | null;
+  outcome: 'delivered' | 'retry' | 'permanent';
+  requestId: string | null;
+} {
+  if ('saml' in attempt) {
+    const saml = attempt.saml;
+    if (saml.delivered) {
+      return { status: saml.status, error: null, outcome: 'delivered', requestId: saml.requestId };
+    }
+    return {
+      status: saml.status,
+      error: saml.error,
+      outcome: saml.permanent ? 'permanent' : 'retry',
+      requestId: saml.requestId,
+    };
+  }
+  if ('spent' in attempt) {
+    return { status: null, error: attempt.spent, outcome: 'permanent', requestId: null };
+  }
+  if ('error' in attempt) {
+    return { status: null, error: attempt.error, outcome: 'retry', requestId: null };
+  }
+  return {
+    status: attempt.status,
+    error: null,
+    outcome: classifyStatus(attempt.status),
+    requestId: null,
+  };
 }
 
 /**
@@ -141,15 +277,21 @@ export async function runLogoutDeliveryJob(
   });
   if (tenant === null) return { delivered: 0, failed: 0 };
 
+  // Front-channel rows whose browser sign-out ran out of time are closed
+  // first. The browser carried them, or was meant to; nothing is sent here.
+  await withTenant(tenantId, (tx) => closeExpiredFrontChannel(tx, now));
+
   // Phase 1: claim the due rows, then read them out with the destination. The
   // claim is one statement, so two passes running at once each get different
-  // rows and no relying party is told twice.
+  // rows and no relying party is told twice. Back-channel rows only: a
+  // front-channel row is the browser's to send.
   const rows = await withTenant(tenantId, async (tx) => {
     const claimed = await tx.$queryRaw<{ id: string }[]>`
       UPDATE "LogoutDelivery" SET "claimedUntil" = ${utcTimestamp(claimExpiry(now))}
       WHERE id IN (
         SELECT id FROM "LogoutDelivery"
         WHERE "deliveredAt" IS NULL
+          AND channel = 'back'
           AND "nextAttemptAt" <= ${utcTimestamp(now)}
           AND attempts < ${WEBHOOK_MAX_ATTEMPTS}
           AND ("claimedUntil" IS NULL OR "claimedUntil" < ${utcTimestamp(now)})
@@ -170,6 +312,15 @@ export async function runLogoutDeliveryJob(
             backchannelLogoutSessionRequired: true,
           },
         },
+        samlConfig: {
+          select: {
+            applicationId: true,
+            spEntityId: true,
+            sloSoapUrl: true,
+            nameIdFormat: true,
+            spCertificates: true,
+          },
+        },
       },
     });
   });
@@ -179,12 +330,55 @@ export async function runLogoutDeliveryJob(
   // signing key are available, and a token minted now cannot have been
   // stranded by a key rotation since the session ended.
   const issuer = oidcIssuerFor(tenant, options.publicUrl ?? '');
-  const key = await loadActiveKey(tenantId, provider, 'oidc');
+  const key = rows.some((row) => row.client !== null)
+    ? await loadActiveKey(tenantId, provider, 'oidc')
+    : null;
+  // The same for SAML: the LogoutRequest is built and signed at send time.
+  const samlKey = rows.some((row) => row.samlConfig !== null)
+    ? await loadActiveKey(tenantId, provider, 'saml')
+    : null;
+  const idpEntityId = samlEntityIdFor(tenant, options.publicUrl ?? '');
 
   // Phase 2: the network. No transaction is held.
-  const results: { id: string; attempt: Awaited<ReturnType<WebhookPoster>> }[] = [];
+  type Attempt =
+    | Awaited<ReturnType<WebhookPoster>>
+    | { saml: SamlLogoutAttempt }
+    | { spent: string }
+    | { error: string };
+  const results: { id: string; attempt: Attempt }[] = [];
   for (const row of rows) {
-    const url = row.client.backchannelLogoutUri;
+    if (row.samlConfig !== null) {
+      const config = row.samlConfig;
+      if (config.sloSoapUrl === null) {
+        // The SOAP URL was cleared while the delivery was queued.
+        results.push({ id: row.id, attempt: { spent: NO_SOAP_URL } });
+      } else if (samlKey === null || samlKey.certificate === null) {
+        results.push({ id: row.id, attempt: { error: 'No active SAML signing key.' } });
+      } else if (!options.samlSender) {
+        results.push({
+          id: row.id,
+          attempt: { error: 'SAML back-channel logout is not available in this process.' },
+        });
+      } else {
+        // No address check here either: the sender goes through
+        // `guardedFetch`, which refuses in demo mode before any lookup.
+        const attempt = await options.samlSender({
+          idpEntityId,
+          destination: config.sloSoapUrl,
+          spEntityId: config.spEntityId,
+          spCertificates: config.spCertificates,
+          nameId: row.nameId ?? '',
+          nameIdFormat: config.nameIdFormat,
+          sessionIndex: row.sessionIndex ?? '',
+          key: { privateKeyPem: samlKey.privateKeyPem, certificatePem: samlKey.certificate },
+          now,
+        });
+        results.push({ id: row.id, attempt: { saml: attempt } });
+      }
+      continue;
+    }
+
+    const url = row.client?.backchannelLogoutUri ?? null;
     if (key === null) {
       // No signing key means no verifiable token. Sending an unsigned one
       // would deliver something every relying party correctly rejects, five
@@ -196,7 +390,7 @@ export async function runLogoutDeliveryJob(
       });
       continue;
     }
-    if (url === null) {
+    if (url === null || row.client === null) {
       // The URI was cleared while the delivery was queued. There is nowhere to
       // send it and never will be, so it is spent rather than retried.
       results.push({ id: row.id, attempt: { error: 'no back-channel logout URI is configured' } });
@@ -240,9 +434,10 @@ export async function runLogoutDeliveryJob(
   await withTenant(tenantId, async (tx) => {
     for (const { id, attempt } of results) {
       const row = rows.find((r) => r.id === id)!;
-      const status = 'status' in attempt ? attempt.status : null;
-      const outcome = status === null ? 'retry' : classifyStatus(status);
-      const error = 'error' in attempt ? attempt.error : null;
+      const read = readAttempt(attempt);
+      const { status, error, outcome } = read;
+      const requestId = read.requestId === null ? {} : { requestId: read.requestId };
+      const saml = row.samlConfig;
 
       if (outcome === 'delivered') {
         await tx.logoutDelivery.update({
@@ -253,8 +448,15 @@ export async function runLogoutDeliveryJob(
             lastStatus: status,
             lastError: null,
             claimedUntil: null,
+            ...requestId,
           },
         });
+        if (saml !== null) {
+          await recordSamlLogoutOutcome(tx, {
+            deliveryId: id, applicationId: saml.applicationId, spEntityId: saml.spEntityId,
+            userId: row.userId, channel: 'back', delivered: true, error: null,
+          });
+        }
         delivered += 1;
         continue;
       }
@@ -275,12 +477,21 @@ export async function runLogoutDeliveryJob(
           lastStatus: status,
           lastError: error,
           claimedUntil: null,
+          ...requestId,
           // A row with no attempts left keeps its last due time rather than
           // gaining a meaningless future one: `attempts` is what stops it
           // being read, and two columns saying the same thing can disagree.
           ...(due === null ? {} : { nextAttemptAt: due }),
         },
       });
+      // Audited once, when it stops being retried: the row carries each
+      // attempt, the audit log the outcome.
+      if (saml !== null && attempts >= WEBHOOK_MAX_ATTEMPTS) {
+        await recordSamlLogoutOutcome(tx, {
+          deliveryId: id, applicationId: saml.applicationId, spEntityId: saml.spEntityId,
+          userId: row.userId, channel: 'back', delivered: false, error,
+        });
+      }
       failed += 1;
     }
   });

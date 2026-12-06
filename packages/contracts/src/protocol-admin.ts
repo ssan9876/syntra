@@ -75,6 +75,18 @@ export const samlConfigRequest = z
      * message is small enough for a URL, unlike an assertion.
      */
     sloBinding: binding.default('HTTP-POST'),
+    /**
+     * The service provider's SOAP single logout endpoint. When set, a logout
+     * that started elsewhere is posted there from the delivery queue, and no
+     * browser is needed. Optional: left out, an update keeps what is stored.
+     */
+    sloSoapUrl: endpoint.nullable().optional(),
+    /**
+     * Whether a logout that started at Syntra or at another application is
+     * sent on to this one. Acts only when `sloSoapUrl` or `sloUrl` is set.
+     * Optional: left out, an update keeps what is stored (true for a new one).
+     */
+    sloPropagate: z.boolean().optional(),
     allowIdpInitiated: z.boolean().default(false),
     /**
      * Whether this application may also sign in over WS-Federation.

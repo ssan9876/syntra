@@ -8,6 +8,21 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Added
+- SAML single logout reaches the other service providers. When a Syntra session ends, each other SAML application it signed into gets a signed LogoutRequest: over SOAP from the logout delivery queue, with the webhook retries, when the application has a **SOAP single logout URL** (`sloSoapUrl`, also read from imported metadata); otherwise through the browser, at most 8 applications and 2 minutes per sign-out. A service provider's own LogoutRequest, **Sign out** in the portal and console, an administrator revoke, a deactivation and a password reset all propagate. With no browser present, browser-only applications are recorded as skipped. Session expiry does not propagate. **Sign out of this application when the Syntra session ends** (`sloPropagate`) turns it off per application. See `docs/configure.md#saml-single-logout`.
+- LogoutResponses are signed with the tenant's SAML key. When an application could not be signed out, the answer is Success with PartialLogout, and the page names the application.
+- Audit actions `saml.logout_delivered`, `saml.logout_failed` and `saml.logout_skipped`. **Logout deliveries** on an application's SSO settings lists the latest 50, OIDC and SAML (`GET /api/admin/applications/{id}/logout-deliveries`). Contract version 1.4.0.
+- Retention removes browser sign-outs a day past expiry (`samlLogoutChainsRemoved`).
+- Migration `20261209070000_saml_slo_propagation`: `SamlConfig.sloSoapUrl` and `SamlConfig.sloPropagate` (default true), SAML columns on `LogoutDelivery` (`clientId` becomes optional), and the `SamlLogoutChain` table.
+
+### Changed
+- A service provider's LogoutRequest now ends the Syntra session the way **Sign out** does: OIDC back-channel logout is sent and refresh tokens are revoked.
+- Applications that already have a single logout URL get propagated logouts after the upgrade, because `sloPropagate` defaults to true. Turn it off per application to keep the old behaviour.
+- `LogoutDelivery` is pseudonymised by a data-subject erasure (it now holds a SAML NameID); it was retained as is.
+
+### Security
+- A signed SAML LogoutRequest is checked against the application's certificates whenever it carries a signature, not only when signed requests are required.
+
 ## [1.28.0] - 2026-12-06
 
 ### Added

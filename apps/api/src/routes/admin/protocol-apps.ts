@@ -31,6 +31,7 @@ import {
   findSamlConfigByEntityId,
   findSamlConfigForApplication,
   listClaimMappings,
+  listLogoutDeliveries,
   type MasterKeyProvider,
   recordEvent,
   upsertOidcClient,
@@ -167,6 +168,9 @@ export async function registerAdminProtocolRoutes(
           wantAuthnRequestsSigned: body.wantAuthnRequestsSigned,
           allowIdpInitiated: body.allowIdpInitiated,
           wsFedEnabled: body.wsFedEnabled,
+          sloUrl: body.sloUrl,
+          sloSoapUrl: saved.sloSoapUrl,
+          sloPropagate: saved.sloPropagate,
         },
       });
       return saved;
@@ -178,6 +182,18 @@ export async function registerAdminProtocolRoutes(
     const record = await request.db((tx) => findSamlConfigForApplication(tx, id));
     if (!record) throw new ProblemError(404, 'not-found', 'Not configured');
     return record;
+  });
+
+  /**
+   * The latest 50 logout deliveries to this application: OIDC back-channel
+   * logout tokens, and SAML LogoutRequests sent over SOAP or carried by the
+   * browser. Failed and skipped ones stay listed with the reason.
+   */
+  app.get('/applications/:id/logout-deliveries', read, async (request) => {
+    const { id } = idParam.parse(request.params);
+    const application = await request.db((tx) => findApplication(tx, id));
+    if (!application) throw new ProblemError(404, 'not-found', 'No such application');
+    return { deliveries: await request.db((tx) => listLogoutDeliveries(tx, id)) };
   });
 
   /**
@@ -233,6 +249,7 @@ export async function registerAdminProtocolRoutes(
             encryptionCertificate: parsed?.encryptionCertificates[0] ?? null,
             sloUrl: parsed?.sloUrl ?? null,
             sloBinding: parsed?.sloBinding ?? 'HTTP-POST',
+            sloSoapUrl: parsed?.sloSoapUrl ?? null,
             wantAuthnRequestsSigned: body.saml.wantAuthnRequestsSigned,
             claims: body.claims.kind === 'standard' ? standardClaims('saml') : [],
           }
@@ -404,6 +421,9 @@ export async function registerAdminProtocolRoutes(
       // binding against a newly imported URL is how an SP that only serves
       // HTTP-Redirect ended up being POSTed its LogoutResponse.
       sloBinding: parsed.sloBinding ?? existing?.sloBinding ?? 'HTTP-POST',
+      // The SOAP endpoint is the SP's own fact, like the URL above; whether
+      // logouts are sent on to it is the tenant's choice and is kept.
+      sloSoapUrl: parsed.sloSoapUrl,
       allowIdpInitiated: existing?.allowIdpInitiated ?? false,
       wsFedEnabled: existing?.wsFedEnabled ?? false,
       assertionLifetimeMs: existing?.assertionLifetimeMs ?? 300_000,

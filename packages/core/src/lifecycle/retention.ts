@@ -31,6 +31,8 @@ export interface RetentionReport {
   authorizationDecisionsRemoved: number;
   /** SAML SSO sessions that were ended, or whose Syntra session is revoked, expired or gone. */
   samlSsoSessionsRemoved: number;
+  /** Browser SAML sign-outs (`SamlLogoutChain`) expired for over a day. */
+  samlLogoutChainsRemoved: number;
   /** OIDC artifacts (codes, tokens, grants, interactions) past their expiry. */
   oidcArtifactsRemoved: number;
   /**
@@ -208,6 +210,7 @@ export async function runLifecycleRetention(
       samlAuthnRequestsRemoved: transient.samlAuthnRequests,
       authorizationDecisionsRemoved: transient.authorizationDecisions,
       samlSsoSessionsRemoved: transient.samlSsoSessions,
+      samlLogoutChainsRemoved: transient.samlLogoutChains,
       oidcArtifactsRemoved: transient.oidcArtifacts,
       auditEventsRemoved: 0,
       auditEventsEligible,
@@ -257,6 +260,7 @@ interface TransientCounts {
   samlAuthnRequests: number;
   authorizationDecisions: number;
   samlSsoSessions: number;
+  samlLogoutChains: number;
   oidcArtifacts: number;
 }
 
@@ -270,6 +274,7 @@ function emptyTransientCounts(): TransientCounts {
     samlAuthnRequests: 0,
     authorizationDecisions: 0,
     samlSsoSessions: 0,
+    samlLogoutChains: 0,
     oidcArtifacts: 0,
   };
 }
@@ -335,6 +340,9 @@ async function pruneTransientRows(
     ],
   };
   const endedSso = { endedAt: { not: null } };
+  // A sign-out chain is read only before `expiresAt`; the day of grace keeps
+  // it for a browser still on its last page.
+  const oldChain = { expiresAt: { lt: new Date(now.getTime() - PROTOCOL_EXPIRY_GRACE_MS) } };
   // `artifactFind` already treats an expired artifact as absent. A consumed,
   // unexpired one stays: oidc-provider reads `consumed` to detect code replay.
   const expiredArtifact = { expiresAt: { lt: now } };
@@ -349,6 +357,7 @@ async function pruneTransientRows(
       counts.samlAuthnRequests = await tx.samlAuthnRequest.count({ where: spent });
       counts.authorizationDecisions = await tx.authorizationDecision.count({ where: spent });
       counts.samlSsoSessions = await tx.samlSsoSession.count({ where: endedSso });
+      counts.samlLogoutChains = await tx.samlLogoutChain.count({ where: oldChain });
       counts.oidcArtifacts = await tx.oidcArtifact.count({ where: expiredArtifact });
     });
     await pruneOrphanedSsoSessions(tenantId, now, counts, options);
@@ -395,6 +404,10 @@ async function pruneTransientRows(
     return ids.length === 0 ? 0 : (await tx.samlSsoSession.deleteMany({ where: { id: { in: ids } } })).count;
   });
   await pruneOrphanedSsoSessions(tenantId, now, counts, options);
+  await deleteInBatches(tenantId, take, counts, 'samlLogoutChains', async (tx) => {
+    const ids = (await tx.samlLogoutChain.findMany({ where: oldChain, select, take })).map((r) => r.id);
+    return ids.length === 0 ? 0 : (await tx.samlLogoutChain.deleteMany({ where: { id: { in: ids } } })).count;
+  });
   await deleteInBatches(tenantId, take, counts, 'oidcArtifacts', async (tx) => {
     const ids = (await tx.oidcArtifact.findMany({ where: expiredArtifact, select, take })).map((r) => r.id);
     return ids.length === 0 ? 0 : (await tx.oidcArtifact.deleteMany({ where: { id: { in: ids } } })).count;

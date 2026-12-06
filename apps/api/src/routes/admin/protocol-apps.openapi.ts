@@ -1,4 +1,4 @@
-import { claimMappingListResponse, claimMappingRequest, claimMappingResponse, claimMappingSetRequest, idParam, oidcClientRequest, oidcClientResponse, oidcClientWriteResponse, samlConfigRequest, samlConfigResponse, setupApplicationRequest, spMetadataImportRequest } from '@syntra/contracts';
+import { claimMappingListResponse, claimMappingRequest, claimMappingResponse, claimMappingSetRequest, idParam, logoutDeliveryListResponse, oidcClientRequest, oidcClientResponse, oidcClientWriteResponse, samlConfigRequest, samlConfigResponse, setupApplicationRequest, spMetadataImportRequest } from '@syntra/contracts';
 import { applyClaimSetRequest, claimParams } from './protocol-apps.js';
 import { describeAdminRoutes } from '../../openapi/describe.js';
 
@@ -18,6 +18,13 @@ export const protocolAppsOpenApi = describeAdminRoutes('Protocol applications', 
     params: idParam,
     response: samlConfigResponse,
     readOnly: ['id', 'applicationId'],
+  },
+  'GET /applications/:id/logout-deliveries': {
+    summary: 'List the logout deliveries to an application',
+    description:
+      'The latest 50, newest first: OpenID Connect back-channel logout tokens, and SAML LogoutRequests sent over SOAP (`channel: back`) or carried by the browser (`channel: front`). `skipped` is a front-channel logout during a sign-out with no browser.',
+    params: idParam,
+    response: logoutDeliveryListResponse,
   },
   'POST /applications/setup': {
     summary: 'Create an application with its sign-in configuration',

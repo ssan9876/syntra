@@ -167,6 +167,8 @@ export interface ApplicationDefinition {
         nameIdClaim?: string | null | undefined;
         sloUrl?: string | null | undefined;
         sloBinding?: 'HTTP-POST' | 'HTTP-Redirect' | undefined;
+        /** The SOAP single logout URL, from imported metadata. */
+        sloSoapUrl?: string | null | undefined;
         /** PEM. Empty until the administrator pastes one or imports metadata. */
         spCertificates?: string[] | undefined;
         encryptionCertificate?: string | null | undefined;
@@ -324,6 +326,7 @@ export async function createApplicationFromDefinition(
       encryptionCertificate: saml.encryptionCertificate ?? null,
       sloUrl: saml.sloUrl ?? null,
       sloBinding: saml.sloBinding ?? 'HTTP-POST',
+      ...(saml.sloSoapUrl ? { sloSoapUrl: saml.sloSoapUrl } : {}),
       // Never true at creation. IdP-initiated sign-in is a posture an
       // administrator adopts for a named application, on its SSO settings.
       allowIdpInitiated: false,

@@ -219,6 +219,7 @@ model Tenant {
   oidcClients               OidcClient[]
   apiTokens                 ApiToken[]
   logoutDeliveries          LogoutDelivery[]
+  samlLogoutChains          SamlLogoutChain[]
   claimMappingSets          ClaimMappingSet[]
   catalogTemplates          CatalogTemplate[]
   claimMappings             ClaimMapping[]
@@ -1767,8 +1768,18 @@ model SamlConfig {
   signResponse            Boolean     @default(false)
   /// PEM certificate whose public key wraps the assertion's data key.
   encryptionCertificate   String?
+  /// The front-channel single logout endpoint: where a LogoutResponse goes,
+  /// and where a browser carries a LogoutRequest when this application has no
+  /// SOAP endpoint.
   sloUrl                  String?
   sloBinding              String      @default("HTTP-POST")
+  /// The SOAP single logout endpoint. When set, a logout that started
+  /// elsewhere reaches this application from the delivery queue, with no
+  /// browser involved.
+  sloSoapUrl              String?
+  /// Whether a logout that started elsewhere is sent on to this application.
+  /// Only acts when a single logout URL is set.
+  sloPropagate            Boolean     @default(true)
   /// Whether an IdP-initiated Response, with no AuthnRequest behind it, may
   /// be issued to this SP.
   allowIdpInitiated       Boolean     @default(false)
@@ -1786,6 +1797,8 @@ model SamlConfig {
   wsFedEnabled            Boolean     @default(false)
   createdAt               DateTime    @default(now())
   updatedAt               DateTime    @updatedAt
+
+  logoutDeliveries LogoutDelivery[]
 
   /// UNIQUE, not just indexed. `findSamlConfigByEntityId` resolves an incoming
   /// AuthnRequest by entity ID, so two applications registering the same one
@@ -1853,11 +1866,28 @@ model OidcClient {
 /// whose every control is wrong for them. What IS shared is the retry POLICY,
 /// imported from notify/webhook-retry.ts so the two cannot drift.
 model LogoutDelivery {
-  id            String     @id @default(uuid()) @db.Uuid
-  tenantId      String     @db.Uuid
-  tenant        Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  clientId      String     @db.Uuid
-  client        OidcClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  id            String      @id @default(uuid()) @db.Uuid
+  tenantId      String      @db.Uuid
+  tenant        Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// The OIDC relying party told, or null for a SAML row. Exactly one of
+  /// `clientId` and `samlConfigId` is set (a CHECK in the migration).
+  clientId      String?     @db.Uuid
+  client        OidcClient? @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  /// The SAML service provider told, or null for an OIDC row.
+  samlConfigId  String?     @db.Uuid
+  samlConfig    SamlConfig? @relation(fields: [samlConfigId], references: [id], onDelete: Cascade)
+  /// 'back': sent by the delivery job. 'front': carried by the browser during
+  /// a sign-out (SAML only); the job only closes those left unanswered.
+  channel       String      @default("back")
+  /// The SAML NameID and SessionIndex the service provider knows the session by.
+  nameId        String?
+  sessionIndex  String?
+  /// The ID of the SAML LogoutRequest sent, matched against InResponseTo.
+  requestId     String?
+  /// The browser sign-out (`SamlLogoutChain`) a front-channel row belongs to.
+  chainId       String?     @db.Uuid
+  /// Closed without an attempt: front-channel, and no browser to carry it.
+  skipped       Boolean     @default(false)
   /// WHO signed out, not the token saying so. The token is minted at send
   /// time from these, because minting needs the tenant's issuer and its
   /// signing key -- and the callers that end sessions (a sync-driven leaver,
@@ -1878,8 +1908,35 @@ model LogoutDelivery {
   claimedUntil  DateTime?
   createdAt     DateTime   @default(now())
 
+  @@unique([tenantId, requestId])
   @@index([tenantId])
   @@index([tenantId, deliveredAt, nextAttemptAt])
+  @@index([samlConfigId])
+  @@index([clientId])
+  @@index([chainId])
+}
+
+/// One browser-driven sign-out that visits front-channel SAML service
+/// providers in turn. Bound to the browser that started it by the digest of
+/// the SAML binding cookie, and over at `expiresAt` whatever state it is in.
+/// RLS in migration `20261209070000_saml_slo_propagation`.
+model SamlLogoutChain {
+  id                     String    @id @default(uuid()) @db.Uuid
+  tenantId               String    @db.Uuid
+  tenant                 Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId                 String    @db.Uuid
+  sessionId              String?   @db.Uuid
+  browserBinding         String
+  /// The service provider whose LogoutRequest started this, answered last.
+  initiatorApplicationId String?   @db.Uuid
+  initiatorRequestId     String?
+  relayState             String?
+  expiresAt              DateTime
+  finishedAt             DateTime?
+  createdAt              DateTime  @default(now())
+
+  @@index([tenantId])
+  @@index([expiresAt])
 }
 
 /// A named set of claim mappings, applied to many applications at once.

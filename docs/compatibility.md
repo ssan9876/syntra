@@ -56,7 +56,8 @@ Where people and accounts come from. Every run is previewed before it applies.
 
 | Protocol | Status | Known limits |
 |---|---|---|
-| SAML 2.0 identity provider | Supported | Single logout ends the session at Syntra only; it is not propagated to other service providers. LogoutResponse is not signed. Metadata is unsigned (served over TLS). No SOAP binding. |
+| SAML 2.0 identity provider | Supported | Metadata is unsigned (served over TLS). SOAP is used only to send single logout, not for sign-in or artifact resolution. |
+| SAML single logout propagation | Untested | Signed LogoutRequests to the other service providers over SOAP (back-channel) or through the browser (HTTP-Redirect or HTTP-POST, at most 8 applications and 2 minutes per sign-out); signed LogoutResponse. Not yet verified against a real service provider. Not sent when a session expires, and a browser-only application is skipped when no browser is present (administrator revoke, deactivation, password reset). See [SAML single logout](configure.md#saml-single-logout). |
 | OpenID Connect provider | Supported | Back-channel logout supported. Client credentials grant off unless turned on per client. |
 | WS-Federation (passive) | Supported | Turned on per SAML application (**Also accept WS-Federation**). Not yet verified against a real relying party. |
 | LDAP (read-only, Syntra as the directory) | Untested | Built to RFC 4511, tested with the `ldapts` client and, in CI, with OpenLDAP's `ldapwhoami` and `ldapsearch`; not yet verified against Jenkins, Proxmox VE, Nextcloud or a NAS. Simple bind with an app password (primary password only when allowed per application). No SASL, no writes, no compare. Extensible filters match nothing. Search results are cached for up to 10 seconds. See [Sign in to LDAP-only applications](guides/ldap.md). |
