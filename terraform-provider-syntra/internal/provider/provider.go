@@ -120,6 +120,8 @@ func (p *syntraProvider) Resources(context.Context) []func() resource.Resource {
 		newApplicationAssignmentResource,
 		newApplicationClaimMappingResource,
 		newWebhookEndpointResource,
+		newProductResource,
+		newTargetSystemResource,
 	}
 }
 

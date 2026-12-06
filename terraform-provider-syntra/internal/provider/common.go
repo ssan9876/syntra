@@ -1,7 +1,9 @@
 package provider
 
 import (
+	"encoding/json"
 	"fmt"
+	"reflect"
 	"regexp"
 	"strings"
 
@@ -50,4 +52,51 @@ func strPtr(v types.String) *string {
 func splitID(id string) (string, string, bool) {
 	parent, child, ok := strings.Cut(id, "/")
 	return parent, child, ok && parent != "" && child != "" && !strings.Contains(child, "/")
+}
+
+// optInt is a nullable API number as an attribute.
+func optInt(v *int64) types.Int64 {
+	if v == nil {
+		return types.Int64Null()
+	}
+	return types.Int64Value(*v)
+}
+
+// intPtr is an attribute as a nullable API number.
+func intPtr(v types.Int64) *int64 {
+	if v.IsNull() || v.IsUnknown() {
+		return nil
+	}
+	n := v.ValueInt64()
+	return &n
+}
+
+// jsonSubset reports whether every member of want is in got with the same
+// value. Objects are compared member by member; anything else must be equal.
+func jsonSubset(want, got any) bool {
+	w, ok := want.(map[string]any)
+	if !ok {
+		return reflect.DeepEqual(want, got)
+	}
+	g, ok := got.(map[string]any)
+	if !ok {
+		return false
+	}
+	for k, v := range w {
+		other, ok := g[k]
+		if !ok || !jsonSubset(v, other) {
+			return false
+		}
+	}
+	return true
+}
+
+// jsonTextSubset is jsonSubset over two JSON texts. Text that does not parse
+// is not a subset.
+func jsonTextSubset(want, got string) bool {
+	var w, g any
+	if json.Unmarshal([]byte(want), &w) != nil || json.Unmarshal([]byte(got), &g) != nil {
+		return false
+	}
+	return jsonSubset(w, g)
 }
