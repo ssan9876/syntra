@@ -53,6 +53,8 @@ export const TOKEN_DENIED_ROUTES: readonly string[] = [
   '/api/portal',
   '/api/admin/users/:id/password',
   '/api/admin/users/:id/password-setup',
+  // Mints the same setup link, mailed rather than returned.
+  '/api/admin/users/:id/welcome',
   '/api/admin/users/:id/tokens',
   // App passwords are credentials too, minted by a signed-in person.
   '/api/admin/users/:id/app-passwords',

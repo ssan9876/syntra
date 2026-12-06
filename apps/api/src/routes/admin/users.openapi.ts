@@ -29,7 +29,7 @@ export const usersOpenApi = describeAdminRoutes('Users', {
   'POST /users': {
     summary: 'Create a user account',
     description:
-      "Creating a second account for a person who already signs in is refused unless `allowSecondAccount` is set. An account linked to a person takes the person's `businessEmail` as its email when they have one.",
+      "Creating a second account for a person who already signs in is refused unless `allowSecondAccount` is set. An account linked to a person takes the person's `businessEmail` as its email when they have one. When the tenant's `welcomeEmailEnabled` is on and Syntra can send mail, the response carries `welcome`: whether the person was emailed a password-setup link, and if not, why.",
     body: createUserRequest,
     status: 201,
   },
@@ -63,6 +63,12 @@ export const usersOpenApi = describeAdminRoutes('Users', {
   'POST /users/:id/password-setup': {
     summary: 'Issue a password-setup link for an account',
     description: 'The link is returned, not mailed, and expires after 24 hours. It is a bearer credential: hand it over through a trusted channel.',
+    params: idParam,
+  },
+  'POST /users/:id/welcome': {
+    summary: "Email an account's welcome message with a password-setup link",
+    description:
+      "Sent to the linked person's personal email, whatever the tenant's `welcomeEmailEnabled` says. The link works once and expires after 72 hours; any earlier setup or reset link stops working. Refused with 409 for an account that is inactive, a service account, federated, already has a password, or has no person or personal email.",
     params: idParam,
   },
   'DELETE /users/:id/factors/:type': {

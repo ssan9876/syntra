@@ -190,6 +190,7 @@ export async function applyTenantSettings(
       changed: Object.keys(settings),
       adminMfaRequired: saved.adminMfaRequired,
       selfEnrolmentEnabled: saved.selfEnrolmentEnabled,
+      welcomeEmailEnabled: saved.welcomeEmailEnabled,
       passwordMinLength: saved.passwordMinLength,
       lockoutThreshold: saved.lockoutThreshold,
       lockoutWindowMinutes: saved.lockoutWindowMinutes,

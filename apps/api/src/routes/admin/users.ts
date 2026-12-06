@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { statusPageQuery } from './list-query.js';
 import {
   adminFactorParams,
@@ -36,6 +36,10 @@ import {
   type DeactivateOutcome,
   type IssueSetupOutcome,
   effectiveOrgUnitsForUsers,
+  sendWelcomeEmail,
+  welcomeSkipMessage,
+  type Transport,
+  type WelcomeOutcome,
 } from '@syntra/core';
 import type { TenantClient } from '@syntra/db';
 import { ProblemError } from '../../plugins/problem-json.js';
@@ -51,6 +55,11 @@ export interface AdminUserRouteOptions {
    * reset mail already points at.
    */
   publicUrl: string;
+  /**
+   * Sends a new login its welcome email. Absent, nothing is mailed and the
+   * create answers as it always did.
+   */
+  transport?: Transport | undefined;
   /**
    * Late-bound on purpose. The scheduler talks to pg-boss and is started
    * after the app is built -- and it is allowed to fail to start without
@@ -605,7 +614,99 @@ export async function registerAdminUserRoutes(
         return created;
       });
 
-      return reply.status(201).send(user);
+      // After the commit, and never able to fail the create: the account
+      // exists whatever the mail server does. The outcome is reported so the
+      // console can say whether an email went out.
+      const welcome = await welcomeAfterCreate(request, user.id, user.login);
+      return reply.status(201).send({ ...user, ...(welcome ? { welcome } : {}) });
+    },
+  );
+
+  /**
+   * The welcome email for a login that was just created, honouring the
+   * tenant's setting. Null when there is no transport to send with.
+   */
+  async function welcomeAfterCreate(
+    request: FastifyRequest,
+    userId: string,
+    login: string,
+  ): Promise<{ sent: boolean; message: string } | null> {
+    if (!options.transport) return null;
+    try {
+      const outcome = await sendWelcomeEmail(request.tenantId, options.transport, options.publicUrl, {
+        userId,
+        actorUserId: request.session.userId,
+        sourceIp: request.ip,
+        trigger: 'created',
+      });
+      // Off for the tenant: nothing to report, and nothing reported, so a
+      // tenant that never turned it on sees the response it always did.
+      if (!outcome.sent && outcome.reason === 'disabled') return null;
+      return describeWelcome(outcome, login);
+    } catch (cause) {
+      request.log.error({ err: cause, tenantId: request.tenantId, userId }, 'welcome email failed');
+      return { sent: false, message: `Welcome email to ${login} was not sent. Use Send welcome email on the account.` };
+    }
+  }
+
+  function describeWelcome(outcome: WelcomeOutcome, login: string) {
+    if (outcome.sent) {
+      return {
+        sent: true,
+        message:
+          outcome.delivered === false
+            ? `Welcome email to ${login}'s personal address was not delivered. Check Settings → Email.`
+            : `Welcome email sent to ${login}'s personal address.`,
+        expiresAt: outcome.expiresAt.toISOString(),
+      };
+    }
+    return { sent: false, reason: outcome.reason, message: welcomeSkipMessage(outcome.reason, login) };
+  }
+
+  /**
+   * Sends an account its welcome email now, whatever the tenant setting says:
+   * an administrator asked for it.
+   *
+   * Refused for a token, like the password-setup link, because it mints the
+   * same bearer credential. The address is the person's personal email and is
+   * not chosen by the caller.
+   */
+  app.post(
+    '/users/:id/welcome',
+    { preHandler: requirePermission(PERMISSIONS.DIRECTORY_WRITE) },
+    async (request) => {
+      const { id } = idParam.parse(request.params);
+      if (!options.transport) {
+        throw new ProblemError(503, 'mail-unavailable', 'Email is not configured', 'Configure outgoing mail in Settings → Email.');
+      }
+      const user = await request.db((tx) => tx.user.findUnique({ where: { id }, select: { login: true } }));
+      if (!user) throw new ProblemError(404, 'not-found', 'User not found');
+
+      let outcome: WelcomeOutcome;
+      try {
+        outcome = await sendWelcomeEmail(request.tenantId, options.transport, options.publicUrl, {
+          userId: id,
+          actorUserId: request.session.userId,
+          sourceIp: request.ip,
+          trigger: 'manual',
+          wait: true,
+        });
+      } catch (cause) {
+        // Two links minted for one account at once; see password-setup below.
+        if ((cause as { code?: string }).code === 'P2002') {
+          throw new ProblemError(409, 'conflict', 'Setup link already being created', 'Try again.');
+        }
+        throw cause;
+      }
+      if (!outcome.sent) {
+        throw new ProblemError(
+          409,
+          `welcome-${outcome.reason.replaceAll('_', '-')}`,
+          'Welcome email not sent',
+          welcomeSkipMessage(outcome.reason, user.login),
+        );
+      }
+      return describeWelcome(outcome, user.login);
     },
   );
 

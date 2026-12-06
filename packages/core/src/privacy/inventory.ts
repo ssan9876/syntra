@@ -285,6 +285,7 @@ const RAW = {
     adminMfaRequired: 'none',
     passwordMinLength: 'none',
     selfEnrolmentEnabled: 'none',
+    welcomeEmailEnabled: 'none',
     lockoutThreshold: 'none',
     personPurgeAfterDays: 'none',
     lockoutWindowMinutes: 'none',

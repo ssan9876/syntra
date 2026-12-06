@@ -24,6 +24,7 @@ interface TenantView {
   additionalDomains: string[];
   adminMfaRequired: boolean;
   selfEnrolmentEnabled: boolean;
+  welcomeEmailEnabled: boolean;
   passwordMinLength: number;
   lockoutThreshold: number;
   lockoutWindowMinutes: number;
@@ -67,6 +68,7 @@ const DEFAULT_THRESHOLD = 5;
 interface SignInForm {
   adminMfaRequired: boolean;
   selfEnrolmentEnabled: boolean;
+  welcomeEmail: boolean;
   minLength: string;
   lockoutOn: boolean;
   threshold: string;
@@ -93,6 +95,7 @@ interface SignInForm {
 const BLANK: SignInForm = {
   adminMfaRequired: false,
   selfEnrolmentEnabled: true,
+  welcomeEmail: false,
   minLength: '12',
   lockoutOn: false,
   threshold: String(DEFAULT_THRESHOLD),
@@ -122,6 +125,7 @@ function fromView(data: TenantView): SignInForm {
   return {
     adminMfaRequired: data.adminMfaRequired,
     selfEnrolmentEnabled: data.selfEnrolmentEnabled,
+    welcomeEmail: data.welcomeEmailEnabled,
     minLength: String(data.passwordMinLength),
     lockoutOn: data.lockoutThreshold > 0,
     // Zero is "off", not a threshold anybody typed. Showing the default in the
@@ -159,6 +163,7 @@ const LABELS: Record<string, string> = {
   adminMfaRequired: 'Require a second factor for the console',
   selfEnrolmentEnabled: 'Let people enrol their own second factor',
   emailOtpEnabled: 'Allow email codes',
+  welcomeEmailEnabled: 'Email new people a password setup link',
   adminWebauthnRequired: 'Require a security key for the console',
   portalSessionIdleMinutes: 'Portal idle timeout',
   portalSessionAbsoluteMinutes: 'Portal session lasts',
@@ -215,6 +220,7 @@ export function SettingsSignInTab() {
   const {
     adminMfaRequired,
     selfEnrolmentEnabled,
+    welcomeEmail,
     minLength,
     lockoutOn,
     threshold,
@@ -244,6 +250,7 @@ export function SettingsSignInTab() {
         body: JSON.stringify({
           adminMfaRequired,
           selfEnrolmentEnabled,
+          welcomeEmailEnabled: welcomeEmail,
           passwordMinLength: Number(minLength),
           lockoutThreshold: lockoutOn ? Number(threshold) : 0,
           lockoutWindowMinutes: Number(windowMinutes),
@@ -475,6 +482,16 @@ export function SettingsSignInTab() {
             value={historyDepth}
             onChange={(v) => set('historyDepth', v)}
             error={errors.passwordHistoryDepth}
+          />
+
+          <Check
+            className="sm:col-span-2"
+            checked={welcomeEmail}
+            onChange={(v) => set('welcomeEmail', v)}
+            // Where it goes is the thing an administrator cannot guess, so the
+            // label names it: the person's private address, not the
+            // account's work email.
+            label="Email new people a password setup link at their personal email"
           />
 
           <Check

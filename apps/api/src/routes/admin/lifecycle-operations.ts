@@ -52,6 +52,9 @@ import {
   type Scheduler,
   type MoverChanges,
   type MoverPreview,
+  sendWelcomeEmail,
+  welcomeSkipMessage,
+  type Transport,
 } from '@syntra/core';
 import { requireSession } from '../../plugins/require-session.js';
 import { requirePermission } from '../../plugins/require-permission.js';
@@ -259,7 +262,7 @@ function translate(error: unknown): never {
 
 export async function registerAdminLifecycleOperationRoutes(
   app: FastifyInstance,
-  options: { scheduler?: () => Scheduler | null; publicUrl?: string },
+  options: { scheduler?: () => Scheduler | null; publicUrl?: string; transport?: Transport },
 ) {
   app.addHook('preHandler', requireSession('admin'));
   const actorOptions = (userId: string | null) => ({
@@ -924,7 +927,37 @@ export async function registerAdminLifecycleOperationRoutes(
         throw cause;
       });
       reply.code(existed ? 200 : 201);
-      return result;
+
+      // The new login's welcome email, on the first request only: a replay of
+      // the same key resumes the operation and must not mail the person again.
+      // After every commit, and never able to fail the onboarding.
+      if (existed || !body.login || !options.transport || !options.publicUrl) return result;
+      try {
+        const login = await request.db((tx) =>
+          tx.user.findFirst({
+            where: { personId: result.person.id, status: 'active' },
+            orderBy: { createdAt: 'desc' },
+            select: { id: true, login: true },
+          }),
+        );
+        if (!login) return result;
+        const outcome = await sendWelcomeEmail(request.tenantId, options.transport, options.publicUrl, {
+          userId: login.id,
+          actorUserId: request.session.userId,
+          sourceIp: request.ip,
+          trigger: 'created',
+        });
+        if (!outcome.sent && outcome.reason === 'disabled') return result;
+        return {
+          ...result,
+          welcome: outcome.sent
+            ? { sent: true, message: `Welcome email sent to ${login.login}'s personal address.`, expiresAt: outcome.expiresAt.toISOString() }
+            : { sent: false, reason: outcome.reason, message: welcomeSkipMessage(outcome.reason, login.login) },
+        };
+      } catch (cause) {
+        request.log.error({ err: cause, tenantId: request.tenantId, personId: result.person.id }, 'welcome email failed');
+        return result;
+      }
     },
   );
 }

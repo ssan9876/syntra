@@ -90,6 +90,8 @@ export const tenantSettingsRequest = z
     name: z.string().min(1).max(128).optional(),
     adminMfaRequired: z.boolean().optional(),
     selfEnrolmentEnabled: z.boolean().optional(),
+    /** Mail a new person's login a link to choose its first password. */
+    welcomeEmailEnabled: z.boolean().optional(),
     // The floor the password policy enforces. The lower bound is the product's,
     // not the tenant's: a tenant that could set four would have no policy at all.
     passwordMinLength: z.number().int().min(12).max(128).optional(),

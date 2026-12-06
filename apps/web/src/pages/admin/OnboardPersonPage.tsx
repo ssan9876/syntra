@@ -253,9 +253,13 @@ export function OnboardPersonPage() {
 
     if (wantsLogin) {
       try {
-        const created = await api<{ id: string }>('/api/admin/users', {
+        const created = await api<{ id: string; welcome?: { sent: boolean; message: string } }>('/api/admin/users', {
           method: 'POST',
           body: JSON.stringify({
+            // Linked at creation, not only by the call below: the welcome
+            // email is decided when the login is created, and goes to the
+            // personal email of the person it is linked to.
+            personId: done.personId,
             login: v.login ?? '',
             email: loginEmail,
             // Falls back to the person's name rather than being sent empty:
@@ -274,6 +278,9 @@ export function OnboardPersonPage() {
           body: JSON.stringify({ userId: created.id }),
         });
         done.user = true;
+        if (created.welcome) {
+          toast({ tone: created.welcome.sent ? 'success' : 'warning', title: created.welcome.message });
+        }
       } catch (cause) {
         setProgress({ ...done });
         setErrors(fieldErrors(cause));

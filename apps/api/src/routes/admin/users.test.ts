@@ -14,6 +14,7 @@ import {
   setPasswordHash,
   type Permission,
 } from '@syntra/core';
+import { notificationsSettled } from '@syntra/core';
 import { buildTestApp } from '../../test-support.js';
 
 let ctx: Awaited<ReturnType<typeof buildTestApp>>;
@@ -911,6 +912,129 @@ describe('password setup link', () => {
 
     expect(res.statusCode).toBe(409);
     expect(res.json().detail).toContain('Entra ID');
+  });
+});
+
+/**
+ * The welcome email: the same setup link, mailed to the linked person's
+ * personal address when the login is created (if the tenant turned it on) or
+ * when an administrator presses Send welcome email (whatever the setting).
+ */
+describe('welcome email', () => {
+  async function personWithPersonalEmail(personalEmail: string | null = 'jo.private@mail.test') {
+    return withTenant(ctx.tenantId, (tx) =>
+      createPerson(tx, {
+        givenName: 'Jo',
+        familyName: 'Doe',
+        businessEmail: 'jo.doe@acme.test',
+        ...(personalEmail ? { personalEmail } : {}),
+      }),
+    );
+  }
+
+  const enable = () =>
+    withTenant(ctx.tenantId, (tx) =>
+      tx.tenant.update({ where: { id: ctx.tenantId }, data: { welcomeEmailEnabled: true } }),
+    );
+
+  const createLogin = (cookie: string, personId: string) =>
+    post('/api/admin/users', cookie, {
+      login: 'jdoe',
+      email: 'jo.doe@acme.test',
+      displayName: 'Jo Doe',
+      personId,
+    });
+
+  it('mails the personal address when a login is created and the tenant has it on', async () => {
+    await seedAdmin([PERMISSIONS.DIRECTORY_WRITE, PERMISSIONS.IDENTITY_WRITE]);
+    const cookie = await authCookie('admin');
+    await enable();
+    const person = await personWithPersonalEmail();
+
+    const res = await createLogin(cookie, person.id);
+
+    expect(res.statusCode).toBe(201);
+    expect(res.json().welcome).toMatchObject({
+      sent: true,
+      message: "Welcome email sent to jdoe's personal address.",
+    });
+    await notificationsSettled();
+    const sent = ctx.mail.sent.filter((m) => m.to === 'jo.private@mail.test');
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.text).toMatch(/\/reset-password\?token=[A-Za-z0-9_-]+/);
+  });
+
+  it('sends nothing and says nothing while the tenant has it off', async () => {
+    await seedAdmin([PERMISSIONS.DIRECTORY_WRITE, PERMISSIONS.IDENTITY_WRITE]);
+    const cookie = await authCookie('admin');
+    const person = await personWithPersonalEmail();
+
+    const res = await createLogin(cookie, person.id);
+
+    expect(res.statusCode).toBe(201);
+    expect(res.json().welcome).toBeUndefined();
+    await notificationsSettled();
+    expect(ctx.mail.sent.filter((m) => m.to === 'jo.private@mail.test')).toHaveLength(0);
+  });
+
+  it('creates the login and explains when the person has no personal email', async () => {
+    await seedAdmin([PERMISSIONS.DIRECTORY_WRITE, PERMISSIONS.IDENTITY_WRITE]);
+    const cookie = await authCookie('admin');
+    await enable();
+    const person = await personWithPersonalEmail(null);
+
+    const res = await createLogin(cookie, person.id);
+
+    expect(res.statusCode).toBe(201);
+    expect(res.json().welcome).toEqual({
+      sent: false,
+      reason: 'no_personal_email',
+      message: 'The person linked to jdoe has no personal email. Add one on the person.',
+    });
+  });
+
+  it('sends on request with the setting off, and waits for the mail server', async () => {
+    await seedAdmin([PERMISSIONS.DIRECTORY_WRITE, PERMISSIONS.IDENTITY_WRITE]);
+    const cookie = await authCookie('admin');
+    const person = await personWithPersonalEmail();
+    const created = (await createLogin(cookie, person.id)).json();
+
+    const res = await post(`/api/admin/users/${created.id}/welcome`, cookie, {});
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ sent: true });
+    expect(ctx.mail.sent.filter((m) => m.to === 'jo.private@mail.test')).toHaveLength(1);
+  });
+
+  it('409s an account that already has a password, naming the fix', async () => {
+    await seedAdmin([PERMISSIONS.DIRECTORY_WRITE]);
+    const cookie = await authCookie('admin');
+    const admin = await withTenant(ctx.tenantId, (tx) => tx.user.findFirstOrThrow({ where: { login: 'admin' } }));
+
+    const res = await post(`/api/admin/users/${admin.id}/welcome`, cookie, {});
+
+    expect(res.statusCode).toBe(409);
+    expect(res.json().type).toContain('welcome-has-password');
+    expect(res.json().detail).toBe('admin already has a password. Use Password link to replace it.');
+  });
+
+  it('refuses a caller without directory.write', async () => {
+    await seedAdmin([PERMISSIONS.DIRECTORY_READ]);
+    const cookie = await authCookie('admin');
+    const admin = await withTenant(ctx.tenantId, (tx) => tx.user.findFirstOrThrow({ where: { login: 'admin' } }));
+
+    const res = await post(`/api/admin/users/${admin.id}/welcome`, cookie, {});
+
+    expect(res.statusCode).toBe(403);
+  });
+
+  it('404s an unknown user', async () => {
+    await seedAdmin([PERMISSIONS.DIRECTORY_WRITE]);
+    const cookie = await authCookie('admin');
+
+    const res = await post('/api/admin/users/00000000-0000-0000-0000-000000000000/welcome', cookie, {});
+
+    expect(res.statusCode).toBe(404);
   });
 });
 

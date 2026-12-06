@@ -149,7 +149,7 @@ export const lifecycleOperationsOpenApi = describeAdminRoutes('Lifecycle operati
   'POST /lifecycle-operations/onboard': {
     summary: 'Onboard a person: create the person, contract, optional login and target work',
     description:
-      'IDEMPOTENT on `idempotencyKey`: the first request answers `201`; a repeat with the same key and the same input answers `200` with what the first one created. A key is released only when lifecycle retention deletes its operation.',
+      'IDEMPOTENT on `idempotencyKey`: the first request answers `201`; a repeat with the same key and the same input answers `200` with what the first one created. A key is released only when lifecycle retention deletes its operation. When a login is created and the tenant setting `welcomeEmailEnabled` is on, the `201` carries `welcome`: whether the person was emailed a password-setup link at their personal email, and if not, why.',
     body: onboardingRequest,
     status: 201,
   },

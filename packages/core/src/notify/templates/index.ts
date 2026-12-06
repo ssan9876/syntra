@@ -9,10 +9,18 @@ export interface Template {
  * everything else comes from the caller.
  */
 export const TEMPLATES = {
+  /**
+   * A new Syntra login, and the link to choose its first password.
+   *
+   * Sent to the person's PERSONAL address: on their first day the work mailbox
+   * may not exist yet, or may be one of the accounts this login is about to
+   * hand out. The link is the password-setup token, which is spent only when a
+   * password is saved, so a mail scanner opening it costs nothing.
+   */
   welcome: {
-    subject: 'Welcome to {{tenantName}}',
-    text: 'Hello {{displayName}},\n\nAn account has been created for you at {{tenantName}}.',
-    html: '<p>Hello {{displayName}},</p><p>An account has been created for you at {{tenantName}}.</p>',
+    subject: 'Welcome to {{tenantName}}: set up your sign-in',
+    text: 'Hello {{displayName}},\n\nAn account has been created for you at {{tenantName}}.\n\nUsername: {{login}}\n\nOpen this link to choose your password:\n\n{{setupUrl}}\n\nThe link works once and expires on {{expiresAt}}. After that, sign in at {{signInUrl}}\n\nIf you were not expecting this, do not open the link; tell your administrator.',
+    html: '<p>Hello {{displayName}},</p><p>An account has been created for you at {{tenantName}}.</p><p>Username: <code>{{login}}</code></p><p>Open this link to choose your password:</p><p><a href="{{setupUrl}}">{{setupUrl}}</a></p><p>The link works once and expires on {{expiresAt}}. After that, sign in at <a href="{{signInUrl}}">{{signInUrl}}</a></p><p>If you were not expecting this, do not open the link; tell your administrator.</p>',
   },
   'password-changed': {
     subject: 'Your {{tenantName}} password was changed',

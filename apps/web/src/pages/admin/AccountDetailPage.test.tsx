@@ -290,6 +290,39 @@ describe('AccountDetailPage', () => {
     });
   });
 
+  describe('welcome email', () => {
+    it('asks the server to mail the person, and shows a refusal as the server words it', async () => {
+      const posted: string[] = [];
+      mockApi(ACCOUNT, {
+        '/welcome': (url, init) => {
+          posted.push(`${init?.method} ${url}`);
+          return json(
+            {
+              title: 'Welcome email not sent',
+              detail: 'The person linked to jdoe has no personal email. Add one on the person.',
+            },
+            409,
+          );
+        },
+      });
+      renderPage();
+
+      await screen.findByRole('heading', { name: 'J Doe' });
+      await userEvent.click(screen.getByRole('button', { name: 'Send welcome email' }));
+
+      expect(await screen.findByText(/has no personal email/i)).toBeInTheDocument();
+      expect(posted).toEqual(['POST /api/admin/users/u1/welcome']);
+    });
+
+    it('is not offered for an account with no person', async () => {
+      mockApi({ ...ACCOUNT, personId: null, person: null });
+      renderPage();
+
+      await screen.findByRole('heading', { name: 'J Doe' });
+      expect(screen.queryByRole('button', { name: 'Send welcome email' })).not.toBeInTheDocument();
+    });
+  });
+
   describe('password setup link', () => {
     it('shows the generated link without following it', async () => {
       mockApi(ACCOUNT, {

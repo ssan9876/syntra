@@ -294,6 +294,18 @@ export function AccountDetailPage() {
       }
     });
 
+  const sendWelcome = () =>
+    run(async () => {
+      try {
+        const body = await api<{ message: string }>(`/api/admin/users/${data.id}/welcome`, {
+          method: 'POST',
+        });
+        toast({ tone: 'success', title: body.message });
+      } catch (cause) {
+        failed(cause, `Could not send a welcome email to ${data.login}.`);
+      }
+    });
+
   const removeFactor = (type: string) =>
     run(async () => {
       setFactorNotice(null);
@@ -567,6 +579,21 @@ export function AccountDetailPage() {
                   onClick={() => void issueSetupLink()}
                 >
                   {setupLink ? 'Replace password link' : 'Password link'}
+                </Button>
+              )}
+              {/*
+                The same link, mailed to the person's personal email rather
+                than handed to the administrator. Only for a person's account
+                with no password yet: the server refuses the rest, and says
+                why.
+              */}
+              {data.passwordSource !== 'upstream' && data.person && !service && (
+                <Button
+                  variant="secondary"
+                  loading={busy}
+                  onClick={() => void sendWelcome()}
+                >
+                  Send welcome email
                 </Button>
               )}
               {/*

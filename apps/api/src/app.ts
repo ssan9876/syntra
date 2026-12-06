@@ -491,6 +491,8 @@ export async function buildApp(
     prefix: '/api/admin',
     keyProvider,
     publicUrl: config.publicUrl,
+    // The welcome email for a new login.
+    transport,
     ...(options.scheduler ? { scheduler: options.scheduler } : {}),
   });
   await app.register(registerAdminSessionRoutes, { prefix: '/api/admin' });
@@ -536,6 +538,8 @@ export async function buildApp(
   await app.register(registerAdminLifecycleOperationRoutes, {
     prefix: '/api/admin',
     publicUrl: config.publicUrl,
+    // The welcome email for an onboarded person's login.
+    transport,
     ...(options.scheduler ? { scheduler: options.scheduler } : {}),
   });
   await app.register(registerAdminAuditRoutes, {

@@ -23,6 +23,11 @@ export interface TenantSettings {
    * mid-sign-in, after the password has been accepted.
    */
   selfEnrolmentEnabled: boolean;
+  /**
+   * Whether a new person's login is mailed a one-time link to choose its first
+   * password, at the person's personal address. See `sendWelcomeEmail`.
+   */
+  welcomeEmailEnabled: boolean;
   passwordMinLength: number;
   /**
    * Failed password attempts before an account stops accepting even the right
@@ -160,6 +165,7 @@ export async function readTenant(tx: TenantClient): Promise<TenantView> {
     additionalDomains: tenant.additionalDomains,
     adminMfaRequired: tenant.adminMfaRequired,
     selfEnrolmentEnabled: tenant.selfEnrolmentEnabled,
+    welcomeEmailEnabled: tenant.welcomeEmailEnabled,
     passwordMinLength: tenant.passwordMinLength,
     lockoutThreshold: tenant.lockoutThreshold,
     lockoutWindowMinutes: tenant.lockoutWindowMinutes,
@@ -209,6 +215,9 @@ export async function updateTenant(
       ...(input.selfEnrolmentEnabled === undefined
         ? {}
         : { selfEnrolmentEnabled: input.selfEnrolmentEnabled }),
+      ...(input.welcomeEmailEnabled === undefined
+        ? {}
+        : { welcomeEmailEnabled: input.welcomeEmailEnabled }),
       ...(input.passwordMinLength === undefined
         ? {}
         : { passwordMinLength: input.passwordMinLength }),
