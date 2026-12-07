@@ -390,6 +390,7 @@ export const OPERATION_INDEX: readonly OperationIndexEntry[] = [
   { operationId: "getApplicationsByIdLdap", method: "GET", path: "/api/admin/applications/{id}/ldap", tokenAllowed: true, heldForApproval: false, paginated: false, permissions: ["access.read"] },
   { operationId: "putApplicationsByIdLdap", method: "PUT", path: "/api/admin/applications/{id}/ldap", tokenAllowed: true, heldForApproval: false, paginated: false, permissions: ["access.manage"] },
   { operationId: "getApplicationsByIdLdapActivity", method: "GET", path: "/api/admin/applications/{id}/ldap/activity", tokenAllowed: true, heldForApproval: false, paginated: false, permissions: ["audit.read"] },
+  { operationId: "getApplicationsByIdLogoutDeliveries", method: "GET", path: "/api/admin/applications/{id}/logout-deliveries", tokenAllowed: true, heldForApproval: false, paginated: false, permissions: ["access.read"] },
   { operationId: "getApplicationsByIdOidc", method: "GET", path: "/api/admin/applications/{id}/oidc", tokenAllowed: true, heldForApproval: false, paginated: false, permissions: ["access.read"] },
   { operationId: "putApplicationsByIdOidc", method: "PUT", path: "/api/admin/applications/{id}/oidc", tokenAllowed: true, heldForApproval: false, paginated: false, permissions: ["access.manage"] },
   { operationId: "getApplicationsByIdProxy", method: "GET", path: "/api/admin/applications/{id}/proxy", tokenAllowed: true, heldForApproval: false, paginated: false, permissions: ["access.read"] },
