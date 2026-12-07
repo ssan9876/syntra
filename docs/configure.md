@@ -2317,8 +2317,13 @@ credential changes.
 attempt `409 change-approval-required` (carrying `changeClass` and `summary`)
 and writes nothing. The same request sent again with a reason of at least ten
 characters in the `X-Syntra-Change-Reason` header (URI-encoded) answers `202`
-with `{ status: "pending_approval", changeRequest }`. The console does this for
-every form: it asks for the reason in a dialog and resends.
+with `{ status: "pending_approval", changeRequestId, links: { self }, changeRequest }`
+and a `Location` header naming the change request. The console does this for
+every form: it asks for the reason in a dialog and resends. The requester
+follows the request at `GET /api/admin/change-requests/{id}` and lists its own
+(the last 100, optionally `?status=`) at `GET /api/admin/change-requests`; both
+take a token. The [`syntra` CLI](cli.md#held-changes) does this with `--reason`
+and `--wait`.
 
 Every step is audited and is a security event in the **Privileged access**
 webhook group: `change_request.created`, `.approved`, `.rejected`,
@@ -3585,6 +3590,11 @@ every `/api/admin/…` operation, [`apps/api/openapi.json`](../apps/api/openapi.
 same document at **`GET /api/openapi.json`**, with no session, on any hostname,
 and with nothing from any tenant in it.
 
+From a shell, the [`syntra` command-line client](cli.md) calls this API with a
+token: lists, provisioning and sync runs, Stop writes, and held changes.
+`GET /api/admin/whoami` answers the account, tenant, token and effective
+permissions of the credential that calls it.
+
 **Covered:** everything under `/api/admin` — directory, people, lifecycle,
 provisioning, governance, access, tenant settings and the rest — including the
 routes a token is refused at, published with session-only security so an
@@ -3614,7 +3624,7 @@ error:
 
 ### Versioning and deprecation
 
-The contract's version is `info.version` (1.2.0 today), semantically versioned,
+The contract's version is `info.version` (1.4.0 today), semantically versioned,
 and it is the version of the **API**, not of the product. **Within major version
 1 only additive changes ship**: a new operation, a new optional request field or
 query parameter, a new response field, a new enum value in a response, a new
