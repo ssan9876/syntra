@@ -473,6 +473,10 @@ describe('upstream OIDC federation', () => {
       '/\t/attacker.test',
       '/\n/attacker.test',
       '/\t\\attacker.test',
+      // Dot segments resolve to `//attacker.test`.
+      '/.//attacker.test',
+      '/a/..//attacker.test',
+      '/%2e//attacker.test',
     ]) {
       const start = await startLogin('jdoe@acme.test', `&next=${encodeURIComponent(bad)}`);
       const authUrl = new URL(start.headers.location as string);
