@@ -52,6 +52,12 @@ export interface FakeGraphGroup {
   membershipRule?: string | null;
   /** User ids. */
   members: string[];
+  /** Group ids nested in this group as members. Never written by the fake's API. */
+  memberGroups?: string[];
+  /** Role-assignable: member writes need RoleManagement.ReadWrite.Directory. */
+  isAssignableToRole?: boolean;
+  /** Synced from on-premises AD: member writes are refused. */
+  onPremisesSyncEnabled?: boolean;
 }
 
 export interface FakeGraphRequest {
@@ -78,6 +84,13 @@ export interface FakeGraphServerOptions {
    * discovery must survive.
    */
   applications?: FakeGraphApplication[];
+  /**
+   * The application permissions to put in the token's `roles` claim. Set,
+   * the server issues a JWT-shaped token as Entra does and enforces
+   * RoleManagement.ReadWrite.Directory on role-assignable groups. Absent,
+   * the token is opaque and that check is not made.
+   */
+  appRoles?: string[];
 }
 
 export interface FakeGraphApplication {
@@ -247,9 +260,64 @@ export async function startFakeGraphServer(
     return page(all, url, '/users');
   }
 
+  /** A group as Graph returns it: no member lists. */
+  const groupView = ({ members: _m, memberGroups: _g, ...rest }: FakeGraphGroup) =>
+    rest as Record<string, unknown>;
+
+  /** Every group nested in `groupId`, at any depth. */
+  function nestedIn(groupId: string): Set<string> {
+    const out = new Set<string>();
+    const queue = [...(groups.get(groupId)?.memberGroups ?? [])];
+    while (queue.length > 0) {
+      const id = queue.shift()!;
+      if (out.has(id)) continue;
+      out.add(id);
+      queue.push(...(groups.get(id)?.memberGroups ?? []));
+    }
+    return out;
+  }
+
+  /** Every group a user holds, directly or through nesting. */
+  function transitiveGroupsOf(userId: string, hiddenMembers: Set<string>): Set<string> {
+    const out = new Set<string>();
+    const queue = [...groups.values()]
+      .filter((g) => g.members.includes(userId) && !hiddenMembers.has(`${g.id}|${userId}`))
+      .map((g) => g.id);
+    while (queue.length > 0) {
+      const id = queue.shift()!;
+      if (out.has(id)) continue;
+      out.add(id);
+      for (const parent of groups.values()) {
+        if (parent.memberGroups?.includes(id)) queue.push(parent.id);
+      }
+    }
+    return out;
+  }
+
+  /** Graph's refusal of a member write on a group it cannot write, or null. */
+  function memberWriteRefusal(group: FakeGraphGroup): Routed | null {
+    if (group.groupTypes.includes('DynamicMembership')) {
+      return { status: 400, body: graphError('Request_BadRequest', 'Insufficient privileges to complete the operation. Members of a dynamic group cannot be changed.') };
+    }
+    if (group.onPremisesSyncEnabled === true) {
+      return { status: 400, body: graphError('Request_BadRequest', 'Unable to update the specified properties for on-premises mastered Directory Sync objects or objects currently undergoing migration.') };
+    }
+    if (group.mailEnabled && !group.groupTypes.includes('Unified')) {
+      return { status: 400, body: graphError('Request_BadRequest', 'Cannot Update a mail-enabled security groups and or distribution list.') };
+    }
+    if (
+      group.isAssignableToRole === true &&
+      options.appRoles !== undefined &&
+      !options.appRoles.includes('RoleManagement.ReadWrite.Directory')
+    ) {
+      return { status: 403, body: graphError('Authorization_RequestDenied', 'Insufficient privileges to complete the operation.') };
+    }
+    return null;
+  }
+
   function listGroups(url: URL, headers: Record<string, string>): Routed {
     consumeRead();
-    let all = [...groups.values()].map(({ members: _m, ...rest }) => rest) as Record<string, unknown>[];
+    let all = [...groups.values()].map(groupView);
     const search = url.searchParams.get('$search');
     if (search !== null) {
       if (headers.consistencylevel !== 'eventual') {
@@ -429,8 +497,20 @@ export async function startFakeGraphServer(
         const onlyGroups = segments[3] === 'microsoft.graph.group';
         const all = [...groups.values()]
           .filter((g) => g.members.includes(user.id) && !hidden.members.has(`${g.id}|${user.id}`))
-          .map(({ members: _m, ...rest }) => ({ '@odata.type': '#microsoft.graph.group', ...rest }));
+          .map((g) => ({ '@odata.type': '#microsoft.graph.group', ...groupView(g) }));
         return page(all, url, `/users/${encodeURIComponent(id)}/memberOf${onlyGroups ? '/microsoft.graph.group' : ''}`);
+      }
+      if (segments[2] === 'transitiveMemberOf' && method === 'GET') {
+        const hidden = consumeRead();
+        if (!user || hidden.users.has(user.id)) {
+          return { status: 404, body: graphError('Request_ResourceNotFound', `Resource '${id}' does not exist.`) };
+        }
+        const onlyGroups = segments[3] === 'microsoft.graph.group';
+        const held = transitiveGroupsOf(user.id, hidden.members);
+        const all = [...groups.values()]
+          .filter((g) => held.has(g.id))
+          .map((g) => ({ '@odata.type': '#microsoft.graph.group', ...groupView(g) }));
+        return page(all, url, `/users/${encodeURIComponent(id)}/transitiveMemberOf${onlyGroups ? '/microsoft.graph.group' : ''}`);
       }
       return { status: 404, body: graphError('Request_ResourceNotFound', `No route for ${path}`) };
     }
@@ -449,24 +529,48 @@ export async function startFakeGraphServer(
           if (!group) {
             return { status: 404, body: graphError('Request_ResourceNotFound', `Resource '${id}' does not exist.`) };
           }
-          const { members: _m, ...rest } = group;
-          return { status: 200, body: selectProps(rest as Record<string, unknown>, url.searchParams.get('$select')) };
+          return { status: 200, body: selectProps(groupView(group), url.searchParams.get('$select')) };
         }
         return { status: 405, body: graphError('Request_BadRequest', 'Method not allowed') };
+      }
+      if (segments[2] === 'transitiveMembers' && method === 'GET') {
+        consumeRead();
+        if (!group) {
+          return { status: 404, body: graphError('Request_ResourceNotFound', `Resource '${id}' does not exist.`) };
+        }
+        const groupsOnly = segments[3] === 'microsoft.graph.group';
+        const nested = [...nestedIn(group.id)];
+        const groupMembers = nested.map((gid) => ({ '@odata.type': '#microsoft.graph.group', id: gid }) as Record<string, unknown>);
+        const userMembers = [...new Set([group.id, ...nested].flatMap((gid) => groups.get(gid)?.members ?? []))].map(
+          (uid) => ({ '@odata.type': '#microsoft.graph.user', id: uid }) as Record<string, unknown>,
+        );
+        return page(
+          groupsOnly ? groupMembers : [...userMembers, ...groupMembers],
+          url,
+          `/groups/${encodeURIComponent(id)}/transitiveMembers${groupsOnly ? '/microsoft.graph.group' : ''}`,
+        );
       }
       if (segments[2] === 'members') {
         if (!group) {
           return { status: 404, body: graphError('Request_ResourceNotFound', `Resource '${id}' does not exist.`) };
         }
-        if (segments.length === 3 && method === 'GET') {
+        const groupsOnly = segments.length === 4 && segments[3] === 'microsoft.graph.group';
+        if ((segments.length === 3 || groupsOnly) && method === 'GET') {
           const hidden = consumeRead();
-          const all = group.members
+          const userMembers = group.members
             .filter((uid) => !hidden.members.has(`${group.id}|${uid}`))
             .map((uid) => {
               const member = users.get(uid);
-              return { '@odata.type': '#microsoft.graph.user', id: uid, ...(member ? { userPrincipalName: member.userPrincipalName } : {}) };
+              return { '@odata.type': '#microsoft.graph.user', id: uid, ...(member ? { userPrincipalName: member.userPrincipalName } : {}) } as Record<string, unknown>;
             });
-          return page(all, url, `/groups/${encodeURIComponent(id)}/members`);
+          const groupMembers = (group.memberGroups ?? []).map(
+            (gid) => ({ '@odata.type': '#microsoft.graph.group', id: gid }) as Record<string, unknown>,
+          );
+          return page(
+            groupsOnly ? groupMembers : [...userMembers, ...groupMembers],
+            url,
+            `/groups/${encodeURIComponent(id)}/members${groupsOnly ? '/microsoft.graph.group' : ''}`,
+          );
         }
         if (segments.length === 4 && segments[3] === '$ref' && method === 'POST') {
           const ref = String((body as { '@odata.id'?: unknown } | null)?.['@odata.id'] ?? '');
@@ -474,9 +578,8 @@ export async function startFakeGraphServer(
           if (!users.has(uid)) {
             return { status: 404, body: graphError('Request_ResourceNotFound', `Resource '${uid}' does not exist.`) };
           }
-          if (group.groupTypes.includes('DynamicMembership')) {
-            return { status: 400, body: graphError('Request_BadRequest', 'Cannot Update a mail-enabled security groups and or distribution list.') };
-          }
+          const refusal = memberWriteRefusal(group);
+          if (refusal !== null) return refusal;
           if (group.members.includes(uid)) {
             return {
               status: 400,
@@ -489,6 +592,8 @@ export async function startFakeGraphServer(
         }
         if (segments.length === 5 && segments[4] === '$ref' && method === 'DELETE') {
           const uid = decodeURIComponent(segments[3]!);
+          const refusal = memberWriteRefusal(group);
+          if (refusal !== null) return refusal;
           if (!group.members.includes(uid)) {
             return { status: 404, body: graphError('Request_ResourceNotFound', 'Resource does not exist or one of its queried reference-property objects are not present.') };
           }
@@ -545,7 +650,17 @@ export async function startFakeGraphServer(
           });
           return;
         }
-        const token = `fake-graph-token-${tokensIssued.length + 1}`;
+        const serial = `fake-graph-token-${tokensIssued.length + 1}`;
+        // Shaped like Entra's: a JWT whose `roles` claim lists the application
+        // permissions. Unsigned, which the connector never checks.
+        const token =
+          options.appRoles === undefined
+            ? serial
+            : [
+                Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url'),
+                Buffer.from(JSON.stringify({ roles: options.appRoles, jti: serial })).toString('base64url'),
+                'unsigned',
+              ].join('.');
         tokensIssued.push(token);
         validTokens.add(token);
         send(res, { status: 200, body: { token_type: 'Bearer', expires_in: 3599, access_token: token } });

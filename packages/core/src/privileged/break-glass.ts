@@ -1,6 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { withTenant, type TenantClient } from '@syntra/db';
 import { recordEvent } from '../audit/audit-service.js';
+import { caseInsensitiveEquals } from '../list.js';
 import { PERMISSIONS } from '../rbac/permissions.js';
 import { currentTenant } from '../tenant-context.js';
 
@@ -398,7 +399,7 @@ export async function requestBreakGlassActivation(
   };
 
   const identified = await withTenant(tenantId, async (tx) => {
-    const user = await tx.user.findFirst({ where: { login: { equals: input.login.trim(), mode: 'insensitive' } } });
+    const user = await tx.user.findFirst({ where: { login: caseInsensitiveEquals(input.login.trim()) } });
     if (!user) return { ok: false as const, userId: null, why: 'unknown_login' };
     const account = await tx.breakGlassAccount.findFirst({ where: { userId: user.id } });
     if (!account) return { ok: false as const, userId: user.id, why: 'not_designated' };

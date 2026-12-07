@@ -140,6 +140,20 @@ describe('bind', () => {
     expect(row.lastUsedAt).not.toBeNull();
   });
 
+  it('refuses uid=j_ne and uid=j% with jane\'s app password', async () => {
+    for (const uid of ['j_ne', 'j%']) {
+      await bindFails(`uid=${uid},ou=people,dc=acme,dc=syntra`, world.acme.janePw);
+    }
+    const events = await ldapBindEvents(world.acme.tenantId);
+    expect(events.map((e) => [e.outcome, e.actorUserId])).toEqual([['failure', null], ['failure', null]]);
+  });
+
+  it('names nobody in the log line for a login that only a wildcard would match', async () => {
+    const { lookupUser } = defaultLdapBackendDeps({ rateLimit: null, limits: { perAddress: 1, perTenant: 1 }, log: () => undefined });
+    expect(await lookupUser(world.acme.tenantId, 'j_ne', 'person')).toBeNull();
+    expect(await lookupUser(world.acme.tenantId, 'JANE', 'person')).toMatchObject({ id: world.acme.jane });
+  });
+
   it('throttles repeated failures on LDAP only, leaving portal sign-in alone', async () => {
     await withTenant(world.acme.tenantId, (tx) =>
       tx.tenant.update({ where: { id: world.acme.tenantId }, data: { lockoutThreshold: 2, lockoutWindowMinutes: 15, lockoutDurationMinutes: 15 } }),

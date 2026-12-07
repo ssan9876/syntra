@@ -4,6 +4,7 @@ import { resetDatabase } from '@syntra/db/src/test-support.js';
 import { localMasterKeyProvider } from '../vault/master-key.js';
 import { getSecret } from '../vault/vault-service.js';
 import {
+  PersonSourceCredentialRequiredError,
   PersonSourceOwnsPersonsError,
   UnassignableFieldError,
   createPersonSource,
@@ -325,5 +326,89 @@ describe('personSourceWithCredential', () => {
       personSourceWithCredential(tx, provider, '00000000-0000-0000-0000-000000000000'),
     );
     expect(merged).toBeNull();
+  });
+});
+
+describe('an httpJson source', () => {
+  const document = (over: Record<string, unknown> = {}) => ({
+    name: 'Example HR',
+    version: 1,
+    baseUrl: 'https://hr.example.test/api',
+    auth: { type: 'oauth2', tokenUrl: 'https://hr.example.test/token', clientId: 'syntra' },
+    people: { list: { path: '/people', itemsAt: 'items' }, columns: { employeeId: 'id' } },
+    ...over,
+  });
+  const make = (credential = 'client-secret-0123456789') =>
+    makeSource({ type: 'httpJson', config: { document: document() }, credential });
+  const update = (id: string, input: Parameters<typeof updatePersonSource>[3]) =>
+    withTenant(tenantId, (tx) => updatePersonSource(tx, provider, id, input));
+
+  it('keeps the credential in the vault and passes it whole to the connector', async () => {
+    // A Google service account key holds a PEM key and is still not an SFTP key.
+    const key = '{"private_key":"-----BEGIN PRIVATE KEY-----\\nabc\\n-----END PRIVATE KEY-----\\n"}';
+    const source = await make(key);
+    expect(JSON.stringify(source)).not.toContain('PRIVATE KEY');
+    const merged = await withTenant(tenantId, (tx) => personSourceWithCredential(tx, provider, source.id));
+    expect(merged).toMatchObject({ credential: key, maxRecords: 200_000 });
+    expect(merged?.privateKey).toBeUndefined();
+    expect(merged?.password).toBeUndefined();
+  });
+
+  it('refuses an http:// address, and the database refuses one written past the service', async () => {
+    await expect(
+      makeSource({ type: 'httpJson', config: { document: document({ baseUrl: 'http://hr.example.test/api' }) } }),
+    ).rejects.toThrow(/https:\/\//);
+    const source = await make();
+    await expect(
+      update(source.id, {
+        config: { document: document({ baseUrl: 'http://hr.example.test/api' }) },
+        credential: 'client-secret-0123456789',
+      }),
+    ).rejects.toThrow(/https:\/\//);
+    await expect(
+      withTenant(tenantId, (tx) =>
+        tx.personSource.update({
+          where: { id: source.id },
+          data: { config: { document: document({ baseUrl: 'http://hr.example.test/api' }) } },
+        }),
+      ),
+    ).rejects.toThrow(/person_source_encrypted_transport/);
+  });
+
+  it('refuses a document with a credential written into it', async () => {
+    await expect(
+      makeSource({ type: 'httpJson', config: { document: document({ token: 'abc' }) } }),
+    ).rejects.toThrow();
+  });
+
+  it('refuses a new base URL origin, token URL or auth type without the credential', async () => {
+    const source = await make();
+    for (const changed of [
+      document({ baseUrl: 'https://elsewhere.example.test/api' }),
+      document({ auth: { type: 'oauth2', tokenUrl: 'https://elsewhere.example.test/token', clientId: 'syntra' } }),
+      document({ auth: { type: 'query', param: 'key' } }),
+      document({ auth: { type: 'basic', credentialAs: 'username' } }),
+    ]) {
+      await expect(update(source.id, { config: { document: changed } })).rejects.toBeInstanceOf(
+        PersonSourceCredentialRequiredError,
+      );
+    }
+    const stored = await withTenant(tenantId, (tx) => tx.personSource.findUniqueOrThrow({ where: { id: source.id } }));
+    expect(stored.config).toMatchObject({ document: { baseUrl: 'https://hr.example.test/api' } });
+  });
+
+  it('saves a new path or column, and a new address that comes with a credential', async () => {
+    const source = await make();
+    const samePlace = document({
+      baseUrl: 'https://hr.example.test/api/v2',
+      people: { list: { path: '/employees' }, columns: { employeeId: 'id', email: 'email' } },
+    });
+    await expect(update(source.id, { config: { document: samePlace } })).resolves.toMatchObject({ id: source.id });
+    await expect(
+      update(source.id, {
+        config: { document: document({ baseUrl: 'https://elsewhere.example.test/api' }) },
+        credential: 'another-secret-0123456789',
+      }),
+    ).resolves.toMatchObject({ id: source.id });
   });
 });

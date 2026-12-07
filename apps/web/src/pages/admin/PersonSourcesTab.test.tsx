@@ -91,6 +91,21 @@ describe('PersonSourcesTab', () => {
     expect(screen.queryByText('Host key not accepted')).toBeNull();
   });
 
+  it('lists an HTTP API source by its host, with no host key to accept', async () => {
+    mockFetch([
+      source({
+        name: 'Personio',
+        type: 'httpJson',
+        config: { document: { baseUrl: 'https://api.personio.de/v1?key=abc' } },
+      }),
+    ]);
+    renderTab();
+    expect(await screen.findByText('api.personio.de')).toBeVisible();
+    expect(screen.getByText('Enabled')).toBeVisible();
+    expect(screen.queryByText('Host key not accepted')).toBeNull();
+    expect(screen.getByRole('columnheader', { name: 'Reads from' })).toBeVisible();
+  });
+
   it('says a source has never run rather than leaving the cell blank', async () => {
     mockFetch([source({ lastRunAt: null })]);
     renderTab();

@@ -309,7 +309,7 @@
     "id": "M35",
     "note": "ladder never asserted on update",
     "file": "packages/core/src/provision/target-service.ts",
-    "find": "    assertLadder({ ...ladder, type: scalars.type ?? before.type });",
+    "find": "    assertLadder({ ...ladder, type: scalars.type ?? before.type, config: config ?? before.config });",
     "replace": "    void ladder;",
     "test": "packages/core/src/provision/target-service.test.ts",
     "pattern": "validates the ladder ordering before writing"

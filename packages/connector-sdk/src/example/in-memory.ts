@@ -14,7 +14,8 @@ import type { Account, Entitlement, WriteOperationName, WriteResultBody } from '
  *   with the same id, returns the same anchor. Asked with a login that
  *   another action created, it answers `conflict`.
  * - `update_account` replaces the managed attributes as a whole.
- * - Every write to an anchor that does not exist answers `not_found`.
+ * - Every write to an anchor that does not exist answers `not_found`, except
+ *   `delete_account`: an account already gone is what a delete asks for.
  * - `delete_account` deletes only a disabled account.
  * - A membership read is all or an error, never part of a list.
  */
@@ -222,7 +223,9 @@ export function createInMemoryConnector(options: InMemoryConnectorOptions = {}):
       },
       async delete_account(op) {
         injected(op.op);
-        const account = existing(op.anchor);
+        const account = store.accounts.get(op.anchor);
+        // Gone is done: the retry of a delete whose answer was lost succeeds.
+        if (!account) return ok('Already deleted.');
         if (account.enabled) {
           throw new ConnectorError('rejected', `Account ${op.anchor} is enabled. Only a disabled account is deleted.`);
         }

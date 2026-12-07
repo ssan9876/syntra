@@ -22,6 +22,11 @@ import {
 } from './reviewer-service.js';
 import { reflectRevocationOutcomes } from './revocation-service.js';
 import { sweepExceptions } from './exception-service.js';
+import {
+  ROLE_MINING_JOB,
+  executeRoleMiningRun,
+  runRoleMiningAfterSnapshot,
+} from './role-mining-service.js';
 import { detectDecisionGraph, detectSodViolations } from './sod-service.js';
 import { governSettings } from './settings-service.js';
 import { buildSnapshot, pruneSnapshots } from './snapshot-service.js';
@@ -156,6 +161,11 @@ export async function runSnapshotJob(
   await reflectRevocationOutcomes(payload.tenantId, built.snapshotId, { now });
 
   await sweepAcceptedFindings(payload.tenantId, now);
+
+  // Role mining over the picture just built, when the tenant turned it on.
+  // Last, and never this job's failure: the analysis writes its own failure
+  // to its run, and a retry of this job would build a second snapshot.
+  await runRoleMiningAfterSnapshot(payload.tenantId, { now }).catch(() => undefined);
   return {
     snapshotId: built.snapshotId,
     holdingCount: built.holdingCount,
@@ -418,6 +428,9 @@ export function registerGovernJobs(
     await closeDueCampaigns(payload.tenantId, {
       ...(options.publicUrl === undefined ? {} : { publicUrl: options.publicUrl }),
     });
+  });
+  scheduler.register<GovernJobPayload & { runId: string }>(ROLE_MINING_JOB, async (payload) => {
+    await executeRoleMiningRun(payload.tenantId, payload.runId);
   });
   scheduler.register<GovernJobPayload>(GOVERN_EXCEPTION_JOB, async (payload) => {
     await sweepExceptions(payload.tenantId, {

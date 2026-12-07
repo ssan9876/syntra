@@ -11,6 +11,7 @@ import {
 } from '@syntra/ui';
 import { useApiResource } from './hooks.js';
 import { formatNow } from '../../i18n/format-now.js';
+import { useConsoleT } from '../../i18n/console/index.js';
 
 interface PersonSourceRow {
   id: string;
@@ -21,7 +22,12 @@ interface PersonSourceRow {
   autoApply: boolean;
   enabled: boolean;
   lastRunAt: string | null;
-  config?: { host?: string; remotePath?: string; hostKeyFingerprint?: string } | null;
+  config?: {
+    host?: string;
+    remotePath?: string;
+    hostKeyFingerprint?: string;
+    document?: { baseUrl?: string };
+  } | null;
 }
 
 const when = (iso: string | null) => (iso ? formatNow().dateTime(iso) : 'Never run');
@@ -55,6 +61,16 @@ function feed(source: PersonSourceRow): { label: string; tone: 'active' | 'neutr
  * into the hostname.
  */
 function fileOf(source: PersonSourceRow): string {
+  if (source.type === 'httpJson') {
+    // The host only: the path is the document's business, and a query string
+    // is no place to look for something to show.
+    const baseUrl = source.config?.document?.baseUrl ?? '';
+    try {
+      return new URL(baseUrl).host || '—';
+    } catch {
+      return baseUrl || '—';
+    }
+  }
   const host = source.config?.host;
   const path = source.config?.remotePath;
   if (!host) return '—';
@@ -62,11 +78,14 @@ function fileOf(source: PersonSourceRow): string {
 }
 
 function pinned(source: PersonSourceRow): boolean {
+  // Only an SFTP source has a host key to accept.
+  if (source.type === 'httpJson') return true;
   const fingerprint = source.config?.hostKeyFingerprint;
   return typeof fingerprint === 'string' && fingerprint !== '';
 }
 
 export function PersonSourcesTab() {
+  const t = useConsoleT();
   const { data, error, loading } = useApiResource<{ sources: PersonSourceRow[] }>(
     '/api/admin/person-sources',
   );
@@ -115,7 +134,7 @@ export function PersonSourcesTab() {
                 <tr>
                   <th scope="col">Name</th>
                   <th scope="col" className="max-sm:hidden">
-                    File
+                    {t('hr_source.col_location')}
                   </th>
                   <th scope="col">Contains</th>
                   <th scope="col" className="max-sm:hidden">
