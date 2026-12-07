@@ -2005,7 +2005,8 @@ credential changes.
 attempt `409 change-approval-required` (carrying `changeClass` and `summary`)
 and writes nothing. The same request sent again with a reason of at least ten
 characters in the `X-Syntra-Change-Reason` header (URI-encoded) answers `202`
-with `{ status: "pending_approval", changeRequest }`. The console does this for
+with `{ status: "pending_approval", changeRequestId, links: { self }, changeRequest }`
+and a `Location` header naming the change request. The console does this for
 every form: it asks for the reason in a dialog and resends. The requester
 follows the request at `GET /api/admin/change-requests/{id}` and lists its own
 (the last 100, optionally `?status=`) at `GET /api/admin/change-requests`; both
