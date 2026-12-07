@@ -1,4 +1,5 @@
 import type { TenantClient } from '@syntra/db';
+import type { BreachedPasswordCheckMode, BreachedPasswordUnavailable } from '@syntra/contracts';
 import { currentTenant } from '../tenant-context.js';
 
 /**
@@ -58,6 +59,15 @@ export interface TenantSettings {
    * a user nothing until they try to put an old password back into service.
    */
   passwordHistoryDepth: number;
+  /**
+   * Refuse a new password that is in a known breach list: `off`, `online`
+   * (Have I Been Pwned range API) or `offline` (`BREACHED_PASSWORDS_FILE`).
+   */
+  breachedPasswordCheck: BreachedPasswordCheckMode;
+  /** A new password when the list cannot be read: `allow` and record, or `refuse`. */
+  breachedPasswordUnavailable: BreachedPasswordUnavailable;
+  /** Also check at a successful sign-in, and require a change when breached. */
+  breachedPasswordSignInCheck: boolean;
   /**
    * Whether a user may enrol a code mailed to the address on their account.
    *
@@ -172,6 +182,10 @@ export async function readTenant(tx: TenantClient): Promise<TenantView> {
     lockoutDurationMinutes: tenant.lockoutDurationMinutes,
     passwordMaxAgeDays: tenant.passwordMaxAgeDays,
     passwordHistoryDepth: tenant.passwordHistoryDepth,
+    // The CHECK constraints hold the columns to these values.
+    breachedPasswordCheck: tenant.breachedPasswordCheck as BreachedPasswordCheckMode,
+    breachedPasswordUnavailable: tenant.breachedPasswordUnavailable as BreachedPasswordUnavailable,
+    breachedPasswordSignInCheck: tenant.breachedPasswordSignInCheck,
     emailOtpEnabled: tenant.emailOtpEnabled,
     portalSessionIdleMinutes: tenant.portalSessionIdleMinutes,
     portalSessionAbsoluteMinutes: tenant.portalSessionAbsoluteMinutes,
@@ -236,6 +250,15 @@ export async function updateTenant(
       ...(input.passwordHistoryDepth === undefined
         ? {}
         : { passwordHistoryDepth: input.passwordHistoryDepth }),
+      ...(input.breachedPasswordCheck === undefined
+        ? {}
+        : { breachedPasswordCheck: input.breachedPasswordCheck }),
+      ...(input.breachedPasswordUnavailable === undefined
+        ? {}
+        : { breachedPasswordUnavailable: input.breachedPasswordUnavailable }),
+      ...(input.breachedPasswordSignInCheck === undefined
+        ? {}
+        : { breachedPasswordSignInCheck: input.breachedPasswordSignInCheck }),
       // Listed here as well as on the read. A field accepted by the request
       // schema and absent from this hand-maintained list is a PUT that answers
       // 200 and changes nothing — which is exactly what happened to the

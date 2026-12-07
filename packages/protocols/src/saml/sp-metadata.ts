@@ -14,6 +14,12 @@ export interface ParsedSpMetadata {
    * HTTP-Redirect is a logout the SP never sees.
    */
   sloBinding: 'HTTP-POST' | 'HTTP-Redirect' | null;
+  /**
+   * The SOAP single logout endpoint, when the SP publishes one: where a
+   * back-channel LogoutRequest is posted. Separate from `sloUrl`, which a
+   * browser has to be able to reach.
+   */
+  sloSoapUrl: string | null;
   wantAssertionsSigned: boolean;
   /**
    * The certificates this service provider signs with. PEM, armour restored.
@@ -37,6 +43,8 @@ const SLO_BINDINGS: Record<string, 'HTTP-POST' | 'HTTP-Redirect'> = {
   'urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST': 'HTTP-POST',
   'urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect': 'HTTP-Redirect',
 };
+
+const SOAP_BINDING = 'urn:oasis:names:tc:SAML:2.0:bindings:SOAP';
 
 const pem = (body: string) =>
   `-----BEGIN CERTIFICATE-----\n${
@@ -95,17 +103,24 @@ export function parseSpMetadata(xml: string): ParsedSpMetadata {
     acsNodes.find((e) => e.getAttribute('isDefault') === 'true')?.getAttribute('Location') ??
     acsUrls[0]!;
 
-  // The first endpoint in a binding Syntra can answer with. An SP that lists
+  // The first endpoint in a binding a browser can carry. An SP that lists
   // only SOAP (or a binding nobody has heard of) gets no SLO URL rather than
   // one Syntra would send to in the wrong binding.
-  const slo = selectElements(sp, ".//*[local-name(.)='SingleLogoutService']")
-    .map((e) => ({
+  const sloServices = selectElements(sp, ".//*[local-name(.)='SingleLogoutService']").map(
+    (e) => ({
       url: e.getAttribute('Location') ?? '',
-      binding: SLO_BINDINGS[(e.getAttribute('Binding') ?? '').trim()],
-    }))
+      binding: (e.getAttribute('Binding') ?? '').trim(),
+    }),
+  );
+  const slo = sloServices
+    .map((e) => ({ url: e.url, binding: SLO_BINDINGS[e.binding] }))
     .find((e) => e.binding !== undefined && isProtocolEndpoint(e.url));
   const sloUrl = slo?.url ?? null;
   const sloBinding = slo?.binding ?? null;
+  // The SOAP endpoint, kept apart: it is the server-to-server one.
+  const sloSoapUrl =
+    sloServices.find((e) => e.binding === SOAP_BINDING && isProtocolEndpoint(e.url))?.url ??
+    null;
 
   // Per role, never flattened. A `KeyDescriptor` with no `use` serves both,
   // which is what the metadata schema says an omitted `use` means; one that
@@ -138,6 +153,7 @@ export function parseSpMetadata(xml: string): ParsedSpMetadata {
     defaultAcsUrl,
     sloUrl,
     sloBinding,
+    sloSoapUrl,
     // Absent means false per the schema default, but a service provider that
     // said nothing is one whose assertions Syntra signs anyway — Syntra always
     // signs. This flag only records what the SP asked for.

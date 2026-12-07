@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import {
   Alert,
   Button,
@@ -23,6 +23,8 @@ import { ConditionGroupEditor } from './ConditionGroupEditor.js';
 import { StaleBadge, draftKey, draftStatus, summaryOf } from './DraftState.js';
 import { useUnsavedGuard } from './useUnsavedGuard.js';
 import { counted } from '../../i18n/english-plural.js';
+import { useConsoleT } from '../../i18n/console/index.js';
+import { groupKindLabels } from './entra-group-facts.js';
 
 interface Entitlement {
   id: string;
@@ -32,6 +34,11 @@ interface Entitlement {
   manageable?: boolean;
   unmanageableReason?: string | null;
   membershipKind?: string | null;
+  groupKind?: string | null;
+  onPremisesSynced?: boolean;
+  roleAssignable?: boolean;
+  hasGroupMembers?: boolean | null;
+  writeRefusal?: string | null;
 }
 
 interface StoredRule {
@@ -291,6 +298,24 @@ export function describeCondition(raw: unknown): string {
 
 const describe = (rule: StoredRule) => describeCondition(rule.condition);
 
+/**
+ * A rule handed over by Governance's suggested rules, as a new, unsaved draft.
+ * The ordinary preview and save apply to it; nothing was created yet.
+ */
+function prefilledDraft(state: unknown): Draft | null {
+  const prefill = (state as { rulePrefill?: Partial<Draft> & { condition?: unknown } } | null)?.rulePrefill;
+  if (!prefill) return null;
+  return {
+    name: typeof prefill.name === 'string' ? prefill.name : '',
+    condition: draftConditionFrom(prefill.condition),
+    grantsAccount: prefill.grantsAccount !== false,
+    enabled: true,
+    entitlementIds: Array.isArray(prefill.entitlementIds)
+      ? prefill.entitlementIds.filter((id): id is string => typeof id === 'string')
+      : [],
+  };
+}
+
 /** On-screen names for the fields the API refuses by name. */
 const LABELS: Record<string, string> = {
   name: 'Name',
@@ -310,7 +335,9 @@ function BusinessRulesEditor() {
   const [searching, setSearching] = useState(false);
   const searchSeq = useRef(0);
   const toast = useToast();
-  const [draft, updateDraft] = useState<Draft>(BLANK);
+  const t = useConsoleT();
+  const location = useLocation();
+  const [draft, updateDraft] = useState<Draft>(() => prefilledDraft(location.state) ?? BLANK);
   // The rule as it was when editing began, so "Unsaved changes" is a
   // comparison with it rather than a flag.
   const [editingFrom, setEditingFrom] = useState<Draft>(BLANK);
@@ -836,6 +863,7 @@ function BusinessRulesEditor() {
                     }
                     return rows.map((entitlement) => {
                       const unmanageable = entitlement.manageable === false;
+                      const kinds = groupKindLabels(t, entitlement);
                       return (
                         <Check
                           key={entitlement.id}
@@ -854,9 +882,19 @@ function BusinessRulesEditor() {
                           label={
                             <>
                               {entitlement.displayName}
-                              {entitlement.membershipKind === 'dynamic' || unmanageable ? (
+                              {kinds.length > 0 && (
+                                <span className="ml-2 text-muted">{kinds.join(' · ')}</span>
+                              )}
+                              {unmanageable ? (
                                 <span className="ml-2 text-muted">
-                                  ({entitlement.membershipKind === 'dynamic' ? 'dynamic; ' : ''}not managed by Syntra{entitlement.unmanageableReason ? `: ${entitlement.unmanageableReason}` : ''})
+                                  ({entitlement.unmanageableReason
+                                    ? t('entra.cannot_grant', { reason: entitlement.unmanageableReason })
+                                    : 'not managed by Syntra'})
+                                </span>
+                              ) : null}
+                              {!unmanageable && entitlement.writeRefusal ? (
+                                <span className="ml-2 text-danger">
+                                  ({t('entra.write_refused', { reason: entitlement.writeRefusal })})
                                 </span>
                               ) : null}
                               {entitlement.status !== 'present' && (

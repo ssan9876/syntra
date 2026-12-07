@@ -4,6 +4,7 @@ import { currentTenant } from '../tenant-context.js';
 import type { MailSinkWarning } from '../notify/mail-check.js';
 import type { InsecureDefault } from './insecure-defaults.js';
 import type { BackupProblem } from '../backup/health.js';
+import { stoppedReportSchedules } from '../reports/schedule-service.js';
 
 /**
  * Everything in this tenant that has quietly stopped working.
@@ -39,7 +40,8 @@ export type IncidentKind =
   | 'backups_failing'
   | 'siem_export_failing'
   | 'grant_expiry_held'
-  | 'expiry_removal_waiting';
+  | 'expiry_removal_waiting'
+  | 'report_delivery_stopped';
 
 export type IncidentSeverity = 'critical' | 'warning';
 
@@ -119,6 +121,7 @@ export const INCIDENT_KINDS: readonly IncidentKind[] = [
   'siem_export_failing',
   'grant_expiry_held',
   'expiry_removal_waiting',
+  'report_delivery_stopped',
 ];
 
 export const RESOLVABLE_INCIDENTS: readonly IncidentKind[] = [
@@ -705,6 +708,43 @@ export async function listIncidents(
           detail: scrub(row.discoveryMessage),
           at: row.effectiveExpiresAt,
           href: '/admin/settings?tab=credentials',
+        })),
+      });
+    }
+  }
+
+  // --- Report schedules that stopped delivering ----------------------------
+  // A condition: a recipient deactivated or without the permission, or an
+  // owner who can no longer run the schedule. It clears when somebody saves
+  // the schedule again, which checks everybody on it.
+  {
+    const stopped = await stoppedReportSchedules(tx);
+    if (stopped.length > 0) {
+      const first = stopped[0]!;
+      const reasonText: Record<string, string> = {
+        inactive: 'account deactivated',
+        forbidden: 'no permission to export the report',
+        owner_inactive: 'owner deactivated',
+        owner_forbidden: 'owner has no permission to export the report',
+      };
+      const describe = (s: (typeof stopped)[number]) =>
+        s.suspendedReason !== null
+          ? `Suspended: ${reasonText[s.suspendedReason] ?? s.suspendedReason}`
+          : s.stopped.map((r) => `${r.login}: ${reasonText[r.reason] ?? r.reason}`).join(', ');
+      const n = stopped.length;
+      drafts.push({
+        kind: 'report_delivery_stopped',
+        severity: 'warning',
+        title: `${n} report ${plural(n, 'schedule', 'schedules')} stopped delivering`,
+        detail: `Schedule "${first.name}": ${describe(first)}. Edit the schedule and save it.`,
+        count: n,
+        lastAt: latest(stopped.map((s) => s.at)),
+        href: '/admin/reports?tab=schedules',
+        items: stopped.slice(0, ITEM_LIMIT).map((s) => ({
+          label: s.name,
+          detail: describe(s),
+          at: s.at,
+          href: '/admin/reports?tab=schedules',
         })),
       });
     }

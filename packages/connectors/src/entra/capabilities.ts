@@ -39,6 +39,7 @@ export const ENTRA_CAPABILITY_NAMES = [
   'searchEntitlements',
   'nestedGroups',
   'dynamicGroups',
+  'roleAssignableGroups',
   'deleteAccount',
   'readCredentialExpiry',
 ] as const;
@@ -57,7 +58,7 @@ export const ENTRA_CAPABILITY_MATRIX: EntraCapabilityMatrix = {
       status: 'available',
       validation: 'automated+tenant-evidence-required',
       requiredPermissions: ['User.Read.All', 'GroupMember.Read.All'],
-      note: 'Paged GET /users with direct group memberships read per user through $batch. A user whose memberships could not be read is returned with readFailure set, never dropped.',
+      note: 'Paged GET /users with direct and transitive group memberships read per user through $batch. A user whose memberships could not be read is returned with readFailure set, never dropped.',
     },
     createAccount: {
       status: 'available',
@@ -99,7 +100,7 @@ export const ENTRA_CAPABILITY_MATRIX: EntraCapabilityMatrix = {
       status: 'available',
       validation: 'automated+tenant-evidence-required',
       requiredPermissions: ['GroupMember.ReadWrite.All'],
-      note: 'POST /groups/{id}/members/$ref for an assigned-membership group. Refused, not attempted, for a dynamic group.',
+      note: 'POST /groups/{id}/members/$ref for an assigned-membership group. Refused, not attempted, for a dynamic, on-premises synced or Exchange-managed group.',
     },
     revokeEntitlement: {
       status: 'available',
@@ -120,16 +121,22 @@ export const ENTRA_CAPABILITY_MATRIX: EntraCapabilityMatrix = {
       note: 'Server-side $search on displayName with ConsistencyLevel: eventual, falling back to startswith when advanced queries are refused.',
     },
     nestedGroups: {
-      status: 'unsupported',
+      status: 'available',
       validation: 'automated',
-      requiredPermissions: [],
-      note: 'Only DIRECT memberships are read and written. A group held through another group is not a holding Provision can revoke, so it is not one it reports.',
+      requiredPermissions: ['GroupMember.Read.All'],
+      note: 'Read only: transitiveMemberOf per user and transitiveMembers per group, through $batch. A group held through nesting satisfies a rule unless requireDirectMembership is set; a revoke removes only the direct membership. Groups are never nested or un-nested. Verified against the fake Graph only.',
     },
     dynamicGroups: {
-      status: 'unsupported',
+      status: 'available',
       validation: 'automated',
-      requiredPermissions: [],
-      note: 'Listed in the catalog as unmanageable so rules cannot silently name them. Grants are refused before any request is made; Entra recomputes the membership from its rule.',
+      requiredPermissions: ['Group.Read.All'],
+      note: 'Read only. Dynamic, on-premises synced, mail-enabled security and distribution groups are listed as not manageable; a membership in one is reported as held, and a rule naming one is shown as "cannot be granted here". Verified against the fake Graph only.',
+    },
+    roleAssignableGroups: {
+      status: 'available',
+      validation: 'automated',
+      requiredPermissions: ['GroupMember.ReadWrite.All', 'RoleManagement.ReadWrite.Directory'],
+      note: 'Grants and revokes on a role-assignable group need RoleManagement.ReadWrite.Directory, read from the token. Without it the plan refuses them and the connection test says so. Verified against the fake Graph only.',
     },
     deleteAccount: {
       status: 'available',

@@ -40,7 +40,8 @@ vi.mock('../net/guarded-fetch.js', () => ({
     };
     calls.push(call);
     const answer = responder?.(call) ?? answers.shift() ?? { status: 200, body: null };
-    return new Response(answer.body === null ? '' : JSON.stringify(answer.body), {
+    // `null`, not `''`: a 204 may not carry a body at all.
+    return new Response(answer.body === null ? null : JSON.stringify(answer.body), {
       status: answer.status,
       headers: { 'content-type': 'application/json', ...(answer.headers ?? {}) },
     });
@@ -139,6 +140,11 @@ describe('shared connector certification', () => {
         Object.assign(existing, call.body as Record<string, unknown>);
         return { status: 200, body: existing };
       }
+      if (user && call.method === 'DELETE') {
+        if (!users.delete(user[1]!)) return { status: 404, body: null };
+        members.delete(user[1]!);
+        return { status: 204, body: null };
+      }
       if (call.method === 'GET' && path === '/groups') {
         return { status: 200, body: { items: [{ id: 'g-1', name: 'Certified users' }] } };
       }
@@ -171,6 +177,7 @@ describe('shared connector certification', () => {
           path: '/users/{{anchor}}',
           body: { active: false },
         },
+        delete: { method: 'DELETE', path: '/users/{{anchor}}', successStatuses: [204] },
       },
       entitlement: {
         list: { path: '/groups', itemsAt: 'items' },
@@ -222,6 +229,7 @@ describe('shared connector certification', () => {
         grant: (anchor) => ({ op: 'grant_entitlement', actionId: 'cert-http-grant', anchor, entitlementId: 'g-1' }),
         revoke: (anchor) => ({ op: 'revoke_entitlement', actionId: 'cert-http-revoke', anchor, entitlementId: 'g-1' }),
       },
+      delete: (anchor) => ({ op: 'delete_account', actionId: 'cert-http-delete', anchor }),
       missingAnchor: 'missing-http-user',
       assertUpdated: (observed) => {
         expect(observed.account?.attributes.displayName).toEqual(['Certified Connector']);
@@ -230,6 +238,14 @@ describe('shared connector certification', () => {
 
     expect(report.checks).toContain('idempotent-create');
     expect(report.checks).toContain('grant-read-back');
+    expect(report.checks.slice(-5)).toEqual([
+      'delete',
+      'idempotent-delete',
+      'delete-read-back',
+      'delete-list',
+      'write-never-throws',
+    ]);
+    expect(users.size).toBe(0);
   });
 });
 
@@ -279,6 +295,30 @@ describe('the document schema', () => {
       } as never),
     );
     expect(result.success).toBe(false);
+  });
+
+  it('allows DELETE on account.delete, defaulted, and nothing else there', () => {
+    const parsed = httpConnectorDocument.parse(
+      simple({ account: { ...simple().account, delete: { path: '/users/{{anchor}}' } } }),
+    );
+    expect(parsed.account.delete).toEqual({
+      method: 'DELETE',
+      path: '/users/{{anchor}}',
+      query: {},
+      headers: {},
+      successStatuses: [200, 204],
+      notFoundMeansDeleted: true,
+    });
+    const accepted = (spec: unknown) =>
+      httpConnectorDocument.safeParse(simple({ account: { ...simple().account, delete: spec } } as never)).success;
+    // Without the anchor a delete could address the whole collection.
+    expect(accepted({ path: '/users' })).toBe(false);
+    expect(accepted({ method: 'PATCH', path: '/users/{{anchor}}' })).toBe(false);
+    expect(accepted({ path: '/users/{{anchor}}', body: { hard: true } })).toBe(false);
+    expect(accepted({ path: '/users/{{anchor}}', successStatuses: [404] })).toBe(false);
+    expect(accepted({ path: '/users/{{anchor}}', successStatuses: [] })).toBe(false);
+    // A lookup resolves only for a create or an update: here it would render as nothing.
+    expect(accepted({ path: '/users/{{anchor}}', query: { team: '{{lookup.team}}' } })).toBe(false);
   });
 
   it('allows DELETE on a membership operation', () => {
@@ -704,13 +744,17 @@ describe('write', () => {
     expect(calls).toHaveLength(0);
   });
 
-  it('refuses delete_account without a request', async () => {
+  it('refuses delete_account without a request when the document declares no delete', async () => {
     const result = await httpTargetConnector.write(config(), {
       op: 'delete_account',
       actionId: 'act-1',
       anchor: 'u1',
     });
-    expect(result).toMatchObject({ ok: false, failure: 'rejected' });
+    expect(result).toEqual({
+      ok: false,
+      message: 'Not deleted: connector document "Example" declares no delete.',
+      failure: 'rejected',
+    });
     expect(calls).toHaveLength(0);
   });
 
@@ -737,6 +781,196 @@ describe('write', () => {
     // the access in place behind an object nobody looks at any more.
     expect(result.ok).toBe(false);
     expect(calls).toHaveLength(1);
+  });
+});
+
+describe('delete_account through account.delete', () => {
+  /** `simple()` with an enabled state it can read and a delete. */
+  const deleting = (deleteSpec: Record<string, unknown> = {}, account: Record<string, unknown> = {}) =>
+    simple({
+      account: {
+        ...simple().account,
+        fields: { displayName: 'displayName', active: 'active' },
+        delete: { path: '/users/{{anchor}}', ...deleteSpec },
+        ...account,
+      },
+    } as never);
+
+  /** A target holding `users`, answering DELETE with `onDelete`. */
+  const target = (
+    users: Record<string, unknown>[],
+    onDelete: (id: string) => { status: number; body: unknown } = (id) => {
+      const index = users.findIndex((u) => u.id === id);
+      if (index === -1) return { status: 404, body: null };
+      users.splice(index, 1);
+      return { status: 204, body: null };
+    },
+  ) => {
+    responder = (call) => {
+      const path = new URL(call.url).pathname.replace('/v1', '');
+      if (call.method === 'GET' && path === '/users') return { status: 200, body: { items: [...users] } };
+      const one = /^\/users\/([^/]+)$/.exec(path);
+      if (one && call.method === 'DELETE') return onDelete(decodeURIComponent(one[1]!));
+      if (one && call.method === 'GET') {
+        const user = users.find((u) => u.id === decodeURIComponent(one[1]!));
+        return user ? { status: 200, body: user } : { status: 404, body: null };
+      }
+      return { status: 404, body: null };
+    };
+  };
+
+  const remove = (document = deleting(), anchor = 'u1') =>
+    httpTargetConnector.write(config(document), { op: 'delete_account', actionId: 'act-del', anchor });
+
+  const deletes = () => calls.filter((c) => c.method === 'DELETE');
+
+  it('deletes a disabled account with one DELETE naming its anchor', async () => {
+    const users = [{ id: 'u1', login: 'ada', active: false }];
+    target(users);
+    expect(await remove()).toEqual({ ok: true, message: 'account deleted' });
+    expect(deletes().map((c) => c.url)).toEqual(['https://api.example.com/v1/users/u1']);
+    expect(users).toEqual([]);
+  });
+
+  it('answers a repeated delete as done without a second DELETE', async () => {
+    const users = [{ id: 'u1', login: 'ada', active: false }];
+    target(users);
+    await remove();
+    expect(await remove()).toEqual({ ok: true, message: 'account already deleted' });
+    expect(deletes()).toHaveLength(1);
+  });
+
+  it('refuses an account the target shows enabled, without a DELETE', async () => {
+    target([{ id: 'u1', login: 'ada', active: true }]);
+    expect(await remove()).toEqual({
+      ok: false,
+      message: 'Not deleted: account u1 is enabled in Example. Disable it first.',
+      failure: 'rejected',
+    });
+    expect(deletes()).toHaveLength(0);
+  });
+
+  it('refuses an account whose enabled state the document cannot read', async () => {
+    target([{ id: 'u1', login: 'ada' }]);
+    expect(await remove()).toEqual({
+      ok: false,
+      message: 'Not deleted: Example does not report whether account u1 is enabled.',
+      failure: 'rejected',
+    });
+    expect(deletes()).toHaveLength(0);
+  });
+
+  it('refuses an account the document excludes', async () => {
+    target([{ id: 'u1', login: 'bot', active: false, is_bot: true }]);
+    const document = deleting({}, { exclude: [{ at: 'is_bot', equals: 'true' }] });
+    expect(await remove(document)).toMatchObject({ ok: false, failure: 'rejected' });
+    expect(deletes()).toHaveLength(0);
+  });
+
+  it('decides absence by the account list, not by a read path that answers 404', async () => {
+    // A wrong `account.read` must not turn every delete into "already gone".
+    const users = [{ id: 'u1', login: 'ada', active: false }];
+    target(users);
+    const document = deleting({}, { read: { path: '/people/{{anchor}}' } });
+    expect(await remove(document)).toEqual({ ok: true, message: 'account deleted' });
+    expect(deletes()).toHaveLength(1);
+  });
+
+  it('records a 404 as already gone only when the account list confirms it', async () => {
+    const users = [{ id: 'u1', login: 'ada', active: false }];
+    target(users, () => {
+      users.splice(0, 1);
+      return { status: 404, body: null };
+    });
+    expect(await remove()).toEqual({ ok: true, message: 'account already deleted' });
+  });
+
+  it('refuses a 404 while the account is still listed', async () => {
+    target([{ id: 'u1', login: 'ada', active: false }], () => ({ status: 404, body: null }));
+    expect(await remove()).toEqual({
+      ok: false,
+      message:
+        'Not deleted: DELETE /users/{{anchor}} answered HTTP 404, and account u1 is still listed. Check the delete path.',
+      failure: 'rejected',
+    });
+  });
+
+  it('keeps a 404 a failure when the document does not count it as deleted', async () => {
+    const users = [{ id: 'u1', login: 'ada', active: false }];
+    target(users, () => {
+      users.splice(0, 1);
+      return { status: 404, body: null };
+    });
+    expect(await remove(deleting({ notFoundMeansDeleted: false }))).toMatchObject({
+      ok: false,
+      failure: 'not_found',
+    });
+  });
+
+  it.each([
+    [500, 'transient'],
+    [503, 'transient'],
+    [403, 'unauthorized'],
+    [409, 'conflict'],
+  ] as const)('never records HTTP %i as deleted', async (status, failure) => {
+    target([{ id: 'u1', login: 'ada', active: false }], () => ({ status, body: null }));
+    const result = await remove();
+    expect(result).toMatchObject({ ok: false, failure });
+    expect(result.message).toMatch(/^Not deleted: /);
+  });
+
+  it('retries a 2xx the delete does not list, and records nothing', async () => {
+    target([{ id: 'u1', login: 'ada', active: false }], () => ({ status: 202, body: null }));
+    expect(await remove()).toEqual({
+      ok: false,
+      message: 'Not deleted: DELETE /users/{{anchor}} answered HTTP 202, which is not in the delete\'s success statuses.',
+      failure: 'transient',
+    });
+    target([{ id: 'u1', login: 'ada', active: false }], () => ({ status: 202, body: null }));
+    expect(await remove(deleting({ successStatuses: [202] }))).toEqual({ ok: true, message: 'account deleted' });
+  });
+
+  it('returns a DELETE that times out as transient, never as deleted', async () => {
+    const users = [{ id: 'u1', login: 'ada', active: false }];
+    target(users);
+    const listing = responder!;
+    responder = (call) => {
+      if (call.method === 'DELETE') throw new Error('The operation was aborted due to timeout');
+      return listing(call);
+    };
+    expect(await remove()).toEqual({
+      ok: false,
+      message: 'Not deleted: The operation was aborted due to timeout',
+      failure: 'transient',
+    });
+  });
+
+  it('reads a refusal in a 2xx body as not deleted', async () => {
+    const document = deleting({ successStatuses: [200] }, {});
+    const withBody = { ...document, failures: { body: { at: 'status', equals: 'error', messageAt: 'messages' } } };
+    target([{ id: 'u1', login: 'ada', active: false }], () => ({
+      status: 200,
+      body: { status: 'error', messages: 'User has assets checked out' },
+    }));
+    expect(await remove(withBody as never)).toEqual({
+      ok: false,
+      message: 'Not deleted: the target refused the request: User has assets checked out',
+      failure: 'rejected',
+    });
+  });
+
+  it('sends the declared method, query and headers', async () => {
+    target([{ id: 'u 1', login: 'ada', active: false }], () => ({ status: 200, body: null }));
+    responder = ((previous) => (call: (typeof calls)[number]) =>
+      call.method === 'POST' ? { status: 200, body: null } : previous(call))(responder!);
+    await remove(
+      deleting({ method: 'POST', path: '/users/{{anchor}}/delete', query: { permanent: 'true' }, headers: { 'X-Reason': 'leaver' } }),
+      'u 1',
+    );
+    const sent = calls.find((c) => c.method === 'POST')!;
+    expect(sent.url).toBe('https://api.example.com/v1/users/u%201/delete?permanent=true');
+    expect(sent.headers['x-reason']).toBe('leaver');
+    expect(sent.body).toBeUndefined();
   });
 });
 

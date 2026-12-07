@@ -29,6 +29,8 @@ export interface CertificationSubject<R extends ReadBackShape> {
   listContainers(): AsyncIterable<{ dn: string }>;
   write(operation: WriteOperationOf<'create_account'> | LifecycleOperation): Promise<WriteResultShape>;
   readBack(anchor: string): Promise<R>;
+  /** Every account's anchor, in full. Required for a scenario with `delete`. */
+  listAnchors?(): AsyncIterable<string>;
 }
 
 export interface ReadBackShape {
@@ -49,7 +51,8 @@ type LifecycleOperation =
   | WriteOperationOf<'update_account'>
   | WriteOperationOf<'disable_account'>
   | WriteOperationOf<'grant_entitlement'>
-  | WriteOperationOf<'revoke_entitlement'>;
+  | WriteOperationOf<'revoke_entitlement'>
+  | WriteOperationOf<'delete_account'>;
 
 export interface LifecycleScenario<R extends ReadBackShape> {
   name: string;
@@ -61,6 +64,11 @@ export interface LifecycleScenario<R extends ReadBackShape> {
     grant: (anchor: string) => WriteOperationOf<'grant_entitlement'>;
     revoke: (anchor: string) => WriteOperationOf<'revoke_entitlement'>;
   };
+  /**
+   * Certifies `delete_account`, last, after `disable`: the account is deleted,
+   * a repeated delete succeeds, and it is no longer read back or listed.
+   */
+  delete?: (anchor: string) => WriteOperationOf<'delete_account'>;
   missingAnchor: string;
   assertCreated?: (observed: R) => void;
   assertUpdated?: (observed: R) => void;
@@ -204,15 +212,57 @@ export async function runLifecycleCertification<R extends ReadBackShape>(
     );
   }
   checks.push('missing-object');
+
+  if (scenario.delete) {
+    // Only a disabled account is deleted, so a scenario without a disable
+    // cannot certify a delete.
+    if (!scenario.disable) throw new Error('a delete scenario needs disable: only a disabled account is deleted');
+    const listAnchors = subject.listAnchors?.bind(subject);
+    if (!listAnchors) throw new Error('a delete scenario needs listAnchors to check the account is no longer listed');
+    checks.push(
+      ...(await certifyDelete(
+        scenario.delete(anchor),
+        (operation, what) => write(operation, what),
+        () => subject.readBack(anchor),
+        listAnchors,
+      )),
+    );
+  }
+
   // Every write above returned rather than threw.
   checks.push('write-never-throws');
 
   return { name: scenario.name, anchor, checks };
 }
 
+/**
+ * The delete checks, shared by an adapter's scenario and a service that
+ * declares `delete_account`: the account is deleted, a repeated delete
+ * succeeds, and it is neither read back nor listed afterwards.
+ */
+async function certifyDelete(
+  operation: WriteOperationOf<'delete_account'>,
+  write: (operation: WriteOperationOf<'delete_account'>, what: string) => Promise<WriteResultShape>,
+  readBack: () => Promise<ReadBackShape>,
+  listAnchors: () => AsyncIterable<string>,
+): Promise<string[]> {
+  requireSuccess(await write(operation, 'delete'), 'delete');
+  requireSuccess(await write(operation, 'idempotent delete retry'), 'idempotent delete retry');
+  const observed = await readBack();
+  if (observed.account) throw new Error(`deleted account ${operation.anchor} was still read back`);
+  for await (const listed of listAnchors()) {
+    if (listed === operation.anchor) throw new Error(`deleted account ${operation.anchor} was still listed`);
+  }
+  return ['delete', 'idempotent-delete', 'delete-read-back', 'delete-list'];
+}
+
 // ----------------------------------------------------- a running service
 
-export interface ServiceCertificationOptions extends Omit<LifecycleScenario<ReadBack>, 'name'> {
+/**
+ * A service's delete is certified when it declares `delete_account`, after
+ * every other check, so the scenario has no `delete` of its own.
+ */
+export interface ServiceCertificationOptions extends Omit<LifecycleScenario<ReadBack>, 'name' | 'delete'> {
   /** The running service, e.g. `http://127.0.0.1:8080`. */
   baseUrl: string;
   /** The shared secret it was started with. */
@@ -239,7 +289,7 @@ const MAX_PAGING_PAGES = 10_000;
  * Syntra uses.
  *
  * Point it at a disposable target. It creates, changes and disables an
- * account.
+ * account, and deletes it when the service declares `delete_account`.
  */
 export async function certifyConnectorService(options: ServiceCertificationOptions): Promise<CertificationReport> {
   const client = new ConnectorClient({
@@ -458,6 +508,27 @@ async function certifyBeyondLifecycle(
       throw new Error(`archived account still holds ${managed.id}`);
     }
     checks.push('archive', 'archive-read-back');
+  }
+
+  // Last: nothing can be checked on the account after it.
+  if (declared.has('delete_account')) {
+    if (!declared.has('disable_account')) {
+      throw new Error('the service declares delete_account but not disable_account: only a disabled account is deleted');
+    }
+    await succeed(
+      { op: 'disable_account', actionId: actionId('delete-disable'), anchor, reason: 'connector certification delete' },
+      'disable before delete',
+    );
+    checks.push(
+      ...(await certifyDelete(
+        { op: 'delete_account', actionId: actionId('delete'), anchor },
+        (operation) => client.write(operation),
+        () => client.readBack(anchor),
+        async function* () {
+          for await (const account of client.accounts(options.pageSize ?? 100)) yield account.anchor;
+        },
+      )),
+    );
   }
 
   return checks;

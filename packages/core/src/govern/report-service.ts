@@ -274,6 +274,28 @@ export async function whoHasAccessToSystem(
   );
 }
 
+/**
+ * "Who has access", filtered to the persons a scoped reader may see.
+ *
+ * AN UNATTRIBUTED ACCOUNT IS KEPT. It belongs to nobody, so it sits in no org
+ * unit and no scope admits it -- but §6 is explicit: "Nobody may read a
+ * per-person report as complete while accounts belonging to nobody are in the
+ * same systems." Dropping those rows while the header still carries the
+ * tenant's `unattributedAccountCount` gives a scoped reader a report whose
+ * header and body disagree, and the disagreement is invisible.
+ *
+ * Shared by the Govern report route and the built-in reports, so the two
+ * cannot apply different scopes to the same rows.
+ */
+export function scopeSystemAccessRows<T extends { personId: string | null }>(
+  rows: readonly T[],
+  admitted: ReadonlySet<string> | 'all',
+): { rows: T[]; withheldForScope: number } {
+  if (admitted === 'all') return { rows: [...rows], withheldForScope: 0 };
+  const visible = rows.filter((row) => row.personId === null || admitted.has(row.personId));
+  return { rows: visible, withheldForScope: rows.length - visible.length };
+}
+
 export type SnapshotInForce =
   | { covered: true; snapshot: ReadableSnapshot }
   | { covered: false; nearest: Date | null; statement: string };

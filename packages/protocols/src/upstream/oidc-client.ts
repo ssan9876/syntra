@@ -125,3 +125,30 @@ export async function upstreamUserInfo(
     unknown
   >;
 }
+
+/** What a provider's discovery document says, for a configuration test. */
+export interface UpstreamDiscoveryFacts {
+  issuer: string;
+  authorizationEndpoint: string | null;
+  tokenEndpoint: string | null;
+  userinfoEndpoint: string | null;
+  jwksUri: string | null;
+  /** Empty when the provider does not say. */
+  idTokenSigningAlgorithms: string[];
+}
+
+/** Reads the already-fetched discovery document. No network. */
+export function upstreamDiscoveryFacts(config: client.Configuration): UpstreamDiscoveryFacts {
+  const metadata = config.serverMetadata();
+  const algorithms = metadata.id_token_signing_alg_values_supported;
+  return {
+    issuer: metadata.issuer,
+    authorizationEndpoint: metadata.authorization_endpoint ?? null,
+    tokenEndpoint: metadata.token_endpoint ?? null,
+    userinfoEndpoint: metadata.userinfo_endpoint ?? null,
+    jwksUri: metadata.jwks_uri ?? null,
+    idTokenSigningAlgorithms: Array.isArray(algorithms)
+      ? algorithms.filter((entry): entry is string => typeof entry === 'string')
+      : [],
+  };
+}

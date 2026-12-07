@@ -8,6 +8,14 @@ import { enqueueForRow } from '../jobs/enqueue-for-row.js';
 import { LONG_RUNNING_QUEUE, type Scheduler } from '../jobs/scheduler.js';
 import { writeSubjectBundle, type BundleParams } from '../privacy/bundle.js';
 import { PERMISSIONS, type Permission } from '../rbac/permissions.js';
+import {
+  executeReport,
+  isReportId,
+  reportAuthority,
+  reportCsv,
+  reportPermissions,
+} from '../reports/report-service.js';
+import { REPORT_ROW_LIMIT } from '../reports/definitions.js';
 import { hasPermission } from '../rbac/rbac-service.js';
 import { createEnvelopeSealer, openEnvelope } from '../vault/vault-service.js';
 import { SupportBundleWindowError, supportBundleWindow } from './support-bundle-window.js';
@@ -46,7 +54,7 @@ import type { MasterKeyProvider } from '../vault/master-key.js';
  * only through a privacy case (`requestPrivacyAccessBundle`), which supplies
  * the case and person; the generic request body does not offer it.
  */
-export const EXPORT_KINDS = ['audit_log', 'govern_access', 'support_bundle', 'dsar_bundle'] as const;
+export const EXPORT_KINDS = ['audit_log', 'govern_access', 'support_bundle', 'dsar_bundle', 'report'] as const;
 export type ExportKind = (typeof EXPORT_KINDS)[number];
 
 export type ExportStatus = 'queued' | 'running' | 'ready' | 'failed' | 'revoked' | 'expired';
@@ -74,15 +82,41 @@ const FORMAT: Record<ExportKind, { format: 'jsonl' | 'csv' | 'json'; contentType
   govern_access: { format: 'csv', contentType: 'text/csv; charset=utf-8', stem: 'govern-access' },
   support_bundle: { format: 'jsonl', contentType: 'application/x-ndjson; charset=utf-8', stem: 'support-bundle' },
   dsar_bundle: { format: 'json', contentType: 'application/json; charset=utf-8', stem: 'dsar-bundle' },
+  report: { format: 'csv', contentType: 'text/csv; charset=utf-8', stem: 'report' },
 };
+
+/**
+ * A `report` export's params: the built-in report and its own parameters.
+ * `null` when the stored params are not one, which no generator accepts.
+ */
+export function reportExportParams(
+  params: unknown,
+): { report: Parameters<typeof reportPermissions>[0]; params: Record<string, unknown> } | null {
+  const value = params as { report?: unknown; params?: unknown } | null;
+  if (value === null || typeof value !== 'object' || typeof value.report !== 'string') return null;
+  if (!isReportId(value.report)) return null;
+  const inner = value.params;
+  return {
+    report: value.report,
+    params: inner !== null && typeof inner === 'object' ? (inner as Record<string, unknown>) : {},
+  };
+}
 
 /**
  * The permissions a kind needs, for the API's machine-token scope check. The
  * token's scopes must include every one: an export is an intersection of the
  * account's authority and the token's, as every other route is.
  */
-export function exportPermissions(kind: ExportKind): Permission[] {
+export function exportPermissions(kind: ExportKind, params?: unknown): Permission[] {
   if (kind === 'audit_log') return [PERMISSIONS.AUDIT_READ];
+  if (kind === 'report') {
+    // The report decides. Params that name no report ask for the most a
+    // report can need, so an unreadable row never asks for less.
+    const parsed = reportExportParams(params);
+    return parsed === null
+      ? [PERMISSIONS.GOVERN_READ, PERMISSIONS.GOVERN_EXPORT, PERMISSIONS.AUDIT_READ]
+      : reportPermissions(parsed.report, 'copy');
+  }
   // The support bundle describes the whole tenant's configuration and
   // operations, so it needs authority over the whole tenant.
   if (kind === 'support_bundle') return [PERMISSIONS.TENANT_MANAGE];
@@ -138,7 +172,19 @@ export async function exportAuthority(
   tx: TenantClient,
   userId: string,
   kind: ExportKind,
+  params?: unknown,
 ): Promise<ExportAuthority> {
+  if (kind === 'report') {
+    // A built-in report's copy authority: the permission that guards the data
+    // AND the one that lets it leave, under the reader's scope -- see
+    // `reportAuthority`. Its fingerprint is what the download compares.
+    const parsed = reportExportParams(params);
+    if (parsed === null) return { allowed: false, fingerprint: null };
+    const authority = await reportAuthority(tx, userId, parsed.report, 'copy');
+    return authority.allowed
+      ? { allowed: true, fingerprint: authority.fingerprint, governScope: authority.scope }
+      : { allowed: false, fingerprint: null };
+  }
   if (kind === 'audit_log' || kind === 'support_bundle' || kind === 'dsar_bundle') {
     const allowed = await hasPermission(tx, userId, exportPermissions(kind)[0]!);
     return { allowed, fingerprint: allowed ? 'tenant' : null };
@@ -174,6 +220,8 @@ const SUMMARY = {
   purgedAt: true,
   downloadCount: true,
   lastDownloadedAt: true,
+  reportScheduleId: true,
+  truncated: true,
 } as const;
 
 export interface ExportSummary {
@@ -199,6 +247,8 @@ export interface ExportSummary {
   purgedAt: Date | null;
   downloadCount: number;
   lastDownloadedAt: Date | null;
+  reportScheduleId: string | null;
+  truncated: boolean;
 }
 
 /**
@@ -279,8 +329,12 @@ export async function requestExport(
     }
   }
 
+  if (input.kind === 'report' && reportExportParams(input.params) === null) {
+    throw new ExportRefusedError('state', 'a report export names a built-in report');
+  }
+
   const created = await withTenant(tenantId, async (tx) => {
-    const authority = await exportAuthority(tx, input.requestedByUserId, input.kind);
+    const authority = await exportAuthority(tx, input.requestedByUserId, input.kind, input.params);
     if (!authority.allowed) return null;
     const row = await tx.dataExport.create({
       data: {
@@ -324,7 +378,10 @@ export async function requestExport(
         payload: { kind: input.kind, params: input.params, reason: 'forbidden' },
       }),
     );
-    throw new ExportRefusedError('forbidden', `this export needs ${exportPermissions(input.kind).join(' and ')}`);
+    throw new ExportRefusedError(
+      'forbidden',
+      `this export needs ${exportPermissions(input.kind, input.params).join(' and ')}`,
+    );
   }
 
   // Enqueued AFTER the row commits, so a worker never reads an id no
@@ -341,6 +398,62 @@ export async function requestExport(
       ),
   );
   return created;
+}
+
+/**
+ * A scheduled report's delivery to one recipient: an export requested BY THE
+ * SCHEDULE for that recipient, who is its requester and its only possible
+ * downloader. The caller has already checked the recipient's authority and
+ * generates the file at once with `runExportJob`, which checks it again.
+ *
+ * Audited as an `export.request` with no actor -- nobody asked at that moment
+ * -- naming the schedule and the recipient.
+ */
+export async function recordScheduledReportExport(
+  tenantId: string,
+  input: {
+    scheduleId: string;
+    recipientUserId: string;
+    report: string;
+    params: Record<string, unknown>;
+    ttlHours: number;
+  },
+): Promise<string> {
+  const params = { report: input.report, params: input.params };
+  if (reportExportParams(params) === null) {
+    throw new ExportRefusedError('state', 'a report export names a built-in report');
+  }
+  return withTenant(tenantId, async (tx) => {
+    const row = await tx.dataExport.create({
+      data: {
+        tenantId,
+        kind: 'report',
+        format: FORMAT.report.format,
+        params: params as never,
+        requestedByUserId: input.recipientUserId,
+        requestedViaToken: false,
+        ttlHours: input.ttlHours,
+        reportScheduleId: input.scheduleId,
+      },
+      select: { id: true },
+    });
+    await recordEvent(tx, {
+      actorUserId: null,
+      action: 'export.request',
+      targetType: 'DataExport',
+      targetId: row.id,
+      outcome: 'success',
+      sourceIp: null,
+      payload: {
+        kind: 'report',
+        params,
+        ttlHours: input.ttlHours,
+        reportScheduleId: input.scheduleId,
+        requestedByUserId: input.recipientUserId,
+      },
+    });
+    return row.id;
+  });
 }
 
 // ---- generate --------------------------------------------------------------
@@ -422,7 +535,7 @@ export async function runExportJob(
   // RE-CHECK AT EXECUTION. The request was authorised when it was made; the
   // requester may have lost the role while the job waited in the queue.
   const authority = await withTenant(tenantId, (tx) =>
-    exportAuthority(tx, row.requestedByUserId, kind),
+    exportAuthority(tx, row.requestedByUserId, kind, row.params),
   );
   if (!authority.allowed || authority.fingerprint === null) {
     return fail('Requester no longer has the permission this export needs.', 'forbidden');
@@ -448,8 +561,23 @@ export async function runExportJob(
   };
 
   let rowCount = 0;
+  let truncated = false;
   try {
-    if (kind === 'audit_log') {
+    if (kind === 'report') {
+      // Generated under the requester's scope AS IT STANDS NOW, which is the
+      // scope the fingerprint below records and the download compares.
+      const parsed = reportExportParams(row.params)!;
+      const result = await executeReport(tenantId, parsed.report, parsed.params, authority.governScope!, {
+        limit: REPORT_ROW_LIMIT,
+        now: generatedAt,
+      });
+      const csv = reportCsv(result, watermark);
+      for (let at = 0; at < csv.length; at += 64 * 1024) {
+        write(csv.slice(at, at + 64 * 1024));
+      }
+      rowCount = result.rows.length;
+      truncated = result.truncated;
+    } else if (kind === 'audit_log') {
       rowCount = await writeAuditLog(tenantId, exportId, row, watermark, write);
     } else if (kind === 'support_bundle') {
       rowCount = await writeSupportBundle(tenantId, row, watermark, write);
@@ -507,6 +635,7 @@ export async function runExportJob(
           completedAt,
           expiresAt,
           rowCount,
+          truncated,
           byteLength,
           sha256,
           filename,
@@ -532,6 +661,7 @@ export async function runExportJob(
           kind,
           requestedByUserId: row.requestedByUserId,
           rowCount,
+          ...(kind === 'report' ? { truncated, report: reportExportParams(row.params)?.report ?? null } : {}),
           byteLength,
           sha256,
           expiresAt: expiresAt.toISOString(),
@@ -728,7 +858,7 @@ export async function downloadExport(
 
     // RE-CHECK AT DOWNLOAD. Both halves: the permission, and that it is the
     // same authority the file was generated under.
-    const authority = await exportAuthority(tx, input.userId, row.kind as ExportKind);
+    const authority = await exportAuthority(tx, input.userId, row.kind as ExportKind, row.params);
     if (!authority.allowed) return { refused: 'forbidden' as const };
     if (authority.fingerprint !== row.authorityFingerprint) {
       return { refused: 'authority_changed' as const };

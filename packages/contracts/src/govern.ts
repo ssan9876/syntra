@@ -118,6 +118,13 @@ export const governSettingsBody = z
     exceptionWarningDays: z.array(z.number().int().min(0)).min(1),
     minReciprocalDecisions: z.number().int().min(1),
     reciprocityWindowDays: z.number().int().min(1),
+    dormancyEnabled: z.boolean(),
+    dormantAfterDays: z.number().int().min(1).max(3650),
+    unusedAssignmentAfterDays: z.number().int().min(1).max(3650).nullable(),
+    dormancyNewAccountDays: z.number().int().min(0).max(3650),
+    dormancyExcludeServiceAccounts: z.boolean(),
+    dormancyExcludeBreakGlass: z.boolean(),
+    dormancyExcludedGroupIds: z.array(z.string().uuid()).max(100),
   })
   // STRICT, not the default strip. Zod's default silently DROPS an unknown key
   // and returns a clean object, so a body naming
@@ -188,6 +195,8 @@ export const campaignScopeInput = z.object({
   // any recursive schema sees the value — and a scope condition arrives from
   // the same untrusted place a rule condition does.
   subjectCondition: conditionRequestSchema.optional(),
+  // Only holdings an open dormancy finding is about.
+  dormantOnly: z.boolean().optional(),
 });
 
 export const campaignListQuery = z.object({
@@ -343,5 +352,7 @@ export const bulkCertifyBody = z
 
 export const reviewListQuery = z.object({
   campaignId: z.string().uuid().optional(),
+  // `last_used`: least recently used first, unknown last.
+  sort: z.enum(['resource', 'last_used']).default('resource'),
   limit: z.coerce.number().int().min(1).max(500).default(200),
 });

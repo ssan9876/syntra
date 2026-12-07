@@ -45,6 +45,9 @@ const SyncRunDetailPage = page(() => import('./SyncRunDetailPage.js'), 'SyncRunD
 const ApplicationsPage = page(() => import('./ApplicationsPage.js'), 'ApplicationsPage');
 const ApplicationDetailPage = page(() => import('./ApplicationDetailPage.js'), 'ApplicationDetailPage');
 const PoliciesPage = page(() => import('./PoliciesPage.js'), 'PoliciesPage');
+const UpstreamsPage = page(() => import('./UpstreamsPage.js'), 'UpstreamsPage');
+const UpstreamDetailPage = page(() => import('./UpstreamDetailPage.js'), 'UpstreamDetailPage');
+const WindowsSignInPage = page(() => import('./WindowsSignInPage.js'), 'WindowsSignInPage');
 const RolesPage = page(() => import('./RolesPage.js'), 'RolesPage');
 const TenantSettingsPage = page(() => import('./TenantSettingsPage.js'), 'TenantSettingsPage');
 const TargetsPage = page(() => import('./TargetsPage.js'), 'TargetsPage');
@@ -65,6 +68,8 @@ const GovernSnapshotDetailPage = page(() => import('./GovernSnapshotDetailPage.j
 const GovernCampaignNewPage = page(() => import('./GovernCampaignNewPage.js'), 'GovernCampaignNewPage');
 const GovernCampaignDetailPage = page(() => import('./GovernCampaignDetailPage.js'), 'GovernCampaignDetailPage');
 const GovernBatchPage = page(() => import('./GovernBatchPage.js'), 'GovernBatchPage');
+const ReportsPage = page(() => import('./ReportsPage.js'), 'ReportsPage');
+const ReportResultPage = page(() => import('./ReportResultPage.js'), 'ReportResultPage');
 const LifecyclePage = page(() => import('./LifecyclePage.js'), 'LifecyclePage');
 const EmployeeWorkPage = page(() => import('./EmployeeWorkPage.js'), 'EmployeeWorkPage');
 const GuidedOnboardingPage = page(() => import('./GuidedOnboardingPage.js'), 'GuidedOnboardingPage');
@@ -205,12 +210,18 @@ export function AdminApp() {
             <Route path="govern/campaigns/new" element={<GovernCampaignNewPage />} />
             <Route path="govern/campaigns/:id" element={<KeyedByParams><GovernCampaignDetailPage /></KeyedByParams>} />
             <Route path="govern/batches/:id" element={<KeyedByParams><GovernBatchPage /></KeyedByParams>} />
+            <Route path="reports" element={<ReportsPage />} />
+            <Route path="reports/results/:id" element={<KeyedByParams><ReportResultPage /></KeyedByParams>} />
             <Route path="govern/sod" element={<Navigate to="/admin/govern?tab=sod" replace />} />
             <Route path="govern/orphans" element={<Navigate to="/admin/govern?tab=orphans" replace />} />
             <Route path="govern/integrity" element={<Navigate to="/admin/govern?tab=integrity" replace />} />
             <Route path="applications" element={<ApplicationsPage />} />
             <Route path="applications/:id" element={<KeyedByParams><ApplicationDetailPage /></KeyedByParams>} />
             <Route path="policy" element={<PoliciesPage />} />
+            <Route path="identity-providers" element={<UpstreamsPage />} />
+            <Route path="identity-providers/new" element={<UpstreamDetailPage />} />
+            <Route path="identity-providers/:id" element={<KeyedByParams><UpstreamDetailPage /></KeyedByParams>} />
+            <Route path="windows-sign-in" element={<WindowsSignInPage />} />
             {/* Attention is the audit log filtered, not a second place. */}
             <Route path="activity" element={<ActivityPage />} />
             <Route path="operations" element={<OperationsPage />} />

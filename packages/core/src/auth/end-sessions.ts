@@ -2,6 +2,7 @@ import { withTenant, type TenantClient } from '@syntra/db';
 import { currentTenant } from '../tenant-context.js';
 import { recordEvent } from '../audit/audit-service.js';
 import { enqueueLogoutDeliveries } from '../access/logout-delivery.js';
+import { enqueueSamlLogouts, type SamlLogoutCounts } from '../access/saml-logout.js';
 import { revokeAllRefreshTokensForUser } from './refresh-token.js';
 import {
   revokeAllForUser,
@@ -42,6 +43,42 @@ export interface EndSessionsOptions {
    * sparing some would leave a way to refresh past the revocation.
    */
   onlyScope?: SessionScope;
+  /**
+   * The browser sign-out that front-channel SAML logouts attach to. Absent
+   * means no browser is present, and those are recorded as skipped. See
+   * `enqueueSamlLogouts`.
+   */
+  samlChainId?: string | null;
+}
+
+/**
+ * The sessions `endSessions` is about to end, read before it ends them, so
+ * the SAML service providers they signed into can be told afterwards. A
+ * single named session counts even when it is already revoked: its SSO rows
+ * may still be open.
+ */
+async function sessionsToEnd(
+  tx: TenantClient,
+  userId: string,
+  options: EndSessionsOptions,
+): Promise<string[]> {
+  if (options.onlySessionId) {
+    const row = await tx.session.findFirst({
+      where: { id: options.onlySessionId, userId },
+      select: { id: true },
+    });
+    return row ? [row.id] : [];
+  }
+  const rows = await tx.session.findMany({
+    where: {
+      userId,
+      revokedAt: null,
+      ...(options.onlyScope ? { scope: options.onlyScope } : {}),
+      ...(options.exceptSessionId ? { id: { not: options.exceptSessionId } } : {}),
+    },
+    select: { id: true },
+  });
+  return rows.map((r) => r.id);
 }
 
 /**
@@ -73,8 +110,13 @@ export async function endSessions(
   tx: TenantClient,
   userId: string,
   options: EndSessionsOptions,
-): Promise<{ sessionsRevoked: number; logoutsEnqueued: number }> {
+): Promise<{
+  sessionsRevoked: number;
+  logoutsEnqueued: number;
+  samlLogouts: SamlLogoutCounts;
+}> {
   const tenantId = await currentTenant(tx);
+  const ending = await sessionsToEnd(tx, userId, options);
 
   const sessionsRevoked = options.onlySessionId
     ? (await revokeSessionById(tx, options.onlySessionId))
@@ -104,6 +146,14 @@ export async function endSessions(
     sessionId: options.onlySessionId ?? null,
   });
 
+  // The SAML service providers those sessions signed into, read from the SSO
+  // sessions rather than from anything the revocation touches.
+  const samlLogouts = await enqueueSamlLogouts(tx, tenantId, {
+    userId,
+    sessionIds: ending,
+    chainId: options.samlChainId ?? null,
+  });
+
   // Both stores, always. `revokeAllRefreshTokensForUser` covers Syntra's own
   // table and the OIDC artifacts a relying party's tokens actually live in.
   //
@@ -124,12 +174,13 @@ export async function endSessions(
       trigger: options.trigger,
       count: sessionsRevoked,
       logoutsEnqueued,
+      samlLogouts,
       ...(options.onlySessionId ? { sessionId: options.onlySessionId } : {}),
       ...(options.onlyScope ? { scope: options.onlyScope } : {}),
     },
   });
 
-  return { sessionsRevoked, logoutsEnqueued };
+  return { sessionsRevoked, logoutsEnqueued, samlLogouts };
 }
 
 export interface TenantRevocationOptions {

@@ -485,6 +485,15 @@ describe('adoptAccount — an email already in use', () => {
     await expect(adopt()).rejects.toBeInstanceOf(CorrelationKeyTakenError);
     expect((await accountOf(personId)).status).toBe('conflict');
   });
+
+  it('does not count a name the _ in it would match as taken', async () => {
+    await withEmail('anna.novak@acme.test');
+    const anchor = seedWithMail('a_novak', 'anna.novak@acme.test');
+    await seedConflicted('Andrew', 'Novak', 'abnovak');
+
+    expect(await adopt()).toMatchObject({ adopted: true, anchor });
+    expect((await accountOf(personId)).correlationKey).toBe('a_novak');
+  });
 });
 
 describe('adopting every conflicted account on a target', () => {
