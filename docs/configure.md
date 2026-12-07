@@ -692,10 +692,13 @@ What happens to an address outside every verified domain:
 | An account profile template with a literal domain, e.g. `%person.givenName%@contoso.com` | The profile save is refused |
 | An Entra ID target's `userPrincipalDomain` (or a domain `tenantId`) | The target save is refused when the domain changes, and every run fails with the reason until the domain is verified |
 | An address a person source brings in (LDAP, the HR feed, inbound SCIM) | Stored as the source says, but provisioning makes that person unprocessable (`email_domain_unverified`) on any target that would write it |
+| An upstream identity provider creating an account (`createUsers`) | No account is created; the sign-in is refused with `jit_domain_not_verified` |
+| An upstream identity provider changing an address (`refreshOnLogin`) | The stored address is kept, the sign-in goes on, and `federation.email_refresh_refused` is recorded |
 
 **Before upgrading an instance that already provisions**, add and verify the
 domains its targets and profiles use. Until then its runs fail or mark people
-unprocessable, which raises incidents.
+unprocessable, which raises incidents. The same goes for an upstream identity
+provider that creates accounts: with no verified domain, it creates none.
 
 ## Connecting a directory source
 
@@ -2218,6 +2221,31 @@ one, and does not feed the policy engine's group conditions. It is there so
 the mapping can be verified against real traffic before anything acts on it.
 **Do not size a policy on it.**
 
+**An address from an upstream is checked before it is written.** The address
+of an account an upstream creates (`createUsers`), and an address
+`refreshOnLogin` would write over the stored one, must pass all of these:
+
+- one plain address (`jane@contoso.com`, not two, not `Jane <jane@contoso.com>`);
+- not sent with `email_verified: false` (OIDC, when `emailAttribute` is `email`);
+- in a verified [email domain](#email-domains) of the tenant, or a subdomain of one;
+- not already held by another account, of any status and from any source, as
+  its email or its login, nor by a person as their business email, compared
+  without regard to letter case.
+
+A login that contains `@` must be in a verified domain too, and no other
+account may have it in any letter case.
+
+When an account would be created, the sign-in is refused and
+`federation.provision_refused` records the reason (`jit_email_missing`,
+`jit_email_unverified`, `jit_domain_not_verified`, `jit_identity_in_use`).
+When a refreshed address fails, the sign-in goes on with the stored address
+and `federation.email_refresh_refused` records the reason
+(`email_not_plain`, `email_unverified`, `no_verified_domains`,
+`email_domain_not_verified`, `email_in_use`). A tenant with no verified domain
+accepts no new address from an upstream. The display name is still refreshed;
+the login never is, and neither is the email of an account linked to a person,
+which carries the person's business email.
+
 **An `id_token` signed with HS256 from an upstream is refused, and the reason
 is only in the log.** `openid-client` does not verify an `id_token`'s
 signature by default; Syntra turns that on, which means the signature must
@@ -2430,7 +2458,8 @@ list. This slice adds:
 | `oidc.logout` | An application ended a Syntra session through RP-initiated logout |
 | `federation.user_provisioned` | An upstream login created a local account, carrying the groups the upstream asserted (which grant nothing — see above) |
 | `federation.user_linked` | An upstream login was matched to a local account that already existed, and refreshed it. **The first one for a given account is where a login was adopted by an upstream** |
-| `federation.provision_refused` | An upstream authenticated somebody Syntra has no account for, or sent too little to identify them |
+| `federation.provision_refused` | An upstream authenticated somebody Syntra has no account for, or sent too little to identify them, or an address or login that failed the checks above (`reason`, and `emailDomain` when there is one) |
+| `federation.email_refresh_refused` | `refreshOnLogin` kept an account's stored email because the asserted one failed the checks above. The sign-in went on. `reason`, `emailDomain`, `upstream`, `subject` |
 | `federation.assertion_refused` | An upstream assertion failed verification |
 | `federation.exchange_refused` | An upstream token exchange failed, including an `id_token` whose signature could not be verified against the provider's published keys |
 | `access.saml_configured` / `access.saml_metadata_imported` / `access.oidc_configured` | An application's protocol configuration changed, carrying the allowlist that changed with it |

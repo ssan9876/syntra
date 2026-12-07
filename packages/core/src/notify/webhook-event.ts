@@ -123,6 +123,7 @@ export const WEBHOOK_EVENT_GROUPS = {
       'federation.assertion_refused',
       'federation.exchange_refused',
       'federation.provision_refused',
+      'federation.email_refresh_refused',
       'oidc.decision_missing',
     ],
   },
