@@ -15,6 +15,17 @@ import { ApiError, api } from '../../session/api.js';
 import { fieldErrors } from './hooks.js';
 import { PageHeader } from './PageHeader.js';
 import { StaleBadge, draftKey, draftStatus, summaryOf } from './DraftState.js';
+import { useConsoleT } from '../../i18n/console/index.js';
+import {
+  BLANK_SOURCE_DOCUMENT,
+  HttpSourceFields,
+  formatSourceDocument,
+  parseSourceDocument,
+  type SourceDocumentTemplate,
+} from './HttpSourceFields.js';
+
+/** `PersonSource.type`: a delimited file over SFTP, or a JSON HTTP API. */
+type SourceKind = 'sftpDelimited' | 'httpJson';
 
 interface HostKey {
   fingerprint: string;
@@ -40,6 +51,7 @@ interface MappingRule {
 interface PersonSource {
   id: string;
   name: string;
+  type?: string;
   feedMode: 'snapshot' | 'delta';
   schedule: string | null;
   autoApply: boolean;
@@ -105,6 +117,12 @@ interface AssignableFields {
  */
 interface Draft {
   name: string;
+  /** Chosen when the source is created; fixed after that. */
+  kind: SourceKind;
+  /** The person source document of an HTTP API source, as JSON text. */
+  documentText: string;
+  /** Which shipped document the text started from. New sources only. */
+  template: string;
   host: string;
   port: string;
   username: string;
@@ -123,6 +141,9 @@ interface Draft {
 
 const BLANK: Draft = {
   name: '',
+  kind: 'sftpDelimited',
+  documentText: '',
+  template: '',
   host: '',
   port: '22',
   username: '',
@@ -134,7 +155,9 @@ const BLANK: Draft = {
 
 /** The part of the draft a connection test depends on. */
 const connectionKey = (draft: Draft) =>
-  draftKey([draft.host, draft.port, draft.username, draft.remotePath, draft.credential]);
+  draft.kind === 'httpJson'
+    ? draftKey([draft.kind, draft.documentText, draft.credential])
+    : draftKey([draft.host, draft.port, draft.username, draft.remotePath, draft.credential]);
 
 /** On-screen names for the fields the API reports problems against. */
 const LABELS: Record<string, string> = {
@@ -145,12 +168,15 @@ const LABELS: Record<string, string> = {
   remotePath: 'Remote path',
   credential: 'Credential',
   schedule: 'Schedule',
+  baseUrl: 'Base URL',
+  document: 'Source document',
 };
 
 export function PersonSourceDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const toast = useToast();
+  const t = useConsoleT();
   const isNew = id === undefined || id === 'new';
 
   const [draft, setDraft] = useState<Draft>(BLANK);
@@ -181,6 +207,45 @@ export function PersonSourceDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [invalid, setInvalid] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  /** The shipped person source documents an HTTP API source can start from. */
+  const [templates, setTemplates] = useState<SourceDocumentTemplate[]>([]);
+  const http = draft.kind === 'httpJson';
+
+  /** Switching kind on a new source starts its document from a blank one. */
+  const chooseKind = (kind: SourceKind) =>
+    setDraft((current) => ({
+      ...current,
+      kind,
+      template: '',
+      documentText:
+        kind === 'httpJson' && current.documentText === ''
+          ? formatSourceDocument(BLANK_SOURCE_DOCUMENT)
+          : current.documentText,
+    }));
+
+  /** Picking a shipped document replaces the text with a copy of it. */
+  const chooseTemplate = (key: string) => {
+    const picked = templates.find((entry) => entry.key === key);
+    setDraft((current) => ({
+      ...current,
+      template: key,
+      documentText: formatSourceDocument(picked?.document ?? BLANK_SOURCE_DOCUMENT),
+    }));
+  };
+
+  useEffect(() => {
+    if (!isNew) return;
+    void (async () => {
+      try {
+        const shipped = await api<{ documents?: SourceDocumentTemplate[] }>(
+          '/api/admin/person-sources/source-documents',
+        );
+        setTemplates(shipped.documents ?? []);
+      } catch {
+        // The list is a convenience: without it a source starts from a blank document.
+      }
+    })();
+  }, [isNew]);
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));
@@ -206,8 +271,12 @@ export function PersonSourceDetailPage() {
         const config = source.config as Record<string, string | number>;
         // Kept whole, not just the parts this form edits. See `save`.
         setLoadedConfig(source.config);
+        const kind: SourceKind = source.type === 'httpJson' ? 'httpJson' : 'sftpDelimited';
         const loaded: Draft = {
           name: source.name,
+          kind,
+          documentText: kind === 'httpJson' ? formatSourceDocument(source.config.document ?? {}) : '',
+          template: '',
           host: String(config.host ?? ''),
           port: String(config.port ?? 22),
           username: String(config.username ?? ''),
@@ -238,6 +307,8 @@ export function PersonSourceDetailPage() {
   async function save(event: FormEvent) {
     event.preventDefault();
     if (draft.feedMode === null) return;
+    const document = http ? parseSourceDocument(draft.documentText) : null;
+    if (http && document === null) return;
     setBusy(true);
     setError(null);
     setInvalid({});
@@ -253,20 +324,22 @@ export function PersonSourceDetailPage() {
        * next save from this screen, and every row after that would fail to
        * map. Saving a form must not change settings the form never showed.
        */
-      const config = {
-        ...loadedConfig,
-        host: draft.host,
-        port: Number(draft.port),
-        username: draft.username,
-        remotePath: draft.remotePath,
-        ...(hostKey?.fingerprint ? { hostKeyFingerprint: hostKey.fingerprint } : {}),
-      };
+      const config = http
+        ? { ...loadedConfig, document }
+        : {
+            ...loadedConfig,
+            host: draft.host,
+            port: Number(draft.port),
+            username: draft.username,
+            remotePath: draft.remotePath,
+            ...(hostKey?.fingerprint ? { hostKeyFingerprint: hostKey.fingerprint } : {}),
+          };
       if (sourceId === null) {
         const created = await api<PersonSource>('/api/admin/person-sources', {
           method: 'POST',
           body: JSON.stringify({
             name: draft.name,
-            type: 'sftpDelimited',
+            type: draft.kind,
             feedMode: draft.feedMode,
             config,
             credential: draft.credential,
@@ -293,7 +366,24 @@ export function PersonSourceDetailPage() {
     } catch (cause) {
       // The fields the server named go on their controls and into the
       // summary at the top; anything else is one sentence in a banner.
-      const marked = fieldErrors(cause);
+      // A problem inside the document is shown under it, with its path: the
+      // last segment alone ("path", "at") names nothing on screen. The base
+      // URL has a field of its own and its problem goes there.
+      const onOwnField = (path: string) => !path.startsWith('document.') || path === 'document.baseUrl';
+      const inDocument =
+        cause instanceof ApiError
+          ? (cause.problem.errors ?? []).filter((issue) => !onOwnField(issue.path ?? ''))
+          : [];
+      const marked = {
+        ...fieldErrors(cause, onOwnField),
+        ...(inDocument.length > 0
+          ? {
+              document: inDocument
+                .map((issue) => `${(issue.path ?? '').slice('document.'.length)}: ${issue.message}`)
+                .join('; '),
+            }
+          : {}),
+      };
       setInvalid(marked);
       if (Object.keys(marked).length === 0) {
         setError(cause instanceof ApiError ? cause.problem.detail ?? cause.message : String(cause));
@@ -456,6 +546,32 @@ export function PersonSourceDetailPage() {
 
           <FormSection title="Connection" number={1}>
             <Field label="Name" name="name" value={draft.name} onChange={(v) => set('name', v)} required {...mark('name')} className="sm:col-span-2" />
+            {isNew && sourceId === null && (
+              <Select
+                label={t('hr_source.kind')}
+                name="kind"
+                value={draft.kind}
+                onChange={(value) => chooseKind(value as SourceKind)}
+                options={[
+                  { value: 'sftpDelimited', label: t('hr_source.kind_sftp') },
+                  { value: 'httpJson', label: t('hr_source.kind_http') },
+                ]}
+              />
+            )}
+            {http ? (
+              <HttpSourceFields
+                isNew={sourceId === null}
+                templates={templates}
+                template={draft.template}
+                onTemplateChange={chooseTemplate}
+                documentText={draft.documentText}
+                onDocumentChange={(v) => set('documentText', v)}
+                credential={draft.credential}
+                onCredentialChange={(v) => set('credential', v)}
+                errors={invalid}
+              />
+            ) : (
+              <>
             <Field label="Host" name="host" value={draft.host} onChange={(v) => set('host', v)} required {...mark('host')} />
             <Field label="Port" name="port" value={draft.port} onChange={(v) => set('port', v)} inputMode="numeric" {...mark('port')} />
             <Field label="Username" name="username" value={draft.username} onChange={(v) => set('username', v)} required {...mark('username')} />
@@ -470,10 +586,12 @@ export function PersonSourceDetailPage() {
               {...(sourceId === null ? { required: true } : { placeholder: 'Leave blank to keep the stored credential' })}
               {...mark('credential')}
             />
+              </>
+            )}
           </FormSection>
 
           <FormSection
-            title="What the file contains"
+            title={http ? t('hr_source.contains_http') : 'What the file contains'}
             number={2}
             status={draft.feedMode === null ? <StateBadge state="setup">Choose one</StateBadge> : null}
           >
@@ -508,10 +626,12 @@ export function PersonSourceDetailPage() {
                   onChange={() => set('feedMode', 'delta')}
                   className="size-4 accent-primary"
                 />
-                Only what changed since the last file
+                {http ? t('hr_source.delta_http') : 'Only what changed since the last file'}
               </label>
               {draft.feedMode === 'snapshot' && (
-                <p className="text-sm text-warning">People missing from the file are treated as leavers.</p>
+                <p className="text-sm text-warning">
+                  {http ? t('hr_source.snapshot_warning_http') : 'People missing from the file are treated as leavers.'}
+                </p>
               )}
             </fieldset>
           </FormSection>

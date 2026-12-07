@@ -1036,7 +1036,7 @@ export function sameHttpCredentialDestination(saved: unknown, requested: unknown
   if (!sameOrigin(a.baseUrl, b.baseUrl)) return false;
   // `subject` and `scopes`: a borrowed Google service-account key must not be
   // used to act as a different admin, or with wider scopes, than it was saved for.
-  const keys = ['type', 'tokenUrl', 'clientId', 'clientAuth', 'username', 'header', 'prefix', 'param', 'subject', 'scopes'];
+  const keys = ['type', 'tokenUrl', 'clientId', 'clientAuth', 'username', 'credentialAs', 'header', 'prefix', 'param', 'subject', 'scopes'];
   return keys.every((key) => JSON.stringify(a.auth?.[key] ?? null) === JSON.stringify(b.auth?.[key] ?? null));
 }
 

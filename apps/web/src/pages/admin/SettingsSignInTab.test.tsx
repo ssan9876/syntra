@@ -14,6 +14,9 @@ const settings = {
   selfEnrolmentEnabled: true,
   welcomeEmailEnabled: false,
   passwordMinLength: 12,
+  breachedPasswordCheck: 'off',
+  breachedPasswordUnavailable: 'allow',
+  breachedPasswordSignInCheck: false,
   lockoutThreshold: 0,
   lockoutWindowMinutes: 15,
   lockoutDurationMinutes: 15,
@@ -106,6 +109,64 @@ describe('SettingsSignInTab', () => {
       screen.getByRole('checkbox', { name: /enrol their own second factor/i }),
     ).toBeChecked();
     expect(screen.getByLabelText(/minimum password length/i)).toHaveValue(12);
+  });
+
+  it('keeps the breached-password options hidden while the check is off', async () => {
+    stub();
+    renderPage();
+
+    expect(await screen.findByLabelText(/against leaked passwords/i)).toHaveValue('off');
+    expect(screen.queryByLabelText(/list cannot be reached/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /also check at sign-in/i })).not.toBeInTheDocument();
+  });
+
+  it('saves the breached-password check with its two options', async () => {
+    stub();
+    renderPage();
+
+    const mode = await screen.findByLabelText(/against leaked passwords/i);
+    await waitFor(() => expect(screen.getByLabelText(/minimum password length/i)).toHaveValue(12));
+    await userEvent.selectOptions(mode, 'online');
+    await userEvent.selectOptions(screen.getByLabelText(/list cannot be reached/i), 'refuse');
+    expect(screen.getByText(/no password can be set while the list is unreachable/i)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('checkbox', { name: /also check at sign-in/i }));
+    await userEvent.click(screen.getByRole('button', { name: /save settings/i }));
+
+    await waitFor(() => {
+      const put = calls.find((c) => c.init?.method === 'PUT');
+      expect(put).toBeDefined();
+      expect(JSON.parse(String(put!.init!.body))).toMatchObject({
+        breachedPasswordCheck: 'online',
+        breachedPasswordUnavailable: 'refuse',
+        breachedPasswordSignInCheck: true,
+      });
+    });
+  });
+
+  it('shows the server refusal for an offline list that is not installed', async () => {
+    const detail = 'No offline list is installed. Set BREACHED_PASSWORDS_FILE on the server, then save.';
+    stub((_url, init) =>
+      init?.method === 'PUT'
+        ? json(
+            {
+              type: 'https://syntra.dev/problems/breached-passwords-file-missing',
+              title: 'Offline list not installed',
+              status: 409,
+              detail,
+              errors: [{ path: 'breachedPasswordCheck', message: detail }],
+            },
+            409,
+          )
+        : json(settings),
+    );
+    renderPage();
+
+    const mode = await screen.findByLabelText(/against leaked passwords/i);
+    await waitFor(() => expect(screen.getByLabelText(/minimum password length/i)).toHaveValue(12));
+    await userEvent.selectOptions(mode, 'offline');
+    await userEvent.click(screen.getByRole('button', { name: /save settings/i }));
+
+    expect((await screen.findAllByText(/BREACHED_PASSWORDS_FILE/)).length).toBeGreaterThan(0);
   });
 
   it('saves the change the README told the operator to make', async () => {

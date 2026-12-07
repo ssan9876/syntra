@@ -389,11 +389,22 @@ export const SESSION_TOUCH_INTERVAL_MS = 60_000;
 export async function readSession(
   tx: TenantClient,
   sessionId: string,
+  options: { activity?: boolean } = {},
 ): Promise<ResolvedSession | null> {
   const row = await tx.session.findUnique({ where: { id: sessionId } });
   if (!row) return null;
-  if (!(await isLive(tx, row, Date.now(), await readSessionPolicy(tx)))) {
+  const now = Date.now();
+  if (!(await isLive(tx, row, now, await readSessionPolicy(tx)))) {
     return null;
+  }
+  // `activity`: the caller holds no session cookie but is the person at work,
+  // in an application behind a forward-auth proxy. Counted the way
+  // resolveSession counts a request, at most once a minute.
+  if (options.activity) {
+    await tx.session.updateMany({
+      where: { id: row.id, lastSeenAt: { lt: new Date(now - SESSION_TOUCH_INTERVAL_MS) } },
+      data: { lastSeenAt: new Date(now) },
+    });
   }
   return toResolved(row);
 }

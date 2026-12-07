@@ -55,7 +55,15 @@ export type Principal =
    * asserted the identity; `issuer` goes into the audit event so a decision
    * can be traced back to who vouched for it.
    */
-  | { kind: 'external'; userId: string; issuer: string };
+  | { kind: 'external'; userId: string; issuer: string }
+  /**
+   * Windows sign-in: a Kerberos ticket the caller has already validated and
+   * mapped to exactly one directory account (`kerberos-service.ts`). A first
+   * factor like a password, so the policy still decides whether a second one
+   * is needed: `satisfied` stays null. `kerberosPrincipal` (user@REALM) goes
+   * into the audit event.
+   */
+  | { kind: 'kerberos'; userId: string; kerberosPrincipal: string };
 
 /**
  * What a request says about itself beyond its address.
@@ -645,7 +653,9 @@ async function identify(
       payload:
         principal.kind === 'external'
           ? { principal: 'external', issuer: principal.issuer }
-          : { principal: 'session', satisfiedFactor: satisfied },
+          : principal.kind === 'kerberos'
+            ? { principal: 'kerberos', method: 'kerberos', kerberosPrincipal: principal.kerberosPrincipal }
+            : { principal: 'session', satisfiedFactor: satisfied },
     });
     return { ok: true, userId, satisfied };
   });

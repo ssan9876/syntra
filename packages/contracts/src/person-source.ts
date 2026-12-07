@@ -40,6 +40,9 @@ export const updatePersonSourceRequest = z
   .partial()
   .strict();
 
+/** A person source document to check, as the console holds it. */
+export const validatePersonSourceDocumentRequest = z.object({ document: z.unknown() }).strict();
+
 export const personMappingRule = z
   .object({
     recordType: z.enum(['person', 'contract']),

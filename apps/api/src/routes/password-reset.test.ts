@@ -1,6 +1,13 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { prisma, withTenant } from '@syntra/db';
-import { createUser, generateRecoveryCodes, hashPassword, setPasswordHash } from '@syntra/core';
+import {
+  createUser,
+  generateRecoveryCodes,
+  hashPassword,
+  setBreachedPasswordsFetch,
+  setPasswordHash,
+} from '@syntra/core';
 import { buildTestApp, TEST_HOST } from '../test-support.js';
 
 let ctx: Awaited<ReturnType<typeof buildTestApp>>;
@@ -152,6 +159,65 @@ describe('POST /api/auth/password-reset/complete', () => {
     expect(res.statusCode).toBe(400);
     expect(res.json().type).toContain('weak-password');
     expect(res.json().detail).toBeTruthy();
+  });
+
+  describe('with the breached-password check on', () => {
+    const LEAKED = 'password123456';
+    const sha1 = createHash('sha1').update(LEAKED).digest('hex').toUpperCase();
+
+    beforeEach(async () => {
+      await prisma.tenant.update({
+        where: { id: ctx.tenantId },
+        data: { breachedPasswordCheck: 'online' },
+      });
+    });
+    afterEach(() => setBreachedPasswordsFetch(null));
+
+    it('refuses a leaked password in words, and keeps the link usable', async () => {
+      setBreachedPasswordsFetch(async () => ({
+        ok: true,
+        status: 200,
+        text: async () => `${sha1.slice(5)}:31`,
+      }));
+      await post('/api/auth/password-reset/request', { login: 'jdoe' });
+      const token = tokenFromMail();
+
+      const res = await post('/api/auth/password-reset/complete', { token, newPassword: LEAKED });
+
+      expect(res.statusCode).toBe(400);
+      expect(res.json().type).toContain('weak-password');
+      expect(res.json().detail).toBe(
+        'This password is in a list of leaked passwords. Choose a different one.',
+      );
+      expect(res.body).not.toContain(sha1.slice(0, 5));
+
+      const again = await post('/api/auth/password-reset/complete', {
+        token,
+        newPassword: 'a completely different passphrase',
+      });
+      expect(again.statusCode).toBe(204);
+    });
+
+    it('says so when the tenant refuses passwords it cannot check', async () => {
+      await prisma.tenant.update({
+        where: { id: ctx.tenantId },
+        data: { breachedPasswordUnavailable: 'refuse' },
+      });
+      setBreachedPasswordsFetch(async () => {
+        throw new Error('offline');
+      });
+      await post('/api/auth/password-reset/request', { login: 'jdoe' });
+
+      const res = await post('/api/auth/password-reset/complete', {
+        token: tokenFromMail(),
+        newPassword: 'a completely different passphrase',
+      });
+
+      expect(res.statusCode).toBe(400);
+      expect(res.json().detail).toBe(
+        'The password could not be checked against leaked passwords. Try again later.',
+      );
+    });
   });
 
   it('reports a spent, expired or unknown token identically', async () => {

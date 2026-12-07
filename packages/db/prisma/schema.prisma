@@ -77,6 +77,17 @@ model Tenant {
   /// that survives current guidance: it costs the user nothing at all until
   /// they try to reuse a password they have already retired.
   passwordHistoryDepth   Int      @default(0)
+  /// Refuse a new password that appears in a known breach list. `off`,
+  /// `online` (the Have I Been Pwned range API; only the first five hex
+  /// characters of the SHA-1 are sent) or `offline` (the file named by
+  /// `BREACHED_PASSWORDS_FILE`). CHECK-constrained.
+  breachedPasswordCheck       String  @default("off")
+  /// What happens to a new password when the list cannot be read: `allow`
+  /// (and record it in the audit log) or `refuse`. Never applied to sign-in.
+  breachedPasswordUnavailable String  @default("allow")
+  /// Also check the password at a successful sign-in, and set
+  /// `PasswordCredential.mustChange` when it is in the list.
+  breachedPasswordSignInCheck Boolean @default(false)
   /// Whether a user may enrol a one-time code sent to their email address.
   ///
   /// **Off by default, and that default is a judgement rather than caution.**
@@ -224,6 +235,7 @@ model Tenant {
   claimMappings             ClaimMapping[]
   upstreamIdps              UpstreamIdp[]
   upstreamLinks             UpstreamLink[]
+  upstreamGroupMappings     UpstreamGroupMapping[]
   federationRequests        FederationRequest[]
   signingKeys               SigningKey[]
   oidcArtifacts             OidcArtifact[]
@@ -240,8 +252,11 @@ model Tenant {
   incidentStates            IncidentState[]
   emailDomains              EmailDomain[]
   ldapConfigs               LdapConfig[]
+  proxyConfigs              ProxyConfig[]
   appPasswords              AppPassword[]
   ldapBindThrottles         LdapBindThrottle[]
+  kerberosConfig            KerberosConfig?
+  kerberosReplays           KerberosReplay[]
   accountEntitlements       AccountEntitlement[]
   provisionRuns             ProvisionRun[]
   personProvisionReceipts   PersonProvisionReceipt[]
@@ -478,7 +493,8 @@ model Group {
   ruleHeldAt          DateTime?
   ruleHeldRemoveCount Int?
 
-  memberships GroupMembership[]
+  memberships      GroupMembership[]
+  upstreamMappings UpstreamGroupMapping[]
 
   /// `name` is unique among ACTIVE groups only: a partial unique index in
   /// migration `20261205020000_group_name_unique_active`, which Prisma has no
@@ -495,14 +511,22 @@ model GroupMembership {
   userId   String @db.Uuid
   group    Group  @relation(fields: [groupId], references: [id], onDelete: Cascade)
   user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  /// 'direct' or 'rule'. A group's membership rule adds and removes only
-  /// 'rule' rows; a direct member is never removed by it. CHECK-constrained in
-  /// migration `20261115000000_group_membership_rules`.
+  /// 'direct', 'rule' or 'upstream'. A group's membership rule adds and
+  /// removes only 'rule' rows; a direct member is never removed by it. An
+  /// 'upstream' row was added by a group mapping of `upstreamIdpId` at sign-in
+  /// and is the only kind that mapping removes. CHECK-constrained in
+  /// migrations `20261115000000_group_membership_rules` and
+  /// `20261209010000_upstream_group_mapping`.
   origin   String @default("direct")
+  /// The upstream identity provider whose group mapping added this row. Set
+  /// exactly when `origin` is 'upstream' (CHECK-constrained).
+  upstreamIdpId String?      @db.Uuid
+  upstream      UpstreamIdp? @relation(fields: [upstreamIdpId], references: [id], onDelete: Cascade)
 
   @@unique([groupId, userId])
   @@index([tenantId])
   @@index([userId])
+  @@index([upstreamIdpId])
 }
 
 /// Typed key/value storage so a tenant can carry attributes Syntra does not
@@ -931,6 +955,11 @@ model DirectorySource {
   /// only of the schema.
   pairedTargets TargetSystem[]
 
+  /// Windows sign-in settings that map Kerberos principals to this source's
+  /// accounts. `SetNull`: deleting the source stops the mapping, and a
+  /// config with no source signs nobody in.
+  kerberosConfigs KerberosConfig[]
+
   @@unique([tenantId, name])
   @@index([tenantId])
 }
@@ -1279,6 +1308,7 @@ model Application {
   samlConfig    SamlConfig?
   oidcClient    OidcClient?
   ldapConfig    LdapConfig?
+  proxyConfig   ProxyConfig?
   appPasswords  AppPassword[]
   claimMappings ClaimMapping[]
 
@@ -1467,6 +1497,33 @@ model LdapConfig {
   @@index([tenantId])
 }
 
+/// A Proxy (forward-auth) application: the address a reverse proxy serves it
+/// at, the secret that proxy presents, and the request headers the
+/// application reads the signed-in person from.
+model ProxyConfig {
+  id             String      @id @default(uuid()) @db.Uuid
+  tenantId       String      @db.Uuid
+  tenant         Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  applicationId  String      @unique @db.Uuid
+  application    Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  /// Scheme, host and port the application is reached at, no path:
+  /// `https://wiki.example.com`.
+  externalUrl    String
+  /// SHA-256, hex, of the secret the proxy sends in `X-Syntra-Proxy-Secret`.
+  /// The secret is 32 random bytes, so a plain digest is enough.
+  secretHash     String
+  userHeader     String      @default("Remote-User")
+  emailHeader    String      @default("Remote-Email")
+  nameHeader     String      @default("Remote-Name")
+  groupsHeader   String      @default("Remote-Groups")
+  /// How long the cookie on the application's host is good for.
+  sessionMinutes Int         @default(60)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  @@index([tenantId])
+}
+
 /// A password for one LDAP application, held by one login.
 ///
 /// The value is `sap_<publicId>_<secret>`. `publicId` is stored as is and
@@ -1506,6 +1563,52 @@ model AppPassword {
 /// trip (`level`), up to an hour. LDAP binds only: portal sign-in neither
 /// reads nor writes it. `key` is a SHA-256 of what it counts, so the table
 /// holds no login or address in the clear.
+/// Windows sign-in (Kerberos through SPNEGO, `Authorization: Negotiate`) for
+/// one tenant. Off until an administrator turns it on, and then tried only
+/// where a sign-in policy rule with outcome 'kerberos' matches.
+model KerberosConfig {
+  id                String           @id @default(uuid()) @db.Uuid
+  tenantId          String           @unique @db.Uuid
+  tenant            Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  enabled           Boolean          @default(false)
+  /// Upper case, e.g. CORP.EXAMPLE.COM.
+  realm             String
+  /// Without the realm, e.g. HTTP/sso.corp.example.com.
+  servicePrincipal  String
+  /// The directory source whose accounts a ticket may sign in as.
+  directorySourceId String?          @db.Uuid
+  directorySource   DirectorySource? @relation(fields: [directorySourceId], references: [id], onDelete: SetNull)
+  /// 'samAccountName' | 'userPrincipalName': which directory attribute the
+  /// source maps to the login, and so how a ticket's client name is matched.
+  matchBy           String           @default("samAccountName")
+  /// Vault secret holding the AES keys from the keytab. Never returned.
+  keytabSecretName  String?
+  /// What the stored keytab holds: principal, kvno and enctype per key.
+  /// Never the keys themselves.
+  keytabKeys        Json             @default("[]")
+  keytabUploadedAt  DateTime?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@index([directorySourceId])
+}
+
+/// Kerberos authenticators already accepted, so a captured Negotiate header
+/// cannot be presented twice. Rows expire a few minutes after the
+/// authenticator's own time, once the clock-skew check would refuse it anyway.
+model KerberosReplay {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// SHA-256 over the client, the authenticator time and its ciphertext.
+  digest    String
+  expiresAt DateTime
+
+  @@unique([tenantId, digest])
+  @@index([tenantId])
+  @@index([expiresAt])
+}
+
 model LdapBindThrottle {
   id             String    @id @default(uuid()) @db.Uuid
   tenantId       String    @db.Uuid
@@ -1830,6 +1933,13 @@ model OidcClient {
   /// the protocol-level grant type from this flag; the admin API refuses
   /// `client_credentials` in `grantTypes` outright.
   clientCredentialsEnabled         Boolean     @default(false)
+  /// Whether this client may use the device authorization grant (RFC 8628).
+  ///
+  /// Its own column and default false, like `clientCredentialsEnabled`: a
+  /// device sign-in is approved in a browser the client never sees, so a
+  /// client gets it only when an administrator says so. `loadClients` derives
+  /// the protocol-level grant type from this flag.
+  deviceGrantEnabled               Boolean     @default(false)
   scopes                           String[]    @default(["openid", "profile", "email"])
   requirePkce                      Boolean     @default(true)
   tokenEndpointAuthMethod          String      @default("client_secret_basic")
@@ -1998,7 +2108,10 @@ model UpstreamIdp {
   emailAttribute       String   @default("email")
   displayNameAttribute String   @default("name")
   groupsAttribute      String?
-  createUsers          Boolean  @default(true)
+  /// Just-in-time accounts: whether a first sign-in with no link and no local
+  /// account creates one. Off unless an administrator turns it on, and then
+  /// only for an email address in a verified `EmailDomain` of the tenant.
+  createUsers          Boolean  @default(false)
   /// Whether a first federated login may take over an EXISTING local account
   /// whose login matches. False, and it stays false unless somebody says
   /// otherwise: an upstream that can choose the login it asserts can otherwise
@@ -2009,10 +2122,34 @@ model UpstreamIdp {
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
-  links UpstreamLink[]
+  links         UpstreamLink[]
+  groupMappings UpstreamGroupMapping[]
+  memberships   GroupMembership[]
 
   @@unique([tenantId, slug])
   @@index([tenantId])
+}
+
+/// One group an upstream asserts, mapped to a Syntra group by an
+/// administrator. At sign-in a person asserted `value` becomes a member of
+/// `groupId` (a `GroupMembership` with origin 'upstream'), and stops being one
+/// when the upstream no longer asserts it. Nothing is mapped by name alone:
+/// a group the upstream asserts that has no row here grants nothing.
+model UpstreamGroupMapping {
+  id            String      @id @default(uuid()) @db.Uuid
+  tenantId      String      @db.Uuid
+  tenant        Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  upstreamIdpId String      @db.Uuid
+  upstream      UpstreamIdp @relation(fields: [upstreamIdpId], references: [id], onDelete: Cascade)
+  /// The group name or id exactly as the upstream sends it. Case-sensitive.
+  value         String
+  groupId       String      @db.Uuid
+  group         Group       @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  createdAt     DateTime    @default(now())
+
+  @@unique([upstreamIdpId, value, groupId])
+  @@index([tenantId])
+  @@index([groupId])
 }
 
 /// Ties a local User to the subject an upstream asserts. This — not the email
@@ -2129,6 +2266,9 @@ model OidcArtifact {
   /// Revoking everything one account holds -- what a password reset does --
   /// is a scan of this table without it. See revokeArtifactsForUser.
   @@index([tenantId, accountId])
+  /// A user code is looked up on every entry attempt at the device
+  /// verification page, which is the one lookup here a person can repeat.
+  @@index([tenantId, userCode])
 }
 
 /// Which service providers a Syntra session has signed into, so single logout
