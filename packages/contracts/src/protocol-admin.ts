@@ -301,10 +301,12 @@ export const upstreamIdpRequest = z
     emailAttribute: z.string().max(128).default('email'),
     displayNameAttribute: z.string().max(128).default('name'),
     groupsAttribute: z.string().max(128).nullable().default(null),
-    createUsers: z.boolean().default(true),
-    // FALSE. `createUsers` may default to true because creating a new account
-    // grants nothing that did not just arrive from the upstream; adopting an
-    // existing one hands over whatever that account already holds.
+    // FALSE. Just-in-time accounts change who can sign in, so a provider
+    // creates none until an administrator says it may, and then only for an
+    // email address in a verified domain of the tenant.
+    createUsers: z.boolean().default(false),
+    // FALSE. Adopting an existing account hands over whatever that account
+    // already holds.
     allowLoginAdoption: z.boolean().default(false),
     refreshOnLogin: z.boolean().default(true),
     defaultOrgUnitId: z.string().uuid().nullable().default(null),
@@ -322,6 +324,80 @@ export const upstreamIdpRequest = z
     path: ['idpCertificates'],
   });
 export type UpstreamIdpRequest = z.input<typeof upstreamIdpRequest>;
+
+/**
+ * Every group mapping of one upstream identity provider, replaced as a set.
+ *
+ * `value` is the group name or id exactly as the provider asserts it. It is
+ * compared whole and case-sensitively: a prefix or a pattern would let a
+ * provider that can name its own groups choose which Syntra group it lands in.
+ */
+export const upstreamGroupMappingsRequest = z
+  .object({
+    mappings: z
+      .array(
+        z
+          .object({
+            value: z.string().trim().min(1).max(256),
+            groupId: z.string().uuid(),
+          })
+          .strict(),
+      )
+      .max(500),
+  })
+  .strict();
+export type UpstreamGroupMappingsRequest = z.input<typeof upstreamGroupMappingsRequest>;
+
+/**
+ * What a test of a saved provider found. Codes, not sentences: the console
+ * words each one in the reader's language. `message` is the cause as the
+ * failing step reported it, where there was one.
+ */
+export const upstreamTestResponse = z.object({
+  ok: z.boolean(),
+  checks: z.array(
+    z.object({
+      check: z.enum([
+        'discovery',
+        'endpoints',
+        'signing_keys',
+        'signing_algorithm',
+        'client_secret',
+        'sso_url',
+        'certificates',
+      ]),
+      status: z.enum(['ok', 'warning', 'failed']),
+      message: z.string().nullable(),
+    }),
+  ),
+  /** OIDC: what the provider's discovery document says. */
+  discovered: z
+    .object({
+      issuer: z.string(),
+      authorizationEndpoint: z.string().nullable(),
+      tokenEndpoint: z.string().nullable(),
+      userinfoEndpoint: z.string().nullable(),
+      jwksUri: z.string().nullable(),
+    })
+    .nullable(),
+  /** SAML: the signing certificates on file. */
+  certificates: z.array(
+    z.object({
+      subject: z.string().nullable(),
+      notAfter: z.string().nullable(),
+      expired: z.boolean(),
+    }),
+  ),
+});
+export type UpstreamTestResponse = z.infer<typeof upstreamTestResponse>;
+
+/** The members a delete was shown, so a count that moved since refuses it. */
+export const upstreamDeleteQuery = z
+  .object({
+    ackLinks: z.coerce.number().int().min(0),
+    ackMemberships: z.coerce.number().int().min(0),
+  })
+  .strict();
 
 /**
  * A metadata import, by upload or by address.

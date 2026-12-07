@@ -244,6 +244,7 @@ export * from './federation/routing.js';
 export * from './federation/upstream-service.js';
 export * from './federation/federation-request-service.js';
 export * from './federation/jit-service.js';
+export * from './federation/group-mapping.js';
 export * from './kerberos/kerberos-service.js';
 export * from './provision/condition.js';
 export * from './provision/templates.js';

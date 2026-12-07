@@ -5,9 +5,11 @@ import { SignJWT, exportJWK, generateKeyPair, type KeyObject } from 'jose';
 import { prisma, withTenant } from '@syntra/db';
 import {
   addRule,
+  createGroup,
   createUser,
   deactivateUser,
   localMasterKeyProvider,
+  replaceUpstreamGroupMappings,
   upsertUpstream,
   type UpstreamInput,
 } from '@syntra/core';
@@ -86,6 +88,10 @@ const upstreamFixture = (over: Partial<UpstreamInput> = {}): UpstreamInput => ({
  * every table below is FORCE ROW LEVEL SECURITY, so a fixture written the
  * other way writes nothing and the test that follows proves nothing.
  */
+/** Changes the provider `setUpFederation` registered, leaving its rule alone. */
+const setUpFederationAgain = (over: Partial<UpstreamInput>) =>
+  withTenant(ctx.tenantId, (tx) => upsertUpstream(tx, keyProvider, upstreamFixture(over)));
+
 const setUpFederation = async (tenantId: string, over: Partial<UpstreamInput> = {}) =>
   withTenant(tenantId, async (tx) => {
     const upstream = await upsertUpstream(tx, keyProvider, upstreamFixture(over));
@@ -639,6 +645,16 @@ describe('upstream OIDC federation', () => {
       ).toMatchObject({ reason: 'jit_domain_not_verified', emailDomain: 'evil.test' });
     });
 
+    it('refuses an address the provider says is not verified', async () => {
+      lie = { claims: { email_verified: false } };
+      const { callback } = await federate();
+      expect(callback!.statusCode).toBe(403);
+      expect(await usersOf(ctx.tenantId)).toHaveLength(0);
+      expect((await eventsOf(ctx.tenantId, 'federation.provision_refused'))[0]!.payload).toMatchObject({
+        reason: 'jit_email_unverified',
+      });
+    });
+
     it('does not tell an address somebody already has from no account at all', async () => {
       const leaver = await withTenant(ctx.tenantId, (tx) =>
         createUser(tx, { login: 'leaver', email: 'jdoe@acme.test', displayName: 'Leaver' }),
@@ -653,6 +669,56 @@ describe('upstream OIDC federation', () => {
       expect(
         (await eventsOf(ctx.tenantId, 'federation.provision_refused'))[0]!.payload,
       ).toMatchObject({ reason: 'jit_identity_in_use' });
+    });
+  });
+
+  describe('group mappings', () => {
+    const mapFinance = async () => {
+      const upstream = await setUpFederationAgain({ groupsAttribute: 'groups' });
+      const group = await withTenant(ctx.tenantId, async (tx) => {
+        const created = await createGroup(tx, 'Finance');
+        await replaceUpstreamGroupMappings(
+          tx,
+          upstream,
+          [{ value: 'finance-team', groupId: created.id }],
+          { userId: null, sourceIp: null },
+        );
+        return created;
+      });
+      return { upstream, group };
+    };
+    const membershipsOf = () =>
+      withTenant(ctx.tenantId, (tx) =>
+        tx.groupMembership.findMany({ select: { groupId: true, origin: true, upstreamIdpId: true } }),
+      );
+
+    it('adds the mapped group at sign-in and removes it when the provider stops asserting it', async () => {
+      const { upstream, group } = await mapFinance();
+
+      lie = { claims: { groups: ['finance-team', 'Domain Admins'] } };
+      expect((await federate()).callback!.statusCode).toBe(302);
+      expect(await membershipsOf()).toEqual([
+        { groupId: group.id, origin: 'upstream', upstreamIdpId: upstream.id },
+      ]);
+      expect(await eventsOf(ctx.tenantId, 'federation.group_member_added')).toHaveLength(1);
+
+      // The claim is gone from the next token: so is the membership.
+      lie = {};
+      expect((await federate()).callback!.statusCode).toBe(302);
+      expect(await membershipsOf()).toEqual([]);
+      expect(await eventsOf(ctx.tenantId, 'federation.group_member_removed')).toHaveLength(1);
+    });
+
+    it('applies the mapping before the policy decides', async () => {
+      const { group } = await mapFinance();
+      await withTenant(ctx.tenantId, (tx) =>
+        addRule(tx, { name: 'no finance', outcome: 'deny', groupIds: [group.id] }),
+      );
+      lie = { claims: { groups: ['finance-team'] } };
+      const { callback } = await federate();
+      // Denied on a membership this very sign-in gave.
+      expect(callback!.statusCode).toBe(403);
+      expect(hasSession(callback!.cookies)).toBe(false);
     });
   });
 

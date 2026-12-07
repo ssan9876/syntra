@@ -653,6 +653,8 @@ export async function buildApp(
   await app.register(registerAdminUpstreamRoutes, {
     prefix: '/api/admin',
     keyProvider,
+    outboundAllowPrivate: config.outboundAllowPrivate,
+    publicUrl: config.publicUrl,
   });
   await app.register(registerAdminKerberosRoutes, {
     prefix: '/api/admin',

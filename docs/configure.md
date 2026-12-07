@@ -2292,22 +2292,110 @@ pasted into its own configuration rather than re-reading metadata, so an
 automatic SAML rotation would silently break every integration that pinned
 it, one week later.
 
-**The console has screens for protocol configuration and claims, not for
-upstreams or routing.** `ApplicationSso.tsx` covers SAML and OIDC
-configuration and metadata import, against `/api/admin/applications/:id/saml`
-and `/applications/:id/oidc`; `ApplicationClaims.tsx` covers claim mappings,
-against `/applications/:id/claims`. Upstream identity providers and routing
-(`federate`) rules are still API-only, at `/api/admin/upstreams` and
-`/api/admin/policy/rules`. The policy screen writes tenant-wide rules and
-does not offer the application scope, the upstream, or the login domains.
-Both are reachable and tested; neither has a form yet.
+**The console has screens for protocol configuration, claims and upstream
+identity providers, not for routing.** `ApplicationSso.tsx` covers SAML and
+OIDC configuration and metadata import, against
+`/api/admin/applications/:id/saml` and `/applications/:id/oidc`;
+`ApplicationClaims.tsx` covers claim mappings, against
+`/applications/:id/claims`. Routing (`federate`) rules are still API-only, at
+`/api/admin/policy/rules`. The policy screen writes tenant-wide rules and does
+not offer the application scope, the upstream, or the login domains.
 
-**Groups asserted by an upstream grant nothing.** `groupsAttribute` is read,
-carried through provisioning and recorded on `federation.user_provisioned`,
-and that is all it does: it does not create groups, does not add anybody to
-one, and does not feed the policy engine's group conditions. It is there so
-the mapping can be verified against real traffic before anything acts on it.
-**Do not size a policy on it.**
+#### Upstream identity providers
+
+**Access → Identity providers** lists the upstream SAML and OIDC providers of
+the tenant (`access.read`) and adds, changes, tests and deletes them
+(`access.manage`), against `/api/admin/upstreams`. A provider's page has:
+
+- **Provider**: name, slug (set once, at creation), protocol, **Enabled for
+  sign-in**, the OIDC issuer URL, client ID, client secret and scopes, or the
+  SAML entity ID, sign-in and sign-out URLs, binding, signing certificates and
+  **Require signed assertions**, then the attribute names and the account
+  settings below. The client secret is write-only: the box is always empty,
+  says when one is stored, and leaving it empty keeps it. Saving replaces the
+  whole record (`POST /api/admin/upstreams`, keyed on the slug).
+- **At the provider**: the addresses to register there, derived from the
+  tenant's protocol identity: the OIDC redirect URI
+  (`<base>/federation/oidc/callback`), or the SAML entity ID, ACS URL and
+  metadata URL (`<base>/federation/saml/metadata?upstream=<slug>`).
+- **Test** (`POST /api/admin/upstreams/:id/test`): for OIDC, reads the
+  discovery document through the outbound guard (refused in demo mode;
+  private addresses only with `OUTBOUND_ALLOW_PRIVATE`) and checks the endpoints, the signing keys,
+  the token signing algorithms (HS256 alone fails) and whether a client secret
+  is stored. For SAML, reads the certificates on file and their expiry;
+  nothing is fetched. It tests the saved settings and signs nobody in.
+  Audited as `access.upstream_tested`.
+- **Group mapping**, below.
+- **Delete**, typed confirmation. Removes the provider, its account links, its
+  group mappings, the memberships they gave and its client secret; the
+  accounts stay, and one whose password lived at the provider needs a
+  password or another provider to sign in again. Refused
+  (`409 upstream-in-use`) while a sign-in rule sends sign-ins to it, and
+  (`409 upstream-counts-changed`) when the number of linked accounts or
+  memberships has moved since the page was read.
+
+**How an upstream sign-in finds its account.** The subject (`sub`, or the
+SAML NameID) is the identity; the email and login are attributes. In order:
+
+1. A link (`UpstreamLink`) from this provider's subject: that account.
+2. No link, and an account has exactly the login the provider asserted:
+   linked only when **Link an existing account with the same login**
+   (`allowLoginAdoption`) is on, never for an account with a password or a
+   role, and never for an account this provider already linked to another
+   subject. Off by default.
+3. No link and no such account: created only when **Create an account at
+   first sign-in** (`createUsers`, just-in-time accounts) is on. Off by
+   default. Even then the account is created only when the provider sent an
+   email address that is in a **verified** email domain of the tenant
+   (**Settings → Domains**) or a subdomain of one, did not mark it
+   `email_verified: false`, the login (when it contains `@`) is in a verified
+   domain too, and no account (active or not), no person
+   (`businessEmail`) and no login differing only in letter case already has
+   it. Otherwise the sign-in is refused with `403 federation-no-account`, and
+   `federation.provision_refused` records the reason: `jit_email_missing`,
+   `jit_email_unverified`, `jit_domain_not_verified` (with `emailDomain`) or
+   `jit_identity_in_use`. The page in front of the person names an unverified
+   domain; an address somebody already has reads the same as no account at
+   all.
+
+A provider registered while `createUsers` defaulted to on keeps that value,
+and creates accounts only in verified domains.
+
+An account created at first sign-in has its password at the provider, so it
+gets no [welcome email](#a-new-syntra-login) (`not_local`).
+
+None of this grants a session. The account then goes through `authorize()`
+like every other sign-in, and a deactivated account is refused there.
+
+**Group mapping.** A group the provider asserts grants nothing by its name.
+On the provider's page an administrator maps a value of the **Groups
+attribute** (a group name or id, compared whole and case-sensitively) to a
+Syntra group (`PUT /api/admin/upstreams/:id/group-mappings`, the whole set).
+At each sign-in through that provider, before `authorize()`:
+
+- the person is added to each mapped group the provider asserts, as a
+  membership marked as given by that provider (`origin: upstream`);
+- a membership that provider gave is removed when it no longer asserts any
+  value mapped to that group, including when it sends no groups at all;
+- every other membership is left alone: one an administrator added, one a
+  group rule added, one another provider gave. A person already in the group
+  stays in it on those terms.
+
+A deactivated group, and a deactivated account, gain nothing from a sign-in;
+withdrawals still apply. A group synced from a directory source cannot be
+mapped (`409 group-source-owned`). Removing a mapping removes the memberships
+it gave at once, unless the group is still mapped under another value. On the
+group's page such a member shows **Identity provider: <name>** and cannot be
+removed by hand (`409 upstream-member`); adding them by hand makes the
+membership direct, and the provider no longer removes it. Every change is
+audited: `access.upstream_group_mappings_changed` on the provider,
+`federation.group_member_added` and `federation.group_member_removed` per
+person and group at sign-in, and `federation.group_members_removed` per group
+when a mapping or the provider goes.
+
+**A mapping is a grant.** A provider that can be made to assert a mapped
+value gives that group, and whatever the group reaches, to whoever it signs
+in. Map only groups the provider's own administrators control.
 
 **An address from an upstream is checked before it is written.** The address
 of an account an upstream creates (`createUsers`), and an address
@@ -2618,8 +2706,10 @@ list. This slice adds:
 | `oidc.device_denied` | A person denied a device sign-in |
 | `oidc.device_refused` | `authorize()` refused a device sign-in (`reason: not-assigned` or `policy-deny`). The device was not signed in |
 | `oidc.logout` | An application ended a Syntra session through RP-initiated logout |
-| `federation.user_provisioned` | An upstream login created a local account, carrying the groups the upstream asserted (which grant nothing — see above) |
+| `federation.user_provisioned` | An upstream login created a local account (just-in-time), carrying the groups the upstream asserted |
 | `federation.user_linked` | An upstream login was matched to a local account that already existed, and refreshed it. **The first one for a given account is where a login was adopted by an upstream** |
+| `federation.group_member_added` / `federation.group_member_removed` | An upstream sign-in added a person to a mapped group, or removed a membership that provider had given, naming the person, the group and the provider |
+| `federation.group_members_removed` | Memberships a provider had given were removed because a group mapping or the provider was removed, one event per group with the people |
 | `federation.provision_refused` | An upstream authenticated somebody Syntra has no account for, or sent too little to identify them, or an address or login that failed the checks above (`reason`, and `emailDomain` when there is one) |
 | `federation.email_refresh_refused` | `refreshOnLogin` kept an account's stored email because the asserted one failed the checks above. The sign-in went on. `reason`, `emailDomain`, `upstream`, `subject` |
 | `federation.assertion_refused` | An upstream assertion failed verification |
@@ -2628,6 +2718,9 @@ list. This slice adds:
 | `application.deleted` | An application was deleted, or a delete was refused (`outcome: failure`, with the reason). Carries its name, protocol, entity ID / client ID, assignment count and what was revoked — never a secret. See [Retiring and deleting an application](#retiring-and-deleting-an-application) |
 | `access.claim_mapping_changed` | A claim or attribute released to an application was added or removed |
 | `access.upstream_configured` | An upstream identity provider was registered or changed. **Never the client secret, and never its vault name** |
+| `access.upstream_group_mappings_changed` | The group mapping of an upstream identity provider changed, with the mappings added and removed |
+| `access.upstream_tested` | An administrator tested an upstream identity provider, with the checks that failed |
+| `access.upstream_deleted` | An upstream identity provider was deleted, with how many account links and memberships went with it |
 | `kerberos.settings_changed` / `kerberos.keytab_uploaded` / `kerberos.keytab_removed` | [Windows sign-in](guides/kerberos.md) settings or its service keytab changed. The upload carries each key's principal, version and enctype, **never the key** |
 | `policy.rule_added` / `policy.rule_updated` / `policy.rule_deleted` / `policy.rules_reordered` / `policy.default_set` | The policy changed, and who changed it |
 | `tenant.created` | The tenant was made, by [first-run setup](#first-run-setup) (`via: setup`, with the address it came from) or the bootstrap script (`via: bootstrap`). The first event in every tenant's chain |

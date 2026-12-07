@@ -62,6 +62,10 @@ export const CONVERTED = [
   'src/pages/admin/WindowsSignInPage.tsx',
   'src/pages/admin/ApplicationLdapActivity.tsx',
   'src/pages/admin/AccountAppPasswords.tsx',
+  // Identity providers.
+  'src/pages/admin/UpstreamsPage.tsx',
+  'src/pages/admin/UpstreamDetailPage.tsx',
+  'src/pages/admin/UpstreamGroupMappings.tsx',
   // The device sign-in page.
   'src/pages/Device.tsx',
 ];

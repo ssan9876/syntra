@@ -7,6 +7,8 @@ import { assignRole, createRole } from '../rbac/rbac-service.js';
 import { OWNER_PERMISSIONS } from '../rbac/permissions.js';
 import { upsertUpstream } from './upstream-service.js';
 import { linkOrProvision, mapClaims } from './jit-service.js';
+import { sendWelcomeEmail } from '../directory/welcome.js';
+import { memoryTransport } from '../notify/notification-service.js';
 import { localMasterKeyProvider } from '../vault/master-key.js';
 import type { UpstreamIdpRecord } from './upstream-service.js';
 
@@ -574,6 +576,20 @@ describe('just-in-time accounts', () => {
       ),
     ).toEqual(refusal('jit_domain_not_verified', { emailDomain: 'partner.test' }));
     expect(await users()).toHaveLength(0);
+  });
+
+  it('sends an account it created no welcome email: its password is at the provider', async () => {
+    const result = await linkOrProvision(tenantId, upstream, profile());
+    if (result.userId === null) throw new Error('not created');
+    const transport = memoryTransport();
+    const outcome = await sendWelcomeEmail(tenantId, transport, 'https://syntra.example.test', {
+      userId: result.userId,
+      actorUserId: null,
+      sourceIp: null,
+      trigger: 'manual',
+    });
+    expect(outcome).toEqual({ sent: false, reason: 'not_local' });
+    expect(transport.sent).toHaveLength(0);
   });
 
   it('treats a value that is not one plain address as no address', async () => {

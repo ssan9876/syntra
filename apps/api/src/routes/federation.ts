@@ -13,6 +13,7 @@ import {
   newBrowserBinding,
   openFederationRequest,
   recordEvent,
+  syncUpstreamGroups,
   takeFederationRequest,
   upstreamClientSecret,
   type AuthorizeResult,
@@ -304,6 +305,18 @@ export async function registerFederationRoutes(
         refusalDetail(provisioned.reason, provisioned.emailDomain),
       );
     }
+
+    // Mapped groups, before the decision: a policy rule on group membership
+    // must see what the upstream asserts NOW, and a group it has withdrawn
+    // must be gone before anything is granted on it. Only memberships this
+    // upstream's mappings gave are ever removed; see `syncUpstreamGroups`.
+    await syncUpstreamGroups(
+      request.tenantId,
+      upstream,
+      provisioned.userId,
+      profile.groups,
+      request.ip,
+    );
 
     // THE CHOKEPOINT. The upstream asserted who they are; whether they may
     // have a Syntra session is decided here, with the full policy — including

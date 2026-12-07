@@ -3909,7 +3909,7 @@ it, take a verified backup. Random values:
 | Target credential (AD bind password, SCIM token, Entra client secret) | vault | **Settings → Credentials → Rotate**, or `PATCH /api/admin/targets/:id` | Next run uses it; cached access tokens dropped |
 | Directory source bind password | vault | **Settings → Credentials → Rotate**, or `PATCH /api/admin/sources/:id` | Next sync uses it |
 | HR feed credential | vault | **Settings → Credentials → Rotate**, or `PATCH /api/admin/person-sources/:id` | Next import uses it |
-| Upstream IdP client secret | vault | API only | Immediate |
+| Upstream IdP client secret | vault | **Access → Identity providers →** the provider, **Client secret**, or `POST /api/admin/upstreams` | Immediate |
 | API tokens, including the SCIM machine token | hashed in `ApiToken` | issue new, install at the caller, revoke old | Old token refused from revocation |
 | Webhook signing secret | vault | `POST /api/admin/webhooks/:id/secret` | Deliveries after the call are signed with the new secret |
 | SAML signing key | vault | `rotateKey(tenantId, provider, 'saml')`; no console or CLI | Every SP that pinned the certificate breaks until reconfigured |

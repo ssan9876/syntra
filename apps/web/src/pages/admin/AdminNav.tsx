@@ -29,7 +29,7 @@ export interface NavGroup {
 }
 
 /**
- * The console's navigation: two links above four groups, seventeen in all.
+ * The console's navigation: two links above four groups, eighteen in all.
  *
  * Overview and Employee work sit above the groups: the front page, and the
  * queue an administrator works every morning. The queue was the fourth link
@@ -79,7 +79,9 @@ export const GROUPS: NavGroup[] = [
     items: [
       { to: '/admin/applications', label: 'console.nav.applications', permission: 'access.read', icon: 'applications' },
       { to: '/admin/policy', label: 'console.nav.policy', permission: 'policy.read', icon: 'policy' },
-      { to: '/admin/windows-sign-in', label: 'console.nav.windows_sign_in', permission: 'access.read', icon: 'roles' },
+      // Where people sign in from outside: upstream SAML and OIDC providers.
+      // Windows sign-in is a link on that page.
+      { to: '/admin/identity-providers', label: 'console.nav.identity_providers', permission: 'access.read', icon: 'signIn' },
       // The five stages of one request pipeline, and the seven objects of one
       // governance module. Both sit under Access because that is what they are
       // about: asking for it, and checking who has it.

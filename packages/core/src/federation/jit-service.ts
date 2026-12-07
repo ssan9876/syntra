@@ -19,13 +19,12 @@ export interface UpstreamProfile {
   emailVerified?: boolean | null;
   displayName: string | null;
   /**
-   * Group names the upstream asserted.
+   * Group names or ids the upstream asserted.
    *
-   * Carried so the provisioning event can record them, and deliberately not
-   * applied to local group membership: a Syntra group is an authorization, and
-   * an upstream that can be talked into asserting `Domain Admins` would
-   * otherwise grant it. Membership is Directory Sync's or an administrator's,
-   * both of which are inside this deployment.
+   * Recorded on the provisioning event. A name grants nothing by itself: a
+   * Syntra group is an authorization, and an upstream that can be talked into
+   * asserting `Domain Admins` would otherwise grant it. Only a value an
+   * administrator mapped to a group does anything, in `syncUpstreamGroups`.
    */
   groups: string[];
 }

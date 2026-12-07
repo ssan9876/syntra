@@ -83,7 +83,7 @@ uploaded.
 
 ## 3. Turn it on in Syntra
 
-In the console, **Access → Windows sign-in**:
+In the console, **Access → Identity providers → Windows sign-in**:
 
 1. **Realm**: `CORP.EXAMPLE.COM`. **Service principal**:
    `HTTP/sso.corp.example.com`, without the realm.
