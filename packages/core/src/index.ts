@@ -126,6 +126,7 @@ export { renewExpiredPassword } from './auth/password-renewal.js';
 export type { RenewOutcome } from './auth/password-renewal.js';
 export type { LockoutPolicy, LockoutState } from './auth/login-lockout.js';
 export * from './auth/authorize.js';
+export * from './auth/last-use.js';
 export type { LdapBindInput, LdapCredential } from './auth/ldap-bind.js';
 // Only the read. `issueAttempt` plus `authorize({ kind: 'continue' })` is a
 // second door into an allow: an attempt issued by hand names its own userId,
@@ -472,6 +473,7 @@ export * from './govern/snapshot-service.js';
 export * from './govern/finding-service.js';
 export * from './govern/drift-link.js';
 export * from './govern/orphan-service.js';
+export * from './govern/dormancy-service.js';
 export * from './govern/rule-mining.js';
 export * from './govern/role-mining-service.js';
 export * from './govern/audit-integrity.js';

@@ -93,7 +93,12 @@ export async function registerGovernPortalRoutes(app: FastifyInstance): Promise<
             },
           },
         },
-        orderBy: [{ resourceName: 'asc' }],
+        // `last_used`: least recently used first, so the access nobody opens
+        // is decided first; items with no use to show come last.
+        orderBy:
+          query.sort === 'last_used'
+            ? [{ lastUsedAt: { sort: 'asc', nulls: 'last' } }, { resourceName: 'asc' }]
+            : [{ resourceName: 'asc' }],
         take: query.limit,
       });
 

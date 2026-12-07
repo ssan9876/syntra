@@ -3738,6 +3738,44 @@ an undescribed `/api/admin` route or a description of one that no longer
 exists, and CI (and `pnpm openapi:check` locally) fails when the committed file
 is stale.
 
+## Dormant accounts
+
+Syntra records each account's last sign-in and, per application, the last
+launch. A record is written at most once an hour per account and application.
+Sign-ins through LDAP binds and OIDC token refreshes count.
+
+Set the policy under **Governance → Dormant accounts** (`govern.manage`). It is
+off by default.
+
+| Setting | Default | Effect |
+|---|---|---|
+| **Report dormant accounts** | off | Turns detection on. Turning it off closes the open findings. |
+| **Days without a sign-in** | 90 | An active account with no sign-in for this long is dormant. 1 to 3650. |
+| **Report unused application assignments** / **Days without opening an application** | on, 90 | An assigned application not opened for this long is unused. |
+| **Leave out accounts created in the last (days)** | 30 | 0 to 3650. |
+| **Leave out service accounts** | on | Accounts with no person. |
+| **Leave out break-glass accounts** | on | Accounts registered as break-glass. |
+| **Leave out members of** | none | Up to 100 groups. |
+
+The `govern.dormancy.detect` job runs daily at 02:30 UTC; **Run now** queues it.
+It raises `dormant_account` findings (high for an account with a privileged
+role, otherwise medium) and `unused_assignment` findings (low). A finding
+closes on the next run after the person signs in or opens the application.
+
+Counting starts when the upgrade that added tracking is installed. The first
+runs read earlier `auth.login` and `ldap.bind` events from the audit log, in
+pages, and move the start back to the oldest one. Launches are counted only
+from when the job first saw the assignment. An account or assignment is never
+reported before its threshold has passed since counting started. Target
+accounts' own last sign-in is not read; they show as unknown and are never
+reported.
+
+Nothing is disabled automatically. To remove access, start a review scoped to
+dormant accounts and unused assignments; see
+[Run your first access review](guides/first-access-review.md). Last-use records
+are listed in the data inventory, included in access bundles and deleted with
+the account.
+
 ## Personal data
 
 What Syntra stores about a person, and where, is listed field by field in the

@@ -1,6 +1,7 @@
 import { Prisma, withTenant, type TenantClient } from '@syntra/db';
 import { recordEvent } from '../audit/audit-service.js';
 import { currentTenant } from '../tenant-context.js';
+import { assertReferenceInTenant } from '../tenant-reference.js';
 import type { z } from 'zod';
 import { governSettingsBody } from '@syntra/contracts';
 import type { MutuallyAssignable } from './types.js';
@@ -21,7 +22,7 @@ const PERCENT_FIELDS = [
 ];
 
 /**
- * The FIFTEEN settings a `govern.manage` holder may write, and nothing else.
+ * The TWENTY-TWO settings a `govern.manage` holder may write, and nothing else.
  *
  * Changing any threshold, freshness SLA or snapshot cadence is a PRIVILEGED,
  * AUDITED action, and the audit event carries the old value beside the new one.
@@ -65,6 +66,15 @@ export interface GovernSettingsInput {
   exceptionWarningDays?: number[] | undefined;
   minReciprocalDecisions?: number | undefined;
   reciprocityWindowDays?: number | undefined;
+  // The dormancy policy. Shortening a threshold or adding an exclusion is the
+  // same privileged, audited act as any other threshold here.
+  dormancyEnabled?: boolean | undefined;
+  dormantAfterDays?: number | undefined;
+  unusedAssignmentAfterDays?: number | null | undefined;
+  dormancyNewAccountDays?: number | undefined;
+  dormancyExcludeServiceAccounts?: boolean | undefined;
+  dormancyExcludeBreakGlass?: boolean | undefined;
+  dormancyExcludedGroupIds?: string[] | undefined;
 }
 
 export const GOVERN_SETTING_KEYS: readonly (keyof GovernSettingsInput)[] = [
@@ -83,6 +93,13 @@ export const GOVERN_SETTING_KEYS: readonly (keyof GovernSettingsInput)[] = [
   'exceptionWarningDays',
   'minReciprocalDecisions',
   'reciprocityWindowDays',
+  'dormancyEnabled',
+  'dormantAfterDays',
+  'unusedAssignmentAfterDays',
+  'dormancyNewAccountDays',
+  'dormancyExcludeServiceAccounts',
+  'dormancyExcludeBreakGlass',
+  'dormancyExcludedGroupIds',
 ];
 
 /** A type-level guard: the runtime list and the interface cannot drift apart. */
@@ -134,6 +151,10 @@ export async function updateGovernSettings(
   }
 
   await withTenant(tenantId, async (tx) => {
+    // An excluded group is a group OF THIS TENANT. See tenant-reference.ts.
+    for (const groupId of input.dormancyExcludedGroupIds ?? []) {
+      await assertReferenceInTenant(tx, 'group', groupId, 'dormancyExcludedGroupIds');
+    }
     const before = await governSettings(tx);
 
     // The zod body infers every optional as `T | undefined`, and under

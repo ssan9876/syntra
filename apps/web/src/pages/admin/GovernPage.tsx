@@ -10,6 +10,7 @@ import { GovernReportsTab } from './GovernReportsTab.js';
 import { GovernSnapshotsTab } from './GovernSnapshotsTab.js';
 import { GovernSodTab } from './GovernSodTab.js';
 import { GovernIntegrityTab } from './GovernIntegrityTab.js';
+import { GovernDormancyTab } from './GovernDormancyTab.js';
 import { GovernRoleMiningTab } from './GovernRoleMiningTab.js';
 import { useConsoleT } from '../../i18n/console/index.js';
 
@@ -79,6 +80,7 @@ export function GovernPage() {
         tabs={[
           { id: 'findings', label: 'Findings', badge: open || undefined, content: <GovernFindingsTab /> },
           { id: 'orphans', label: 'Orphans', badge: orphanRows.length || undefined, content: <GovernOrphansTab /> },
+          { id: 'dormancy', label: t('dormancy.tab'), content: <GovernDormancyTab /> },
           { id: 'reviews', label: 'Access reviews', badge: running || undefined, content: <GovernCampaignsTab /> },
           { id: 'reports', label: 'Reports', content: <GovernReportsTab /> },
           { id: 'snapshots', label: 'Snapshots', content: <GovernSnapshotsTab /> },

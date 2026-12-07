@@ -9,6 +9,7 @@ import {
   ensureActiveKey,
   listClaimMappings,
   listOidcClients,
+  noteAccountUse,
   type MasterKeyProvider,
   publishedKeys,
   readSigningKeyPem,
@@ -231,9 +232,20 @@ export function oidcProviderDeps(
         const mappings = oidcClient
           ? await listClaimMappings(tx, oidcClient.applicationId, 'oidc')
           : [];
-        return { user, facts, mappings };
+        return { user, facts, mappings, applicationId: oidcClient?.applicationId ?? null };
       });
       if (!result) return null;
+
+      // An application asking for this person's claims -- a code exchange, a
+      // refresh, userinfo -- is the application in use, including when no
+      // new sign-in reached `authorize()`. Throttled and never throws.
+      if (result.applicationId !== null) {
+        await noteAccountUse(tenantId, {
+          userId: accountId,
+          applicationId: result.applicationId,
+          now: new Date(),
+        });
+      }
 
       const claims: Record<string, unknown> = {};
       for (const claim of resolveClaims(result.mappings, result.facts, 'oidc')) {

@@ -10,6 +10,7 @@ import {
   type AnchorSink,
   type CheckpointSigner,
 } from './audit-integrity.js';
+import { runDormancyJob } from './dormancy-service.js';
 import { sweepAcceptedFindings } from './finding-service.js';
 import { refreshOrphanProposals } from './orphan-service.js';
 import {
@@ -37,6 +38,7 @@ export const GOVERN_ANCHOR_JOB = 'govern.audit.anchor';
 export const GOVERN_REMIND_JOB = 'govern.campaign.remind';
 export const GOVERN_CLOSE_JOB = 'govern.campaign.close';
 export const GOVERN_EXCEPTION_JOB = 'govern.exception.sweep';
+export const GOVERN_DORMANCY_JOB = 'govern.dormancy.detect';
 
 export type GovernPurpose =
   | 'snapshot'
@@ -45,7 +47,8 @@ export type GovernPurpose =
   | 'anchor'
   | 'remind'
   | 'close'
-  | 'exception';
+  | 'exception'
+  | 'dormancy';
 
 export const GOVERN_PURPOSES: readonly GovernPurpose[] = [
   'snapshot',
@@ -55,6 +58,7 @@ export const GOVERN_PURPOSES: readonly GovernPurpose[] = [
   'remind',
   'close',
   'exception',
+  'dormancy',
 ];
 
 /**
@@ -72,6 +76,7 @@ export const GOVERN_JOB_BY_PURPOSE: Record<GovernPurpose, string> = {
   remind: GOVERN_REMIND_JOB,
   close: GOVERN_CLOSE_JOB,
   exception: GOVERN_EXCEPTION_JOB,
+  dormancy: GOVERN_DORMANCY_JOB,
 };
 
 /**
@@ -359,6 +364,10 @@ export async function applyGovernSchedules(
     remind: '0 8 * * *',
     close: '0 6 * * *',
     exception: '0 7 * * *',
+    // Always scheduled: last-use tracking (the backfill and the assignment
+    // baselines) runs whether or not the dormancy policy is on, and the job
+    // itself raises nothing while it is off.
+    dormancy: '30 2 * * *',
   };
 
   for (const purpose of GOVERN_PURPOSES) {
@@ -427,6 +436,9 @@ export function registerGovernJobs(
     await sweepExceptions(payload.tenantId, {
       ...(options.publicUrl === undefined ? {} : { publicUrl: options.publicUrl }),
     });
+  });
+  scheduler.register<GovernJobPayload>(GOVERN_DORMANCY_JOB, async (payload) => {
+    await runDormancyJob(payload);
   });
 }
 

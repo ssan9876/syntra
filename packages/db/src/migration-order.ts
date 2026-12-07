@@ -186,6 +186,7 @@ export const KNOWN_MIGRATIONS: readonly string[] = [
   '20261209040000_breached_passwords',
   '20261209060000_oidc_device_grant',
   '20261209090000_entra_group_kinds',
+  '20261209100000_dormant_accounts',
   '20261209120000_role_mining',
   '20261209170000_kerberos_sign_in',
 ];

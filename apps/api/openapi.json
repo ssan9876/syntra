@@ -14072,6 +14072,9 @@
                       },
                       "subjectCondition": {
                         "$ref": "#/$defs/__schema0"
+                      },
+                      "dormantOnly": {
+                        "type": "boolean"
                       }
                     },
                     "required": [
@@ -14634,6 +14637,9 @@
                       },
                       "subjectCondition": {
                         "$ref": "#/$defs/__schema0"
+                      },
+                      "dormantOnly": {
+                        "type": "boolean"
                       }
                     },
                     "required": [
@@ -14828,6 +14834,9 @@
                       },
                       "subjectCondition": {
                         "$ref": "#/$defs/__schema0"
+                      },
+                      "dormantOnly": {
+                        "type": "boolean"
                       }
                     },
                     "required": [
@@ -15077,6 +15086,53 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/admin/govern/dormancy/run": {
+      "post": {
+        "operationId": "postGovernDormancyRun",
+        "tags": [
+          "Govern"
+        ],
+        "summary": "Run dormant-account detection now",
+        "description": "Enqueues the dormancy job for this tenant: it reads last use, records assignment baselines and, when the dormancy policy is on, raises and closes `dormant_account` and `unused_assignment` findings. Answers 503 `scheduler-unavailable` when no job scheduler is running.\n\nRequires `govern.manage`.",
+        "x-syntra-permission": [
+          "govern.manage"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"
@@ -16950,6 +17006,46 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 9007199254740991
+                  },
+                  "dormancyEnabled": {
+                    "type": "boolean"
+                  },
+                  "dormantAfterDays": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 3650
+                  },
+                  "unusedAssignmentAfterDays": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 3650
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "dormancyNewAccountDays": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 3650
+                  },
+                  "dormancyExcludeServiceAccounts": {
+                    "type": "boolean"
+                  },
+                  "dormancyExcludeBreakGlass": {
+                    "type": "boolean"
+                  },
+                  "dormancyExcludedGroupIds": {
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
                   }
                 },
                 "additionalProperties": false

@@ -79,6 +79,9 @@ export const HIGH_RISK_FLAGS: readonly string[] = [
   'sod_violation',
   'stale',
   'needs_review',
+  // An open dormancy finding is about it: keeping access nobody uses is the
+  // decision a bulk certify would make without reading.
+  'unused',
 ];
 
 export function isBulkCertifiable(item: {

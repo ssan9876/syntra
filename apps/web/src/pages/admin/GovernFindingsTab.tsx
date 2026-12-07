@@ -65,6 +65,8 @@ const HEADLINE: Record<string, string> = {
   audit_chain_broken: 'Audit log chain is broken',
   no_human_decision: 'Access granted with no approver',
   unmergeable_actor: 'Decisions by an account with no linked person',
+  dormant_account: 'Account not signed in to',
+  unused_assignment: 'Application not opened',
 };
 
 /**
@@ -91,10 +93,13 @@ const KIND_ORDER = [
   'unmergeable_actor',
   'campaign_low_coverage',
   'approval_reciprocity',
+  'dormant_account',
+  'unused_assignment',
 ];
 
 const describeFinding = (finding: Finding): string => {
   const detail = finding.detail;
+  if (typeof detail['statement'] === 'string') return detail['statement'];
   if (typeof detail['resourceName'] === 'string') {
     return `${detail['resourceName']}${
       typeof detail['systemName'] === 'string' ? ` in ${detail['systemName']}` : ''

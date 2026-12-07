@@ -204,6 +204,11 @@ export const en = {
   'app_passwords.step_up': 'Sign in again with a second factor to create an app password.',
   'app_passwords.sign_in_again': 'Sign in again',
   'app_passwords.created_on': 'Created {date}',
+  'reviews.last_used': 'Last used {date}.',
+  'reviews.not_used_since': 'Not used since {date}.',
+  'reviews.last_use_unknown': 'Last use unknown.',
+  'reviews.sort_name': 'Sort by name',
+  'reviews.sort_last_used': 'Sort by last use',
   // The device sign-in page (`/device`).
   'device.title': 'Sign in a device',
   'device.code': 'Code shown on the device',

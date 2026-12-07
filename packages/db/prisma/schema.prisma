@@ -255,6 +255,8 @@ model Tenant {
   proxyConfigs              ProxyConfig[]
   appPasswords              AppPassword[]
   ldapBindThrottles         LdapBindThrottle[]
+  userLastSignIns           UserLastSignIn[]
+  applicationUsages         ApplicationUsage[]
   kerberosConfig            KerberosConfig?
   kerberosReplays           KerberosReplay[]
   accountEntitlements       AccountEntitlement[]
@@ -460,6 +462,8 @@ model User {
   apiTokens   ApiToken[]
   appPasswords AppPassword[]
   factorLockout FactorLockout?
+  lastSignIn   UserLastSignIn?
+  applicationUsages ApplicationUsage[]
 
   /// Case-SENSITIVE. The case-insensitive login rule, and the local-only email
   /// rule, are functional indexes in migration
@@ -1314,6 +1318,7 @@ model Application {
   ldapConfig    LdapConfig?
   proxyConfig   ProxyConfig?
   appPasswords  AppPassword[]
+  usages        ApplicationUsage[]
   claimMappings ClaimMapping[]
 
   @@unique([tenantId, slug])
@@ -1473,6 +1478,43 @@ model AppAssignment {
   orgUnitId     String?     @db.Uuid
   createdAt     DateTime    @default(now())
 
+  @@index([tenantId])
+  @@index([applicationId])
+}
+
+/// When an account last signed in: any allowed `authorize()` for it (a
+/// sign-in, an application launch, an LDAP bind, an API token). Only the
+/// latest time is kept, written at most once an hour
+/// (`LAST_USE_TOUCH_INTERVAL_MS`). Dormant-account detection and access
+/// reviews read it. Migration `20261209100000_dormant_accounts`.
+model UserLastSignIn {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @db.Uuid
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId       String   @unique @db.Uuid
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lastSignInAt DateTime
+
+  @@index([tenantId])
+}
+
+/// One account's use of one application it is assigned: when the dormancy
+/// job first saw the assignment (`assignedSeenAt`) and when the account last
+/// opened the application (`lastLaunchedAt`, null when not since then). The
+/// row is deleted when the assignment ends. Launch times are written at most
+/// once an hour.
+model ApplicationUsage {
+  id             String      @id @default(uuid()) @db.Uuid
+  tenantId       String      @db.Uuid
+  tenant         Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId         String      @db.Uuid
+  user           User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  applicationId  String      @db.Uuid
+  application    Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  assignedSeenAt DateTime
+  lastLaunchedAt DateTime?
+
+  @@unique([tenantId, userId, applicationId])
   @@index([tenantId])
   @@index([applicationId])
 }
@@ -4491,6 +4533,29 @@ model GovernSettings {
   lastAppliedBatchAt                   DateTime?
   personsWithActiveContractAtLastBatch Int?
 
+  /// Dormant-account detection. Off by default.
+  dormancyEnabled                Boolean  @default(false)
+  /// Days without a sign-in before an account is dormant.
+  dormantAfterDays               Int      @default(90)
+  /// Days without opening an application before its assignment is unused.
+  /// Null: unused assignments are not reported.
+  unusedAssignmentAfterDays      Int?     @default(90)
+  /// Accounts created in the last N days are never dormant.
+  dormancyNewAccountDays         Int      @default(30)
+  dormancyExcludeServiceAccounts Boolean  @default(true)
+  dormancyExcludeBreakGlass      Boolean  @default(true)
+  /// Members of these groups are never dormant.
+  dormancyExcludedGroupIds       String[] @default([]) @db.Uuid
+
+  /// NOT SETTINGS: the last-use tracking's own state. Every sign-in since
+  /// this time is recorded, so "no sign-in since" is known from here on.
+  /// Moved back to the oldest audit event once the backfill has read them.
+  lastUseTrackedSince     DateTime  @default(now())
+  /// The audit sequence the sign-in backfill has read up to, and when it
+  /// finished.
+  lastUseBackfillSequence Int       @default(0)
+  lastUseBackfillDoneAt   DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -5143,7 +5208,12 @@ model CampaignItem {
   /// the source goes stale mid-campaign.
   coverageStatus String
   /// privileged | unattributable | sod_violation | stale | needs_review | no_human_decision
+  /// | unused
   riskFlags      String[] @default([])
+  /// Last use as at generation: 'used' (at `lastUsedAt`), 'not_since' (no use
+  /// recorded since `lastUsedAt`) or 'unknown'. Null for kinds with no use.
+  lastUseStatus  String?
+  lastUsedAt     DateTime?
 
   /// pending | certified | revoke_decided | revocation_dispatched
   /// | revocation_confirmed | revocation_applied | revocation_requires_change
