@@ -8,6 +8,11 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Added
+- REST API targets delete a leaver's disabled account when their connector document declares `account.delete`: the method (`DELETE` or `POST`), a path with `{{anchor}}`, the success statuses, and whether not-found means already deleted. The document also needs a readable enabled state. Before the request Syntra reads the account and sends nothing for one that is enabled, unreadable or already gone; a 404 counts as deleted only when the account list confirms it, and a timeout, a 5xx or an unlisted status is never recorded as deleted. The shipped Microsoft Entra ID document declares `DELETE /users/{id}`; the other shipped documents declare no delete. The connector builder has a **Delete accounts** editor.
+- Connector service targets delete through a service that declares `delete_account`, with **Delete accounts through this service** (`deleteAccounts`, off by default) turned on. Syntra reads the service's `describe` before every delete and sends none to a service that does not list it; **Test connection** fails when `deleteAccounts` is on and the service does not declare it. Protocol 1 is unchanged. `certifyConnectorService` certifies delete when a service declares it: delete, a repeated delete, then neither read back nor listed.
+- Both kinds of target start with *Delete accounts after N days inactive* empty (never) and use the same preview, *Accounts deleted* threshold and confirmation as Active Directory and Entra ID. Setting the days on a target that declares no delete, or removing the delete while the days are set, is refused with `422 ladder-delete-undeclared`. No migration.
+
 ## [1.28.0] - 2026-12-06
 
 ### Added

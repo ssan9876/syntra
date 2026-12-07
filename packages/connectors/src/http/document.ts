@@ -650,6 +650,7 @@ export const httpConnectorDocument = z
       ['account.disable', account.disable],
       ['account.archive', account.archive],
       ['account.rename', account.rename],
+      ['account.delete', account.delete],
       ['entitlement', entitlement],
       ['container', document.container],
       ['lookups', document.lookups],

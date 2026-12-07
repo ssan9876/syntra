@@ -315,6 +315,8 @@ describe('the document schema', () => {
     expect(accepted({ path: '/users/{{anchor}}', body: { hard: true } })).toBe(false);
     expect(accepted({ path: '/users/{{anchor}}', successStatuses: [404] })).toBe(false);
     expect(accepted({ path: '/users/{{anchor}}', successStatuses: [] })).toBe(false);
+    // A lookup resolves only for a create or an update: here it would render as nothing.
+    expect(accepted({ path: '/users/{{anchor}}', query: { team: '{{lookup.team}}' } })).toBe(false);
   });
 
   it('allows DELETE on a membership operation', () => {
