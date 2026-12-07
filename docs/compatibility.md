@@ -50,6 +50,9 @@ Where people and accounts come from. Every run is previewed before it applies.
 | LDAP directory (OpenLDAP) | Supported | `osixia/openldap:1.5.0` in the test suite, over plain LDAP, StartTLS and LDAPS. | Reads users, groups and org units. A server on loopback or a link-local address needs `OUTBOUND_ALLOW_PRIVATE=true` ([Directory addresses](configure.md#directory-addresses)). |
 | Active Directory | Supported | Write-back tested against Samba AD; a Windows domain (see above). | Write-back (disable, password, delete) is off until turned on per source. |
 | HR feed over SFTP | Supported | Delimited-file parsing unit-tested; host-key pinning checked against `atmoz/sftp`. | Delimited (CSV-style) exports. |
+| HR source over an HTTP API (source document) | Untested | Unit tests against local fake APIs, through the guarded fetch. Not yet run against a real HR system. | One item per person with one contract. JSON only. `https://` only. See [HR source over an HTTP API](configure.md#hr-source-over-an-http-api). |
+| BambooHR (custom report, API v1) | Untested | An in-memory BambooHR written from the public API reference. Not yet verified against BambooHR. | Reads one custom report; no paging. BambooHR has announced that custom reports will be replaced by datasets. |
+| Personio (v1 employees, v2 token) | Untested | An in-memory Personio written from the public API reference. Not yet verified against Personio. | Pages of 100. The v2 token sent to the v1 employee list is unverified. Only the first cost centre is read. |
 | Inbound SCIM 2.0 (Syntra as the SCIM server) | Untested | Built to the filters Entra ID and Okta send. Not yet verified against either. | `DELETE` deactivates. Passwords are ignored. Filters: `userName`, `externalId`, `displayName` with `eq` only. No `/Me`, bulk or ETags. |
 
 ## Single sign-on protocols

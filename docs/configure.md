@@ -951,6 +951,89 @@ SSH keepalives go every 15 seconds, so a dead connection fails in about a
 minute. An import past `timeoutMs` fails with `SFTP read from <host> did not
 finish within <n> seconds.` and changes nothing.
 
+### HR source over an HTTP API
+
+An HR source of type `httpJson` reads people and contracts from an HR
+system's JSON API instead of a file. Its rows go through the same column
+mappings, import run, preview and apply as an SFTP feed: nothing is applied
+before the run is reviewed, and the deactivation guard is the same.
+
+Choose **Sources → New HR feed → Source type: HTTP API**. **Start from**
+offers the shipped documents (`GET /api/admin/person-sources/source-documents`):
+
+| Document | Credential | Replace before saving |
+|---|---|---|
+| BambooHR | An API key of a user who can see every employee | `{companyDomain}` in the base URL |
+| Personio | The client secret of a Personio API credential with read access to employees and each attribute you map | `{clientId}`, in the **Client ID** field |
+
+Both are **Untested**: written from the vendors' public API references and
+tested against in-memory copies of those APIs, not against BambooHR or
+Personio. The document's `notes` say what to check first; read the first
+import run's preview before applying it.
+
+The form edits the base URL and the client ID or user name; the rest of the
+**source document** is JSON in the text box below them. A document looks like
+this:
+
+```json
+{
+  "name": "Example HR",
+  "version": 1,
+  "baseUrl": "https://hr.example.com/api",
+  "auth": { "type": "bearer" },
+  "people": {
+    "list": {
+      "path": "/employees",
+      "itemsAt": "data",
+      "paging": { "style": "cursor", "nextAt": "next", "kind": "url" }
+    },
+    "columns": {
+      "employeeId": "id",
+      "email": "work.email",
+      "startDate": { "at": "employment.start", "as": "date" }
+    },
+    "emptyValues": ["0000-00-00"]
+  }
+}
+```
+
+- **`baseUrl`** must start with `https://`; a source with an `http://` address
+  is not saved. `allowPrivateAddresses: true` lets it reach a private or
+  loopback address, as for a [REST target](#rest-api-connector-documents).
+- **`auth`**, **`headers`**, **`timeoutMs`** and **`failures`** are the same
+  as in a REST target's connector document: `bearer`, `basic`, `header`,
+  `query`, `oauth2` client credentials or `google_service_account`. `basic`
+  also takes `"credentialAs": "username"` for an API that takes its key as the
+  user name (BambooHR); the password sent is then `x`.
+- **`people.list`** is one list request with the target documents' `paging`
+  (`none`, `cursor`, `offset`, `page` or `link`), `itemsAt` and retries.
+  `"method": "POST"` with a `body` is for an API that reads a report with its
+  fields in the body; the same body goes with every page.
+- **`people.columns`** names each value and where it is in one item, as a
+  dotted path (`attributes.department.value.attributes.name`; a number is a
+  list position). Those names are what **Map the columns** offers. `"as":
+  "date"` keeps the `YYYY-MM-DD` at the start of a value, so
+  `2024-03-01T00:00:00+01:00` reads as `2024-03-01`.
+- **`people.emptyValues`** are values read as empty.
+- **`maxRecords`** (next to `document` in the config, default `200000`): a
+  source with more records fails the run. A run never reads part of a source.
+
+One item is one person with one contract, as one row of a file is. An item
+whose column holds an object or a list instead of a single value is reported
+as a read failure for that person and left out of the diff; it is never read
+as absent.
+
+**Test connection** reads up to 25 records from the saved source and reports
+the columns and which of them held no value. Save before testing: the test uses
+the saved document and credential.
+
+**The credential** is typed into its own field and sealed in the vault; it is
+never part of the document and never returned by the API. Changing the base
+URL's scheme, host or port, or the authentication (type, token URL, client ID,
+user name, header or parameter name, Google subject and scopes), needs the
+credential typed again (`400 credential-required`). The credential is removed from every error a run
+or a test shows, including when it is sent in a query string or a header.
+
 ## Connectors: provisioning into target systems
 
 A **target system** is somewhere Provision creates, updates, disables and

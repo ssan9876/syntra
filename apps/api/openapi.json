@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Syntra administration API",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "summary": "Tenant administration and machine-token API for Syntra.",
     "description": "The API the Syntra administration console itself uses, published so that\nintegrations can call it with a machine token.\n\nEvery operation names the permission it requires in `x-syntra-permission`\n(every listed permission is required) and says in `x-syntra-token-allowed`\nwhether an API token may call it at all. A token is always the\nINTERSECTION of its own scopes and its service account's roles.\n\nThe few unauthenticated routes a person reaches from a link in an email\nare described too, marked `x-syntra-public` and with no security\nrequirement.\n\nErrors are RFC 9457 problem details (`application/problem+json`). See\ndocs/configure.md (The administration API) for versioning, deprecation, idempotency and rate limits.",
     "license": {
@@ -24148,7 +24148,7 @@
           "HR sources"
         ],
         "summary": "Create an HR source",
-        "description": "Requires `sync.manage`.",
+        "description": "`type` is `sftpDelimited` (a delimited file over SFTP) or `httpJson` (a JSON HTTP API; `config.document` is a person source document, and its `baseUrl` must start with `https://`). The credential is stored encrypted and is never returned.\n\nRequires `sync.manage`.",
         "x-syntra-permission": [
           "sync.manage"
         ],
@@ -24316,7 +24316,7 @@
           "HR sources"
         ],
         "summary": "Update an HR source",
-        "description": "Requires `sync.manage`.",
+        "description": "Changing the base URL origin or the authentication of an `httpJson` source without sending `credential` answers 400 `credential-required`.\n\nRequires `sync.manage`.",
         "x-syntra-permission": [
           "sync.manage"
         ],
@@ -24828,7 +24828,7 @@
           "HR sources"
         ],
         "summary": "Test the connection of a saved HR source",
-        "description": "Uses the saved configuration only. For an SFTP source the answer includes the host key the server presented, for pinning with the host-key operation.\n\nRequires `sync.manage`.",
+        "description": "Uses the saved configuration only. The answer names the columns a mapping can choose from. For an SFTP source it includes the host key the server presented, for pinning with the host-key operation.\n\nRequires `sync.manage`.",
         "x-syntra-permission": [
           "sync.manage"
         ],
@@ -24903,6 +24903,117 @@
             "sessionCookie": []
           }
         ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/admin/person-sources/source-documents": {
+      "get": {
+        "operationId": "getPersonSourcesSourceDocuments",
+        "tags": [
+          "HR sources"
+        ],
+        "summary": "List the HR source types and the built-in person source documents",
+        "description": "Constants shipped with the product; placeholders in them such as `{clientId}` are for the administrator to replace.\n\nRequires `sync.read`.",
+        "x-syntra-permission": [
+          "sync.read"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/admin/person-sources/source-documents/validate": {
+      "post": {
+        "operationId": "postPersonSourcesSourceDocumentsValidate",
+        "tags": [
+          "HR sources"
+        ],
+        "summary": "Check a person source document without saving it",
+        "description": "Requires `sync.read`.",
+        "x-syntra-permission": [
+          "sync.read"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "document": {}
+                },
+                "required": [
+                  "document"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Success.",

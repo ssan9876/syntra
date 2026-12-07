@@ -8,6 +8,9 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Added
+- HR sources read over an HTTP API (`httpJson`). A person source document names the base URL, the authentication, one list request with its paging, where the records are and which values to read; authentication, paging, retries and the guarded fetch are the REST target connector's. The records go through the same column mappings, import preview, guard and apply as an SFTP feed. Choose **Source type: HTTP API** under **Sources → New HR feed**. Documents for BambooHR and Personio ship as starting points; both are Untested against the real services. The base URL must be `https://`, and the credential is stored in the vault and never returned. `GET /api/admin/person-sources/source-documents` lists the shipped documents and `POST /api/admin/person-sources/source-documents/validate` checks one. Contract version 1.4.0. Migration `20261209030000_person_source_http_transport`. See *HR source over an HTTP API* in `docs/configure.md`.
+
 ## [1.28.0] - 2026-12-06
 
 ### Added

@@ -27,7 +27,7 @@ const trimmed = z.string().trim().min(1);
  * to select is a path expression rich enough to be a second language nobody
  * asked for; this one reads properties and nothing else.
  */
-const jsonPath = z
+export const httpJsonPath = z
   .string()
   .trim()
   .min(1)
@@ -100,7 +100,7 @@ const paging = z.discriminatedUnion('style', [
   z.object({
     style: z.literal('cursor'),
     /** Where the next page's URL or token lives in the response. */
-    nextAt: jsonPath,
+    nextAt: httpJsonPath,
     /**
      * Whether `nextAt` holds a whole URL (Microsoft Graph's `@odata.nextLink`)
      * or an opaque token to send back as a query parameter.
@@ -127,7 +127,7 @@ const paging = z.discriminatedUnion('style', [
      * total, and a page that comes back empty before then is an error rather
      * than an ending.
      */
-    totalAt: jsonPath.optional(),
+    totalAt: httpJsonPath.optional(),
   }),
   /**
    * Numbered pages: `?page=1&per_page=100`, then `page=2`, and so on.
@@ -145,7 +145,7 @@ const paging = z.discriminatedUnion('style', [
     /** The number of the first page: 0 (Mattermost) or 1 (most others). */
     firstPage: z.union([z.literal(0), z.literal(1)]).default(1),
     /** Where the response states the collection's item count. */
-    totalAt: jsonPath.optional(),
+    totalAt: httpJsonPath.optional(),
   }),
   /**
    * The next page's URL in the `Link` response header, `rel="next"`
@@ -161,14 +161,14 @@ const paging = z.discriminatedUnion('style', [
 const queryMap = z.record(z.string(), z.string()).default({});
 
 /** Reads a collection. */
-const listSpec = z.object({
+export const httpListSpec = z.object({
   path: requestPath,
   /** Query parameters, e.g. `{"$select": "id,displayName"}`. */
   query: queryMap,
   /**
    * Where the array of items is. Absent means the body IS the array.
    */
-  itemsAt: jsonPath.optional(),
+  itemsAt: httpJsonPath.optional(),
   paging: paging.default({ style: 'none' }),
 });
 
@@ -194,7 +194,7 @@ const writeSpec = <T extends z.ZodType<string>>(method: T) =>
      * Where the target's identifier for the new object is in the response.
      * Only meaningful on `create`.
      */
-    anchorAt: jsonPath.optional(),
+    anchorAt: httpJsonPath.optional(),
   });
 
 /**
@@ -208,11 +208,11 @@ const writeSpec = <T extends z.ZodType<string>>(method: T) =>
 const readOneSpec = z.object({
   path: requestPath,
   query: queryMap,
-  itemAt: jsonPath.optional(),
+  itemAt: httpJsonPath.optional(),
 });
 
 /** `at` equals `equals`, compared as text. */
-const fieldEquals = z.object({ at: jsonPath, equals: z.string() }).strict();
+const fieldEquals = z.object({ at: httpJsonPath, equals: z.string() }).strict();
 
 /**
  * How a target's own field names map to the attribute names Syntra uses.
@@ -221,15 +221,15 @@ const fieldEquals = z.object({ at: jsonPath, equals: z.string() }).strict();
  * a reader goes and the direction an administrator reads the target's own
  * documentation in.
  */
-const fieldMap = z.record(jsonPath, trimmed);
+const fieldMap = z.record(httpJsonPath, trimmed);
 
 const provenanceSelector = z.union([
-  z.object({ kind: z.literal('scalar'), path: jsonPath }),
+  z.object({ kind: z.literal('scalar'), path: httpJsonPath }),
   z.object({
     kind: z.literal('collection'),
-    path: jsonPath,
-    valueAt: jsonPath,
-    whereAt: jsonPath.optional(),
+    path: httpJsonPath,
+    valueAt: httpJsonPath,
+    whereAt: httpJsonPath.optional(),
     whereEquals: trimmed.optional(),
   }).refine((value) => (value.whereAt === undefined) === (value.whereEquals === undefined), {
     message: 'whereAt and whereEquals must be supplied together',
@@ -237,11 +237,11 @@ const provenanceSelector = z.union([
 ]);
 
 const accountResource = z.object({
-  list: listSpec,
+  list: httpListSpec,
   /** Where each item's immutable identifier is. Never its display name. */
-  anchorAt: jsonPath,
+  anchorAt: httpJsonPath,
   /** Where the item's login-ish natural key is, for correlation. */
-  correlationAt: jsonPath.optional(),
+  correlationAt: httpJsonPath.optional(),
   /**
    * Where a create stores its exact action id. Together with `correlationAt`,
    * this lets a repeated create adopt only the object that the same action
@@ -273,7 +273,7 @@ const accountResource = z.object({
    * still compared against `correlationAt` exactly, so a fuzzy search
    * endpoint is safe to name.
    */
-  find: listSpec.optional(),
+  find: httpListSpec.optional(),
   /**
    * The target's create always makes an ENABLED account (Mattermost's does).
    * A create meant to be disabled, such as a pre-hire, is then followed by
@@ -302,10 +302,10 @@ const accountResource = z.object({
 });
 
 const entitlementResource = z.object({
-  list: listSpec,
-  anchorAt: jsonPath,
-  displayNameAt: jsonPath,
-  descriptionAt: jsonPath.optional(),
+  list: httpListSpec,
+  anchorAt: httpJsonPath,
+  displayNameAt: httpJsonPath,
+  descriptionAt: httpJsonPath.optional(),
   type: z.enum(['group', 'licence', 'role']).default('group'),
   /**
    * Reads the complete membership of one entitlement.
@@ -318,15 +318,15 @@ const entitlementResource = z.object({
    * document with paging it cannot complete fails loudly rather than
    * returning what it managed to fetch.
    */
-  members: listSpec.extend({ memberAnchorAt: jsonPath }).optional(),
+  members: httpListSpec.extend({ memberAnchorAt: httpJsonPath }).optional(),
   grant: writeSpec(membershipMethod).optional(),
   revoke: writeSpec(membershipMethod).optional(),
 });
 
 const containerResource = z.object({
-  list: listSpec,
+  list: httpListSpec,
   /** Where the container's distinguished name or path is. */
-  dnAt: jsonPath,
+  dnAt: httpJsonPath,
 });
 
 /**
@@ -361,11 +361,11 @@ const lookupSpec = z
     /** The Syntra attribute holding the name, e.g. `department`. */
     attribute: trimmed,
     /** Reads the candidates. `{{value}}` is the name, e.g. `{"search": "{{value}}"}`. */
-    list: listSpec,
+    list: httpListSpec,
     /** Where each candidate's name is. */
-    nameAt: jsonPath,
+    nameAt: httpJsonPath,
     /** Where each candidate's id is. */
-    idAt: jsonPath,
+    idAt: httpJsonPath,
     /**
      * The target HTML-escapes the names it answers with: Snipe-IT sends
      * `R&amp;D` for `R&D`. Compared after unescaping, or a name with an `&`
@@ -400,9 +400,25 @@ export function lookupReferences(template: unknown): string[] {
  * a bearer token in it would be a credential stored in plaintext in a JSON
  * column, which is the thing `Secret` exists to prevent.
  */
-const auth = z.discriminatedUnion('type', [
+export const httpAuth = z.discriminatedUnion('type', [
   z.object({ type: z.literal('bearer') }),
-  z.object({ type: z.literal('basic'), username: trimmed }),
+  /**
+   * HTTP Basic. The vault credential is the password, sent with `username`.
+   *
+   * `credentialAs: "username"` is for an API that takes its key as the user
+   * name and ignores the password (BambooHR): the credential is sent as the
+   * user name, with `x` as the password, and `username` is left out.
+   */
+  z
+    .object({
+      type: z.literal('basic'),
+      username: trimmed.optional(),
+      credentialAs: z.enum(['password', 'username']).default('password'),
+    })
+    .refine((value) => (value.credentialAs === 'password') === (value.username !== undefined), {
+      message: 'username is required, except with credentialAs "username", where it is left out',
+      path: ['username'],
+    }),
   z.object({
     type: z.literal('header'),
     /** e.g. `X-Api-Key`. The value is the vault credential. */
@@ -504,10 +520,10 @@ const messageFragment = z.string().trim().min(1).max(200);
  */
 const bodyFailure = z
   .object({
-    at: jsonPath,
+    at: httpJsonPath,
     /** The value at `at` that marks a failure, compared as text. */
     equals: z.string().trim().min(1),
-    messageAt: jsonPath.optional(),
+    messageAt: httpJsonPath.optional(),
     conflictWhen: z.array(messageFragment).max(20).default([]),
     notFoundWhen: z.array(messageFragment).max(20).default([]),
   })
@@ -532,13 +548,13 @@ const bodyFailure = z
  */
 const errorFailure = z
   .object({
-    messageAt: jsonPath,
+    messageAt: httpJsonPath,
     conflictWhen: z.array(messageFragment).max(20).default([]),
     notFoundWhen: z.array(messageFragment).max(20).default([]),
   })
   .strict();
 
-const failureMap = z
+export const httpFailureMap = z
   .object({
     unauthorized: z.array(z.number().int()).default([401, 403]),
     notFound: z.array(z.number().int()).default([404]),
@@ -554,6 +570,24 @@ const failureMap = z
     throttled: [429],
   });
 
+export const httpBaseUrl = trimmed.refine((v) => /^https?:\/\//i.test(v), {
+  message: 'baseUrl must start with http:// or https://',
+});
+
+/**
+ * What one request needs from a document: where, as whom, and how a refusal
+ * reads. A target document and a person source document both carry it, so
+ * `client.ts` serves both.
+ */
+export interface HttpTransportDocument {
+  baseUrl: string;
+  auth: z.output<typeof httpAuth>;
+  headers: Record<string, string>;
+  timeoutMs: number;
+  allowPrivateAddresses: boolean;
+  failures: z.output<typeof httpFailureMap>;
+}
+
 export const httpConnectorDocument = z
   .object({
     /** Shown in the console. What an administrator calls this integration. */
@@ -566,16 +600,14 @@ export const httpConnectorDocument = z
      * half its meaning silently missing.
      */
     version: z.literal(1),
-    baseUrl: trimmed.refine((v) => /^https?:\/\//i.test(v), {
-      message: 'baseUrl must start with http:// or https://',
-    }),
-    auth,
+    baseUrl: httpBaseUrl,
+    auth: httpAuth,
     /** Sent on every request. The credential never goes here. */
     headers: z.record(z.string(), z.string()).default({}),
     timeoutMs: z.number().int().positive().max(600_000).default(60_000),
     /** Mirrors `GuardedFetchOptions.allowPrivateAddresses`. */
     allowPrivateAddresses: z.boolean().default(false),
-    failures: failureMap,
+    failures: httpFailureMap,
     account: accountResource,
     /**
      * Which correlation keys this target accepts. See `httpNamingPolicy`:
@@ -643,7 +675,7 @@ export const httpConnectorDocument = z
 
 export type HttpConnectorDocument = z.input<typeof httpConnectorDocument>;
 export type ResolvedHttpConnectorDocument = z.output<typeof httpConnectorDocument>;
-export type ListSpec = z.output<typeof listSpec>;
+export type ListSpec = z.output<typeof httpListSpec>;
 export type WriteSpec = z.output<ReturnType<typeof writeSpec>>;
 export type ReadOneSpec = z.output<typeof readOneSpec>;
 export type BodyFailureSpec = z.output<typeof bodyFailure>;
