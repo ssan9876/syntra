@@ -3,6 +3,7 @@ import type {
   ConnectionResult,
   ConnectorRight,
   DiscoveredEntitlement,
+  EntraGroupKind,
   ResetPasswordInput,
   SchemaDescriptor,
   SourceRecord,
@@ -27,6 +28,8 @@ import {
 import {
   GRAPH_BATCH_LIMIT,
   GraphTokenError,
+  ROLE_ASSIGNABLE_PERMISSION,
+  canWriteRoleAssignableGroups,
   classifyGraph,
   graphAccessToken,
   graphBatch,
@@ -76,7 +79,7 @@ function userSelect(connection: EntraConnection): string {
 }
 
 const GROUP_SELECT =
-  'id,displayName,description,securityEnabled,mailEnabled,groupTypes,membershipRule';
+  'id,displayName,description,securityEnabled,mailEnabled,groupTypes,membershipRule,isAssignableToRole,onPremisesSyncEnabled';
 
 function asString(value: unknown): string | undefined {
   if (value === null || value === undefined) return undefined;
@@ -188,6 +191,21 @@ interface GroupFacts {
   mailEnabled: boolean;
   dynamic: boolean;
   membershipRule?: string;
+  kind: EntraGroupKind;
+  roleAssignable: boolean;
+  onPremisesSynced: boolean;
+}
+
+/**
+ * Graph's four kinds of group, from the three properties that decide them.
+ * `Unified` in `groupTypes` is a Microsoft 365 group whatever else is set; a
+ * group that is neither security- nor mail-enabled is read as security.
+ */
+function kindOf(types: string[], securityEnabled: boolean, mailEnabled: boolean): EntraGroupKind {
+  if (types.includes('Unified')) return 'microsoft365';
+  if (mailEnabled && securityEnabled) return 'mailEnabledSecurity';
+  if (mailEnabled) return 'distribution';
+  return 'security';
 }
 
 function groupFacts(item: Record<string, unknown>): GroupFacts | null {
@@ -197,37 +215,74 @@ function groupFacts(item: Record<string, unknown>): GroupFacts | null {
   const types = Array.isArray(item.groupTypes) ? item.groupTypes.map(String) : [];
   const description = asString(item.description);
   const membershipRule = asString(item.membershipRule);
+  const securityEnabled = item.securityEnabled === true;
+  const mailEnabled = item.mailEnabled === true;
   return {
     id,
     displayName,
     ...(description === undefined ? {} : { description }),
-    securityEnabled: item.securityEnabled === true,
-    mailEnabled: item.mailEnabled === true,
+    securityEnabled,
+    mailEnabled,
     dynamic: types.includes('DynamicMembership'),
     ...(membershipRule === undefined ? {} : { membershipRule }),
+    kind: kindOf(types, securityEnabled, mailEnabled),
+    roleAssignable: item.isAssignableToRole === true,
+    onPremisesSynced: item.onPremisesSyncEnabled === true,
   };
 }
 
-/** Why a group is out of scope, or undefined when it is manageable. */
-function unmanageableReason(
-  connection: EntraConnection,
-  group: GroupFacts,
-): string | undefined {
-  if (group.dynamic) {
-    return 'dynamic membership: Entra computes the members from a rule, so a grant or revoke would be undone on the next evaluation';
+/**
+ * Why Graph cannot write this group's membership at all, or undefined.
+ *
+ * Each of these has its members decided somewhere else: a dynamic group by
+ * its rule, an on-premises group by the sync from Active Directory, a mail-
+ * enabled security group or a distribution list by Exchange Online. A grant
+ * is refused by Graph, and a revoke would be undone at the next evaluation.
+ */
+function membershipNotWritable(group: GroupFacts): string | undefined {
+  if (group.dynamic) return 'dynamic membership group, whose members Entra sets from a rule';
+  if (group.onPremisesSynced) {
+    return 'synced from on-premises Active Directory, where its members are changed';
   }
+  if (group.kind === 'mailEnabledSecurity') {
+    return 'mail-enabled security group, whose members are managed in Exchange Online';
+  }
+  if (group.kind === 'distribution') {
+    return 'distribution group, whose members are managed in Exchange Online';
+  }
+  return undefined;
+}
+
+/** Why `groupScope` leaves a group out of the catalog, or undefined. */
+function outOfScope(connection: EntraConnection, group: GroupFacts): string | undefined {
   if (connection.groupScope.securityEnabledOnly && !group.securityEnabled) {
     return 'not a security group: groupScope.securityEnabledOnly is set';
   }
-  if (!connection.groupScope.includeMailEnabled && group.mailEnabled) {
+  if (
+    !connection.groupScope.includeMailEnabled &&
+    (group.kind === 'mailEnabledSecurity' || group.kind === 'distribution')
+  ) {
     return 'mail-enabled: groupScope.includeMailEnabled is not set';
   }
   return undefined;
 }
 
+/** Why a group is not manageable here, or undefined when it is. */
+function unmanageableReason(
+  connection: EntraConnection,
+  group: GroupFacts,
+): string | undefined {
+  return membershipNotWritable(group) ?? outOfScope(connection, group);
+}
+
+const roleAssignableRefusal = (displayName: string) =>
+  `${displayName} is a role-assignable group. The app registration lacks ${ROLE_ASSIGNABLE_PERMISSION}. Grant admin consent for it.`;
+
 function toEntitlement(
   group: GroupFacts,
   reason: string | undefined,
+  roleWritable: boolean | null,
+  hasGroupMembers?: boolean,
 ): DiscoveredEntitlement {
   return {
     externalId: group.id,
@@ -240,88 +295,180 @@ function toEntitlement(
     manageable: reason === undefined,
     ...(reason === undefined ? {} : { unmanageableReason: reason }),
     membershipKind: group.dynamic ? 'dynamic' : 'assigned',
+    groupKind: group.kind,
+    onPremisesSynced: group.onPremisesSynced,
+    roleAssignable: group.roleAssignable,
+    ...(hasGroupMembers === undefined ? {} : { hasGroupMembers }),
+    // Only when the token SAYS the permission is missing. A token that does
+    // not list its permissions leaves the write to Graph to judge.
+    ...(group.roleAssignable && roleWritable === false
+      ? { writeRefusal: roleAssignableRefusal(group.displayName) }
+      : {}),
   };
 }
 
-/** Reads the whole direct membership of one user, or throws. */
-async function directGroupIds(connection: EntraConnection, anchor: string): Promise<string[]> {
+/** Reads every id of one collection, or throws. */
+async function walkIds(connection: EntraConnection, path: string): Promise<string[]> {
   const ids: string[] = [];
-  for await (const group of graphPaginate(
-    connection,
-    `/users/${encodeURIComponent(anchor)}/memberOf/microsoft.graph.group`,
-    { $select: 'id', $top: '999' },
-  )) {
-    const id = asString(group.id);
+  for await (const item of graphPaginate(connection, path, { $select: 'id', $top: '999' })) {
+    const id = asString(item.id);
     if (id !== undefined) ids.push(id);
   }
   return ids;
 }
 
+/** Reads the whole direct membership of one user, or throws. */
+async function directGroupIds(connection: EntraConnection, anchor: string): Promise<string[]> {
+  return walkIds(connection, `/users/${encodeURIComponent(anchor)}/memberOf/microsoft.graph.group`);
+}
+
 /**
- * The direct memberships of up to twenty users, through one `$batch`.
+ * One id list per key, through `$batch`, twenty sub-requests at a time.
  *
  * A sub-request that failed, or whose own page walk could not be finished,
- * yields an error string for that user and a list for every other -- the
- * caller turns the string into `readFailure` on that one record. Nothing
- * here throws for a single user's sake, because dropping the batch would
- * drop nineteen users who read cleanly.
+ * yields an error string for that key and a list for every other -- the
+ * caller decides what a failure means for its record. Nothing here throws
+ * for a single key's sake, because dropping the batch would drop nineteen
+ * keys that read cleanly. `what` names the read in the error.
  */
-async function membershipsFor(
+async function idListsFor(
+  connection: EntraConnection,
+  requests: { key: string; path: string }[],
+  what: string,
+): Promise<Map<string, string[] | { error: string }>> {
+  const out = new Map<string, string[] | { error: string }>();
+  for (let start = 0; start < requests.length; start += GRAPH_BATCH_LIMIT) {
+    const chunk = requests.slice(start, start + GRAPH_BATCH_LIMIT);
+    let answers;
+    try {
+      answers = await graphBatch(
+        connection,
+        chunk.map((request, index) => ({
+          id: String(index + 1),
+          method: 'GET' as const,
+          url: `${request.path}?$select=id&$top=999`,
+        })),
+      );
+    } catch (cause) {
+      const error = cause instanceof Error ? cause.message : String(cause);
+      for (const request of chunk) out.set(request.key, { error });
+      continue;
+    }
+
+    for (const [index, request] of chunk.entries()) {
+      const answer = answers.get(String(index + 1));
+      if (answer === undefined || answer.status >= 400) {
+        out.set(request.key, {
+          error: `the ${what} read ${
+            answer === undefined ? 'was not answered' : graphFailureMessage(answer.status, answer.body)
+          }`,
+        });
+        continue;
+      }
+      const body = answer.body as { value?: unknown; '@odata.nextLink'?: unknown } | null;
+      if (!Array.isArray(body?.value)) {
+        out.set(request.key, { error: `the ${what} read did not answer with a "value" array` });
+        continue;
+      }
+      if (typeof body['@odata.nextLink'] === 'string' && body['@odata.nextLink'] !== '') {
+        // More than one page. Finish the walk outside the batch -- all or
+        // nothing, as `graphPaginate` guarantees.
+        try {
+          out.set(request.key, await walkIds(connection, request.path));
+        } catch (cause) {
+          out.set(request.key, {
+            error: `the ${what} read could not be completed: ${
+              cause instanceof Error ? cause.message : String(cause)
+            }`,
+          });
+        }
+        continue;
+      }
+      const ids: string[] = [];
+      for (const item of body.value) {
+        const id = asString((item as { id?: unknown } | null)?.id);
+        if (id !== undefined) ids.push(id);
+      }
+      out.set(request.key, ids);
+    }
+  }
+  return out;
+}
+
+/** The direct memberships of a set of users. */
+function membershipsFor(
   connection: EntraConnection,
   anchors: string[],
 ): Promise<Map<string, string[] | { error: string }>> {
-  const out = new Map<string, string[] | { error: string }>();
-  let answers;
-  try {
-    answers = await graphBatch(
-      connection,
-      anchors.map((anchor, index) => ({
-        id: String(index + 1),
-        method: 'GET' as const,
-        url: `/users/${encodeURIComponent(anchor)}/memberOf/microsoft.graph.group?$select=id&$top=999`,
-      })),
-    );
-  } catch (cause) {
-    const error = cause instanceof Error ? cause.message : String(cause);
-    for (const anchor of anchors) out.set(anchor, { error });
-    return out;
-  }
+  return idListsFor(
+    connection,
+    anchors.map((anchor) => ({
+      key: anchor,
+      path: `/users/${encodeURIComponent(anchor)}/memberOf/microsoft.graph.group`,
+    })),
+    'membership',
+  );
+}
 
-  for (const [index, anchor] of anchors.entries()) {
-    const answer = answers.get(String(index + 1));
-    if (answer === undefined || answer.status >= 400) {
-      out.set(anchor, {
-        error: `the membership read ${
-          answer === undefined ? 'was not answered' : graphFailureMessage(answer.status, answer.body)
-        }`,
-      });
-      continue;
-    }
-    const body = answer.body as { value?: unknown; '@odata.nextLink'?: unknown } | null;
-    if (!Array.isArray(body?.value)) {
-      out.set(anchor, { error: 'the membership read did not answer with a "value" array' });
-      continue;
-    }
-    if (typeof body['@odata.nextLink'] === 'string' && body['@odata.nextLink'] !== '') {
-      // More than one page of groups. Finish the walk outside the batch --
-      // all or nothing, as `graphPaginate` guarantees.
-      try {
-        out.set(anchor, await directGroupIds(connection, anchor));
-      } catch (cause) {
-        out.set(anchor, {
-          error: `the membership read could not be completed: ${
-            cause instanceof Error ? cause.message : String(cause)
-          }`,
-        });
-      }
-      continue;
-    }
-    const ids: string[] = [];
-    for (const group of body.value) {
-      const id = asString((group as { id?: unknown } | null)?.id);
-      if (id !== undefined) ids.push(id);
-    }
-    out.set(anchor, ids);
+/** Every group a set of users holds, directly or through nesting. */
+function transitiveMembershipsFor(
+  connection: EntraConnection,
+  anchors: string[],
+): Promise<Map<string, string[] | { error: string }>> {
+  return idListsFor(
+    connection,
+    anchors.map((anchor) => ({
+      key: anchor,
+      path: `/users/${encodeURIComponent(anchor)}/transitiveMemberOf/microsoft.graph.group`,
+    })),
+    'nested membership',
+  );
+}
+
+/**
+ * Which groups sit inside each of `groupIds`, at any depth, into `cache`.
+ * A group whose read failed is cached as null: its holders are still
+ * reported as holding it through nesting, with no group named as the path.
+ */
+async function readNesting(
+  connection: EntraConnection,
+  groupIds: string[],
+  cache: Map<string, Set<string> | null>,
+): Promise<void> {
+  const unread = groupIds.filter((id) => !cache.has(id));
+  if (unread.length === 0) return;
+  const nested = await idListsFor(
+    connection,
+    unread.map((id) => ({
+      key: id,
+      path: `/groups/${encodeURIComponent(id)}/transitiveMembers/microsoft.graph.group`,
+    })),
+    'group nesting',
+  );
+  for (const id of unread) {
+    const answer = nested.get(id);
+    cache.set(id, Array.isArray(answer) ? new Set(answer) : null);
+  }
+}
+
+/**
+ * The groups an account holds through nesting, from its direct and its
+ * transitive memberships. `via` is the account's own direct groups that sit
+ * inside the group; empty when the nesting read failed.
+ */
+function inheritedOf(
+  direct: string[],
+  transitive: string[],
+  nesting: Map<string, Set<string> | null>,
+): { dn: string; via: string[] }[] {
+  const own = new Set(direct);
+  const out: { dn: string; via: string[] }[] = [];
+  for (const groupId of [...new Set(transitive)].sort()) {
+    const inside = nesting.get(groupId) ?? null;
+    const via = inside === null ? [] : direct.filter((d) => d !== groupId && inside.has(d)).sort();
+    // A direct membership with no nested path is just a direct membership.
+    if (own.has(groupId) && via.length === 0) continue;
+    out.push({ dn: groupId, via });
   }
   return out;
 }
@@ -394,6 +541,17 @@ async function grantMembership(
       message: `${group.displayName} is a dynamic group. Its membership cannot be changed here.`,
       failure: 'rejected',
     };
+  }
+  const notWritable = membershipNotWritable(group);
+  if (notWritable !== undefined) {
+    return {
+      ok: false,
+      message: `Group "${group.displayName}" not granted: ${notWritable}.`,
+      failure: 'rejected',
+    };
+  }
+  if (group.roleAssignable && (await canWriteRoleAssignableGroups(connection)) === false) {
+    return { ok: false, message: roleAssignableRefusal(group.displayName), failure: 'unauthorized' };
   }
   const response = await graphRequest(connection, {
     method: 'POST',
@@ -570,6 +728,31 @@ const unverifiedRights = (): ConnectorRight[] =>
     detail: UNVERIFIED_DETAIL,
   }));
 
+/**
+ * Role-assignable groups, read from the token's own `roles` claim: the one
+ * permission a client-credentials token does publish.
+ */
+function roleAssignableRight(writable: boolean | null): ConnectorRight {
+  if (writable === null) {
+    return {
+      right: 'modifyRoleAssignableMembership',
+      status: 'unverified',
+      detail: 'Not verified: the access token does not list its permissions.',
+    };
+  }
+  return writable
+    ? {
+        right: 'modifyRoleAssignableMembership',
+        status: 'granted',
+        detail: `${ROLE_ASSIGNABLE_PERMISSION} is granted.`,
+      }
+    : {
+        right: 'modifyRoleAssignableMembership',
+        status: 'denied',
+        detail: `${ROLE_ASSIGNABLE_PERMISSION} is not granted. Grants and revokes on role-assignable groups are refused.`,
+      };
+}
+
 export const entraTargetConnector: EntraTargetConnector = {
   async test(raw): Promise<ConnectionResult> {
     const connection = resolveEntraConfig(raw);
@@ -613,7 +796,7 @@ export const entraTargetConnector: EntraTargetConnector = {
         ok: true,
         message: `Connected to Microsoft Graph at ${connection.graphBaseUrl} for tenant ${connection.tenantId}`,
         sampleCounts: { user: users.count, group: groups.count, orgUnit: 0 },
-        rights: unverifiedRights(),
+        rights: [...unverifiedRights(), roleAssignableRight(await canWriteRoleAssignableGroups(connection))],
       };
     } catch (cause) {
       return { ok: false, message: cause instanceof Error ? cause.message : String(cause) };
@@ -631,6 +814,8 @@ export const entraTargetConnector: EntraTargetConnector = {
   async *read(raw): AsyncIterable<SourceRecord> {
     const connection = resolveEntraConfig(raw);
     let buffer: Record<string, unknown>[] = [];
+    /** Group id to the groups nested inside it, read once per walk. */
+    const nesting = new Map<string, Set<string> | null>();
 
     const flush = async function* (): AsyncIterable<SourceRecord> {
       if (buffer.length === 0) return;
@@ -638,18 +823,42 @@ export const entraTargetConnector: EntraTargetConnector = {
       buffer = [];
       const anchors = items.map((item) => asString(item.id)).filter((id): id is string => id !== undefined);
       const memberships = await membershipsFor(connection, anchors);
+      // Direct and transitive, both or neither: an account whose nested
+      // holdings could not be read is incomplete, so the run skips it rather
+      // than granting directly what it may already hold through a group.
+      const transitive = await transitiveMembershipsFor(
+        connection,
+        anchors.filter((anchor) => Array.isArray(memberships.get(anchor))),
+      );
+      await readNesting(
+        connection,
+        [...new Set([...transitive.values()].flatMap((ids) => (Array.isArray(ids) ? ids : [])))],
+        nesting,
+      );
       for (const item of items) {
         const anchor = asString(item.id);
         if (anchor === undefined) continue;
         const membership = memberships.get(anchor);
-        const record = Array.isArray(membership)
-          ? toRecord(connection, item, membership, undefined)
-          : toRecord(
-              connection,
-              item,
-              undefined,
-              membership === undefined ? 'the membership read was not answered' : membership.error,
-            );
+        const all = transitive.get(anchor);
+        let record: SourceRecord | null;
+        if (!Array.isArray(membership)) {
+          record = toRecord(
+            connection,
+            item,
+            undefined,
+            membership === undefined ? 'the membership read was not answered' : membership.error,
+          );
+        } else if (!Array.isArray(all)) {
+          record = toRecord(
+            connection,
+            item,
+            undefined,
+            all === undefined ? 'the nested membership read was not answered' : all.error,
+          );
+        } else {
+          record = toRecord(connection, item, membership, undefined);
+          if (record) record.inheritedMemberships = inheritedOf(membership, all, nesting);
+        }
         if (record) yield record;
       }
     };
@@ -666,19 +875,56 @@ export const entraTargetConnector: EntraTargetConnector = {
 
   async *listEntitlements(raw): AsyncIterable<DiscoveredEntitlement> {
     const connection = resolveEntraConfig(raw);
+    const roleWritable = await canWriteRoleAssignableGroups(connection);
+    let buffer: GroupFacts[] = [];
+
+    // Whether each group has groups as members: one `$top=1` read per group,
+    // twenty to a `$batch`. A failed read leaves the flag out rather than
+    // failing the catalog; nothing decides a write on it.
+    const flush = async function* (): AsyncIterable<DiscoveredEntitlement> {
+      if (buffer.length === 0) return;
+      const groups = buffer;
+      buffer = [];
+      let answers: Map<string, { status: number; body: unknown }> = new Map();
+      try {
+        answers = await graphBatch(
+          connection,
+          groups.map((group, index) => ({
+            id: String(index + 1),
+            method: 'GET' as const,
+            url: `/groups/${encodeURIComponent(group.id)}/members/microsoft.graph.group?$select=id&$top=1`,
+          })),
+        );
+      } catch {
+        // Every flag stays unknown.
+      }
+      for (const [index, group] of groups.entries()) {
+        const answer = answers.get(String(index + 1));
+        const value = (answer?.body as { value?: unknown } | null | undefined)?.value;
+        const hasGroupMembers =
+          answer !== undefined && answer.status < 400 && Array.isArray(value)
+            ? value.length > 0
+            : undefined;
+        yield toEntitlement(group, unmanageableReason(connection, group), roleWritable, hasGroupMembers);
+      }
+    };
+
     for await (const item of graphPaginate(connection, '/groups', {
       $select: GROUP_SELECT,
       $top: '999',
     })) {
       const group = groupFacts(item);
       if (group === null) continue;
-      const reason = unmanageableReason(connection, group);
       // Out-of-scope kinds are left out of the catalog. A dynamic group that
-      // is otherwise in scope is kept, marked unmanageable, so the catalog
-      // says what it is rather than pretending it is not there.
-      if (reason !== undefined && !group.dynamic) continue;
-      yield toEntitlement(group, reason);
+      // is otherwise out of scope is kept, marked unmanageable, so the catalog
+      // says what it is rather than pretending it is not there. Kinds Graph
+      // cannot write (on-premises, Exchange-managed) are kept the same way
+      // when in scope.
+      if (outOfScope(connection, group) !== undefined && !group.dynamic) continue;
+      buffer.push(group);
+      if (buffer.length >= GRAPH_BATCH_LIMIT) yield* flush();
     }
+    yield* flush();
   },
 
   // Entra has no organizational units. An empty set from a reachable target
@@ -768,12 +1014,13 @@ export const entraTargetConnector: EntraTargetConnector = {
     }
     const value = (response.body as { value?: unknown } | null)?.value;
     if (!Array.isArray(value)) throw new Error('Graph did not answer with a "value" array');
+    const roleWritable = await canWriteRoleAssignableGroups(connection);
     const out: DiscoveredEntitlement[] = [];
     for (const item of value) {
       if (item === null || typeof item !== 'object') continue;
       const group = groupFacts(item as Record<string, unknown>);
       if (group === null) continue;
-      out.push(toEntitlement(group, unmanageableReason(connection, group)));
+      out.push(toEntitlement(group, unmanageableReason(connection, group), roleWritable));
     }
     return out;
   },

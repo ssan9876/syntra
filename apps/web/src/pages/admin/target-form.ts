@@ -113,6 +113,9 @@ export interface Form {
   // id is itself a domain. Not a transport setting: changing it never asks
   // for the client secret again.
   entraUserPrincipalDomain: string;
+  // Native Entra ID only: grant a group directly even when the person holds
+  // it through a nested group.
+  entraRequireDirectMembership: boolean;
   schedule: string;
   enabled: boolean;
   autoApply: boolean;
@@ -162,6 +165,7 @@ export const BLANK: Form = {
   entraClientId: '',
   entraCorrelationField: 'employeeId',
   entraUserPrincipalDomain: '',
+  entraRequireDirectMembership: false,
   schedule: '',
   enabled: true,
   autoApply: false,
@@ -207,6 +211,7 @@ export const OWNED_CONFIG_KEYS = [
   'clientId',
   'correlationField',
   'userPrincipalDomain',
+  'requireDirectMembership',
 ];
 
 export const ENTRA_CORRELATION_FIELDS = [
@@ -373,6 +378,8 @@ export function formFrom(target: Target): Form {
     entraCorrelationField: text(config.correlationField, BLANK.entraCorrelationField),
     entraUserPrincipalDomain:
       target.type === 'entraId' ? text(config.userPrincipalDomain) : '',
+    entraRequireDirectMembership:
+      target.type === 'entraId' && config.requireDirectMembership === true,
     baseUrl: text(config.baseUrl, BLANK.baseUrl),
     userResourcePath: text(config.userResourcePath, BLANK.userResourcePath),
     groupResourcePath: text(config.groupResourcePath, BLANK.groupResourcePath),
@@ -461,6 +468,8 @@ export function configFromForm(
       clientId: form.entraClientId.trim(),
       correlationField: form.entraCorrelationField,
       ...(domain === '' ? {} : { userPrincipalDomain: domain }),
+      // Absent when off: the connector's default.
+      ...(form.entraRequireDirectMembership ? { requireDirectMembership: true } : {}),
     };
   }
   return {

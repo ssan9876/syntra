@@ -310,6 +310,26 @@ export const consoleEn = {
   'ldap.blocked_col_until': 'Blocked until',
   'ldap.blocked_login': 'Login {login}',
   'ldap.blocked_address': 'Address {address}',
+
+  // Microsoft Entra ID groups: kinds, nesting, what cannot be written.
+  'entra.kind_security': 'Security',
+  'entra.kind_microsoft365': 'Microsoft 365',
+  'entra.kind_mailEnabledSecurity': 'Mail-enabled security',
+  'entra.kind_distribution': 'Distribution',
+  'entra.kind_dynamic': 'Dynamic',
+  'entra.kind_on_premises': 'On-premises',
+  'entra.kind_role_assignable': 'Role-assignable',
+  'entra.has_nested_groups': 'Contains groups',
+  'entra.cannot_grant': 'Cannot be granted here: {reason}',
+  'entra.write_refused': 'Refused: {reason}',
+  'entra.right_role_assignable': 'Change role-assignable group membership',
+  'entra.inherited_title': 'Held through nested groups',
+  'entra.inherited_col_group': 'Group',
+  'entra.inherited_col_through': 'Held through',
+  'entra.inherited_also_direct': 'Also a direct member',
+  'entra.inherited_via_unknown': 'A nested group',
+  'entra.require_direct': 'Require direct membership',
+  'entra.require_direct_hint': 'Grant a group directly even when the person already holds it through a nested group.',
 } as const;
 
 export type ConsoleKey = keyof typeof consoleEn;

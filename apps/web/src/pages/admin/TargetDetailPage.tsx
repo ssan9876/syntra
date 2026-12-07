@@ -777,6 +777,8 @@ export function TargetDetailPage() {
                 correlationField={form.entraCorrelationField}
                 userPrincipalDomain={form.entraUserPrincipalDomain}
                 onUserPrincipalDomainChange={(v) => set('entraUserPrincipalDomain', v)}
+                requireDirectMembership={form.entraRequireDirectMembership}
+                onRequireDirectMembershipChange={(v) => set('entraRequireDirectMembership', v)}
                 onTenantIdChange={(v) => set('entraTenantId', v)}
                 onClientIdChange={(v) => set('entraClientId', v)}
                 onCredentialChange={(v) => set('bindPassword', v)}

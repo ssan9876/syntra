@@ -261,6 +261,42 @@ describe('BusinessRulesPage', () => {
     expect(await screen.findByText(/missing:/)).toBeVisible();
   });
 
+  it('shows each Entra group kind, what cannot be granted here, and a refused write', async () => {
+    mockFetch({
+      entitlements: [
+        { ...ENTITLEMENT, groupKind: 'security', hasGroupMembers: true },
+        {
+          id: 'e2',
+          displayName: 'All Nurses',
+          status: 'present',
+          holderCount: 4,
+          groupKind: 'security',
+          membershipKind: 'dynamic',
+          manageable: false,
+          unmanageableReason: 'dynamic membership group, whose members Entra sets from a rule',
+        },
+        {
+          id: 'e3',
+          displayName: 'Helpdesk Admins',
+          status: 'present',
+          holderCount: 0,
+          groupKind: 'security',
+          roleAssignable: true,
+          writeRefusal: 'Helpdesk Admins is a role-assignable group. The app registration lacks RoleManagement.ReadWrite.Directory. Grant admin consent for it.',
+        },
+      ],
+    });
+    renderPage();
+
+    expect(await screen.findByText('Security · Contains groups')).toBeVisible();
+    expect(screen.getByText('Security · Dynamic')).toBeVisible();
+    expect(
+      screen.getByText(/Cannot be granted here: dynamic membership group, whose members Entra sets from a rule/),
+    ).toBeVisible();
+    expect(screen.getByText('Security · Role-assignable')).toBeVisible();
+    expect(screen.getByText(/Refused: Helpdesk Admins is a role-assignable group/)).toBeVisible();
+  });
+
   it('says the catalog is empty, and offers the control that fills it', async () => {
     // The empty case again: a target created a minute ago has no catalog, and
     // until this page grew a refresh button it told people to do something the

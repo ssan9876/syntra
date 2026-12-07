@@ -1133,10 +1133,14 @@ touch dynamic groups, and a read-back after every write. Code:
 
 Optionally `Application.Read.All`, only so the
 [credential inventory](#the-credential-inventory) can discover the client
-secret's expiry; provisioning never needs it. Graph does not publish an
+secret's expiry; provisioning never needs it. Add
+`RoleManagement.ReadWrite.Directory` only if rules name
+[role-assignable groups](#entra-group-kinds). Graph does not publish an
 application's effective permissions, so the connection test reports each right
-as unverified. It does tell a refused credential (401) from missing consent
-(403). Record consent in the readiness check rather than assuming it.
+as unverified, except *Change role-assignable group membership*, which it
+reads from the access token's `roles` claim. It does tell a refused credential
+(401) from missing consent (403). Record consent in the readiness check rather
+than assuming it.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -1149,7 +1153,8 @@ as unverified. It does tell a refused credential (401) from missing consent
 | `correlationField` | `employeeId` | Where the create marker is written; or `extensionAttribute1`–`15`. |
 | `managedAttributes` | all ten | A subset of `displayName`, `givenName`, `familyName` (`surname`), `mail`, `title` (`jobTitle`), `department`, `officeLocation`, `companyName`, `employeeType`, `usageLocation`. |
 | `groupScope.securityEnabledOnly` | `true` | Microsoft 365 groups are not entitlements. |
-| `groupScope.includeMailEnabled` | `false` | Mail-enabled security groups are left out unless set. |
+| `groupScope.includeMailEnabled` | `false` | Mail-enabled security and distribution groups are left out unless set. Listed, they are not manageable. |
+| `requireDirectMembership` | `false` | Grant a group directly even when the person holds it through a nested group. Console: *Require direct membership*. |
 | `timeoutMs` | `30000` | |
 
 **Capabilities.** `GET /api/admin/targets/:id/capabilities` serves the matrix
@@ -1157,17 +1162,19 @@ and the target page renders it:
 
 | Capability | Status | Graph permission | What it does |
 | --- | --- | --- | --- |
-| readAccounts | available | `User.Read.All`, `GroupMember.Read.All` | Pages `/users`; reads direct memberships in `$batch`es of 20. A user whose membership read fails is returned marked as such, never dropped. |
+| readAccounts | available | `User.Read.All`, `GroupMember.Read.All` | Pages `/users`; reads direct and transitive memberships in `$batch`es of 20. A user whose membership read fails is returned marked as such, never dropped. |
 | createAccount | available | `User.ReadWrite.All` | `POST /users` carrying the correlation marker; a retry finds the user by it instead of creating a second. |
 | updateAccount | available | `User.ReadWrite.All` | `PATCH` of the requested attributes that are in `managedAttributes`. Never the UPN, `accountEnabled` or the marker. |
 | enable / disable | available | `User.ReadWrite.All` | `PATCH accountEnabled`. |
 | renameAccount | available | `User.ReadWrite.All` | `userPrincipalName` and `mailNickname`. |
 | archiveAccount | available | `User.ReadWrite.All`, `GroupMember.ReadWrite.All` | Revokes each managed membership, then disables. No container, no delete. |
-| grant / revoke entitlement | available | `GroupMember.ReadWrite.All` | Adds or removes a direct member. "Already a member" and "not a member" are success. Refused before any request for a dynamic group. |
+| grant / revoke entitlement | available | `GroupMember.ReadWrite.All` | Adds or removes a direct member. "Already a member" and "not a member" are success. A grant is refused before any request for a dynamic, on-premises synced, mail-enabled security or distribution group. |
 | readBack | available | `User.Read.All`, `GroupMember.Read.All` | The user and its direct `memberOf`; incomplete when the membership read fails. |
 | searchEntitlements | available | `Group.Read.All` | `$search` on `displayName`, falling back to `startswith`. |
 | readCredentialExpiry | optional | `Application.Read.All` | The app registration's own `passwordCredentials`, for the credential inventory. |
-| nestedGroups, dynamicGroups | unsupported | — | Direct memberships only; dynamic groups are listed as not manageable. |
+| nestedGroups | available (fake Graph only) | `GroupMember.Read.All` | Read only: `transitiveMemberOf` per user, `transitiveMembers` per group. Groups are never nested or un-nested. |
+| dynamicGroups | available (fake Graph only) | `Group.Read.All` | Read only: listed as not manageable; a membership in one is reported as held. |
+| roleAssignableGroups | available (fake Graph only) | `GroupMember.ReadWrite.All`, `RoleManagement.ReadWrite.Directory` | Grants and revokes are refused in the plan when the token lacks the role permission. |
 | deleteAccount | available (fake Graph only) | `User.ReadWrite.All` | `DELETE /users/{id}` for a disabled leaver `deleteAfterDays` after departure; Entra keeps the user 30 days. |
 
 **The correlation marker.** Every create writes a marker derived from the id
@@ -1205,12 +1212,36 @@ conventional value); moving an account or mapping an org unit to a container
 is refused with `409 no-containers`; mirroring is refused with
 `422 mirror-unsupported`.
 
-**Nested and dynamic groups are not managed**, and no setting makes them so.
-A membership held through another group is not one Provision can revoke, so it
-is not reported as held; a rule naming such a group proposes a direct grant. A
-dynamic group's membership is computed by Entra, so a grant would be refused
-and a revoke undone: the catalog lists it as not manageable and a grant is
-refused before any request.
+<a id="entra-group-kinds"></a>**Group kinds.** Catalog refresh records each group's kind
+(security, Microsoft 365, mail-enabled security, distribution), whether it is
+dynamic, synced from on-premises Active Directory or role-assignable, and
+whether it has groups as members. The rule editor and the person's access page
+show it.
+
+| Kind | Grant and revoke | In a run |
+| --- | --- | --- |
+| Assigned security, Microsoft 365 | Direct membership | Planned and applied. |
+| Dynamic | Never | A grant a rule asks for is recorded `skipped`: *Cannot be granted here: dynamic membership group, whose members Entra sets from a rule.* The run does not fail. A membership is reported as held, never as drift, and never revoked. |
+| On-premises synced | Never | As dynamic; change the members in Active Directory. |
+| Mail-enabled security, distribution | Never | As dynamic; members are managed in Exchange Online. |
+| Role-assignable | Needs `RoleManagement.ReadWrite.Directory` | Without it, the catalog row and the rule editor show the refusal, and each grant or revoke is recorded `refused` with that reason. The run ends `partially_applied`. |
+
+**Nested groups.** Each run reads every user's transitive memberships and,
+once per group, which groups sit inside it. A person who holds group G through
+a nested group is not granted G directly, unless `requireDirectMembership` is
+set. Holdings through nesting are never drift, never revoked and never
+counted as missing. A revoke of G removes only the direct membership; when the
+person still holds G through a nested group, the plan says *Direct membership
+removed. Access remains through group "&lt;name&gt;".* Syntra never adds,
+removes or changes the nesting itself. A user whose transitive read fails is
+skipped for that run as an incomplete read. The person's access page lists
+*Held through nested groups* per account, with the groups they come through,
+as the last run read them.
+
+Each run makes two extra `$batch` reads per 20 users (transitive memberships)
+and one per 20 distinct groups held (nesting); catalog refresh makes one per
+20 groups. The group kinds, nesting and role permission check are verified
+against the fake Graph only, not against a real tenant.
 
 **Errors.** Messages carry the HTTP status and Graph's `error.code`, never
 Graph's message or a request body. 401 and 403 are `unauthorized` (credential

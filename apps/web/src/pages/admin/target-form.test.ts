@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BLANK, configFromForm, credentialLabel, deletesAccounts, documentIssues, formFrom, isDocumentPath, validateNumbers, skipAdvice, type Target } from './target-form.js';
+import { BLANK, OWNED_CONFIG_KEYS, configFromForm, credentialLabel, deletesAccounts, documentIssues, formFrom, isDocumentPath, validateNumbers, skipAdvice, type Target } from './target-form.js';
 
 const target = (overrides: Partial<Target> = {}): Target => ({
   id: 't1',
@@ -124,6 +124,19 @@ describe('the native Entra ID target form', () => {
     // through from the saved config either -- the form owns the key.
     const cleared = configFromForm({ ...BLANK, type: 'entraId', entraTenantId: 't', entraClientId: 'c' }, {});
     expect(cleared).not.toHaveProperty('userPrincipalDomain');
+  });
+
+  it('reads and writes requireDirectMembership, and sends nothing when off', () => {
+    const form = formFrom(target({ type: 'entraId', config: { tenantId: 't', clientId: 'c', requireDirectMembership: true } }));
+    expect(form.entraRequireDirectMembership).toBe(true);
+    expect(
+      configFromForm({ ...BLANK, type: 'entraId', entraTenantId: 't', entraClientId: 'c', entraRequireDirectMembership: true }, {}),
+    ).toMatchObject({ requireDirectMembership: true });
+    // Turned off: absent. The form owns the key, so a saved value is never
+    // carried through underneath it.
+    const off = configFromForm({ ...BLANK, type: 'entraId', entraTenantId: 't', entraClientId: 'c' }, {});
+    expect(off).not.toHaveProperty('requireDirectMembership');
+    expect(OWNED_CONFIG_KEYS).toContain('requireDirectMembership');
   });
 
   it('still reads the document-driven Entra target from its OAuth block', () => {

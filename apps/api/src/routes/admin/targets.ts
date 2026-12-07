@@ -1152,6 +1152,11 @@ export async function registerAdminTargetRoutes(
             manageable: e.manageable ?? true,
             unmanageableReason: e.unmanageableReason ?? null,
             membershipKind: e.membershipKind ?? null,
+            groupKind: e.groupKind ?? null,
+            onPremisesSynced: e.onPremisesSynced ?? false,
+            roleAssignable: e.roleAssignable ?? false,
+            hasGroupMembers: e.hasGroupMembers ?? null,
+            writeRefusal: e.writeRefusal ?? null,
           })),
         };
       }
@@ -1174,6 +1179,11 @@ export async function registerAdminTargetRoutes(
           manageable: row.manageable,
           unmanageableReason: row.unmanageableReason,
           membershipKind: row.membershipKind,
+          groupKind: row.groupKind,
+          onPremisesSynced: row.onPremisesSynced,
+          roleAssignable: row.roleAssignable,
+          hasGroupMembers: row.hasGroupMembers,
+          writeRefusal: row.writeRefusal,
         })),
       };
     },

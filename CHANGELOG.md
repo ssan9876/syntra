@@ -8,6 +8,21 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Added
+- Microsoft Entra ID: the catalog records each group's kind (security, Microsoft 365, mail-enabled security, distribution) and whether it is dynamic, synced from on-premises, role-assignable or has groups as members. The rule editor and a person's access page show it.
+- Microsoft Entra ID: dynamic, on-premises synced, mail-enabled security and distribution groups are never written. A grant a rule asks for is recorded `skipped` with *Cannot be granted here: &lt;reason&gt;.* and the run does not fail. A membership in one is held, never drift.
+- Microsoft Entra ID: runs read holdings through nested groups. A person who holds a group through a nested group is not granted it directly, unless **Require direct membership** (`requireDirectMembership`) is on. A revoke removes only the direct membership, and the plan says *Access remains through group "&lt;name&gt;".* A person's access page lists **Held through nested groups** per account. A user whose nested read fails is skipped for that run.
+- Microsoft Entra ID: the connection test reports **Change role-assignable group membership** from the token. Without `RoleManagement.ReadWrite.Directory`, a grant or revoke on a role-assignable group is recorded `refused` with that reason.
+- Verified against the fake Graph only. Migration `20261209090000_entra_group_kinds`.
+
+### Changed
+- Microsoft Entra ID: mail-enabled security and distribution groups are no longer manageable, also with `groupScope.includeMailEnabled` on. They stay listed.
+- Microsoft Entra ID: Microsoft 365 groups are listed and manageable when `groupScope.securityEnabledOnly` is off, whatever `includeMailEnabled` says.
+
+### Upgrade notes
+- Migration `20261209090000_entra_group_kinds` adds five columns to `Entitlement` and `TargetAccount.inheritedEntitlements`. It does not rewrite data. Refresh an Entra ID target's entitlements to fill in group kinds.
+- Rules that grant role-assignable Entra groups need `RoleManagement.ReadWrite.Directory` with admin consent.
+
 ## [1.28.0] - 2026-12-06
 
 ### Added

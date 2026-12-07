@@ -23,6 +23,8 @@ import { ConditionGroupEditor } from './ConditionGroupEditor.js';
 import { StaleBadge, draftKey, draftStatus, summaryOf } from './DraftState.js';
 import { useUnsavedGuard } from './useUnsavedGuard.js';
 import { counted } from '../../i18n/english-plural.js';
+import { useConsoleT } from '../../i18n/console/index.js';
+import { groupKindLabels } from './entra-group-facts.js';
 
 interface Entitlement {
   id: string;
@@ -32,6 +34,11 @@ interface Entitlement {
   manageable?: boolean;
   unmanageableReason?: string | null;
   membershipKind?: string | null;
+  groupKind?: string | null;
+  onPremisesSynced?: boolean;
+  roleAssignable?: boolean;
+  hasGroupMembers?: boolean | null;
+  writeRefusal?: string | null;
 }
 
 interface StoredRule {
@@ -310,6 +317,7 @@ function BusinessRulesEditor() {
   const [searching, setSearching] = useState(false);
   const searchSeq = useRef(0);
   const toast = useToast();
+  const t = useConsoleT();
   const [draft, updateDraft] = useState<Draft>(BLANK);
   // The rule as it was when editing began, so "Unsaved changes" is a
   // comparison with it rather than a flag.
@@ -836,6 +844,7 @@ function BusinessRulesEditor() {
                     }
                     return rows.map((entitlement) => {
                       const unmanageable = entitlement.manageable === false;
+                      const kinds = groupKindLabels(t, entitlement);
                       return (
                         <Check
                           key={entitlement.id}
@@ -854,9 +863,19 @@ function BusinessRulesEditor() {
                           label={
                             <>
                               {entitlement.displayName}
-                              {entitlement.membershipKind === 'dynamic' || unmanageable ? (
+                              {kinds.length > 0 && (
+                                <span className="ml-2 text-muted">{kinds.join(' · ')}</span>
+                              )}
+                              {unmanageable ? (
                                 <span className="ml-2 text-muted">
-                                  ({entitlement.membershipKind === 'dynamic' ? 'dynamic; ' : ''}not managed by Syntra{entitlement.unmanageableReason ? `: ${entitlement.unmanageableReason}` : ''})
+                                  ({entitlement.unmanageableReason
+                                    ? t('entra.cannot_grant', { reason: entitlement.unmanageableReason })
+                                    : 'not managed by Syntra'})
+                                </span>
+                              ) : null}
+                              {!unmanageable && entitlement.writeRefusal ? (
+                                <span className="ml-2 text-danger">
+                                  ({t('entra.write_refused', { reason: entitlement.writeRefusal })})
                                 </span>
                               ) : null}
                               {entitlement.status !== 'present' && (

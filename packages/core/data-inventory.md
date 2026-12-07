@@ -823,6 +823,7 @@ Linked to a data subject by person: `personId`. Erasure: **pseudonymize** -- Acc
 | `createdActionId` | operational | retained |  |
 | `lastReconciledAt` | operational | retained |  |
 | `lastAppliedAttributes` | operational | cleared |  |
+| `inheritedEntitlements` | operational | cleared |  |
 | `createdAt` | operational | retained |  |
 | `updatedAt` | operational | retained |  |
 
@@ -2380,7 +2381,7 @@ Not personal data: `id`, `tenantId`, `domain`, `verificationToken`.
 | --- | --- | --- | --- |
 | `displayName` | identity |  |  |
 
-Not personal data: `id`, `tenantId`, `targetSystemId`, `externalId`, `dn`, `type`, `description`, `status`, `holderCount`, `requestable`, `lastSeenAt`, `manageable`, `unmanageableReason`, `membershipKind`, `privileged`, `createdAt`, `updatedAt`.
+Not personal data: `id`, `tenantId`, `targetSystemId`, `externalId`, `dn`, `type`, `description`, `status`, `holderCount`, `requestable`, `lastSeenAt`, `manageable`, `unmanageableReason`, `membershipKind`, `groupKind`, `onPremisesSynced`, `roleAssignable`, `hasGroupMembers`, `writeRefusal`, `privileged`, `createdAt`, `updatedAt`.
 
 #### `GovernSettings`
 
