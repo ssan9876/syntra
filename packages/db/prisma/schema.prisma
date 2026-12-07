@@ -1841,6 +1841,13 @@ model OidcClient {
   /// the protocol-level grant type from this flag; the admin API refuses
   /// `client_credentials` in `grantTypes` outright.
   clientCredentialsEnabled         Boolean     @default(false)
+  /// Whether this client may use the device authorization grant (RFC 8628).
+  ///
+  /// Its own column and default false, like `clientCredentialsEnabled`: a
+  /// device sign-in is approved in a browser the client never sees, so a
+  /// client gets it only when an administrator says so. `loadClients` derives
+  /// the protocol-level grant type from this flag.
+  deviceGrantEnabled               Boolean     @default(false)
   scopes                           String[]    @default(["openid", "profile", "email"])
   requirePkce                      Boolean     @default(true)
   tokenEndpointAuthMethod          String      @default("client_secret_basic")
@@ -2140,6 +2147,9 @@ model OidcArtifact {
   /// Revoking everything one account holds -- what a password reset does --
   /// is a scan of this table without it. See revokeArtifactsForUser.
   @@index([tenantId, accountId])
+  /// A user code is looked up on every entry attempt at the device
+  /// verification page, which is the one lookup here a person can repeat.
+  @@index([tenantId, userCode])
 }
 
 /// Which service providers a Syntra session has signed into, so single logout

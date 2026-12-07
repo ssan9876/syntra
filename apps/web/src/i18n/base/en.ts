@@ -203,6 +203,23 @@ export const en = {
   'app_passwords.step_up': 'Sign in again with a second factor to create an app password.',
   'app_passwords.sign_in_again': 'Sign in again',
   'app_passwords.created_on': 'Created {date}',
+  // The device sign-in page (`/device`).
+  'device.title': 'Sign in a device',
+  'device.code': 'Code shown on the device',
+  'device.confirm_title': 'Sign in to {application}?',
+  'device.confirm_code': 'Code on the device',
+  'device.confirm_warning': 'Approve only if you started this sign-in and the device shows this code.',
+  'device.approve': 'Approve',
+  'device.deny': 'Deny',
+  'device.approved_title': 'Device signed in',
+  'device.approved': 'The device is signed in to {application}. You can close this page.',
+  'device.denied_title': 'Sign-in denied',
+  'device.denied': 'The device was not signed in to {application}.',
+  'device.not_found': 'No sign-in is waiting for code {code}. Check the code or start again on the device.',
+  'device.used': 'Code {code} was already used. Start again on the device.',
+  'device.refused': 'You do not have access to the application this code is for.',
+  'device.failed': 'Not done. Try again.',
+  'device.another': 'Enter another code',
 } as const;
 
 /** Every base key the application may ask for. English is the source of truth. */

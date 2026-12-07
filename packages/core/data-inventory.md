@@ -2434,7 +2434,7 @@ Not personal data: `id`, `tenantId`, `requireApprovalForAccountCreation`, `requi
 
 #### `OidcClient`
 
-No personal data. Columns: `id`, `tenantId`, `applicationId`, `clientId`, `clientSecretHash`, `redirectUris`, `postLogoutRedirectUris`, `backchannelLogoutUri`, `backchannelLogoutSessionRequired`, `grantTypes`, `clientCredentialsEnabled`, `scopes`, `requirePkce`, `tokenEndpointAuthMethod`, `idTokenSignedResponseAlg`, `accessTokenTtlSeconds`, `refreshTokenTtlSeconds`, `createdAt`, `updatedAt`.
+No personal data. Columns: `id`, `tenantId`, `applicationId`, `clientId`, `clientSecretHash`, `redirectUris`, `postLogoutRedirectUris`, `backchannelLogoutUri`, `backchannelLogoutSessionRequired`, `grantTypes`, `clientCredentialsEnabled`, `deviceGrantEnabled`, `scopes`, `requirePkce`, `tokenEndpointAuthMethod`, `idTokenSignedResponseAlg`, `accessTokenTtlSeconds`, `refreshTokenTtlSeconds`, `createdAt`, `updatedAt`.
 
 #### `OrgUnit`
 

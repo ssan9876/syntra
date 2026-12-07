@@ -297,4 +297,5 @@ export const catalog: ConsoleCatalog = {
   'ldap.blocked_col_until': 'Blockiert bis',
   'ldap.blocked_login': 'Anmeldename {login}',
   'ldap.blocked_address': 'Adresse {address}',
+  'oidc.device_grant': 'Geräteanmeldung (Device Authorization Grant)',
 };
