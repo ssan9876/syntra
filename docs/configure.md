@@ -3060,6 +3060,8 @@ is `413`. Each operation is a `POST`, `PUT`, `PATCH` or `DELETE` on `/Users` or
   person.
 - The enterprise extension, password changes, and `name` after the account
   exists.
+- A welcome email. An account created over SCIM, alone or in a bulk request,
+  is not sent one; see [A new Syntra login](#a-new-syntra-login).
 
 `ServiceProviderConfig`, `ResourceTypes` and `Schemas` report what is listed
 here.

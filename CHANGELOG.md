@@ -8,6 +8,16 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Added
+- Inbound SCIM: filters take the RFC 7644 grammar (`eq` `ne` `co` `sw` `ew` `pr` `gt` `ge` `lt` `le`, `and`, `or`, `not`, parentheses and value paths such as `emails[type eq "work"].value`) on the attributes Syntra stores; any other attribute is `400 invalidFilter`. `sortBy` and `sortOrder`, `attributes` and `excludedAttributes`. Weak ETags in `meta.version`: `If-Match` on `PUT`, `PATCH` and `DELETE` answers `412` when the resource has changed, `If-None-Match` on a read answers `304`. `PUT /Groups/{id}`. `POST /Bulk` with up to 100 operations and 1 MiB, `bulkId` references and `failOnErrors`; each operation runs as its own request, with the same permission, ownership rule, rate limit and audit event. PATCH accepts the payloads Entra ID and Okta send: path-less values keyed by attribute paths, `"True"` and `"False"` for `active`, and members removed by value or by filter. `/Me` answers `501`. No migration.
+
+### Changed
+- Inbound SCIM: `startIndex` below 1 is read as 1, as RFC 7644 says; it was refused with `400`.
+
+### Fixed
+- Inbound SCIM: filters, the `userName` check and the group name check match `%` and `_` in a value literally.
+- Inbound SCIM: a group member id that is not a UUID answers `400 invalidValue`; it was `500`.
+
 ## [1.28.0] - 2026-12-06
 
 ### Added

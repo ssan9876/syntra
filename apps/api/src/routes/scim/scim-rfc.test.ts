@@ -11,7 +11,9 @@ import {
   SCIM_PATCH_SCHEMA,
   SCIM_USER_SCHEMA,
   assignRole,
+  createPerson as createPersonRecord,
   createRole,
+  notificationsSettled,
   createScimSource,
   createUser,
   issueApiToken,
@@ -1028,6 +1030,47 @@ describe('bulk', () => {
     const statuses = res.json().Operations.map((op: { status: string }) => op.status);
     expect(statuses[0]).toBe('201');
     expect(statuses.at(-1)).toBe('429');
+  });
+});
+
+describe('welcome email', () => {
+  it('is not sent for an account created over SCIM, alone or in a bulk request', async () => {
+    await withTenant(ctx.tenantId, async (tx) => {
+      await tx.tenant.update({ where: { id: ctx.tenantId }, data: { welcomeEmailEnabled: true } });
+      for (const [externalId, givenName] of [['hr-1', 'Ada'], ['hr-2', 'Bob']] as const) {
+        await createPersonRecord(tx, {
+          givenName,
+          familyName: 'Doe',
+          externalId,
+          personalEmail: `${givenName.toLowerCase()}.private@mail.test`,
+        });
+      }
+    });
+    const user = (userName: string, externalId: string, givenName: string) => ({
+      schemas: [SCIM_USER_SCHEMA],
+      userName,
+      externalId,
+      name: { givenName, familyName: 'Doe' },
+    });
+
+    const single = await scim('POST', '/Users', user('ada', 'hr-1', 'Ada'));
+    const bulk = await scim('POST', '/Bulk', {
+      schemas: [SCIM_BULK_REQUEST_SCHEMA],
+      Operations: [{ method: 'POST', path: '/Users', bulkId: 'b', data: user('bob', 'hr-2', 'Bob') }],
+    });
+    await notificationsSettled();
+
+    expect(single.statusCode, single.payload).toBe(201);
+    expect(bulk.json().Operations[0].status).toBe('201');
+    const linked = await withTenant(ctx.tenantId, (tx) =>
+      tx.user.findMany({ where: { login: { in: ['ada', 'bob'] } }, select: { personId: true } }),
+    );
+    expect(linked.every((row) => row.personId !== null)).toBe(true);
+    expect(ctx.mail.sent).toEqual([]);
+    const welcomes = await withTenant(ctx.tenantId, (tx) =>
+      tx.auditEvent.count({ where: { action: { startsWith: 'user.welcome' } } }),
+    );
+    expect(welcomes).toBe(0);
   });
 });
 
