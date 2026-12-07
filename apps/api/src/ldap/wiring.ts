@@ -2,6 +2,7 @@ import { withTenant } from '@syntra/db';
 import {
   authorize,
   appPasswordStillLive,
+  caseInsensitiveEquals,
   listLdapApplicationRoutes,
   loadLdapDirectory,
 } from '@syntra/core';
@@ -34,7 +35,7 @@ export function defaultLdapBackendDeps(input: {
     lookupUser: (tenantId, login, kind) =>
       withTenant(tenantId, (tx) =>
         tx.user.findFirst({
-          where: { login: { equals: login, mode: 'insensitive' }, kind },
+          where: { login: caseInsensitiveEquals(login), kind },
           select: { id: true, personId: true },
         }),
       ),

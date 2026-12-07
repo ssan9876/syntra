@@ -43,7 +43,7 @@ import {
 } from '@syntra/core';
 import type { TenantClient } from '@syntra/db';
 import { ProblemError } from '../../plugins/problem-json.js';
-import { passwordSyncResponse } from '../password-rejection.js';
+import { passwordRejectionMessage, passwordSyncResponse } from '../password-rejection.js';
 import { requireSession } from '../../plugins/require-session.js';
 import { requirePermission } from '../../plugins/require-permission.js';
 
@@ -1227,7 +1227,8 @@ export async function registerAdminUserRoutes(
             422,
             'weak-password',
             'That password was refused',
-            outcome.detail,
+            passwordRejectionMessage(outcome.detail),
+            { errors: [{ path: 'password', message: outcome.detail }] },
           );
         case 'reused':
           throw new ProblemError(

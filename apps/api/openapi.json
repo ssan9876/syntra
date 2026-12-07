@@ -37415,6 +37415,24 @@
                     "minimum": 0,
                     "maximum": 24
                   },
+                  "breachedPasswordCheck": {
+                    "type": "string",
+                    "enum": [
+                      "off",
+                      "online",
+                      "offline"
+                    ]
+                  },
+                  "breachedPasswordUnavailable": {
+                    "type": "string",
+                    "enum": [
+                      "allow",
+                      "refuse"
+                    ]
+                  },
+                  "breachedPasswordSignInCheck": {
+                    "type": "boolean"
+                  },
                   "emailOtpEnabled": {
                     "type": "boolean"
                   },

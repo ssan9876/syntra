@@ -1,6 +1,7 @@
 import { targetConnectorFor } from '@syntra/connectors';
 import { withTenant, type TenantClient } from '@syntra/db';
 import { recordEvent } from '../audit/audit-service.js';
+import { caseInsensitiveEquals } from '../list.js';
 import { validateContainerDn } from './org-unit-container-service.js';
 import { escapeDnValue } from './templates.js';
 
@@ -758,7 +759,7 @@ export async function switchToMirroredIn(
   const same = derived.toLowerCase() === row.dn.toLowerCase();
   if (!same) {
     const owner = await tx.orgUnitContainer.findFirst({
-      where: { targetSystemId: input.targetSystemId, dn: { equals: derived, mode: 'insensitive' } },
+      where: { targetSystemId: input.targetSystemId, dn: caseInsensitiveEquals(derived) },
       select: { orgUnitId: true },
     });
     if (owner !== null && owner.orgUnitId !== input.orgUnitId) {

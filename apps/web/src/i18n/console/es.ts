@@ -237,6 +237,17 @@ export const catalog: ConsoleCatalog = {
   'sweeps.end_held_done': 'Los accesos retenidos terminan en 5 minutos',
   'sweeps.end_held_failed': 'Accesos retenidos no liberados. Inténtelo de nuevo.',
 
+  // Settings, Sign-in: the breached-password check.
+  'signin.breach.mode': 'Comprobar las contraseñas nuevas con las filtradas',
+  'signin.breach.mode_off': 'Desactivado',
+  'signin.breach.mode_online': 'En línea (Have I Been Pwned)',
+  'signin.breach.mode_offline': 'Lista sin conexión en este servidor',
+  'signin.breach.unavailable': 'Cuando no se puede consultar la lista',
+  'signin.breach.unavailable_allow': 'Aceptar la contraseña y registrarlo',
+  'signin.breach.unavailable_refuse': 'Rechazar la contraseña',
+  'signin.breach.sign_in': 'Comprobar también al iniciar sesión y exigir un cambio si está filtrada',
+  'signin.breach.refuse_warning': 'No se puede establecer ninguna contraseña mientras la lista no esté disponible.',
+
   // Settings, Webhooks.
   'webhooks.group_lifecycle_alerts': 'Alertas del ciclo de vida',
   'webhooks.group_lifecycle_steps': 'Pasos del ciclo de vida para una persona',

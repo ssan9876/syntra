@@ -25,7 +25,14 @@ export function sameOriginServerPath(url: string, origin = window.location.origi
   }
 
   const parsed = new URL(url, origin);
-  if (parsed.origin !== origin || parsed.username !== '' || parsed.password !== '') {
+  // `/saml/..//evil.example` parses on this origin with the pathname
+  // `//evil.example`, which the browser then reads as another host.
+  if (
+    parsed.origin !== origin ||
+    parsed.username !== '' ||
+    parsed.password !== '' ||
+    parsed.pathname.startsWith('//')
+  ) {
     throw new Error('The return target must stay on this origin.');
   }
 

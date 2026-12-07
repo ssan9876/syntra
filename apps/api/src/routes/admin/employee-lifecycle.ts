@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { Prisma, type TenantClient } from '@syntra/db';
 import { z } from 'zod';
 import { idParam } from '@syntra/contracts';
-import { PERMISSIONS, approvalDecision, approvalGateOpen, createLifecycleOperation, deactivateDirectoryUser, getLifecyclePolicy, type MasterKeyProvider, notifyLifecycleApprovers, overdueReason, queueTargetWork, recordEvent, sloMinutesFor, transitionLifecycleStep, TARGET_STEP_KEY, type Scheduler } from '@syntra/core';
+import { PERMISSIONS, approvalDecision, approvalGateOpen, createLifecycleOperation, deactivateDirectoryUser, getLifecyclePolicy, likeLiteral, type MasterKeyProvider, notifyLifecycleApprovers, overdueReason, queueTargetWork, recordEvent, sloMinutesFor, transitionLifecycleStep, TARGET_STEP_KEY, type Scheduler } from '@syntra/core';
 import { requireSession } from '../../plugins/require-session.js';
 import { requirePermission } from '../../plugins/require-permission.js';
 import { ProblemError } from '../../plugins/problem-json.js';
@@ -35,7 +35,7 @@ type EmployeeWorkRow = {
 
 /** The cross-source work queue is paged in PostgreSQL, not after an in-memory merge. */
 async function listEmployeeWork(tx: TenantClient, query: z.infer<typeof employeeWorkQuery>) {
-  const needle = query.q ? `%${query.q.toLocaleLowerCase()}%` : null;
+  const needle = query.q ? `%${likeLiteral(query.q.toLocaleLowerCase())}%` : null;
   const kind = query.kind ?? null;
   const lane = query.lane ?? null;
   // `now() AT TIME ZONE 'UTC'`, not `now()`. Prisma writes every DateTime as

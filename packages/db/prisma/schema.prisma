@@ -77,6 +77,17 @@ model Tenant {
   /// that survives current guidance: it costs the user nothing at all until
   /// they try to reuse a password they have already retired.
   passwordHistoryDepth   Int      @default(0)
+  /// Refuse a new password that appears in a known breach list. `off`,
+  /// `online` (the Have I Been Pwned range API; only the first five hex
+  /// characters of the SHA-1 are sent) or `offline` (the file named by
+  /// `BREACHED_PASSWORDS_FILE`). CHECK-constrained.
+  breachedPasswordCheck       String  @default("off")
+  /// What happens to a new password when the list cannot be read: `allow`
+  /// (and record it in the audit log) or `refuse`. Never applied to sign-in.
+  breachedPasswordUnavailable String  @default("allow")
+  /// Also check the password at a successful sign-in, and set
+  /// `PasswordCredential.mustChange` when it is in the list.
+  breachedPasswordSignInCheck Boolean @default(false)
   /// Whether a user may enrol a one-time code sent to their email address.
   ///
   /// **Off by default, and that default is a judgement rather than caution.**
