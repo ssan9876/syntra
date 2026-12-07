@@ -5,6 +5,7 @@ import {
   EmailInUseError,
   PERMISSIONS,
   ScimError,
+  caseInsensitiveEquals,
   createPerson,
   personOwnedEmail,
   matchPersonForAccount,
@@ -105,7 +106,7 @@ async function linkedPersonEmail(tx: TenantClient, id: string): Promise<string |
 /** Case-insensitively, matching the index and `createUser`'s own check. */
 async function findByLogin(tx: TenantClient, login: string) {
   return tx.user.findFirst({
-    where: { login: { equals: login, mode: 'insensitive' } },
+    where: { login: caseInsensitiveEquals(login) },
     select: { id: true, sourceId: true },
   });
 }
@@ -143,7 +144,7 @@ export async function registerScimUserRoutes(app: FastifyInstance): Promise<void
         filter === null
           ? {}
           : filter.attribute === 'userName'
-            ? { login: { equals: filter.value, mode: 'insensitive' as const } }
+            ? { login: caseInsensitiveEquals(filter.value) }
             : { sourceAnchor: filter.value };
 
       const [total, rows] = await request.db((tx) =>

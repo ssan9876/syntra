@@ -96,6 +96,7 @@ import {
   mirrorPreview,
   switchAllToMirrored,
   targetPlacesAccountsInContainers,
+  likeLiteral,
   type Scheduler,
 } from '@syntra/core';
 import { ProblemError } from '../../plugins/problem-json.js';
@@ -1158,7 +1159,7 @@ export async function registerAdminTargetRoutes(
 
       const rows = await request.db((tx) =>
         tx.entitlement.findMany({
-          where: { targetSystemId: id, displayName: { contains: q, mode: 'insensitive' } },
+          where: { targetSystemId: id, displayName: { contains: likeLiteral(q), mode: 'insensitive' } },
           orderBy: { displayName: 'asc' },
           take: top,
         }),

@@ -52,6 +52,23 @@ describe('createPerson', () => {
     expect(created.businessEmail).toBe('janeXdoe@acme.test');
   });
 
+  it('finds the holder of an address with _ in it behind ten that the _ would match', async () => {
+    for (let i = 0; i < 10; i += 1) {
+      await withTenant(tenantId, (tx) =>
+        createPerson(tx, { givenName: 'Jane', familyName: `Doe ${i}`, businessEmail: `jane${i}doe@acme.test` }),
+      );
+    }
+    await withTenant(tenantId, (tx) =>
+      createPerson(tx, { givenName: 'Jane', familyName: 'Doe', businessEmail: 'jane_doe@acme.test' }),
+    );
+
+    const refused = withTenant(tenantId, (tx) =>
+      createPerson(tx, { givenName: 'Janet', familyName: 'Doe', businessEmail: 'JANE_DOE@acme.test' }),
+    );
+
+    await expect(refused).rejects.toThrow('Jane Doe already has JANE_DOE@acme.test.');
+  });
+
   it('lets any number of people have no business email', async () => {
     await withTenant(tenantId, async (tx) => {
       await createPerson(tx, { givenName: 'A', familyName: 'One' });

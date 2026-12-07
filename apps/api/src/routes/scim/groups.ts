@@ -4,6 +4,7 @@ import {
   PERMISSIONS,
   ScimError,
   addMember,
+  caseInsensitiveEquals,
   createGroup,
   deactivateGroup,
   interpretPatch,
@@ -118,7 +119,7 @@ export async function registerScimGroupRoutes(app: FastifyInstance): Promise<voi
         filter === null
           ? {}
           : filter.attribute === 'displayName'
-            ? { name: { equals: filter.value, mode: 'insensitive' as const } }
+            ? { name: caseInsensitiveEquals(filter.value) }
             : { sourceAnchor: filter.value };
 
       const base = scimBaseUrl(request);
@@ -204,7 +205,7 @@ export async function registerScimGroupRoutes(app: FastifyInstance): Promise<voi
         // for "Payroll", found nothing and POSTed it must not create a second
         // group beside "payroll".
         const clash = await tx.group.findFirst({
-          where: { name: { equals: displayName, mode: 'insensitive' } },
+          where: { name: caseInsensitiveEquals(displayName) },
         });
         if (clash) {
           throw new ScimError(
@@ -277,7 +278,7 @@ export async function registerScimGroupRoutes(app: FastifyInstance): Promise<voi
               // group onto a name in use -- routine when two are swapped, or a
               // rename is retried -- is told the server broke.
               const clash = await tx.group.findFirst({
-                where: { name: { equals: operation.value, mode: 'insensitive' } },
+                where: { name: caseInsensitiveEquals(operation.value) },
               });
               if (clash && clash.id !== id) {
                 throw new ScimError(

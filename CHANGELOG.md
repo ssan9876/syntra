@@ -8,6 +8,13 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Security
+- Case-insensitive lookups of logins, group names, addresses and DNs now match the value exactly. SCIM `userName eq` and `displayName eq` filters, LDAP bind names and the break-glass activation login each name one account exactly; `_`, `%` and `\` in them are ordinary characters.
+
+### Fixed
+- A login, group name, correlation key, business email or container DN containing `_` or `%` was reported as taken by another one, such as `a_a` while `ada` existed. One containing a backslash, such as `dom\ada` or `OU=Sales\,West`, was not found. Affected account creation, SCIM create and rename, account adoption and **Switch to mirrored**. Each now matches the value exactly, ignoring case.
+- Creating a person warned about a namesake whose name only matched through `_` or `%`. Searches on lifecycle operations, the target catalog and the employee work queue treated `_` and `%` as wildcards. Both now match the text as typed.
+
 ## [1.28.0] - 2026-12-06
 
 ### Added
