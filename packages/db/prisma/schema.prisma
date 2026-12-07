@@ -224,6 +224,7 @@ model Tenant {
   claimMappings             ClaimMapping[]
   upstreamIdps              UpstreamIdp[]
   upstreamLinks             UpstreamLink[]
+  upstreamGroupMappings     UpstreamGroupMapping[]
   federationRequests        FederationRequest[]
   signingKeys               SigningKey[]
   oidcArtifacts             OidcArtifact[]
@@ -478,7 +479,8 @@ model Group {
   ruleHeldAt          DateTime?
   ruleHeldRemoveCount Int?
 
-  memberships GroupMembership[]
+  memberships      GroupMembership[]
+  upstreamMappings UpstreamGroupMapping[]
 
   /// `name` is unique among ACTIVE groups only: a partial unique index in
   /// migration `20261205020000_group_name_unique_active`, which Prisma has no
@@ -495,14 +497,22 @@ model GroupMembership {
   userId   String @db.Uuid
   group    Group  @relation(fields: [groupId], references: [id], onDelete: Cascade)
   user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  /// 'direct' or 'rule'. A group's membership rule adds and removes only
-  /// 'rule' rows; a direct member is never removed by it. CHECK-constrained in
-  /// migration `20261115000000_group_membership_rules`.
+  /// 'direct', 'rule' or 'upstream'. A group's membership rule adds and
+  /// removes only 'rule' rows; a direct member is never removed by it. An
+  /// 'upstream' row was added by a group mapping of `upstreamIdpId` at sign-in
+  /// and is the only kind that mapping removes. CHECK-constrained in
+  /// migrations `20261115000000_group_membership_rules` and
+  /// `20261209010000_upstream_group_mapping`.
   origin   String @default("direct")
+  /// The upstream identity provider whose group mapping added this row. Set
+  /// exactly when `origin` is 'upstream' (CHECK-constrained).
+  upstreamIdpId String?      @db.Uuid
+  upstream      UpstreamIdp? @relation(fields: [upstreamIdpId], references: [id], onDelete: Cascade)
 
   @@unique([groupId, userId])
   @@index([tenantId])
   @@index([userId])
+  @@index([upstreamIdpId])
 }
 
 /// Typed key/value storage so a tenant can carry attributes Syntra does not
@@ -1998,7 +2008,10 @@ model UpstreamIdp {
   emailAttribute       String   @default("email")
   displayNameAttribute String   @default("name")
   groupsAttribute      String?
-  createUsers          Boolean  @default(true)
+  /// Just-in-time accounts: whether a first sign-in with no link and no local
+  /// account creates one. Off unless an administrator turns it on, and then
+  /// only for an email address in a verified `EmailDomain` of the tenant.
+  createUsers          Boolean  @default(false)
   /// Whether a first federated login may take over an EXISTING local account
   /// whose login matches. False, and it stays false unless somebody says
   /// otherwise: an upstream that can choose the login it asserts can otherwise
@@ -2009,10 +2022,34 @@ model UpstreamIdp {
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
-  links UpstreamLink[]
+  links         UpstreamLink[]
+  groupMappings UpstreamGroupMapping[]
+  memberships   GroupMembership[]
 
   @@unique([tenantId, slug])
   @@index([tenantId])
+}
+
+/// One group an upstream asserts, mapped to a Syntra group by an
+/// administrator. At sign-in a person asserted `value` becomes a member of
+/// `groupId` (a `GroupMembership` with origin 'upstream'), and stops being one
+/// when the upstream no longer asserts it. Nothing is mapped by name alone:
+/// a group the upstream asserts that has no row here grants nothing.
+model UpstreamGroupMapping {
+  id            String      @id @default(uuid()) @db.Uuid
+  tenantId      String      @db.Uuid
+  tenant        Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  upstreamIdpId String      @db.Uuid
+  upstream      UpstreamIdp @relation(fields: [upstreamIdpId], references: [id], onDelete: Cascade)
+  /// The group name or id exactly as the upstream sends it. Case-sensitive.
+  value         String
+  groupId       String      @db.Uuid
+  group         Group       @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  createdAt     DateTime    @default(now())
+
+  @@unique([upstreamIdpId, value, groupId])
+  @@index([tenantId])
+  @@index([groupId])
 }
 
 /// Ties a local User to the subject an upstream asserts. This — not the email

@@ -128,6 +128,7 @@ export const PARAM_KINDS: ReadonlyMap<string, Kind | StaticParam | DerivedParam>
   ['webhooks/:id', 'webhook'],
   ['audit-streams/:id', 'auditStream'],
   ['email-domains/:id', 'emailDomain'],
+  ['upstreams/:id', 'upstream'],
   ['deliveries/:deliveryId', 'webhookDelivery'],
   ['views/:id', 'auditView'],
   ['exports/:id', 'export'],

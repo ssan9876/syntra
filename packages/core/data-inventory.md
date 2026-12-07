@@ -230,7 +230,7 @@ Linked to a data subject by user: `userId`. Erasure: **retain** -- Identifiers o
 | `groupId` | operational | retained |  |
 | `userId` | identity | retained |  |
 
-Not personal data: `tenantId`, `origin`.
+Not personal data: `tenantId`, `origin`, `upstreamIdpId`.
 
 #### `RoleAssignment`
 
@@ -2562,6 +2562,10 @@ Not personal data: `id`, `tenantId`, `status`, `assessmentDigest`, `assessmentAu
 | `resumedByUserId` | identity |  |  |
 
 Not personal data: `id`, `tenantId`, `pausedAt`, `pauseReason`, `pauseExpiresAt`, `resumedAt`, `updatedAt`.
+
+#### `UpstreamGroupMapping`
+
+No personal data. Columns: `id`, `tenantId`, `upstreamIdpId`, `value`, `groupId`, `createdAt`.
 
 #### `UpstreamIdp`
 

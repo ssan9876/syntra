@@ -396,6 +396,7 @@ const RAW = {
     groupId: 'operational',
     userId: 'identity',
     origin: 'none',
+    upstreamIdpId: 'none',
   }, {
     links: {user: ['userId']},
     erasure: 'retain',
@@ -1103,6 +1104,14 @@ const RAW = {
     defaultOrgUnitId: 'none',
     createdAt: 'none',
     updatedAt: 'none',
+  }),
+  UpstreamGroupMapping: table('configuration', {
+    id: 'none',
+    tenantId: 'none',
+    upstreamIdpId: 'none',
+    value: 'none',
+    groupId: 'none',
+    createdAt: 'none',
   }),
   UpstreamLink: table('authentication', {
     id: 'identity',

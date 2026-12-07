@@ -72,6 +72,7 @@ export const KINDS = [
   'webhookDelivery',
   'auditStream',
   'emailDomain',
+  'upstream',
   'snapshot',
   'evidencePack',
   'finding',
@@ -369,6 +370,21 @@ async function seed(tx: TenantClient, tenantId: string, tag: string): Promise<Re
   });
   await tx.auditStreamDelivery.create({
     data: { tenantId, streamId: auditStream.id, kind: 'batch', firstSequence: 1, lastSequence: 1, count: 1, ok: false, error: `${tag} siem refused`, durationMs: 5 },
+  });
+  // SAML, so probing its test route with A's own id reads the certificates on
+  // file and dials nothing.
+  const upstream = await tx.upstreamIdp.create({
+    data: {
+      tenantId,
+      slug: `${tag}-idp`,
+      name: `${tag} identity provider`,
+      protocol: 'saml',
+      ssoUrl: `https://${tag}.example.test/sso`,
+      wantAssertionsSigned: false,
+    },
+  });
+  await tx.upstreamGroupMapping.create({
+    data: { tenantId, upstreamIdpId: upstream.id, value: `${tag} asserted group`, groupId: group.id },
   });
   const webhookDelivery = await tx.webhookDelivery.create({
     data: {
@@ -704,6 +720,7 @@ async function seed(tx: TenantClient, tenantId: string, tag: string): Promise<Re
     webhook: webhook.id,
     webhookDelivery: webhookDelivery.id,
     auditStream: auditStream.id,
+    upstream: upstream.id,
     snapshot: snapshot.id,
     evidencePack: evidencePack.id,
     finding: finding.id,

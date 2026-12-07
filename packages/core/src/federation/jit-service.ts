@@ -1,7 +1,8 @@
 import { withTenant } from '@syntra/db';
 import { recordEvent } from '../audit/audit-service.js';
 import { createUser } from '../directory/user-service.js';
-import { personOwnedEmail } from '../identity/person-email.js';
+import { personHoldingEmail, personOwnedEmail } from '../identity/person-email.js';
+import { domainIsCovered, emailDomainOf, verifiedEmailDomains } from '../tenant/email-domains.js';
 import type { UpstreamIdpRecord } from './upstream-service.js';
 
 export interface UpstreamProfile {
@@ -11,13 +12,19 @@ export interface UpstreamProfile {
   email: string | null;
   displayName: string | null;
   /**
-   * Group names the upstream asserted.
+   * What the upstream said about the email address: `false` only when it sent
+   * `email_verified: false`. Null when it said nothing, which is what SAML
+   * and several OIDC providers do. Optional so a caller that has no such
+   * claim need not invent one.
+   */
+  emailVerified?: boolean | null;
+  /**
+   * Group names or ids the upstream asserted.
    *
-   * Carried so the provisioning event can record them, and deliberately not
-   * applied to local group membership: a Syntra group is an authorization, and
-   * an upstream that can be talked into asserting `Domain Admins` would
-   * otherwise grant it. Membership is Directory Sync's or an administrator's,
-   * both of which are inside this deployment.
+   * Recorded on the provisioning event. A name grants nothing by itself: a
+   * Syntra group is an authorization, and an upstream that can be talked into
+   * asserting `Domain Admins` would otherwise grant it. Only a value an
+   * administrator mapped to a group does anything, in `syncUpstreamGroups`.
    */
   groups: string[];
 }
@@ -41,11 +48,28 @@ export type ProvisionRefusal =
    * A local account carries this login and holds a password credential or a
    * role assignment. Refused whatever the upstream is permitted to do.
    */
-  | 'adoption_refused_privileged';
+  | 'adoption_refused_privileged'
+  /** Just-in-time: the upstream sent no email address to check a domain on. */
+  | 'jit_email_missing'
+  /** Just-in-time: the upstream said the address is not verified. */
+  | 'jit_email_unverified'
+  /** Just-in-time: the address is outside every verified domain of the tenant. */
+  | 'jit_domain_not_verified'
+  /**
+   * Just-in-time: another account or a person already has the address, or an
+   * account has the login in another letter case. Creating one would put two
+   * accounts on one identity.
+   */
+  | 'jit_identity_in_use';
 
 export type ProvisionResult =
   | { userId: string; created: boolean }
-  | { userId: null; reason: ProvisionRefusal };
+  | {
+      userId: null;
+      reason: ProvisionRefusal;
+      /** The email domain a just-in-time refusal was about, when it had one. */
+      emailDomain?: string;
+    };
 
 /**
  * Turns an upstream identity into a local `User`, creating one on first login
@@ -73,6 +97,10 @@ export type ProvisionResult =
  * **A refusal is never silent.** Each one returns a reason its caller renders
  * and audits; Directory Sync learned what a dropped record costs when the next
  * run reads its absence as a departure.
+ *
+ * **Creating an account is fenced too.** With `createUsers` on, an account is
+ * made only for an email address in a verified `EmailDomain` of the tenant
+ * that no account and no person already has. See the branch below.
  *
  * **It grants nothing.** It returns a user id. Whether that user may have a
  * session is `authorize()`'s decision, made afterwards with
@@ -178,9 +206,74 @@ export async function linkOrProvision(
       userId = existing.id;
     } else {
       if (!upstream.createUsers) return { userId: null, reason: 'no_local_user' };
+
+      // JUST-IN-TIME, and fenced on the one thing the tenant has proved.
+      //
+      // The upstream chooses the address it asserts. A verified domain is the
+      // tenant's own proof, by DNS, that addresses in it are its people; an
+      // address anywhere else is the upstream's word alone, and an account
+      // made on that word is one nobody here asked for. So the address must
+      // be present, not disowned by the upstream itself, and inside a
+      // verified domain -- and it must be nobody else's.
+      if (!profile.email || !PLAIN_ADDRESS.test(profile.email)) {
+        return { userId: null, reason: 'jit_email_missing' };
+      }
+      if (profile.emailVerified === false) {
+        return { userId: null, reason: 'jit_email_unverified' };
+      }
+      const domain = emailDomainOf(profile.email);
+      if (domain === null) return { userId: null, reason: 'jit_email_missing' };
+      const verified = await verifiedEmailDomains(tx);
+      if (!domainIsCovered(domain, verified)) {
+        return { userId: null, reason: 'jit_domain_not_verified', emailDomain: domain };
+      }
+      // A login that reads as an address is released to applications as one
+      // (`preferred_username`, a NameID), so it is held to the same fence.
+      if (login.includes('@')) {
+        const loginDomain = emailDomainOf(login);
+        if (loginDomain === null || !domainIsCovered(loginDomain, verified)) {
+          return {
+            userId: null,
+            reason: 'jit_domain_not_verified',
+            ...(loginDomain ? { emailDomain: loginDomain } : {}),
+          };
+        }
+      }
+
+      // The address or the login already belongs to somebody. The exact-case
+      // login match above did not find them, so this is not an adoption and
+      // is not treated as one: no flag reaches it. Any account counts, active
+      // or not and whatever its source, and so does a person's business
+      // email -- a second account on that address is a second identity for
+      // the same mailbox, which is what an upstream asserting somebody else's
+      // address would be trying to make.
+      const [loginTwin, emailTwin, person] = await Promise.all([
+        tx.user.findFirst({
+          where: { login: { equals: login, mode: 'insensitive' } },
+          select: { id: true },
+        }),
+        // Not capped: a capped read of a wildcard match could leave the exact
+        // twin out. `PLAIN_ADDRESS` keeps `%` out, so the match stays narrow.
+        tx.user.findMany({
+          where: { email: { equals: profile.email.trim(), mode: 'insensitive' } },
+          select: { email: true },
+        }),
+        personHoldingEmail(tx, profile.email),
+      ]);
+      // Compared again in code: an insensitive `equals` is ILIKE underneath,
+      // where `_` in an address is a wildcard.
+      const wanted = profile.email.trim().toLowerCase();
+      if (
+        loginTwin ||
+        person ||
+        emailTwin.some((row) => row.email.trim().toLowerCase() === wanted)
+      ) {
+        return { userId: null, reason: 'jit_identity_in_use' };
+      }
+
       const user = await createUser(tx, {
         login,
-        email: profile.email ?? login,
+        email: profile.email,
         displayName: profile.displayName ?? login,
         ...(upstream.defaultOrgUnitId ? { orgUnitId: upstream.defaultOrgUnitId } : {}),
       });
@@ -250,10 +343,24 @@ export function mapClaims(
     subject: typeof claims.sub === 'string' ? claims.sub : '',
     login: text(claims[upstream.loginAttribute]),
     email: text(claims[upstream.emailAttribute]),
+    // `email_verified` is a statement about the `email` claim and no other.
+    emailVerified:
+      upstream.emailAttribute === 'email' && disowned(claims.email_verified) ? false : null,
     displayName: text(claims[upstream.displayNameAttribute]),
     groups: upstream.groupsAttribute ? list(claims[upstream.groupsAttribute]) : [],
   };
 }
+
+/** `email_verified: false`, as a boolean or as the string some providers send. */
+const disowned = (value: unknown): boolean =>
+  value === false || (typeof value === 'string' && value.toLowerCase() === 'false');
+
+/**
+ * One `@`, no whitespace, and none of the characters a database pattern
+ * reads as more than itself. A just-in-time account is made only for an
+ * address of this shape; anything else is treated as no address.
+ */
+const PLAIN_ADDRESS = /^[^\s@%\\]{1,64}@[^\s@%\\]{1,253}$/;
 
 const text = (value: unknown): string | null =>
   typeof value === 'string' && value !== '' ? value : null;

@@ -13,6 +13,7 @@ import {
   newBrowserBinding,
   openFederationRequest,
   recordEvent,
+  syncUpstreamGroups,
   takeFederationRequest,
   upstreamClientSecret,
   type AuthorizeResult,
@@ -186,7 +187,29 @@ const REFUSAL_DETAIL: Record<ProvisionRefusal, string> = {
     'You have no account in this organization. Ask an administrator to create one.',
   adoption_refused_privileged:
     'You have no account in this organization. Ask an administrator to create one.',
+  // Just-in-time accounts. The first three say what was wrong with what the
+  // provider sent, which the person can see for themselves and take to an
+  // administrator. A verified domain is published in DNS, so naming one that
+  // is not verified tells nobody anything.
+  jit_email_missing:
+    'Account not created: the identity provider sent no usable email address. Ask an administrator.',
+  jit_email_unverified:
+    'Account not created: the identity provider has not verified your email address. Verify it there, then sign in again.',
+  jit_domain_not_verified:
+    'Account not created: your email domain is not verified for this organization. Ask an administrator.',
+  // The adoption sentence again, for the adoption reason: "that address or
+  // login is somebody's" is the same oracle.
+  jit_identity_in_use:
+    'You have no account in this organization. Ask an administrator to create one.',
 };
+
+/** The sentence for a refusal, naming the email domain when the refusal has one. */
+function refusalDetail(reason: ProvisionRefusal, emailDomain: string | undefined): string {
+  if (reason === 'jit_domain_not_verified' && emailDomain) {
+    return `Account not created: email domain ${emailDomain} is not verified for this organization. Ask an administrator.`;
+  }
+  return REFUSAL_DETAIL[reason];
+}
 
 export async function registerFederationRoutes(
   app: FastifyInstance,
@@ -268,16 +291,32 @@ export async function registerFederationRoutes(
           targetId: upstream.id,
           outcome: 'failure',
           sourceIp: request.ip,
-          payload: { reason: provisioned.reason, subject: profile.subject },
+          payload: {
+            reason: provisioned.reason,
+            subject: profile.subject,
+            ...(provisioned.emailDomain ? { emailDomain: provisioned.emailDomain } : {}),
+          },
         }),
       );
       throw new ProblemError(
         403,
         'federation-no-account',
         'No account here',
-        REFUSAL_DETAIL[provisioned.reason],
+        refusalDetail(provisioned.reason, provisioned.emailDomain),
       );
     }
+
+    // Mapped groups, before the decision: a policy rule on group membership
+    // must see what the upstream asserts NOW, and a group it has withdrawn
+    // must be gone before anything is granted on it. Only memberships this
+    // upstream's mappings gave are ever removed; see `syncUpstreamGroups`.
+    await syncUpstreamGroups(
+      request.tenantId,
+      upstream,
+      provisioned.userId,
+      profile.groups,
+      request.ip,
+    );
 
     // THE CHOKEPOINT. The upstream asserted who they are; whether they may
     // have a Syntra session is decided here, with the full policy — including

@@ -636,6 +636,8 @@ export async function buildApp(
   await app.register(registerAdminUpstreamRoutes, {
     prefix: '/api/admin',
     keyProvider,
+    outboundAllowPrivate: config.outboundAllowPrivate,
+    publicUrl: config.publicUrl,
   });
 
   // Provisioning. Registered AFTER `registerAdminPersonRoutes` so
