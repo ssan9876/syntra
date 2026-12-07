@@ -467,7 +467,12 @@ export async function registerAdminApplicationRoutes(
             // wrong box.
             payload:
               result.reason === 'in_use'
-                ? { reason: 'in_use', products: result.products, liveGrants: result.liveGrants }
+                ? {
+                    reason: 'in_use',
+                    products: result.products,
+                    liveGrants: result.liveGrants,
+                    liveSshCertificates: result.liveSshCertificates,
+                  }
                 : { reason: result.reason },
           });
         }
@@ -494,13 +499,20 @@ export async function registerAdminApplicationRoutes(
               outcome.liveGrants > 0
                 ? `${outcome.liveGrants} live access grant${outcome.liveGrants === 1 ? '' : 's'} still hold it`
                 : null,
+              outcome.liveSshCertificates > 0
+                ? `${outcome.liveSshCertificates} SSH certificate${outcome.liveSshCertificates === 1 ? ' has' : 's have'} not expired`
+                : null,
             ].filter((part): part is string => part !== null);
             throw new ProblemError(
               409,
               'application-in-use',
               'Application still in use',
               `Not deleted: ${parts.join(', and ')}. Remove it from those products and end the grants, or retire it.`,
-              { products: outcome.products, liveGrants: outcome.liveGrants },
+              {
+                products: outcome.products,
+                liveGrants: outcome.liveGrants,
+                liveSshCertificates: outcome.liveSshCertificates,
+              },
             );
           }
         }

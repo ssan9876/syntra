@@ -58,6 +58,10 @@ export const TOKEN_DENIED_ROUTES: readonly string[] = [
   '/api/admin/users/:id/tokens',
   // App passwords are credentials too, minted by a signed-in person.
   '/api/admin/users/:id/app-passwords',
+  // So is an SSH application's server token, and rotating the SSH CA needs
+  // a fresh elevation.
+  '/api/admin/applications/:id/ssh/server-token',
+  '/api/admin/ssh/ca/rotate',
   '/api/admin/sessions/revoke',
   '/api/admin/tenant/deletion',
   '/api/admin/change-control',

@@ -304,7 +304,7 @@ export async function buildCredentialInventory(tx: TenantClient, now: Date = new
     drafts.push({
       key: credentialKey('signing_key', k.id),
       kind: 'signing_key',
-      label: `${k.kind === 'saml' ? 'SAML' : 'OIDC'} signing key${k.status === 'outgoing' ? ' (outgoing, published for the overlap)' : ''}`,
+      label: `${k.kind === 'saml' ? 'SAML signing key' : k.kind === 'ssh' ? 'SSH user CA' : 'OIDC signing key'}${k.status === 'outgoing' ? ' (outgoing, published for the overlap)' : ''}`,
       subject: { type: 'SigningKey', id: k.id, name: k.kid.slice(0, 16), href: null },
       intrinsicExpiresAt: k.notAfter,
       intrinsicSource: 'issued',

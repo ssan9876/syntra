@@ -8,6 +8,12 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Added
+- SSH certificates for Linux servers: a new application sign-in type, **SSH certificates**. A person pastes a public key on the portal's SSH page and gets an OpenSSH user certificate from the tenant's Ed25519 SSH CA, valid for the application's maximum lifetime (8 hours by default, 24 at most) and never past the end of the access grant that gives them the application. Issuing checks the assignment and the sign-in policy, can require a second factor from the last 10 minutes, and is audited as `ssh.certificate_issued` with the principals, validity, serial and key fingerprint. An application sets the principals (templates such as `{login}@{application}`, and fixed principals), the lifetime, the allowed extensions (terminal on; port, agent and X11 forwarding off) and optional source addresses. Servers fetch the CA keys and a revoked-keys file (KRL) from `/ssh/applications/{id}/ca-keys` and `/revoked-keys` with the application's server token. **Revoke** on an account's page and on the portal revokes a certificate; deactivating or deleting the login, removing the assignment or the end of an access grant revokes its live certificates. **SSH CA** shows the CA's public keys and the `sshd_config` lines, and **Rotate SSH CA** keeps the old key trusted for 1 to 30 days. The CA's private key is sealed with the tenant's key provider and never returned. Certificates are issued from a portal session only. An SSH application with unexpired certificates cannot be deleted. Untested against a running `sshd`. Contract version 1.4.0. Migration `20261209150000_ssh_certificates`. See `docs/guides/ssh-certificates.md`.
+
+### Upgrade notes
+- Migration `20261209150000_ssh_certificates` adds the tables `SshConfig` and `SshCertificate`. It does not rewrite existing data. No SSH CA exists until one is created or the first certificate is issued.
+
 ## [1.28.0] - 2026-12-06
 
 ### Added

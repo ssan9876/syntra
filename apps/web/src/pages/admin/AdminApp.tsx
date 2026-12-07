@@ -44,6 +44,7 @@ const SourceDetailPage = page(() => import('./SourceDetailPage.js'), 'SourceDeta
 const SyncRunDetailPage = page(() => import('./SyncRunDetailPage.js'), 'SyncRunDetailPage');
 const ApplicationsPage = page(() => import('./ApplicationsPage.js'), 'ApplicationsPage');
 const ApplicationDetailPage = page(() => import('./ApplicationDetailPage.js'), 'ApplicationDetailPage');
+const SshCaPage = page(() => import('./SshCaPage.js'), 'SshCaPage');
 const PoliciesPage = page(() => import('./PoliciesPage.js'), 'PoliciesPage');
 const RolesPage = page(() => import('./RolesPage.js'), 'RolesPage');
 const TenantSettingsPage = page(() => import('./TenantSettingsPage.js'), 'TenantSettingsPage');
@@ -209,6 +210,7 @@ export function AdminApp() {
             <Route path="govern/orphans" element={<Navigate to="/admin/govern?tab=orphans" replace />} />
             <Route path="govern/integrity" element={<Navigate to="/admin/govern?tab=integrity" replace />} />
             <Route path="applications" element={<ApplicationsPage />} />
+            <Route path="applications/ssh-ca" element={<SshCaPage />} />
             <Route path="applications/:id" element={<KeyedByParams><ApplicationDetailPage /></KeyedByParams>} />
             <Route path="policy" element={<PoliciesPage />} />
             {/* Attention is the audit log filtered, not a second place. */}

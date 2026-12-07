@@ -60,6 +60,11 @@ export const CONVERTED = [
   'src/pages/admin/ApplicationLdap.tsx',
   'src/pages/admin/ApplicationLdapActivity.tsx',
   'src/pages/admin/AccountAppPasswords.tsx',
+  // SSH certificates.
+  'src/pages/SshCertificates.tsx',
+  'src/pages/admin/ApplicationSsh.tsx',
+  'src/pages/admin/AccountSshCertificates.tsx',
+  'src/pages/admin/SshCaPage.tsx',
 ];
 
 /** The offending literals in a TSX source, comments removed first. */

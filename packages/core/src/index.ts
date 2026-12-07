@@ -234,6 +234,10 @@ export * from './access/ldap/ldap-config-service.js';
 export * from './access/ldap/ldap-directory.js';
 export * from './access/ldap/ldap-throttle.js';
 export * from './access/ldap/ldap-activity.js';
+export * from './access/ssh/openssh.js';
+export * from './access/ssh/ssh-ca-service.js';
+export * from './access/ssh/ssh-config-service.js';
+export * from './access/ssh/ssh-certificate-service.js';
 export * from './federation/routing.js';
 // upstreamClientSecret is exported because the federation flow needs it to
 // complete a token exchange. No route returns its value.
