@@ -3,6 +3,7 @@ import { applicationsOpenApi } from '../routes/admin/applications.openapi.js';
 import { auditOpenApi } from '../routes/admin/audit.openapi.js';
 import { breakGlassOpenApi } from '../routes/admin/break-glass.openapi.js';
 import { changeControlOpenApi } from '../routes/admin/change-control.openapi.js';
+import { chatOpenApi } from '../routes/admin/chat.openapi.js';
 import { exportsOpenApi } from '../routes/admin/exports.openapi.js';
 import { credentialsOpenApi } from '../routes/admin/credentials.openapi.js';
 import { credentialPickupsOpenApi } from '../routes/admin/credential-pickups.openapi.js';
@@ -58,6 +59,7 @@ export const ADMIN_ROUTE_DESCRIPTIONS: readonly DescribedRoute[] = [
   ...auditOpenApi,
   ...breakGlassOpenApi,
   ...changeControlOpenApi,
+  ...chatOpenApi,
   ...exportsOpenApi,
   ...credentialsOpenApi,
   ...credentialPickupsOpenApi,

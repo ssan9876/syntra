@@ -60,6 +60,9 @@ export const CONVERTED = [
   'src/pages/admin/ApplicationLdap.tsx',
   'src/pages/admin/ApplicationLdapActivity.tsx',
   'src/pages/admin/AccountAppPasswords.tsx',
+  // Slack and Teams.
+  'src/pages/admin/ChatTab.tsx',
+  'src/pages/security/NotificationsPanel.tsx',
 ];
 
 /** The offending literals in a TSX source, comments removed first. */

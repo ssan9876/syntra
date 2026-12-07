@@ -8,6 +8,16 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Added
+- Slack and Microsoft Teams, off until turned on under **Settings → Slack and Teams** (`tenant.manage`). Slack takes a workspace ID, a bot token and a signing secret; Teams takes a Workflows URL. The token, secret and URL are stored sealed and never shown again. **Send test message** posts to the alerts channel, or to your own connected Slack account.
+- Slack direct messages: approvals waiting, reminders and escalations with **Approve** and **Deny in Syntra**, requests decided, refused, cancelled or expired, and access about to end or ended. A person connects their own Slack account under **Security → Notifications → Connect Slack** (second factor from the last 10 minutes) by typing the code it shows, `/syntra link ABCD-EFGH`, in Slack within 10 minutes, then ticks **Also send to Slack**. Email still goes out. A message carries no email address.
+- **Approve** in Slack makes the same decision as **Approve** in the portal, with the same checks, and is audited as `automate.request.decide` with `decidedVia: slack`. **Deny in Syntra** opens **Approvals**. A request already decided updates the message with who decided it. A refused press is answered only to that person and audited as `chat.slack_decision_refused`. Privileged changes and lifecycle approvals get a link only.
+- Channel alerts: provisioning and sync runs waiting for review, privileged changes waiting for approval and new incidents go to a Slack channel and to a Teams channel, once each, from the moment the channel is set. Teams gets alerts only, with a link to Syntra.
+- API: `GET /chat`, `PUT /chat/slack`, `PUT /chat/teams`, `POST /chat/test`. The two PUTs are refused in demo mode. Contract version 1.4.0. Slack and Teams are **Untested** against the real services; see `docs/guides/slack-and-teams.md`. Migration `20261209140000_chat_approvals`.
+
+### Upgrade notes
+- Migration `20261209140000_chat_approvals` adds `NotificationPreference.chat`, defaulting to false, and five tables. It does not rewrite existing data.
+
 ## [1.28.0] - 2026-12-06
 
 ### Added

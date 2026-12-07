@@ -40,6 +40,9 @@ import { registerBrandingRoutes } from './routes/branding.js';
 import { registerAdminRoleRoutes } from './routes/admin/roles.js';
 import { registerAdminTenantRoutes } from './routes/admin/tenant.js';
 import { registerAdminWebhookRoutes } from './routes/admin/webhooks.js';
+import { registerAdminChatRoutes } from './routes/admin/chat.js';
+import { registerPortalChatRoutes } from './routes/chat-portal.js';
+import { registerSlackInboundRoutes } from './routes/slack-inbound.js';
 import { registerAdminUserRoutes } from './routes/admin/users.js';
 import { registerAdminSessionRoutes } from './routes/admin/sessions.js';
 import { registerMetricsRoutes } from './routes/metrics.js';
@@ -148,6 +151,11 @@ export interface AppOptions {
    * own to move its clock.
    */
   firstRunSetup?: FirstRunSetup;
+  /**
+   * Slack's Web API address. Defaults to https://slack.com/api; the tests
+   * point it at a fake Slack server.
+   */
+  slackApiUrl?: string;
 }
 
 /**
@@ -473,6 +481,14 @@ export async function buildApp(
     keyProvider,
     outboundAllowPrivate: config.outboundAllowPrivate,
   });
+  // Slack and Teams: the connection, and its test message.
+  await app.register(registerAdminChatRoutes, {
+    prefix: '/api/admin',
+    keyProvider,
+    outboundAllowPrivate: config.outboundAllowPrivate,
+    publicUrl: config.publicUrl,
+    ...(options.slackApiUrl ? { slackApiUrl: options.slackApiUrl } : {}),
+  });
   await app.register(registerAdminRoleRoutes, { prefix: '/api/admin' });
   await app.register(registerAdminEmailDomainRoutes, {
     prefix: '/api/admin',
@@ -722,6 +738,19 @@ export async function buildApp(
   // same reason as the two above: each needs its own session hook.
   await app.register(registerAdminLdapRoutes, { prefix: '/api/admin' });
   await app.register(registerPortalAppPasswordRoutes, { prefix: '/api/portal' });
+  // A person's notification preferences and Slack connection.
+  await app.register(registerPortalChatRoutes, { prefix: '/api/portal' });
+  // Slack's button presses and slash command. Unauthenticated: each request
+  // is verified against the signing secret of the tenant its Host names. Its
+  // own plugin, so the raw-body parser it registers stays inside it.
+  await app.register(registerSlackInboundRoutes, {
+    prefix: '/api/chat/slack',
+    keyProvider,
+    publicUrl: config.publicUrl,
+    outboundAllowPrivate: config.outboundAllowPrivate,
+    ...(options.slackApiUrl ? { slackApiUrl: options.slackApiUrl } : {}),
+    ...(options.scheduler ? { scheduler: options.scheduler } : {}),
+  });
 
   await app.register(registerSamlIdpRoutes, {
     prefix: '/saml',

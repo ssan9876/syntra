@@ -196,6 +196,8 @@ export const WEBHOOK_EVENT_GROUPS = {
       'notify.webhook_updated',
       'notify.webhook_deleted',
       'notify.webhook_secret_rotated',
+      'chat.slack_configured',
+      'chat.teams_configured',
       // Where the audit log goes is a configuration change a SIEM team
       // should hear about, including from the stream itself.
       'audit.stream_created',

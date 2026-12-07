@@ -242,6 +242,11 @@ model Tenant {
   ldapConfigs               LdapConfig[]
   appPasswords              AppPassword[]
   ldapBindThrottles         LdapBindThrottle[]
+  chatConnection            ChatConnection?
+  chatAccountLinks          ChatAccountLink[]
+  chatLinkCodes             ChatLinkCode[]
+  chatDeliveries            ChatDelivery[]
+  chatEventKeys             ChatEventKey[]
   accountEntitlements       AccountEntitlement[]
   provisionRuns             ProvisionRun[]
   personProvisionReceipts   PersonProvisionReceipt[]
@@ -440,6 +445,8 @@ model User {
   attributes  UserAttribute[]
   apiTokens   ApiToken[]
   appPasswords AppPassword[]
+  chatAccountLinks ChatAccountLink[]
+  chatLinkCodes ChatLinkCode[]
   factorLockout FactorLockout?
 
   /// Case-SENSITIVE. The case-insensitive login rule, and the local-only email
@@ -4260,6 +4267,8 @@ model NotificationPreference {
   userId   String @db.Uuid
   /// 'immediate' | 'daily'
   mode     String @default("immediate")
+  /// Also send this person's notifications to their connected chat account.
+  chat     Boolean @default(false)
 
   updatedAt DateTime @updatedAt
 
@@ -4270,6 +4279,119 @@ model NotificationPreference {
   /// the only access path there is. Noted rather than made uniform, because
   /// changing it would change that read for no behaviour.
   @@unique([userId])
+  @@index([tenantId])
+}
+
+// ---------------------------------------------------------------------------
+// Chat: notifications and approvals in Slack and Microsoft Teams.
+//
+// Off per tenant until an administrator turns a provider on. Every credential
+// (the Slack bot token and signing secret, the Teams Workflows URL) is sealed
+// in `Secret`, named in `chat/connection-service.ts`, and never returned.
+// ---------------------------------------------------------------------------
+
+/// One row per tenant: which chat providers are on and where alerts go.
+model ChatConnection {
+  id                 String   @id @default(uuid()) @db.Uuid
+  tenantId           String   @unique @db.Uuid
+  tenant             Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  slackEnabled       Boolean  @default(false)
+  /// The Slack workspace (`T…`). An inbound request from any other workspace
+  /// is refused even when its signature verifies.
+  slackTeamId        String?
+  /// The channel (`C…`) runs waiting for review and incidents are posted to.
+  /// Null: no channel alerts in Slack.
+  slackAlertsChannel String?
+  teamsEnabled       Boolean  @default(false)
+  /// Channel alerts are sent for items that appeared after this moment, so
+  /// turning alerts on does not post the whole backlog.
+  alertsSince        DateTime?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+/// A Syntra account connected to a chat account by its owner, while signed in
+/// to Syntra. The ONLY way a chat user is mapped to an account: never by
+/// matching email addresses.
+model ChatAccountLink {
+  id             String   @id @default(uuid()) @db.Uuid
+  tenantId       String   @db.Uuid
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId         String   @db.Uuid
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// 'slack'
+  provider       String
+  /// The workspace the link was made in.
+  teamId         String
+  /// The chat user (`U…`).
+  externalUserId String
+  createdAt      DateTime @default(now())
+
+  @@unique([userId, provider])
+  @@unique([tenantId, provider, teamId, externalUserId])
+  @@index([tenantId])
+}
+
+/// A single-use code a signed-in person types into chat to connect it.
+/// Only the SHA-256 of the code is stored.
+model ChatLinkCode {
+  id        String    @id @default(uuid()) @db.Uuid
+  tenantId  String    @db.Uuid
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId    String    @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash  String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@unique([tenantId, codeHash])
+  @@index([tenantId])
+  @@index([userId])
+}
+
+/// The chat outbox: one message to one person (`direct`) or one channel
+/// (`channel`), sent by the `chat.deliver` job with retries.
+model ChatDelivery {
+  id            String    @id @default(uuid()) @db.Uuid
+  tenantId      String    @db.Uuid
+  tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// 'slack' | 'teams'
+  provider      String
+  /// 'direct' | 'channel'
+  kind          String
+  /// Who it is for, on a direct message.
+  userId        String?   @db.Uuid
+  /// The Slack user or channel id. Empty for Teams, whose URL is the channel.
+  destination   String
+  /// A notification template name, or a `chat-*` alert name.
+  template      String
+  vars          Json      @default("{}")
+  requestId     String?   @db.Uuid
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime
+  sentAt        DateTime?
+  lastError     String?
+  claimedUntil  DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([tenantId])
+  /// The sender's read: unsent rows that are due, oldest first.
+  @@index([tenantId, sentAt, nextAttemptAt])
+}
+
+/// Keys already acted on: an alert already posted, a chat decision already
+/// claimed. The unique index is what makes each happen once.
+model ChatEventKey {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// 'alert' | 'decision'
+  kind      String
+  key       String
+  createdAt DateTime @default(now())
+
+  @@unique([tenantId, kind, key])
   @@index([tenantId])
 }
 

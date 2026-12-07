@@ -4,6 +4,7 @@ import type { TemplateName } from '../notify/templates/index.js';
 import type { Permission } from '../rbac/permissions.js';
 import type { ResourceType } from './types.js';
 import { enqueueWebhooks } from '../notify/webhook-service.js';
+import { enqueueChat } from '../chat/chat-outbox.js';
 
 /**
  * The templates this slice adds. A narrowing of `TemplateName` rather than a
@@ -134,6 +135,10 @@ export async function enqueueOutbox(
   // notification until tomorrow morning because a person asked for a daily
   // summary would be honouring the preference against everything it meant.
   await enqueueWebhooks(tx, groupForWebhooks(drafts));
+
+  // The chat copy, for recipients who asked for one and connected Slack. Here
+  // for the same reason as the webhooks: no caller can forget it.
+  await enqueueChat(tx, drafts);
 
   return drafts.length;
 }

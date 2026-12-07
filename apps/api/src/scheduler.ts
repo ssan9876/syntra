@@ -7,6 +7,8 @@ import {
   applySourceSchedule,
   applyLogoutSchedule,
   applyWebhookSchedule,
+  applyChatSchedule,
+  registerChatJobs,
   buildInfo,
   applyAuditStreamSchedule,
   registerAuditStreamJobs,
@@ -390,6 +392,19 @@ export async function scheduleBackgroundWork(
     }
   }
 
+  // Slack and Teams delivery and alerts. Appended last for the same reason:
+  // it opens no transaction, and `scheduler.test.ts` counts them. A tenant
+  // with chat off costs each run one indexed read.
+  for (const tenant of tenants) {
+    try {
+      attempt('chat delivery');
+      await applyChatSchedule(scheduler, tenant.id);
+    } catch (cause) {
+      failure('chat delivery');
+      logger.error({ err: cause, tenantId: tenant.id }, 'failed to schedule chat delivery');
+    }
+  }
+
   // --- did any of that actually take? -------------------------------------
   //
   // Everything above logs its own failures per tenant and carries on, which is
@@ -496,6 +511,12 @@ export async function startSyncScheduler(
     // reason it is passed to the routes -- the default is the on-prem one, and
     // a shared installation says otherwise in its configuration.
     registerWebhookJobs(scheduler, provider, {
+      allowPrivateAddresses: config.outboundAllowPrivate,
+    });
+    // Slack and Teams: the provider unseals the bot token and the Workflows
+    // URL; the public URL is what every button in a message links to.
+    registerChatJobs(scheduler, provider, {
+      publicUrl: config.publicUrl,
       allowPrivateAddresses: config.outboundAllowPrivate,
     });
     // Audit streaming to a SIEM dials an administrator-supplied address too.
