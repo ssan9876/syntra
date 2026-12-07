@@ -8,6 +8,15 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Added
+- Windows sign-in (Kerberos through SPNEGO). People on a domain-joined PC are signed in with their Windows account, without a password. Off by default; set up under **Access → Windows sign-in**: realm, service principal, the directory source the accounts come from, matching by `sAMAccountName` or `userPrincipalName`, and an uploaded keytab. Only AES keys are kept, sealed in the vault; the console lists each key's principal, version and enctype, never the key. Browsers are asked only where an **Ask for Windows sign-in** rule in **Authentication policy** matches, typically office networks; the sign-in page tries once per tab and otherwise stays as it is. A ticket is a first factor: the policy still decides on a second one. It maps to one existing active account from the configured source; no account is created and the PAC is not read. RC4, DES and NTLM are refused. Audited as `auth.login` with `method: kerberos` and a reason code on failure, never ticket bytes; settings changes as `kerberos.settings_changed`, `kerberos.keytab_uploaded` and `kerberos.keytab_removed`, in the **Configuration changes** webhook group. API: `GET`/`PUT /api/admin/kerberos` and `PUT`/`DELETE /api/admin/kerberos/keytab`; policy rules take the outcome `kerberos`. Contract version 1.4.0. Migration `20261209170000_kerberos_sign_in`. See `docs/guides/kerberos.md`.
+
+### Fixed
+- Console: **Move up** and **Move down** in **Authentication policy** failed with "reorderRules must name every rule" when the policy also held federation routing rules. The order sent now includes them, unchanged.
+
+### Upgrade notes
+- Migration `20261209170000_kerberos_sign_in` adds the tables `KerberosConfig` and `KerberosReplay`. It does not rewrite existing data. Windows sign-in stays off until configured.
+
 ## [1.28.0] - 2026-12-06
 
 ### Added
