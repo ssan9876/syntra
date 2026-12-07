@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./ldap": "./src/ldap/index.ts",
-    "./ldap/test-tls": "./src/ldap/test-tls.ts"
+    "./ldap/test-tls": "./src/ldap/test-tls.ts",
+    "./kerberos/testing": "./src/kerberos/testing.ts"
   },
   "license": "Apache-2.0",
   "dependencies": {

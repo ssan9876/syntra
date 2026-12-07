@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Syntra administration API",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "summary": "Tenant administration and machine-token API for Syntra.",
     "description": "The API the Syntra administration console itself uses, published so that\nintegrations can call it with a machine token.\n\nEvery operation names the permission it requires in `x-syntra-permission`\n(every listed permission is required) and says in `x-syntra-token-allowed`\nwhether an API token may call it at all. A token is always the\nINTERSECTION of its own scopes and its service account's roles.\n\nThe few unauthenticated routes a person reaches from a link in an email\nare described too, marked `x-syntra-public` and with no security\nrequirement.\n\nErrors are RFC 9457 problem details (`application/problem+json`). See\ndocs/configure.md (The administration API) for versioning, deprecation, idempotency and rate limits.",
     "license": {
@@ -123,6 +123,9 @@
       "name": "Provisioning runs"
     },
     {
+      "name": "Proxy applications"
+    },
+    {
       "name": "Roles"
     },
     {
@@ -142,6 +145,9 @@
     },
     {
       "name": "Webhooks"
+    },
+    {
+      "name": "Windows sign-in"
     }
   ],
   "paths": {
@@ -243,7 +249,8 @@
                       "bookmark",
                       "saml",
                       "oidc",
-                      "ldap"
+                      "ldap",
+                      "proxy"
                     ]
                   },
                   "launchUrl": {
@@ -328,7 +335,8 @@
                         "bookmark",
                         "saml",
                         "oidc",
-                        "ldap"
+                        "ldap",
+                        "proxy"
                       ]
                     },
                     "category": {
@@ -577,7 +585,8 @@
                         "bookmark",
                         "saml",
                         "oidc",
-                        "ldap"
+                        "ldap",
+                        "proxy"
                       ]
                     },
                     "category": {
@@ -803,7 +812,8 @@
                       "bookmark",
                       "saml",
                       "oidc",
-                      "ldap"
+                      "ldap",
+                      "proxy"
                     ]
                   },
                   "launchUrl": {
@@ -890,7 +900,8 @@
                         "bookmark",
                         "saml",
                         "oidc",
-                        "ldap"
+                        "ldap",
+                        "proxy"
                       ]
                     },
                     "category": {
@@ -3245,6 +3256,9 @@
                     "clientCredentialsEnabled": {
                       "type": "boolean"
                     },
+                    "deviceGrantEnabled": {
+                      "type": "boolean"
+                    },
                     "scopes": {
                       "type": "array",
                       "items": {
@@ -3304,6 +3318,7 @@
                     "backchannelLogoutSessionRequired",
                     "grantTypes",
                     "clientCredentialsEnabled",
+                    "deviceGrantEnabled",
                     "scopes",
                     "requirePkce",
                     "tokenEndpointAuthMethod",
@@ -3435,6 +3450,10 @@
                     "default": false,
                     "type": "boolean"
                   },
+                  "deviceGrantEnabled": {
+                    "default": false,
+                    "type": "boolean"
+                  },
                   "scopes": {
                     "default": [
                       "openid",
@@ -3549,6 +3568,9 @@
                     "clientCredentialsEnabled": {
                       "type": "boolean"
                     },
+                    "deviceGrantEnabled": {
+                      "type": "boolean"
+                    },
                     "scopes": {
                       "type": "array",
                       "items": {
@@ -3598,6 +3620,7 @@
                     "backchannelLogoutSessionRequired",
                     "grantTypes",
                     "clientCredentialsEnabled",
+                    "deviceGrantEnabled",
                     "scopes",
                     "requirePkce",
                     "tokenEndpointAuthMethod",
@@ -3605,6 +3628,309 @@
                     "accessTokenTtlSeconds",
                     "refreshTokenTtlSeconds",
                     "clientSecret"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/admin/applications/{id}/proxy": {
+      "get": {
+        "operationId": "getApplicationsByIdProxy",
+        "tags": [
+          "Proxy applications"
+        ],
+        "summary": "Read a Proxy application's forward-auth settings",
+        "description": "The proxy secret is never in this answer.\n\nRequires `access.read`.",
+        "x-syntra-permission": [
+          "access.read"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "applicationId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "externalUrl": {
+                      "type": "string"
+                    },
+                    "userHeader": {
+                      "type": "string"
+                    },
+                    "emailHeader": {
+                      "type": "string"
+                    },
+                    "nameHeader": {
+                      "type": "string"
+                    },
+                    "groupsHeader": {
+                      "type": "string"
+                    },
+                    "sessionMinutes": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "syntraUrl": {
+                      "type": "string"
+                    },
+                    "pathPrefix": {
+                      "type": "string"
+                    },
+                    "verifyUrl": {
+                      "type": "string"
+                    },
+                    "verifyRedirectUrl": {
+                      "type": "string"
+                    },
+                    "signOutUrl": {
+                      "type": "string"
+                    },
+                    "secretHeader": {
+                      "type": "string"
+                    },
+                    "secret": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "applicationId",
+                    "externalUrl",
+                    "userHeader",
+                    "emailHeader",
+                    "nameHeader",
+                    "groupsHeader",
+                    "sessionMinutes",
+                    "syntraUrl",
+                    "pathPrefix",
+                    "verifyUrl",
+                    "verifyRedirectUrl",
+                    "signOutUrl",
+                    "secretHeader"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "putApplicationsByIdProxy",
+        "tags": [
+          "Proxy applications"
+        ],
+        "summary": "Set a Proxy application's external URL, identity headers and session length",
+        "description": "The first save makes the proxy secret and returns it in `secret`, once. `rotateSecret: true` replaces it and returns the new one; the proxy must then be given the new secret. A header name left out keeps its value.\n\nRequires `access.manage`.",
+        "x-syntra-permission": [
+          "access.manage"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "externalUrl": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300
+                  },
+                  "userHeader": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "emailHeader": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "nameHeader": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "groupsHeader": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "sessionMinutes": {
+                    "type": "integer",
+                    "minimum": 5,
+                    "maximum": 1440
+                  },
+                  "rotateSecret": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "externalUrl"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "applicationId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "externalUrl": {
+                      "type": "string"
+                    },
+                    "userHeader": {
+                      "type": "string"
+                    },
+                    "emailHeader": {
+                      "type": "string"
+                    },
+                    "nameHeader": {
+                      "type": "string"
+                    },
+                    "groupsHeader": {
+                      "type": "string"
+                    },
+                    "sessionMinutes": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "syntraUrl": {
+                      "type": "string"
+                    },
+                    "pathPrefix": {
+                      "type": "string"
+                    },
+                    "verifyUrl": {
+                      "type": "string"
+                    },
+                    "verifyRedirectUrl": {
+                      "type": "string"
+                    },
+                    "signOutUrl": {
+                      "type": "string"
+                    },
+                    "secretHeader": {
+                      "type": "string"
+                    },
+                    "secret": {
+                      "type": "string",
+                      "readOnly": true,
+                      "x-syntra-returned-once": true
+                    }
+                  },
+                  "required": [
+                    "applicationId",
+                    "externalUrl",
+                    "userHeader",
+                    "emailHeader",
+                    "nameHeader",
+                    "groupsHeader",
+                    "sessionMinutes",
+                    "syntraUrl",
+                    "pathPrefix",
+                    "verifyUrl",
+                    "verifyRedirectUrl",
+                    "signOutUrl",
+                    "secretHeader"
                   ]
                 }
               }
@@ -15796,6 +16122,515 @@
         }
       }
     },
+    "/api/admin/govern/role-mining": {
+      "get": {
+        "operationId": "getGovernRoleMining",
+        "tags": [
+          "Govern"
+        ],
+        "summary": "Get role-mining settings, the newest analysis run and its suggested rules",
+        "description": "Needs `govern.read` for the whole tenant; an org-unit-scoped holder is refused. Dismissed resources are left out of each suggestion.\n\nRequires `govern.read`.",
+        "x-syntra-permission": [
+          "govern.read"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/admin/govern/role-mining/dismissals": {
+      "get": {
+        "operationId": "getGovernRoleMiningDismissals",
+        "tags": [
+          "Govern"
+        ],
+        "summary": "List dismissed suggestions",
+        "description": "Requires `govern.read`.",
+        "x-syntra-permission": [
+          "govern.read"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/admin/govern/role-mining/dismissals/{id}": {
+      "delete": {
+        "operationId": "deleteGovernRoleMiningDismissalsById",
+        "tags": [
+          "Govern"
+        ],
+        "summary": "Take back a dismissal",
+        "description": "Requires `govern.manage`.",
+        "x-syntra-permission": [
+          "govern.manage"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success; no content."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/admin/govern/role-mining/runs": {
+      "post": {
+        "operationId": "postGovernRoleMiningRuns",
+        "tags": [
+          "Govern"
+        ],
+        "summary": "Start a role-mining analysis over the newest complete snapshot",
+        "description": "Queues the analysis and returns the run. Answers 409 `role-mining-run-in-progress` while another run is queued or running, and 503 `scheduler-unavailable` when no job scheduler is running.\n\nRequires `govern.manage`.",
+        "x-syntra-permission": [
+          "govern.manage"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/admin/govern/role-mining/settings": {
+      "put": {
+        "operationId": "putGovernRoleMiningSettings",
+        "tags": [
+          "Govern"
+        ],
+        "summary": "Change the role-mining thresholds",
+        "description": "Requires `govern.manage`.",
+        "x-syntra-permission": [
+          "govern.manage"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "minGroupSize": {
+                    "type": "integer",
+                    "minimum": 3,
+                    "maximum": 10000
+                  },
+                  "minConfidencePercent": {
+                    "type": "integer",
+                    "minimum": 50,
+                    "maximum": 100
+                  },
+                  "minSupport": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10000
+                  },
+                  "includePairs": {
+                    "type": "boolean"
+                  },
+                  "runAfterSnapshot": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/admin/govern/role-mining/suggestions/{id}/dismiss": {
+      "post": {
+        "operationId": "postGovernRoleMiningSuggestionsByIdDismiss",
+        "tags": [
+          "Govern"
+        ],
+        "summary": "Dismiss a suggestion so later analyses leave it out",
+        "description": "Requires `govern.manage`.",
+        "x-syntra-permission": [
+          "govern.manage"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/admin/govern/role-mining/suggestions/{id}/open": {
+      "post": {
+        "operationId": "postGovernRoleMiningSuggestionsByIdOpen",
+        "tags": [
+          "Govern"
+        ],
+        "summary": "Get the editor prefill for a suggestion",
+        "description": "Creates nothing. Returns what the business-rule, group-rule or application-assignment editor opens with, and records an audit event. Also needs the permission of that editor. Answers 409 `role-mining-blocked` for a suggestion that conflicts with a segregation-of-duties rule or grants a privileged resource.\n\nRequires `govern.read`.",
+        "x-syntra-permission": [
+          "govern.read"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/admin/govern/role-mining/suggestions/{id}/people": {
+      "get": {
+        "operationId": "getGovernRoleMiningSuggestionsByIdPeople",
+        "tags": [
+          "Govern"
+        ],
+        "summary": "List the people a suggestion describes",
+        "description": "`show=gain` lists the people who lack at least one of its resources: who would gain access if it became a rule. Up to 500 people, with the total.\n\nRequires `govern.read`.",
+        "x-syntra-permission": [
+          "govern.read"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "show",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "gain",
+              "type": "string",
+              "enum": [
+                "gain",
+                "all"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/api/admin/govern/settings": {
       "get": {
         "operationId": "getGovernSettings",
@@ -19573,6 +20408,264 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/admin/kerberos": {
+      "get": {
+        "operationId": "getKerberos",
+        "tags": [
+          "Windows sign-in"
+        ],
+        "summary": "Read the Windows sign-in (Kerberos) settings",
+        "description": "Requires `access.read`.",
+        "x-syntra-permission": [
+          "access.read"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "putKerberos",
+        "tags": [
+          "Windows sign-in"
+        ],
+        "summary": "Save the Windows sign-in settings",
+        "description": "Requires `access.manage`.",
+        "x-syntra-permission": [
+          "access.manage"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "realm": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "servicePrincipal": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "directorySourceId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "matchBy": {
+                    "type": "string",
+                    "enum": [
+                      "samAccountName",
+                      "userPrincipalName"
+                    ]
+                  }
+                },
+                "required": [
+                  "enabled",
+                  "realm",
+                  "servicePrincipal",
+                  "directorySourceId",
+                  "matchBy"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/admin/kerberos/keytab": {
+      "put": {
+        "operationId": "putKerberosKeytab",
+        "tags": [
+          "Windows sign-in"
+        ],
+        "summary": "Upload the service keytab; only AES keys are kept",
+        "description": "Requires `access.manage`.",
+        "x-syntra-permission": [
+          "access.manage"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "keytab": {
+                    "type": "string",
+                    "minLength": 4,
+                    "maxLength": 87386,
+                    "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+                  }
+                },
+                "required": [
+                  "keytab"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteKerberosKeytab",
+        "tags": [
+          "Windows sign-in"
+        ],
+        "summary": "Remove the service keys and turn Windows sign-in off",
+        "description": "Requires `access.manage`.",
+        "x-syntra-permission": [
+          "access.manage"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success.",
@@ -24148,7 +25241,7 @@
           "HR sources"
         ],
         "summary": "Create an HR source",
-        "description": "Requires `sync.manage`.",
+        "description": "`type` is `sftpDelimited` (a delimited file over SFTP) or `httpJson` (a JSON HTTP API; `config.document` is a person source document, and its `baseUrl` must start with `https://`). The credential is stored encrypted and is never returned.\n\nRequires `sync.manage`.",
         "x-syntra-permission": [
           "sync.manage"
         ],
@@ -24316,7 +25409,7 @@
           "HR sources"
         ],
         "summary": "Update an HR source",
-        "description": "Requires `sync.manage`.",
+        "description": "Changing the base URL origin or the authentication of an `httpJson` source without sending `credential` answers 400 `credential-required`.\n\nRequires `sync.manage`.",
         "x-syntra-permission": [
           "sync.manage"
         ],
@@ -24828,7 +25921,7 @@
           "HR sources"
         ],
         "summary": "Test the connection of a saved HR source",
-        "description": "Uses the saved configuration only. For an SFTP source the answer includes the host key the server presented, for pinning with the host-key operation.\n\nRequires `sync.manage`.",
+        "description": "Uses the saved configuration only. The answer names the columns a mapping can choose from. For an SFTP source it includes the host key the server presented, for pinning with the host-key operation.\n\nRequires `sync.manage`.",
         "x-syntra-permission": [
           "sync.manage"
         ],
@@ -24903,6 +25996,117 @@
             "sessionCookie": []
           }
         ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/admin/person-sources/source-documents": {
+      "get": {
+        "operationId": "getPersonSourcesSourceDocuments",
+        "tags": [
+          "HR sources"
+        ],
+        "summary": "List the HR source types and the built-in person source documents",
+        "description": "Constants shipped with the product; placeholders in them such as `{clientId}` are for the administrator to replace.\n\nRequires `sync.read`.",
+        "x-syntra-permission": [
+          "sync.read"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/admin/person-sources/source-documents/validate": {
+      "post": {
+        "operationId": "postPersonSourcesSourceDocumentsValidate",
+        "tags": [
+          "HR sources"
+        ],
+        "summary": "Check a person source document without saving it",
+        "description": "Requires `sync.read`.",
+        "x-syntra-permission": [
+          "sync.read"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "document": {}
+                },
+                "required": [
+                  "document"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Success.",
@@ -27055,7 +28259,8 @@
                       "require_mfa",
                       "require_factor",
                       "deny",
-                      "federate"
+                      "federate",
+                      "kerberos"
                     ]
                   },
                   "factorType": {
@@ -27313,7 +28518,8 @@
                       "require_mfa",
                       "require_factor",
                       "deny",
-                      "federate"
+                      "federate",
+                      "kerberos"
                     ]
                   },
                   "factorType": {
@@ -27621,7 +28827,8 @@
                       "require_mfa",
                       "require_factor",
                       "deny",
-                      "federate"
+                      "federate",
+                      "kerberos"
                     ]
                   },
                   "factorType": {
@@ -37412,6 +38619,24 @@
                     "minimum": 0,
                     "maximum": 24
                   },
+                  "breachedPasswordCheck": {
+                    "type": "string",
+                    "enum": [
+                      "off",
+                      "online",
+                      "offline"
+                    ]
+                  },
+                  "breachedPasswordUnavailable": {
+                    "type": "string",
+                    "enum": [
+                      "allow",
+                      "refuse"
+                    ]
+                  },
+                  "breachedPasswordSignInCheck": {
+                    "type": "boolean"
+                  },
                   "emailOtpEnabled": {
                     "type": "boolean"
                   },
@@ -38409,8 +39634,8 @@
         "tags": [
           "Upstream identity providers"
         ],
-        "summary": "Register an upstream identity provider",
-        "description": "Requires `access.manage`.",
+        "summary": "Register or change an upstream identity provider",
+        "description": "Creates the provider, or replaces every setting of the one that already has this `slug`. Omit `clientSecret` to keep the stored one. `createUsers` (just-in-time accounts) is off unless sent as `true`; with it on, a first sign-in creates an account only for an email address in a verified email domain of the tenant that no account and no person already has. Audited as `access.upstream_configured`.\n\nRequires `access.manage`.",
         "x-syntra-permission": [
           "access.manage"
         ],
@@ -38479,7 +39704,8 @@
                   "clientSecret": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 1024
+                    "maxLength": 1024,
+                    "writeOnly": true
                   },
                   "scopes": {
                     "default": [
@@ -38579,7 +39805,7 @@
                     ]
                   },
                   "createUsers": {
-                    "default": true,
+                    "default": false,
                     "type": "boolean"
                   },
                   "allowLoginAdoption": {
@@ -38630,6 +39856,493 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/admin/upstreams/{id}": {
+      "get": {
+        "operationId": "getUpstreamsById",
+        "tags": [
+          "Upstream identity providers"
+        ],
+        "summary": "Read an upstream identity provider",
+        "description": "The provider, enabled or not, with `hasClientSecret` (never the secret), `linkCount` (accounts linked to it), `membershipCount` (group memberships its group mappings gave), `routingRules` (sign-in rules that send sign-ins to it), `verifiedEmailDomains` (the domains just-in-time accounts are created in) and `serviceProvider` (the addresses to register at the provider: the OIDC redirect URI, or the SAML entity ID, ACS URL and metadata URL).\n\nRequires `access.read`.",
+        "x-syntra-permission": [
+          "access.read"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteUpstreamsById",
+        "tags": [
+          "Upstream identity providers"
+        ],
+        "summary": "Delete an upstream identity provider",
+        "description": "Removes the provider, its account links, its group mappings, the group memberships those mappings gave and its client secret. The accounts stay. `ackLinks` and `ackMemberships` are the `linkCount` and `membershipCount` that were read; `409 upstream-counts-changed` when either has moved. `409 upstream-in-use` while a sign-in rule sends sign-ins to it. Audited as `access.upstream_deleted`, and `federation.group_members_removed` per group.\n\nRequires `access.manage`.",
+        "x-syntra-permission": [
+          "access.manage"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "ackLinks",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "ackMemberships",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success; no content."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/admin/upstreams/{id}/group-mappings": {
+      "get": {
+        "operationId": "getUpstreamsByIdGroupMappings",
+        "tags": [
+          "Upstream identity providers"
+        ],
+        "summary": "List the group mappings of an upstream identity provider",
+        "description": "Requires `access.read`.",
+        "x-syntra-permission": [
+          "access.read"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "putUpstreamsByIdGroupMappings",
+        "tags": [
+          "Upstream identity providers"
+        ],
+        "summary": "Replace the group mappings of an upstream identity provider",
+        "description": "Each mapping names a group `value` exactly as the provider asserts it and the Syntra group it stands for. At sign-in the person is added to the mapped groups the provider asserts and removed from the ones it no longer asserts; only memberships this provider added are removed. A group no longer mapped loses those memberships at once. `409 group-source-owned` for a group synced from a directory source. Audited as `access.upstream_group_mappings_changed`.\n\nRequires `access.manage`.",
+        "x-syntra-permission": [
+          "access.manage"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "mappings": {
+                    "maxItems": 500,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "value": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 256
+                        },
+                        "groupId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        }
+                      },
+                      "required": [
+                        "value",
+                        "groupId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "mappings"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/admin/upstreams/{id}/test": {
+      "post": {
+        "operationId": "postUpstreamsByIdTest",
+        "tags": [
+          "Upstream identity providers"
+        ],
+        "summary": "Test an upstream identity provider",
+        "description": "OIDC: reads the provider's discovery document through the outbound guard and checks its endpoints, signing keys and signing algorithms. SAML: reads the signing certificates on file; nothing is fetched. Signs nobody in. Audited as `access.upstream_tested`.\n\nRequires `access.manage`.",
+        "x-syntra-permission": [
+          "access.manage"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "checks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "check": {
+                            "type": "string",
+                            "enum": [
+                              "discovery",
+                              "endpoints",
+                              "signing_keys",
+                              "signing_algorithm",
+                              "client_secret",
+                              "sso_url",
+                              "certificates"
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "ok",
+                              "warning",
+                              "failed"
+                            ]
+                          },
+                          "message": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "check",
+                          "status",
+                          "message"
+                        ]
+                      }
+                    },
+                    "discovered": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "issuer": {
+                              "type": "string"
+                            },
+                            "authorizationEndpoint": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "tokenEndpoint": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "userinfoEndpoint": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "jwksUri": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "issuer",
+                            "authorizationEndpoint",
+                            "tokenEndpoint",
+                            "userinfoEndpoint",
+                            "jwksUri"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "certificates": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "subject": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "notAfter": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "expired": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "subject",
+                          "notAfter",
+                          "expired"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "checks",
+                    "discovered",
+                    "certificates"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"

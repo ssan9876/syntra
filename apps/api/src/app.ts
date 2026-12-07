@@ -10,6 +10,7 @@ import {
   masterKeyProviderFor,
   onSigningKeysChanged,
   readiness,
+  setBreachedPasswordsFile,
   redactReport,
   insecureDefaults,
   keyFingerprint,
@@ -81,17 +82,26 @@ import { registerAdminRuleRoutes } from './routes/admin/rules.js';
 import { registerAdminProvisionRunRoutes } from './routes/admin/provision-runs.js';
 import { registerAdminCredentialPickupRoutes } from './routes/admin/credential-pickups.js';
 import { registerAdminGovernRoutes } from './routes/admin/govern.js';
+import { registerAdminRoleMiningRoutes } from './routes/admin/role-mining.js';
 import { configuredCheckpointSigner } from './govern-signer.js';
 import { registerPortalRoutes } from './routes/portal.js';
 import { registerAutomatePortalRoutes } from './routes/automate-portal.js';
 import { registerGovernPortalRoutes } from './routes/govern-portal.js';
 import { registerAdminLdapRoutes, registerPortalAppPasswordRoutes } from './routes/ldap.js';
+import {
+  createForwardAuthCache,
+  registerAdminForwardAuthRoutes,
+  registerForwardAuthRoutes,
+} from './routes/forward-auth.js';
 import { registerSamlIdpRoutes } from './routes/saml-idp.js';
 import { registerOidcRoutes } from './routes/oidc-op.js';
 import { registerOidcInteractionRoutes } from './routes/oidc-interaction.js';
+import { registerDeviceVerificationRoutes } from './routes/oidc-device.js';
 import { registerOidcTokenRoutes } from './routes/oidc-token.js';
 import { registerOidcLogoutRoutes } from './routes/oidc-logout.js';
 import { registerFederationRoutes } from './routes/federation.js';
+import { registerKerberosRoutes } from './routes/kerberos.js';
+import { registerAdminKerberosRoutes } from './routes/admin/kerberos.js';
 import { invalidateProvider } from '@syntra/protocols';
 import { captureRouteCatalog, type CatalogRoute } from './openapi/route-catalog.js';
 import { registerDemoMode } from './demo-mode.js';
@@ -205,6 +215,9 @@ export async function buildApp(
   // SYNTRA_DEMO: refuses break-glass, console updates, backups, credential
   // changes and new API tokens before a body is read or a session looked up.
   if (config.demo) registerDemoMode(app);
+
+  // The offline breach list, for tenants whose password policy uses it.
+  setBreachedPasswordsFile(config.breachedPasswordsFile);
 
   // Read once, from configuration, and available wherever a cookie is written.
   app.decorate('cookieSecure', config.cookieSecure);
@@ -385,6 +398,16 @@ export async function buildApp(
     keyProvider,
     // Break-glass activation mails every tenant.manage holder at once.
     transport,
+  });
+
+  // Windows sign-in (Kerberos through SPNEGO). Off per tenant until turned
+  // on, and asked for only where a sign-in policy rule says so.
+  await app.register(registerKerberosRoutes, {
+    prefix: '/api/auth/kerberos',
+    publicUrl: config.publicUrl,
+    keyProvider,
+    authRateLimitMax: config.authRateLimitMax,
+    authRateLimitTenantMax: config.authRateLimitTenantMax,
   });
 
   // Factor verifiers are installed once per process, before any route can ask
@@ -636,6 +659,12 @@ export async function buildApp(
   await app.register(registerAdminUpstreamRoutes, {
     prefix: '/api/admin',
     keyProvider,
+    outboundAllowPrivate: config.outboundAllowPrivate,
+    publicUrl: config.publicUrl,
+  });
+  await app.register(registerAdminKerberosRoutes, {
+    prefix: '/api/admin',
+    keyProvider,
   });
 
   // Provisioning. Registered AFTER `registerAdminPersonRoutes` so
@@ -665,6 +694,10 @@ export async function buildApp(
     // The SAME signer the scheduler uses. See govern-signer.ts for what
     // happened when these two were constructed separately.
     checkpointSigner: () => configuredCheckpointSigner(config),
+    ...(options.scheduler ? { scheduler: options.scheduler } : {}),
+  });
+  await app.register(registerAdminRoleMiningRoutes, {
+    prefix: '/api/admin',
     ...(options.scheduler ? { scheduler: options.scheduler } : {}),
   });
   await app.register(registerAdminRuleRoutes, { prefix: '/api/admin' });
@@ -723,6 +756,23 @@ export async function buildApp(
   await app.register(registerAdminLdapRoutes, { prefix: '/api/admin' });
   await app.register(registerPortalAppPasswordRoutes, { prefix: '/api/portal' });
 
+  // Forward-auth for Proxy applications. Every route answers 404 until an
+  // active application of that type exists.
+  const forwardAuthCache = createForwardAuthCache();
+  await app.register(registerAdminForwardAuthRoutes, {
+    prefix: '/api/admin',
+    publicUrl: config.publicUrl,
+    cache: forwardAuthCache,
+  });
+  await app.register(registerForwardAuthRoutes, {
+    prefix: '/api/forward-auth',
+    publicUrl: config.publicUrl,
+    sessionSecret: config.sessionSecret,
+    authRateLimitMax: config.authRateLimitMax,
+    authRateLimitTenantMax: config.authRateLimitTenantMax,
+    cache: forwardAuthCache,
+  });
+
   await app.register(registerSamlIdpRoutes, {
     prefix: '/saml',
     publicUrl: config.publicUrl,
@@ -752,6 +802,9 @@ export async function buildApp(
   };
   await app.register(registerOidcInteractionRoutes, { prefix: '/oidc', ...oidcOptions });
   await app.register(registerOidcLogoutRoutes, { prefix: '/oidc', ...oidcOptions });
+  // The device grant's verification page talks to these. Under /api/portal,
+  // not /oidc: a signed-in person calls them from the web application.
+  await app.register(registerDeviceVerificationRoutes, { prefix: '/api/portal', ...oidcOptions });
   // Its own encapsulated scope, so the body parser it registers to authenticate
   // the client cannot escape into the catch-all's.
   await app.register(registerOidcTokenRoutes, { prefix: '/oidc', ...oidcOptions });

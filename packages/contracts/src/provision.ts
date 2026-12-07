@@ -259,7 +259,9 @@ export const ladderSchema = z
     archiveAfterDays: z.number().int().min(0).max(3650).nullable().optional(),
     /**
      * Delete a leaver's disabled account this many days after departure.
-     * `null` is never. Active Directory and Entra ID only; at or after
+     * `null` is never. Active Directory, Entra ID, a REST API target whose
+     * document declares `account.delete`, and a connector service target with
+     * `deleteAccounts` on (422 otherwise); at or after
      * `disableGraceDays` and `archiveAfterDays`.
      */
     deleteAfterDays: z.number().int().min(0).max(3650).nullable().optional(),

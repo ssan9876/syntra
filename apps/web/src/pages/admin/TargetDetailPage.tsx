@@ -39,9 +39,11 @@ import {
   OWNED_CONFIG_KEYS,
   THRESHOLDS,
   configFromForm,
+  deleteAfterDaysPatch,
   deletesAccounts,
   documentIssues,
   formFrom,
+  initialDeleteAfterDays,
   isDocumentPath,
   skipAdvice,
   validateNumbers,
@@ -502,9 +504,9 @@ export function TargetDetailPage() {
                 entitlementRevocationDelayDays: n.entitlementRevocationDelayDays,
                 disableGraceDays: n.disableGraceDays,
                 archiveAfterDays: n.archiveAfterDays,
-                // Only where the connector deletes: the server refuses it
+                // Only where the target deletes: the server refuses it
                 // anywhere else.
-                ...(deletesAccounts(form.type) ? { deleteAfterDays: n.deleteAfterDays } : {}),
+                ...deleteAfterDaysPatch(form, n.deleteAfterDays),
                 reenableWithoutConfirmationDays:
                   n.reenableWithoutConfirmationDays,
                 renameEnabled: form.renameEnabled,
@@ -556,7 +558,7 @@ export function TargetDetailPage() {
             entitlementRevocationDelayDays: n.entitlementRevocationDelayDays,
             disableGraceDays: n.disableGraceDays,
             archiveAfterDays: n.archiveAfterDays,
-            ...(deletesAccounts(form.type) ? { deleteAfterDays: n.deleteAfterDays } : {}),
+            ...deleteAfterDaysPatch(form, n.deleteAfterDays),
             reenableWithoutConfirmationDays: n.reenableWithoutConfirmationDays,
             renameEnabled: form.renameEnabled,
           },
@@ -727,7 +729,13 @@ export function TargetDetailPage() {
               label="Type"
               name="type"
               value={form.type}
-              onChange={(v) => set('type', v as TargetType)}
+              onChange={(v) =>
+                setForm((current) => ({
+                  ...current,
+                  type: v as TargetType,
+                  deleteAfterDays: initialDeleteAfterDays(v),
+                }))
+              }
               // Changing a target's connector type after accounts exist has no
               // migration story, so the console does not offer it: fixed at
               // creation, same as the type column itself once a target holds
@@ -804,6 +812,13 @@ export function TargetDetailPage() {
                   onChange={(v) => set('bindPassword', v)}
                   placeholder={isNew ? 'At least 32 characters' : 'Leave blank to keep the stored secret'}
                   {...mark('bindPassword')}
+                  className="sm:col-span-2"
+                />
+                <Check
+                  name="deleteAccounts"
+                  checked={form.deleteAccounts}
+                  onChange={(v) => set('deleteAccounts', v)}
+                  label="Delete accounts through this service"
                   className="sm:col-span-2"
                 />
               </>
@@ -1080,7 +1095,7 @@ export function TargetDetailPage() {
               placeholder="Never"
               {...mark('archiveAfterDays')}
             />
-            {deletesAccounts(form.type) && (
+            {deletesAccounts(form) && (
               <Field
                 label="Delete accounts after N days inactive"
                 name="deleteAfterDays"

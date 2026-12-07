@@ -1,7 +1,12 @@
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ConnectorError, createConnectorServer, describeConnector } from '@syntra/connector-sdk';
+import {
+  ConnectorError,
+  createConnectorRequestListener,
+  createConnectorServer,
+  describeConnector,
+} from '@syntra/connector-sdk';
 import { createInMemoryConnector } from '@syntra/connector-sdk/example';
 import { certifyTargetConnector } from '../testing/target-connector-certification.js';
 import { capabilitiesForTarget } from '../capabilities.js';
@@ -17,6 +22,12 @@ const servers: Server[] = [];
 afterEach(async () => {
   await Promise.all(servers.splice(0).map((s) => new Promise((r) => s.close(r))));
 });
+
+async function listen(server: Server): Promise<string> {
+  servers.push(server);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
 
 async function service(options: Parameters<typeof createInMemoryConnector>[0] = {}) {
   const { connector, store } = createInMemoryConnector({
@@ -66,6 +77,21 @@ describe('remote target: shared certification', () => {
     expect(report.checks).toContain('idempotent-create');
     expect(report.checks).toContain('revoke-read-back');
     expect(report.checks).toContain('missing-object');
+  });
+
+  it('certifies delete against the SDK example for a target with deleteAccounts on', async () => {
+    const { config, store } = await service();
+    const report = await certifyTargetConnector({
+      name: 'Connector service with deletes',
+      connector: remoteTargetConnector,
+      config: { ...config, deleteAccounts: true },
+      create,
+      disable: (anchor) => ({ op: 'disable_account', actionId: 'cert-remote-disable', anchor, reason: 'certification' }),
+      delete: (anchor) => ({ op: 'delete_account', actionId: 'cert-remote-delete', anchor }),
+      missingAnchor: 'missing-remote-account',
+    });
+    expect(report.checks).toEqual(expect.arrayContaining(['delete', 'idempotent-delete', 'delete-read-back', 'delete-list']));
+    expect(store.accounts.size).toBe(0);
   });
 
   it('certifies a service with containers when the target says so', async () => {
@@ -126,6 +152,17 @@ describe('remote target: connection test', () => {
     });
   });
 
+  it('refuses deleteAccounts for a service that does not declare delete_account', async () => {
+    const { connector, config } = await service();
+    delete connector.write.delete_account;
+    const baseUrl = await listen(createConnectorServer({ connector, secrets: SECRET, onError: () => {} }));
+    expect(await remoteTargetConnector.test({ ...config, baseUrl, deleteAccounts: true })).toEqual({
+      ok: false,
+      message: 'Connector service "In-memory example" does not declare delete_account. Turn off deleteAccounts.',
+    });
+    expect((await remoteTargetConnector.test({ ...config, baseUrl })).ok).toBe(true);
+  });
+
   it('refuses a private address unless the target allows it', async () => {
     const { config } = await service();
     const result = await remoteTargetConnector.test({ ...config, allowPrivateAddresses: false });
@@ -171,6 +208,74 @@ describe('remote target: writes', () => {
   });
 });
 
+describe('remote target: deletes', () => {
+  /** The example service behind a listener that counts `write` requests. */
+  async function counted(
+    change: (connector: ReturnType<typeof createInMemoryConnector>['connector']) => void = () => {},
+    writeDelayMs = 0,
+  ) {
+    const { connector, store } = createInMemoryConnector();
+    change(connector);
+    const listener = createConnectorRequestListener({ connector, secrets: SECRET, onError: () => {} });
+    const writes: string[] = [];
+    const { createServer } = await import('node:http');
+    const baseUrl = await listen(
+      createServer((req, res) => {
+        if (req.url !== '/write') return listener(req, res);
+        writes.push(req.url);
+        setTimeout(() => listener(req, res), writeDelayMs);
+      }),
+    );
+    store.accounts.set('a-1', { anchor: 'a-1', correlationKey: 'ada', attributes: {}, enabled: false, createdBy: 'x' });
+    const config = { baseUrl, bindPassword: SECRET, allowPrivateAddresses: true, timeoutMs: 2000, deleteAccounts: true };
+    return { store, writes, config };
+  }
+
+  const remove = { op: 'delete_account' as const, actionId: 'act-delete', anchor: 'a-1' };
+
+  it('deletes through a service that declares delete_account, and again as done', async () => {
+    const { store, writes, config } = await counted();
+    expect(await remoteTargetConnector.write(config, remove)).toEqual({ ok: true, message: 'Deleted.' });
+    expect(await remoteTargetConnector.write(config, remove)).toEqual({ ok: true, message: 'Already deleted.' });
+    expect(store.accounts.has('a-1')).toBe(false);
+    expect(writes).toHaveLength(2);
+  });
+
+  it('never sends a delete to a service that does not declare it', async () => {
+    // A protocol 1 service written before deletes were sent.
+    const { store, writes, config } = await counted((connector) => {
+      delete connector.write.delete_account;
+    });
+    expect(await remoteTargetConnector.write(config, remove)).toEqual({
+      ok: false,
+      failure: 'rejected',
+      message: 'Not deleted: connector service "In-memory example" does not declare delete_account.',
+    });
+    expect(writes).toEqual([]);
+    expect(store.accounts.has('a-1')).toBe(true);
+  });
+
+  it('never sends a delete for a target with deleteAccounts off', async () => {
+    const { store, writes, config } = await counted();
+    expect(await remoteTargetConnector.write({ ...config, deleteAccounts: false }, remove)).toEqual({
+      ok: false,
+      failure: 'rejected',
+      message: 'Not deleted: deleteAccounts is off for this target.',
+    });
+    expect(writes).toEqual([]);
+    expect(store.accounts.has('a-1')).toBe(true);
+  });
+
+  it('reports a delete that outlives the timeout as transient, never as deleted', async () => {
+    const { config } = await counted(() => {}, 1500);
+    const result = await remoteTargetConnector.write({ ...config, timeoutMs: 1000 }, remove);
+    expect(result).toMatchObject({ ok: false, failure: 'transient' });
+    expect(result.message).toMatch(/^No answer to write from .* within 1000 ms\.$/);
+    // Let the stalled request finish before the server closes.
+    await new Promise((r) => setTimeout(r, 700));
+  });
+});
+
 describe('remote target: reads', () => {
   it('pages through accounts and reports login and enabled state where Syntra reads them', async () => {
     const { config, store } = await service();
@@ -202,8 +307,10 @@ describe('remote target: registry and policy', () => {
     expect(remoteTargetConnector.placesAccountsInContainers({ baseUrl: 'https://x', placesAccountsInContainers: true })).toBe(true);
   });
 
-  it('does not advertise delete', () => {
+  it('advertises delete only with deleteAccounts on, which is off by default', () => {
     expect(capabilitiesForTarget('remote', {}).deleteAccount).toBe(false);
+    expect(remoteTargetConfigSchema.parse({ baseUrl: 'https://x' }).deleteAccounts).toBe(false);
+    expect(capabilitiesForTarget('remote', { baseUrl: 'https://x', deleteAccounts: true }).deleteAccount).toBe(true);
   });
 
   it('reads its naming policy from the target config', () => {

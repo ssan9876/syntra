@@ -128,6 +128,7 @@ describe('the prevention points depend on Govern, never the reverse', () => {
       // credits an account to the rule that requires it with Provision's own
       // matcher, `accountGrantingRules`.
       ['collect.ts', ["'../automate/types.js'", "'../provision/condition.js'"]],
+      ['role-mining-service.ts', ["'../provision/condition.js'"]],
       // §12: Automate's selector machinery is REUSED rather than
       // reimplemented. An approval chain and a review chain disagreeing about
       // who somebody's manager is would be a support call nobody can close.
@@ -213,6 +214,7 @@ describe('every snapshot read goes through readableSnapshot', () => {
       'campaign-service.ts',
       'sod-service.ts',
       'revocation-service.ts',
+      'role-mining-service.ts',
     ];
     for (const name of MUST_USE_ACCESSOR) {
       const file = sourceFiles().find((f) => f.name === name);

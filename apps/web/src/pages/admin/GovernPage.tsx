@@ -10,6 +10,8 @@ import { GovernReportsTab } from './GovernReportsTab.js';
 import { GovernSnapshotsTab } from './GovernSnapshotsTab.js';
 import { GovernSodTab } from './GovernSodTab.js';
 import { GovernIntegrityTab } from './GovernIntegrityTab.js';
+import { GovernRoleMiningTab } from './GovernRoleMiningTab.js';
+import { useConsoleT } from '../../i18n/console/index.js';
 
 interface Finding {
   id: string;
@@ -46,6 +48,7 @@ interface CampaignRow {
  * something you check rather than work.
  */
 export function GovernPage() {
+  const t = useConsoleT();
   const findings = useApiResource<{ findings: Finding[] }>('/api/admin/govern/findings');
   const orphans = useApiResource<{ proposals: Proposal[] }>('/api/admin/govern/orphans');
   const campaigns = useApiResource<{ campaigns: CampaignRow[] }>('/api/admin/govern/campaigns');
@@ -80,6 +83,7 @@ export function GovernPage() {
           { id: 'reports', label: 'Reports', content: <GovernReportsTab /> },
           { id: 'snapshots', label: 'Snapshots', content: <GovernSnapshotsTab /> },
           { id: 'sod', label: 'Segregation of duties', content: <GovernSodTab /> },
+          { id: 'suggested-rules', label: t('rolemining.tab'), content: <GovernRoleMiningTab /> },
           { id: 'integrity', label: 'Audit integrity', content: <GovernIntegrityTab /> },
         ]}
       />

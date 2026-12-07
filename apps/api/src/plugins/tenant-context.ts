@@ -118,6 +118,23 @@ export function tenantHostResolver(
       }
       return tenantId;
     },
+    /** An active tenant by its own id, cached like a hostname. */
+    async resolveId(id: string): Promise<string | null> {
+      const cacheKey = `#${id.toLowerCase()}`;
+      const hit = cache.get(cacheKey);
+      if (hit !== undefined && hit.expiresAt > now()) return hit.tenantId;
+      cache.delete(cacheKey);
+
+      const tenant = await prisma.tenant.findFirst({
+        where: { id: id.toLowerCase(), status: 'active' },
+        select: { id: true },
+      });
+      if (tenant !== null && ttlMs > 0) {
+        if (cache.size >= maxEntries) cache.delete(cache.keys().next().value!);
+        cache.set(cacheKey, { tenantId: tenant.id, expiresAt: now() + ttlMs });
+      }
+      return tenant?.id ?? null;
+    },
     forget(): void {
       cache.clear();
     },
@@ -144,6 +161,20 @@ export interface TenantContextOptions {
   setupPending?: () => Promise<boolean>;
 }
 
+/**
+ * Forward-auth routes name their tenant in the path, and the hostname is not
+ * consulted.
+ *
+ * A reverse proxy calls them at whatever address it reaches Syntra by, often
+ * an internal one (`http://syntra-web/...`), and the browser reaches them on
+ * the protected application's own host. Neither hostname is a tenant's. The
+ * id is no credential: every one of those routes checks a proxy secret, a
+ * signed cookie or the Syntra session before it answers. See
+ * `routes/forward-auth.ts`.
+ */
+const TENANT_IN_PATH =
+  /^\/api\/forward-auth\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\//i;
+
 /** The setup page itself, or a static file outside the server's own paths. */
 function isSetupPageRequest(request: FastifyRequest): boolean {
   if (request.method !== 'GET' && request.method !== 'HEAD') return false;
@@ -167,7 +198,10 @@ export function registerTenantContext(
   app.addHook('onRequest', async (request: FastifyRequest, reply) => {
     if (UNSCOPED_PATHS.has(request.url.split('?')[0]!)) return;
 
-    const tenantId = await tenants.resolve(request.headers.host);
+    const named = TENANT_IN_PATH.exec(request.url);
+    const tenantId = named
+      ? await tenants.resolveId(named[1]!)
+      : await tenants.resolve(request.headers.host);
     if (!tenantId && options.setupPending && isSetupPageRequest(request) && (await options.setupPending())) {
       return;
     }

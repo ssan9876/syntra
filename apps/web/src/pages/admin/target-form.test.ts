@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BLANK, OWNED_CONFIG_KEYS, configFromForm, credentialLabel, deletesAccounts, documentIssues, formFrom, isDocumentPath, validateNumbers, skipAdvice, type Target } from './target-form.js';
+import { BLANK, OWNED_CONFIG_KEYS, configFromForm, credentialLabel, deleteAfterDaysPatch, deletesAccounts, documentIssues, initialDeleteAfterDays, formFrom, isDocumentPath, validateNumbers, skipAdvice, type Target } from './target-form.js';
 
 const target = (overrides: Partial<Target> = {}): Target => ({
   id: 't1',
@@ -204,11 +204,42 @@ describe('Delete accounts after N days inactive', () => {
     });
   });
 
-  it('is offered only where the connector deletes', () => {
-    expect(deletesAccounts('activeDirectory')).toBe(true);
-    expect(deletesAccounts('entraId')).toBe(true);
-    expect(deletesAccounts('scim2')).toBe(false);
-    expect(deletesAccounts('httpJson')).toBe(false);
+  it('is offered only where the target deletes', () => {
+    const of = (form: Partial<typeof BLANK>) => deletesAccounts({ ...BLANK, ...form });
+    expect(of({ type: 'activeDirectory' })).toBe(true);
+    expect(of({ type: 'entraId' })).toBe(true);
+    expect(of({ type: 'scim2' })).toBe(false);
+    expect(of({ type: 'httpJson' })).toBe(false);
+    const account = { list: { path: '/users' }, anchorAt: 'id', fields: { active: 'active' } };
+    const document = (a: unknown) => JSON.stringify({ account: a });
+    expect(of({ type: 'httpJson', documentJson: document({ ...account, delete: { path: '/u/{{anchor}}' } }) })).toBe(true);
+    expect(of({ type: 'httpJson', documentJson: document(account) })).toBe(false);
+    // No enabled state to check the delete against: the server refuses it.
+    expect(of({ type: 'httpJson', documentJson: document({ anchorAt: 'id', delete: { path: '/u/{{anchor}}' } }) })).toBe(false);
+    expect(of({ type: 'httpJson', documentJson: '{ not json' })).toBe(false);
+    expect(of({ type: 'remote' })).toBe(false);
+    expect(of({ type: 'remote', deleteAccounts: true })).toBe(true);
+  });
+
+  it('clears the days for a document or service target that stops deleting', () => {
+    expect(deleteAfterDaysPatch({ ...BLANK, type: 'entraId' }, 30)).toEqual({ deleteAfterDays: 30 });
+    expect(deleteAfterDaysPatch({ ...BLANK, type: 'scim2' }, 30)).toEqual({});
+    expect(deleteAfterDaysPatch({ ...BLANK, type: 'remote', deleteAccounts: true }, 60)).toEqual({ deleteAfterDays: 60 });
+    expect(deleteAfterDaysPatch({ ...BLANK, type: 'remote' }, 60)).toEqual({ deleteAfterDays: null });
+    expect(deleteAfterDaysPatch({ ...BLANK, type: 'httpJson', documentJson: '{}' }, 60)).toEqual({ deleteAfterDays: null });
+  });
+
+  it('starts a new REST API or connector service target at never', () => {
+    expect(initialDeleteAfterDays('activeDirectory')).toBe('30');
+    expect(initialDeleteAfterDays('httpJson')).toBe('');
+    expect(initialDeleteAfterDays('remote')).toBe('');
+  });
+
+  it('round-trips deleteAccounts for a connector service', () => {
+    const form = formFrom(target({ type: 'remote', config: { baseUrl: 'https://svc', deleteAccounts: true } }));
+    expect(form.deleteAccounts).toBe(true);
+    expect(configFromForm(form, {})).toEqual({ baseUrl: 'https://svc', deleteAccounts: true });
+    expect(configFromForm({ ...form, deleteAccounts: false }, {})).toEqual({ baseUrl: 'https://svc' });
   });
 
   it('reads the delete threshold, defaulting to 2 from an older API', () => {

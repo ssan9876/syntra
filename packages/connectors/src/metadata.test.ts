@@ -66,7 +66,7 @@ describe('connector lifecycle metadata', () => {
     }
   });
 
-  it('certifies delete for Active Directory and Entra ID only, and does not refuse it there', () => {
+  it('certifies delete for Active Directory and Entra ID, and does not refuse it there', () => {
     for (const type of ['activeDirectory', 'entraId']) {
       const metadata = connectorLifecycleMetadata(type);
       expect(metadata.certification.capabilities).toContain('delete_account');
@@ -74,13 +74,28 @@ describe('connector lifecycle metadata', () => {
         capabilityRefusalReason(type, metadata, capabilitiesForTarget(type, {}), 'delete_account'),
       ).toBeNull();
     }
-    for (const type of ['scim2', 'httpJson']) {
-      const metadata = connectorLifecycleMetadata(type);
-      expect(metadata.certification.capabilities).not.toContain('delete_account');
-      expect(
-        capabilityRefusalReason(type, metadata, capabilitiesForTarget(type, {}), 'delete_account'),
-      ).toMatch(/not certified to delete accounts/);
-    }
+    const scim = connectorLifecycleMetadata('scim2');
+    expect(scim.certification.capabilities).not.toContain('delete_account');
+    expect(
+      capabilityRefusalReason('scim2', scim, capabilitiesForTarget('scim2', {}), 'delete_account'),
+    ).toMatch(/not certified to delete accounts/);
+  });
+
+  it('refuses a document or service delete the target does not declare', () => {
+    const http = connectorLifecycleMetadata('httpJson');
+    const remote = connectorLifecycleMetadata('remote');
+    expect(http.certification.capabilities).toContain('delete_account');
+    expect(remote.certification.capabilities).toContain('delete_account');
+    const undeclared = /does not advertise the ability to delete accounts/;
+    expect(capabilityRefusalReason('httpJson', http, capabilitiesForTarget('httpJson', {}), 'delete_account')).toMatch(undeclared);
+    expect(capabilityRefusalReason('remote', remote, capabilitiesForTarget('remote', {}), 'delete_account')).toMatch(undeclared);
+    const document = {
+      account: { list: { path: '/users' }, anchorAt: 'id', fields: { active: 'active' }, delete: { path: '/users/{{anchor}}' } },
+    };
+    expect(capabilityRefusalReason('httpJson', http, capabilitiesForTarget('httpJson', { document }), 'delete_account')).toBeNull();
+    expect(
+      capabilityRefusalReason('remote', remote, capabilitiesForTarget('remote', { deleteAccounts: true }), 'delete_account'),
+    ).toBeNull();
   });
 
   it('keeps controlled connectors visible without claiming general support', () => {

@@ -23,6 +23,9 @@ export const policyRuleOutcome = z.enum([
   'require_factor',
   'deny',
   'federate',
+  // Windows sign-in: whether the sign-in page asks the browser for a Kerberos
+  // ticket. A routing rule like `federate`; it authorizes nothing.
+  'kerberos',
 ]);
 /**
  * Kept in step with `FACTOR_TYPES` in the policy engine by hand, because the
@@ -110,6 +113,16 @@ export const policyRuleRequest = z
     {
       message:
         'A federate rule is evaluated before the user is known, so it cannot match on group membership or a contract attribute, and it cannot require a factor',
+      path: ['outcome'],
+    },
+  )
+  .refine(
+    (v) =>
+      v.outcome !== 'kerberos' ||
+      (v.groupIds.length === 0 && v.contractField === null && v.factorType === null),
+    {
+      message:
+        'A Windows sign-in rule is evaluated before the user is known, so it cannot match on group membership or a contract attribute, and it cannot require a factor',
       path: ['outcome'],
     },
   )

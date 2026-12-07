@@ -467,6 +467,7 @@ export async function registerAdminProtocolRoutes(
           // The one grant with no `authorize()` decision behind it. Turning
           // it on is the line in this log a reviewer is looking for.
           clientCredentialsEnabled: body.clientCredentialsEnabled,
+          deviceGrantEnabled: body.deviceGrantEnabled,
           scopes: body.scopes,
         },
       });
