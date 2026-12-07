@@ -106,7 +106,9 @@ export * from './auth/end-sessions.js';
 export * from './auth/api-token-service.js';
 export * from './scim/resource.js';
 export * from './scim/filter.js';
+export * from './scim/filter-query.js';
 export * from './scim/patch.js';
+export * from './scim/bulk.js';
 // authenticate() is deliberately NOT exported. It is the password half of
 // authorize(), and a caller that reached it directly would skip policy
 // evaluation, second factors and the audit event. authorize() is the door.

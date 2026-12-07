@@ -54,6 +54,7 @@ import {
   type MoverPreview,
   sendWelcomeEmail,
   welcomeSkipMessage,
+  likeLiteral,
   type Transport,
 } from '@syntra/core';
 import { requireSession } from '../../plugins/require-session.js';
@@ -364,8 +365,8 @@ export async function registerAdminLifecycleOperationRoutes(
           ? {
               person: {
                 OR: [
-                  { givenName: { contains: query.q, mode: 'insensitive' } },
-                  { familyName: { contains: query.q, mode: 'insensitive' } },
+                  { givenName: { contains: likeLiteral(query.q), mode: 'insensitive' } },
+                  { familyName: { contains: likeLiteral(query.q), mode: 'insensitive' } },
                 ],
               },
             }

@@ -693,10 +693,13 @@ What happens to an address outside every verified domain:
 | An account profile template with a literal domain, e.g. `%person.givenName%@contoso.com` | The profile save is refused |
 | An Entra ID target's `userPrincipalDomain` (or a domain `tenantId`) | The target save is refused when the domain changes, and every run fails with the reason until the domain is verified |
 | An address a person source brings in (LDAP, the HR feed, inbound SCIM) | Stored as the source says, but provisioning makes that person unprocessable (`email_domain_unverified`) on any target that would write it |
+| An upstream identity provider creating an account (`createUsers`) | No account is created; the sign-in is refused with `jit_domain_not_verified` |
+| An upstream identity provider changing an address (`refreshOnLogin`) | The stored address is kept, the sign-in goes on, and `federation.email_refresh_refused` is recorded |
 
 **Before upgrading an instance that already provisions**, add and verify the
 domains its targets and profiles use. Until then its runs fail or mark people
-unprocessable, which raises incidents.
+unprocessable, which raises incidents. The same goes for an upstream identity
+provider that creates accounts: with no verified domain, it creates none.
 
 ## Connecting a directory source
 
@@ -2306,6 +2309,31 @@ one, and does not feed the policy engine's group conditions. It is there so
 the mapping can be verified against real traffic before anything acts on it.
 **Do not size a policy on it.**
 
+**An address from an upstream is checked before it is written.** The address
+of an account an upstream creates (`createUsers`), and an address
+`refreshOnLogin` would write over the stored one, must pass all of these:
+
+- one plain address (`jane@contoso.com`, not two, not `Jane <jane@contoso.com>`);
+- not sent with `email_verified: false` (OIDC, when `emailAttribute` is `email`);
+- in a verified [email domain](#email-domains) of the tenant, or a subdomain of one;
+- not already held by another account, of any status and from any source, as
+  its email or its login, nor by a person as their business email, compared
+  without regard to letter case.
+
+A login that contains `@` must be in a verified domain too, and no other
+account may have it in any letter case.
+
+When an account would be created, the sign-in is refused and
+`federation.provision_refused` records the reason (`jit_email_missing`,
+`jit_email_unverified`, `jit_domain_not_verified`, `jit_identity_in_use`).
+When a refreshed address fails, the sign-in goes on with the stored address
+and `federation.email_refresh_refused` records the reason
+(`email_not_plain`, `email_unverified`, `no_verified_domains`,
+`email_domain_not_verified`, `email_in_use`). A tenant with no verified domain
+accepts no new address from an upstream. The display name is still refreshed;
+the login never is, and neither is the email of an account linked to a person,
+which carries the person's business email.
+
 **An `id_token` signed with HS256 from an upstream is refused, and the reason
 is only in the log.** `openid-client` does not verify an `id_token`'s
 signature by default; Syntra turns that on, which means the signature must
@@ -2518,7 +2546,8 @@ list. This slice adds:
 | `oidc.logout` | An application ended a Syntra session through RP-initiated logout |
 | `federation.user_provisioned` | An upstream login created a local account, carrying the groups the upstream asserted (which grant nothing — see above) |
 | `federation.user_linked` | An upstream login was matched to a local account that already existed, and refreshed it. **The first one for a given account is where a login was adopted by an upstream** |
-| `federation.provision_refused` | An upstream authenticated somebody Syntra has no account for, or sent too little to identify them |
+| `federation.provision_refused` | An upstream authenticated somebody Syntra has no account for, or sent too little to identify them, or an address or login that failed the checks above (`reason`, and `emailDomain` when there is one) |
+| `federation.email_refresh_refused` | `refreshOnLogin` kept an account's stored email because the asserted one failed the checks above. The sign-in went on. `reason`, `emailDomain`, `upstream`, `subject` |
 | `federation.assertion_refused` | An upstream assertion failed verification |
 | `federation.exchange_refused` | An upstream token exchange failed, including an `id_token` whose signature could not be verified against the provider's published keys |
 | `access.saml_configured` / `access.saml_metadata_imported` / `access.oidc_configured` | An application's protocol configuration changed, carrying the allowlist that changed with it |
@@ -3058,25 +3087,104 @@ register with half-records that no HR feed will ever reconcile against would be
 worse than leaving the account standing alone, which is what a service account
 does anyway.
 
-### Filters and paging
+### Filters
 
-`userName eq "…"` and `externalId eq "…"` on `/Users`; `displayName eq "…"` and
-`externalId eq "…"` on `/Groups`. Anything else is a `400 invalidFilter`
-naming what is supported.
+`filter` on `/Users` and `/Groups` takes the RFC 7644 grammar: `eq`, `ne`,
+`co`, `sw`, `ew`, `pr`, `gt`, `ge`, `lt`, `le`, `and`, `or`, `not ( … )`,
+parentheses, and value paths such as `emails[type eq "work"].value`. It works
+on the attributes Syntra stores:
 
-That is what Entra and Okta send to correlate before deciding whether to POST
-or PATCH. The rest of the filter grammar is a parser with its own surface, and
-a filter half-understood and applied wrongly returns the wrong users while the
-client believes the answer.
+| Resource | Attribute | Operators |
+|---|---|---|
+| User | `userName`, `displayName` | `eq` `ne` `co` `sw` `ew` `pr`, ignoring case |
+| User | `externalId` | `eq` `ne` `co` `sw` `ew` `pr`, case-sensitive |
+| User | `id` | `eq` `ne` `pr` |
+| User | `active` | `eq` `ne` with `true` or `false` |
+| User | `emails.value`, `emails[…]` | `eq` `ne` `co` `sw` `ew` `pr`; `type` is always `work` and `primary` always `true` |
+| User | `meta.created`, `meta.lastModified` | `eq` `ne` `gt` `ge` `lt` `le` with a date-time such as `"2026-01-31T09:00:00Z"` |
+| Group | `displayName` | `eq` `ne` `co` `sw` `ew` `pr`, ignoring case |
+| Group | `externalId` | `eq` `ne` `co` `sw` `ew` `pr`, case-sensitive |
+| Group | `id` | `eq` `ne` `pr` |
+| Group | `members.value`, `members.display`, `members[…]` | `value`: `eq` `ne`; `display`: as `displayName` |
 
-`startIndex` is **1-based**, as the RFC specifies. `startIndex=0` is refused
-rather than read as 1, because a client that is off by one is a client whose
-next page skips somebody.
+Any other attribute (`title`, `name.familyName`, the enterprise extension) and
+`gt` `ge` `lt` `le` on text answer `400 invalidFilter` with the supported list.
+`%` and `_` in a value are matched as themselves. A filter is at most 1,000
+characters, 8 levels of nesting and 32 comparisons.
 
-### What is deliberately absent
+### Sorting, paging and attributes
 
-`/Me`, bulk operations, and ETags. `ServiceProviderConfig` reports each as
-unsupported so a client learns it by reading rather than by failing.
+- `sortBy` and `sortOrder` (`ascending` or `descending`). Users sort by `id`,
+  `userName`, `externalId`, `displayName`, `emails.value`, `meta.created` and
+  `meta.lastModified`; groups by `id`, `displayName` and `externalId`. A
+  resource with no value sorts last ascending. With no `sortBy`, users come in
+  creation order and groups by name.
+- `startIndex` is **1-based**. A value below 1 is read as 1, as the RFC says.
+  `count` is capped at 200, which `ServiceProviderConfig` publishes.
+- `attributes` and `excludedAttributes` select top-level attributes.
+  `excludedAttributes=members` reads a group without its members.
+
+### PATCH
+
+`add`, `replace` and `remove`, with a `path` or with a path-less object value
+whose keys are paths, as Entra sends (`"name.givenName"`,
+`"emails[type eq \"work\"].value"`). Operation names are read in any case.
+
+- `active` takes `true`, `false`, or the strings `"True"` and `"False"`.
+  `remove` of `active` is refused: replace it with `false` to deactivate.
+- One email address is stored: set it with `emails` or
+  `emails[type eq "work"].value`, clear it with `remove`. On a login linked to
+  a Person the address is the Person's, and the change is ignored.
+- `members`: `add`; `remove` with the members as the value or as
+  `members[value eq "<id>"]`; `replace` sets exactly the members given. An id
+  that is not a user in this tenant is `400 invalidValue`.
+- `name.*` and `password` are accepted and not stored. `id`, `schemas` and
+  `meta` inside a path-less value are ignored; as a `path` they are
+  `400 mutability`.
+- Anything else, the enterprise extension included, is `400 invalidPath`. A
+  PATCH runs in one transaction: a refused operation changes nothing.
+
+### ETags
+
+Every user and group carries `meta.version`, a weak ETag, also sent as the
+`ETag` header. A group's version covers its members.
+
+- `If-Match` on `PUT`, `PATCH` and `DELETE`: `412` when the resource has
+  changed since that version. `*` matches any version.
+- `If-None-Match` on `GET /Users/<id>` and `GET /Groups/<id>`: `304` while the
+  version is unchanged.
+- A write without `If-Match` is unconditional.
+
+### Bulk
+
+`POST /scim/v2/Bulk` takes up to **100 operations** and **1 MiB**; over either
+is `413`. Each operation is a `POST`, `PUT`, `PATCH` or `DELETE` on `/Users` or
+`/Groups`.
+
+- A `POST` needs a `bulkId`. Other operations refer to what it created as
+  `bulkId:<id>`, in a path or in data, in any order. A reference to a `bulkId`
+  no `POST` in the request defines fails with `400`; one whose `POST` failed,
+  or a circular reference, fails with `409`.
+- `version` on an operation is sent as `If-Match`.
+- `failOnErrors: n` stops after `n` failed operations. Operations not run are
+  not listed in the response.
+- Each operation runs as its own request with the caller's token: the same
+  permission check, ownership rule, rate limit and audit event as when sent
+  alone. Operations are not atomic: each commits or fails on its own.
+- A malformed operation refuses the whole request with `400` before any
+  operation runs. The token needs `directory.write`.
+
+### Not supported
+
+- `/Me` answers `501`. A SCIM token belongs to a service account, not to a
+  person.
+- The enterprise extension, password changes, and `name` after the account
+  exists.
+- A welcome email. An account created over SCIM, alone or in a bulk request,
+  is not sent one; see [A new Syntra login](#a-new-syntra-login).
+
+`ServiceProviderConfig`, `ResourceTypes` and `Schemas` report what is listed
+here.
 
 ## The administration API
 
