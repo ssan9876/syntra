@@ -1,4 +1,5 @@
 import { withTenant, type TenantClient } from '@syntra/db';
+import { caseInsensitiveEquals } from '../list.js';
 import { currentTenant } from '../tenant-context.js';
 import type { MasterKeyProvider } from '../vault/master-key.js';
 import { deleteSecret, getSecret, putSecret } from '../vault/vault-service.js';
@@ -348,7 +349,7 @@ export async function resolveKerberosPrincipal(
   if (problem) return { ok: false, reason: 'source_unusable', detail: problem };
 
   const users = await tx.user.findMany({
-    where: { login: { equals: candidate, mode: 'insensitive' } },
+    where: { login: caseInsensitiveEquals(candidate) },
     select: { id: true, login: true, status: true, sourceId: true },
     take: 3,
   });
