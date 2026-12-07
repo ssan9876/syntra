@@ -97,5 +97,13 @@ ldap:
   bindRateLimitMax: 1200
   bindRateLimitTenantMax: 12000
 
+radius:
+  enabled: true
+  service:
+    type: LoadBalancer
+  allowFrom: [10.0.0.0/8]
+  rateLimitMax: 1200
+  rateLimitTenantMax: 12000
+
 apiRolloutRestart:
   enabled: true

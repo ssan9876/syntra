@@ -1,0 +1,132 @@
+{{- if .Values.radius.enabled }}
+{{- $secret := include "syntra.secretName" . -}}
+{{- $fullname := include "syntra.fullname" . -}}
+# The RADIUS listener (apps/api/src/server-radius.ts): its own process, so a
+# fault in it cannot take HTTP sign-in down. Authentication only, PAP only,
+# over UDP. Clients are identified by their source address, so the Service
+# keeps it (externalTrafficPolicy: Local outside the cluster).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fullname }}-radius
+  labels:
+    {{- include "syntra.labels" (dict "ctx" $ "component" "radius") | nindent 4 }}
+spec:
+  replicas: {{ .Values.radius.replicaCount }}
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      {{- include "syntra.selectorLabels" (dict "ctx" $ "component" "radius") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "syntra.labels" (dict "ctx" $ "component" "radius") | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "syntra.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        {{- toYaml .Values.podSecurityContext.api | nindent 8 }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: radius
+          image: {{ include "syntra.image" (dict "image" .Values.api.image "ctx" $) | quote }}
+          imagePullPolicy: {{ .Values.api.image.pullPolicy }}
+          workingDir: /app/apps/api
+          command: ["node", "--import", "tsx", "src/server-radius.ts"]
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          ports:
+            - name: radius
+              containerPort: 11812
+              protocol: UDP
+            - name: health
+              containerPort: 11815
+              protocol: TCP
+          env:
+            - { name: NODE_ENV, value: production }
+            - { name: HOME, value: /tmp }
+            # Unprivileged ports in the pod; the Service maps 1812.
+            - { name: RADIUS_PORT, value: "11812" }
+            - { name: RADIUS_HEALTH_PORT, value: "11815" }
+            {{- if .Values.publicUrl }}
+            - { name: PUBLIC_URL, value: {{ .Values.publicUrl | quote }} }
+            {{- else }}
+            {{- include "syntra.secretEnv" (dict "name" "PUBLIC_URL" "secret" $secret "key" .Values.secretKeys.publicUrl) | nindent 12 }}
+            {{- end }}
+            {{- with .Values.radius.rateLimitMax }}
+            - { name: RADIUS_RATE_LIMIT_MAX, value: {{ . | quote }} }
+            {{- end }}
+            {{- with .Values.radius.rateLimitTenantMax }}
+            - { name: RADIUS_RATE_LIMIT_TENANT_MAX, value: {{ . | quote }} }
+            {{- end }}
+            {{- with .Values.api.rateLimitStore }}
+            - { name: RATE_LIMIT_STORE, value: {{ . | quote }} }
+            {{- end }}
+            {{- include "syntra.secretEnv" (dict "name" "DATABASE_URL" "secret" $secret "key" .Values.secretKeys.databaseUrl) | nindent 12 }}
+            {{- include "syntra.secretEnv" (dict "name" "SESSION_SECRET" "secret" $secret "key" .Values.secretKeys.sessionSecret) | nindent 12 }}
+            {{- include "syntra.secretEnv" (dict "name" "MASTER_KEY" "secret" $secret "key" .Values.secretKeys.masterKey) | nindent 12 }}
+            - { name: MAIL_TRANSPORT, value: {{ .Values.mail.transport | quote }} }
+            {{- if eq .Values.mail.transport "graph" }}
+            - { name: MAIL_GRAPH_TENANT_ID, value: {{ .Values.mail.graph.tenantId | quote }} }
+            - { name: MAIL_GRAPH_CLIENT_ID, value: {{ .Values.mail.graph.clientId | quote }} }
+            - { name: MAIL_GRAPH_SENDER, value: {{ .Values.mail.graph.sender | quote }} }
+            {{- include "syntra.secretEnv" (dict "name" "MAIL_GRAPH_CLIENT_SECRET" "secret" $secret "key" .Values.secretKeys.mailGraphClientSecret) | nindent 12 }}
+            {{- else }}
+            {{- include "syntra.secretEnv" (dict "name" "SMTP_URL" "secret" $secret "key" .Values.secretKeys.smtpUrl) | nindent 12 }}
+            {{- end }}
+            {{- with .Values.api.env }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with .Values.api.envFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          # Neither probe can speak UDP: the health port accepts connections
+          # while the RADIUS socket is bound.
+          readinessProbe:
+            tcpSocket:
+              port: health
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: health
+            periodSeconds: 20
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.radius.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $fullname }}-radius
+  labels:
+    {{- include "syntra.labels" (dict "ctx" $ "component" "radius") | nindent 4 }}
+  {{- with .Values.radius.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.radius.service.type }}
+  {{- if ne .Values.radius.service.type "ClusterIP" }}
+  # A client is known by its source address: keep it.
+  externalTrafficPolicy: Local
+  {{- end }}
+  selector:
+    {{- include "syntra.selectorLabels" (dict "ctx" $ "component" "radius") | nindent 4 }}
+  ports:
+    - name: radius
+      port: 1812
+      targetPort: radius
+      protocol: UDP
+{{- end }}

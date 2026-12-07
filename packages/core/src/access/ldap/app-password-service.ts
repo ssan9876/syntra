@@ -7,6 +7,8 @@ import { currentTenant } from '../../tenant-context.js';
 /** Live app passwords one login may hold for one application. */
 export const MAX_APP_PASSWORDS_PER_APP = 5;
 export const APP_PASSWORD_NAME_MAX = 100;
+/** Application types an app password can be made for. */
+export const APP_PASSWORD_APPLICATION_TYPES: readonly string[] = ['ldap', 'radius'];
 
 export class AppPasswordError extends Error {
   constructor(
@@ -91,8 +93,8 @@ export async function createAppPassword(
     where: { id: input.applicationId },
     select: { id: true, name: true, type: true, status: true },
   });
-  if (!app || app.type !== 'ldap' || app.status !== 'active') {
-    throw new AppPasswordError('not_ldap_application', 'Application is not an active LDAP application.');
+  if (!app || !APP_PASSWORD_APPLICATION_TYPES.includes(app.type) || app.status !== 'active') {
+    throw new AppPasswordError('not_ldap_application', 'Application is not an active LDAP or RADIUS application.');
   }
   const live = await tx.appPassword.count({
     where: liveWhere(input.userId, input.applicationId, now),

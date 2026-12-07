@@ -101,6 +101,8 @@ export async function recordLdapBindFailure(
     userId: string | null;
     sourceIp: string | null;
     now: Date;
+    /** The audit action for a trip. RADIUS uses `radius.auth_throttled`. */
+    action?: string;
   },
 ): Promise<void> {
   const scopes: [ThrottleScope, string, number][] = [
@@ -112,7 +114,7 @@ export async function recordLdapBindFailure(
     if (!tripped) continue;
     await recordEvent(tx, {
       actorUserId: input.userId,
-      action: 'ldap.bind_throttled',
+      action: input.action ?? 'ldap.bind_throttled',
       targetType: 'Application',
       targetId: input.applicationId,
       outcome: 'failure',

@@ -398,6 +398,26 @@
         "resources": { "$ref": "#/definitions/kubernetesObject" }
       }
     },
+    "radius": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "replicaCount": { "type": "integer", "minimum": 1 },
+        "service": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": { "type": "string", "enum": ["ClusterIP", "NodePort", "LoadBalancer"] },
+            "annotations": { "$ref": "#/definitions/stringMap" }
+          }
+        },
+        "allowFrom": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "rateLimitMax": { "$ref": "#/definitions/stringOrInteger" },
+        "rateLimitTenantMax": { "$ref": "#/definitions/stringOrInteger" },
+        "resources": { "$ref": "#/definitions/kubernetesObject" }
+      }
+    },
     "apiRolloutRestart": {
       "type": "object",
       "additionalProperties": false,

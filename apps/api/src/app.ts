@@ -93,6 +93,7 @@ import { registerPortalRoutes } from './routes/portal.js';
 import { registerAutomatePortalRoutes } from './routes/automate-portal.js';
 import { registerGovernPortalRoutes } from './routes/govern-portal.js';
 import { registerAdminLdapRoutes, registerPortalAppPasswordRoutes } from './routes/ldap.js';
+import { registerAdminRadiusRoutes } from './routes/radius.js';
 import { registerAdminSshRoutes, registerPortalSshRoutes, registerSshServerRoutes } from './routes/ssh.js';
 import {
   createForwardAuthCache,
@@ -782,6 +783,7 @@ export async function buildApp(
   // same reason as the two above: each needs its own session hook.
   await app.register(registerAdminLdapRoutes, { prefix: '/api/admin' });
   await app.register(registerPortalAppPasswordRoutes, { prefix: '/api/portal' });
+  await app.register(registerAdminRadiusRoutes, { prefix: '/api/admin', keyProvider });
   // SSH certificates: application settings and the CA, a person's own
   // certificates, and what servers fetch with their token.
   const sshOptions = {

@@ -2760,6 +2760,18 @@ No personal data. Columns: `id`, `tenantId`, `productId`, `resourceType`, `resou
 
 No personal data. Columns: `id`, `tenantId`, `applicationId`, `externalUrl`, `secretHash`, `userHeader`, `emailHeader`, `nameHeader`, `groupsHeader`, `sessionMinutes`, `createdAt`, `updatedAt`.
 
+#### `RadiusClient`
+
+| Column | Category | Erasure | Notes |
+| --- | --- | --- | --- |
+| `createdBy` | identity |  |  |
+
+Not personal data: `id`, `tenantId`, `applicationId`, `name`, `address`, `secretName`, `createdAt`, `secretSetAt`.
+
+#### `RadiusConfig`
+
+No personal data. Columns: `id`, `tenantId`, `applicationId`, `primaryPasswordAllowed`, `totpRequired`, `replyAttributes`, `createdAt`, `updatedAt`.
+
 #### `ResourceClassification`
 
 | Column | Category | Erasure | Notes |

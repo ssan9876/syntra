@@ -6,7 +6,7 @@ import { AppPasswordsPanel } from '../security/AppPasswordsPanel.js';
 import { StepUpAlert } from './StepUpAlert.js';
 
 /**
- * An account's app passwords for LDAP applications: name, created, last used,
+ * An account's app passwords for LDAP and RADIUS applications: name, created, last used,
  * expiry and **Revoke**. A service account's are made here too; a person makes
  * their own in the portal.
  */
@@ -21,7 +21,7 @@ export function AccountAppPasswords({ userId, service }: { userId: string; servi
     return {
       appPasswords: listing.appPasswords,
       applications: apps.applications
-        .filter((a) => a.type === 'ldap' && (a.status ?? 'active') === 'active')
+        .filter((a) => (a.type === 'ldap' || a.type === 'radius') && (a.status ?? 'active') === 'active')
         .map((a) => ({ id: a.id, name: a.name })),
     };
   }, [base]);

@@ -133,6 +133,7 @@ export type { LockoutPolicy, LockoutState } from './auth/login-lockout.js';
 export * from './auth/authorize.js';
 export * from './auth/last-use.js';
 export type { LdapBindInput, LdapCredential } from './auth/ldap-bind.js';
+export type { RadiusAuthInput, RadiusRequestFacts } from './auth/radius-auth.js';
 // Only the read. `issueAttempt` plus `authorize({ kind: 'continue' })` is a
 // second door into an allow: an attempt issued by hand names its own userId,
 // scope and required factor, and satisfying it yields a session at that scope
@@ -253,6 +254,7 @@ export * from './access/ldap/ldap-config-service.js';
 export * from './access/ldap/ldap-directory.js';
 export * from './access/ldap/ldap-throttle.js';
 export * from './access/ldap/ldap-activity.js';
+export * from './access/radius/radius-config-service.js';
 export * from './access/ssh/openssh.js';
 export * from './access/ssh/ssh-ca-service.js';
 export * from './access/ssh/ssh-config-service.js';

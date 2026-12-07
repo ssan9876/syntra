@@ -31,7 +31,7 @@ export interface PortalRouteOptions {
  * Whether an `If-None-Match` header names this representation.
  *
  * The header is a list, may be `*`, and a cache may send the tag weak
- * (`W/"…"`); the weak comparison RFC 9110 §13.1.2 prescribes for this header
+ * (`W/"ï¿½"`); the weak comparison RFC 9110 ï¿½13.1.2 prescribes for this header
  * ignores that prefix.
  */
 function etagMatches(header: string | undefined, hash: string): boolean {
@@ -75,7 +75,7 @@ export async function registerPortalRoutes(
    * An application's uploaded logo, served from this origin.
    *
    * Any signed-in session, portal or admin: the console draws the same URL
-   * the portal does. NOT gated on assignment, deliberately — a logo is not
+   * the portal does. NOT gated on assignment, deliberately ï¿½ a logo is not
    * access, the console shows logos for applications its administrator is
    * not assigned, and the only thing an assignment check would protect is
    * the fact that a tenant has a picture for an application whose ID the
@@ -299,10 +299,10 @@ export async function registerPortalRoutes(
         return { status: 'launch' as const, url: `/ssh?application=${application.id}` };
       }
 
-      // An LDAP application is signed in to at the application, with an app
+      // An LDAP or RADIUS application is signed in to with an app
       // password. It has a page to open only when an administrator gave it a
       // launch address; without one the portal says where the password is made.
-      if (application.type === 'ldap' && !application.launchUrl) {
+      if ((application.type === 'ldap' || application.type === 'radius') && !application.launchUrl) {
         throw new ProblemError(
           409,
           'not-launchable',

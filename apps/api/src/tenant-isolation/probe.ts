@@ -123,6 +123,7 @@ export const PARAM_KINDS: ReadonlyMap<string, Kind | StaticParam | DerivedParam>
   ['tokens/:tokenId', 'token'],
   ['app-passwords/:appPasswordId', 'appPassword'],
   ['app-passwords/:id', 'appPassword'],
+  ['radius/clients/:clientId', 'radiusClient'],
   ['ssh-certificates/:certificateId', 'sshCertificate'],
   ['certificates/:id', 'sshCertificate'],
   ['factors/:type', {

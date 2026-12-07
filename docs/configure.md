@@ -205,6 +205,20 @@ expired, or copied as its id rather than its value.
 Messages are sent with `saveToSentItems: false`. Some of them carry a one-time
 link, and a Sent Items folder is one more place that would keep it.
 
+### RADIUS listener
+
+Read by `pnpm start:radius` only (its own process, off unless started). It
+also needs the API's variables above. See
+[Sign in to VPNs and network devices with RADIUS](guides/radius.md).
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `RADIUS_PORT` | `1812` | UDP port for Access-Request. |
+| `RADIUS_HOST` | `0.0.0.0` | Address to listen on. |
+| `RADIUS_HEALTH_PORT` | off | TCP port that accepts connections while the RADIUS socket is bound, for a container health check. |
+| `RADIUS_RATE_LIMIT_MAX` | `600` | Requests a minute from one client address. |
+| `RADIUS_RATE_LIMIT_TENANT_MAX` | 10× `RADIUS_RATE_LIMIT_MAX` | Requests a minute for one tenant. |
+
 ### TRUST_PROXY and proxy notes
 
 `TRUST_PROXY` names which proxies may be believed about a request's source

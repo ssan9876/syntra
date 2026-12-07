@@ -21,7 +21,7 @@ import { ProxySnippets } from './ApplicationProxy.js';
 import type { ProxyConfigResponse } from '@syntra/contracts';
 import { formFieldErrors, summaryErrors } from './RecordPanel.js';
 
-type Protocol = 'bookmark' | 'saml' | 'oidc' | 'ldap' | 'proxy' | 'ssh';
+type Protocol = 'bookmark' | 'saml' | 'oidc' | 'ldap' | 'proxy' | 'ssh' | 'radius';
 type SamlSource = 'metadataUrl' | 'metadataXml' | 'manual';
 
 /** The server's slug rule: lower-case letters, digits and hyphens. */
@@ -178,10 +178,9 @@ export function AddApplicationByHand({ onCancel, onCreated }: { onCancel(): void
     }
     setBusy(true);
     try {
-      if (protocol === 'ldap' || protocol === 'ssh') {
-        // Not through /applications/setup: an LDAP or SSH application is the
-        // tile plus its directory or certificate settings, saved with their
-        // defaults.
+      if (protocol === 'ldap' || protocol === 'ssh' || protocol === 'radius') {
+        // Not through /applications/setup: an LDAP, SSH or RADIUS application
+        // is the tile plus its settings, saved with their defaults.
         const app = await api<{ id: string }>('/api/admin/applications', {
           method: 'POST',
           body: JSON.stringify({
@@ -190,7 +189,7 @@ export function AddApplicationByHand({ onCancel, onCreated }: { onCancel(): void
             type: protocol,
             ...(description ? { description } : {}),
             ...(category.trim() ? { category: category.trim() } : {}),
-            ...(protocol === 'ldap' && launchUrl.trim() ? { launchUrl: launchUrl.trim() } : {}),
+            ...(protocol !== 'ssh' && launchUrl.trim() ? { launchUrl: launchUrl.trim() } : {}),
           }),
         });
         await api(`/api/admin/applications/${app.id}/${protocol}`, { method: 'PUT', body: '{}' });
@@ -344,6 +343,7 @@ export function AddApplicationByHand({ onCancel, onCreated }: { onCancel(): void
               { value: 'saml', label: 'SAML' },
               { value: 'oidc', label: 'OpenID Connect' },
               { value: 'ldap', label: 'LDAP' },
+              { value: 'radius', label: 'RADIUS' },
               { value: 'ssh', label: 'SSH certificates' },
               { value: 'proxy', label: 'Proxy (forward-auth)' },
             ]}
@@ -364,7 +364,7 @@ export function AddApplicationByHand({ onCancel, onCreated }: { onCancel(): void
               label="Launch URL"
               value={launchUrl}
               onChange={setLaunchUrl}
-              required={protocol !== 'saml' && protocol !== 'ldap'}
+              required={protocol !== 'saml' && protocol !== 'ldap' && protocol !== 'radius'}
               placeholder={protocol === 'saml' ? 'The SSO start page, if it has one' : 'https://'}
               error={errors.launchUrl}
             />
@@ -482,7 +482,7 @@ export function AddApplicationByHand({ onCancel, onCreated }: { onCancel(): void
           </fieldset>
         )}
 
-        {protocol !== 'bookmark' && protocol !== 'ldap' && protocol !== 'proxy' && protocol !== 'ssh' && (
+        {protocol !== 'bookmark' && protocol !== 'ldap' && protocol !== 'proxy' && protocol !== 'ssh' && protocol !== 'radius' && (
           <div className="max-w-md">
             <Select
               name="claims"
