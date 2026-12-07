@@ -25,10 +25,18 @@ export function UpstreamsPage() {
       {t('upstreams.new')}
     </Link>
   ) : undefined;
+  const actions = (
+    <>
+      <Link to="/admin/windows-sign-in" className={buttonClasses('secondary')}>
+        {t('console.nav.windows_sign_in')}
+      </Link>
+      {add}
+    </>
+  );
 
   return (
     <>
-      <PageHeader title={t('upstreams.title')} actions={add} />
+      <PageHeader title={t('upstreams.title')} actions={actions} />
       {error && <Alert tone="danger">{error}</Alert>}
       {!error && (
         <Panel>
