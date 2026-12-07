@@ -62,6 +62,8 @@ export const CONVERTED = [
   'src/pages/admin/WindowsSignInPage.tsx',
   'src/pages/admin/ApplicationLdapActivity.tsx',
   'src/pages/admin/AccountAppPasswords.tsx',
+  // The device sign-in page.
+  'src/pages/Device.tsx',
 ];
 
 /** The offending literals in a TSX source, comments removed first. */

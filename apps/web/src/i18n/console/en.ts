@@ -259,6 +259,17 @@ export const consoleEn = {
   'sweeps.end_held_done': 'Held grants end within 5 minutes',
   'sweeps.end_held_failed': 'Held grants not released. Try again.',
 
+  // Settings, Sign-in: the breached-password check.
+  'signin.breach.mode': 'Check new passwords against leaked passwords',
+  'signin.breach.mode_off': 'Off',
+  'signin.breach.mode_online': 'Online (Have I Been Pwned)',
+  'signin.breach.mode_offline': 'Offline list on this server',
+  'signin.breach.unavailable': 'When the list cannot be reached',
+  'signin.breach.unavailable_allow': 'Accept the password and record it',
+  'signin.breach.unavailable_refuse': 'Refuse the password',
+  'signin.breach.sign_in': 'Also check at sign-in and require a change when leaked',
+  'signin.breach.refuse_warning': 'No password can be set while the list is unreachable.',
+
   // Settings, Webhooks.
   'webhooks.group_lifecycle_alerts': 'Lifecycle alerts',
   'webhooks.group_lifecycle_steps': 'Lifecycle steps for a person',
@@ -350,6 +361,7 @@ export const consoleEn = {
   'policy.kerberos_rules': 'Windows sign-in rules',
   'policy.kerberos_disabled': 'Disabled',
   'policy.kerberos_remove': 'Remove',
+  'oidc.device_grant': 'Device sign-in (device authorization grant)',
 } as const;
 
 export type ConsoleKey = keyof typeof consoleEn;

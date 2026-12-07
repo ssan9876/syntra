@@ -100,6 +100,7 @@ const oidcClientFields = {
   backchannelLogoutSessionRequired: z.boolean(),
   grantTypes: z.array(z.enum(['authorization_code', 'refresh_token'])),
   clientCredentialsEnabled: z.boolean(),
+  deviceGrantEnabled: z.boolean(),
   scopes: z.array(z.string()),
   requirePkce: z.boolean(),
   tokenEndpointAuthMethod: z.enum(['client_secret_basic', 'client_secret_post', 'none']),

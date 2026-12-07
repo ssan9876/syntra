@@ -3248,6 +3248,9 @@
                     "clientCredentialsEnabled": {
                       "type": "boolean"
                     },
+                    "deviceGrantEnabled": {
+                      "type": "boolean"
+                    },
                     "scopes": {
                       "type": "array",
                       "items": {
@@ -3307,6 +3310,7 @@
                     "backchannelLogoutSessionRequired",
                     "grantTypes",
                     "clientCredentialsEnabled",
+                    "deviceGrantEnabled",
                     "scopes",
                     "requirePkce",
                     "tokenEndpointAuthMethod",
@@ -3438,6 +3442,10 @@
                     "default": false,
                     "type": "boolean"
                   },
+                  "deviceGrantEnabled": {
+                    "default": false,
+                    "type": "boolean"
+                  },
                   "scopes": {
                     "default": [
                       "openid",
@@ -3552,6 +3560,9 @@
                     "clientCredentialsEnabled": {
                       "type": "boolean"
                     },
+                    "deviceGrantEnabled": {
+                      "type": "boolean"
+                    },
                     "scopes": {
                       "type": "array",
                       "items": {
@@ -3601,6 +3612,7 @@
                     "backchannelLogoutSessionRequired",
                     "grantTypes",
                     "clientCredentialsEnabled",
+                    "deviceGrantEnabled",
                     "scopes",
                     "requirePkce",
                     "tokenEndpointAuthMethod",
@@ -37666,6 +37678,24 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 24
+                  },
+                  "breachedPasswordCheck": {
+                    "type": "string",
+                    "enum": [
+                      "off",
+                      "online",
+                      "offline"
+                    ]
+                  },
+                  "breachedPasswordUnavailable": {
+                    "type": "string",
+                    "enum": [
+                      "allow",
+                      "refuse"
+                    ]
+                  },
+                  "breachedPasswordSignInCheck": {
+                    "type": "boolean"
                   },
                   "emailOtpEnabled": {
                     "type": "boolean"

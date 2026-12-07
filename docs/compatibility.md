@@ -50,14 +50,14 @@ Where people and accounts come from. Every run is previewed before it applies.
 | LDAP directory (OpenLDAP) | Supported | `osixia/openldap:1.5.0` in the test suite, over plain LDAP, StartTLS and LDAPS. | Reads users, groups and org units. A server on loopback or a link-local address needs `OUTBOUND_ALLOW_PRIVATE=true` ([Directory addresses](configure.md#directory-addresses)). |
 | Active Directory | Supported | Write-back tested against Samba AD; a Windows domain (see above). | Write-back (disable, password, delete) is off until turned on per source. |
 | HR feed over SFTP | Supported | Delimited-file parsing unit-tested; host-key pinning checked against `atmoz/sftp`. | Delimited (CSV-style) exports. |
-| Inbound SCIM 2.0 (Syntra as the SCIM server) | Untested | Built to the filters Entra ID and Okta send. Not yet verified against either. | `DELETE` deactivates. Passwords are ignored. Filters: `userName`, `externalId`, `displayName` with `eq` only. No `/Me`, bulk or ETags. |
+| Inbound SCIM 2.0 (Syntra as the SCIM server) | Untested | Built to the filters and PATCH payloads Entra ID and Okta send; those payloads are in the test suite. Not yet verified against either. | `DELETE` deactivates. Passwords and the enterprise extension are not stored. Filters cover stored attributes only, with no `gt`/`lt` on text. Bulk up to 100 operations, not atomic. No `/Me`. |
 
 ## Single sign-on protocols
 
 | Protocol | Status | Known limits |
 |---|---|---|
 | SAML 2.0 identity provider | Supported | Single logout ends the session at Syntra only; it is not propagated to other service providers. LogoutResponse is not signed. Metadata is unsigned (served over TLS). No SOAP binding. |
-| OpenID Connect provider | Supported | Back-channel logout supported. Client credentials grant off unless turned on per client. |
+| OpenID Connect provider | Supported | Back-channel logout supported. Client credentials grant off unless turned on per client. Device authorization grant (RFC 8628) off unless turned on per client; **Untested** against a real device client. |
 | WS-Federation (passive) | Supported | Turned on per SAML application (**Also accept WS-Federation**). Not yet verified against a real relying party. |
 | LDAP (read-only, Syntra as the directory) | Untested | Built to RFC 4511, tested with the `ldapts` client and, in CI, with OpenLDAP's `ldapwhoami` and `ldapsearch`; not yet verified against Jenkins, Proxmox VE, Nextcloud or a NAS. Simple bind with an app password (primary password only when allowed per application). No SASL, no writes, no compare. Extensible filters match nothing. Search results are cached for up to 10 seconds. See [Sign in to LDAP-only applications](guides/ldap.md). |
 | Upstream SAML or OIDC identity provider | Preview | API only, no console form. Groups asserted upstream grant nothing. HS256 `id_token`s are refused. |

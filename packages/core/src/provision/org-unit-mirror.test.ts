@@ -407,6 +407,47 @@ describe('a mirroring run', () => {
   });
 });
 
+describe('a derived DN that another unit may already hold', () => {
+  /** A second unit under contoso.local, holding `dn` by hand. */
+  const holdByHand = (dn: string) =>
+    withTenant(tenantId, async (tx) => {
+      const other = await tx.orgUnit.create({ data: { tenantId, name: 'Other', parentId: localId } });
+      await tx.orgUnitContainer.create({
+        data: { tenantId, orgUnitId: other.id, targetSystemId: targetId, dn, state: 'adopted', source: 'manual' },
+      });
+    });
+  const renameIt = (name: string) =>
+    withTenant(tenantId, (tx) => tx.orgUnit.update({ where: { id: itId }, data: { name } }));
+
+  it('is free when only the _ in it would match the other DN', async () => {
+    await renameIt('R_D');
+    await holdByHand(`OU=RnD,${LOCAL_DN}`);
+    await mirror();
+
+    const [view] = await withTenant(tenantId, (tx) => containersForOrgUnit(tx, itId));
+    expect(view).toMatchObject({ derivedDn: `OU=R_D,${LOCAL_DN}`, problem: null });
+
+    const FLAT = `OU=R_D,${ROOT}`;
+    await withTenant(tenantId, (tx) =>
+      tx.orgUnitContainer.create({
+        data: { tenantId, orgUnitId: itId, targetSystemId: targetId, dn: FLAT, state: 'adopted', source: 'manual' },
+      }),
+    );
+    const switched = await switchToMirrored(tenantId, { orgUnitId: itId, targetSystemId: targetId, actorUserId: reviewerId, sourceIp: null });
+    expect(switched).toEqual({ ok: true, dn: `OU=R_D,${LOCAL_DN}`, pendingMoveFrom: FLAT });
+  });
+
+  it('is taken when the other unit holds exactly it, escaped comma and all', async () => {
+    await renameIt('Sales,West');
+    const derived = `OU=Sales\\,West,${LOCAL_DN}`;
+    await holdByHand(derived);
+    await mirror();
+
+    const [view] = await withTenant(tenantId, (tx) => containersForOrgUnit(tx, itId));
+    expect(view).toMatchObject({ derivedDn: null, problem: `${derived} is already the container of another unit on this target` });
+  });
+});
+
 describe('mirrorPreview', () => {
   it('shows the tree -> DN mapping before mirroring is on, with an unsaved root', async () => {
     const view = await mirrorPreview(tenantId, targetId, { rootOverride: 'OU=Org,DC=acme,DC=test' });

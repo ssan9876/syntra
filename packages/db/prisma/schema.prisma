@@ -77,6 +77,17 @@ model Tenant {
   /// that survives current guidance: it costs the user nothing at all until
   /// they try to reuse a password they have already retired.
   passwordHistoryDepth   Int      @default(0)
+  /// Refuse a new password that appears in a known breach list. `off`,
+  /// `online` (the Have I Been Pwned range API; only the first five hex
+  /// characters of the SHA-1 are sent) or `offline` (the file named by
+  /// `BREACHED_PASSWORDS_FILE`). CHECK-constrained.
+  breachedPasswordCheck       String  @default("off")
+  /// What happens to a new password when the list cannot be read: `allow`
+  /// (and record it in the audit log) or `refuse`. Never applied to sign-in.
+  breachedPasswordUnavailable String  @default("allow")
+  /// Also check the password at a successful sign-in, and set
+  /// `PasswordCredential.mustChange` when it is in the list.
+  breachedPasswordSignInCheck Boolean @default(false)
   /// Whether a user may enrol a one-time code sent to their email address.
   ///
   /// **Off by default, and that default is a judgement rather than caution.**
@@ -1883,6 +1894,13 @@ model OidcClient {
   /// the protocol-level grant type from this flag; the admin API refuses
   /// `client_credentials` in `grantTypes` outright.
   clientCredentialsEnabled         Boolean     @default(false)
+  /// Whether this client may use the device authorization grant (RFC 8628).
+  ///
+  /// Its own column and default false, like `clientCredentialsEnabled`: a
+  /// device sign-in is approved in a browser the client never sees, so a
+  /// client gets it only when an administrator says so. `loadClients` derives
+  /// the protocol-level grant type from this flag.
+  deviceGrantEnabled               Boolean     @default(false)
   scopes                           String[]    @default(["openid", "profile", "email"])
   requirePkce                      Boolean     @default(true)
   tokenEndpointAuthMethod          String      @default("client_secret_basic")
@@ -2182,6 +2200,9 @@ model OidcArtifact {
   /// Revoking everything one account holds -- what a password reset does --
   /// is a scan of this table without it. See revokeArtifactsForUser.
   @@index([tenantId, accountId])
+  /// A user code is looked up on every entry attempt at the device
+  /// verification page, which is the one lookup here a person can repeat.
+  @@index([tenantId, userCode])
 }
 
 /// Which service providers a Syntra session has signed into, so single logout

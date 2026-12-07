@@ -19,6 +19,11 @@ export interface GuardedFetchOptions {
   timeoutMs?: number | undefined;
   /** How long the whole request may take. Default: three times `timeoutMs`. */
   deadlineMs?: number | undefined;
+  /**
+   * Name only the origin in error messages, for a caller whose path is itself
+   * sensitive (the breached-password range query puts a hash prefix there).
+   */
+  hidePathInErrors?: boolean | undefined;
 }
 
 /**
@@ -104,7 +109,7 @@ export function guardedFetch(options: GuardedFetchOptions = {}): GuardedFetch {
     const url = new URL(request.url);
     // Never `url.href` in a message: a target that takes its credential in
     // the query string would have it in every error.
-    const shown = shownUrl(url);
+    const shown = options.hidePathInErrors ? url.origin : shownUrl(url);
 
     // Before the name is resolved: in demo mode not even the lookup happens.
     assertOutboundAllowedInDemo(url.hostname);

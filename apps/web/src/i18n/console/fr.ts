@@ -237,6 +237,17 @@ export const catalog: ConsoleCatalog = {
   'sweeps.end_held_done': 'Les accès suspendus prennent fin d’ici 5 minutes',
   'sweeps.end_held_failed': 'Accès suspendus non libérés. Réessayez.',
 
+  // Settings, Sign-in: the breached-password check.
+  'signin.breach.mode': 'Vérifier les nouveaux mots de passe parmi ceux qui ont fuité',
+  'signin.breach.mode_off': 'Désactivé',
+  'signin.breach.mode_online': 'En ligne (Have I Been Pwned)',
+  'signin.breach.mode_offline': 'Liste hors ligne sur ce serveur',
+  'signin.breach.unavailable': 'Quand la liste est inaccessible',
+  'signin.breach.unavailable_allow': 'Accepter le mot de passe et le consigner',
+  'signin.breach.unavailable_refuse': 'Refuser le mot de passe',
+  'signin.breach.sign_in': 'Vérifier aussi à la connexion et exiger un changement en cas de fuite',
+  'signin.breach.refuse_warning': 'Aucun mot de passe ne peut être défini tant que la liste est inaccessible.',
+
   // Settings, Webhooks.
   'webhooks.group_lifecycle_alerts': 'Alertes de cycle de vie',
   'webhooks.group_lifecycle_steps': 'Étapes de cycle de vie pour une personne',
@@ -328,4 +339,5 @@ export const catalog: ConsoleCatalog = {
   'policy.kerberos_rules': 'Règles de connexion Windows',
   'policy.kerberos_disabled': 'Désactivée',
   'policy.kerberos_remove': 'Supprimer',
+  'oidc.device_grant': 'Connexion d\'appareils (device authorization grant)',
 };

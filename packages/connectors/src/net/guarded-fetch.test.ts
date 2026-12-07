@@ -146,6 +146,17 @@ describe('guardedFetch', () => {
     ).rejects.toThrow(/^http:\/\/127\.0\.0\.1:\d+\/x answered with a redirect/);
   });
 
+  it('keeps the path out of an error when asked to', async () => {
+    const { base } = await listen((_req, res) => {
+      res.statusCode = 302;
+      res.setHeader('location', 'http://169.254.169.254/');
+      res.end();
+    });
+    await expect(
+      guardedFetch({ allowPrivateAddresses: true, hidePathInErrors: true })(`${base}/range/5BAA6`),
+    ).rejects.toThrow(/^http:\/\/127\.0\.0\.1:\d+ answered with a redirect/);
+  });
+
   it('ends a request that trickles past its total deadline', async () => {
     const { base } = await listen((_req, res) => {
       res.writeHead(200);

@@ -1,5 +1,6 @@
 import { withTenant, type TenantClient } from '@syntra/db';
 import { recordEvent } from '../audit/audit-service.js';
+import { caseInsensitiveEquals } from '../list.js';
 import { targetContainers, TargetHasNoContainersError } from './placement-service.js';
 import type { MasterKeyProvider } from '../vault/master-key.js';
 import { deriveForTarget, mirrorUnits, targetMirrors } from './org-unit-mirror.js';
@@ -369,7 +370,7 @@ export async function containersForOrgUnit(
         (unit !== undefined && unit.status !== 'active' ? 'deactivated; not mirrored' : null);
       if (derivedDn !== null && row === undefined) {
         const taken = await tx.orgUnitContainer.findFirst({
-          where: { targetSystemId: target.id, dn: { equals: derivedDn, mode: 'insensitive' } },
+          where: { targetSystemId: target.id, dn: caseInsensitiveEquals(derivedDn) },
           select: { orgUnitId: true },
         });
         if (taken !== null && taken.orgUnitId !== orgUnitId) {

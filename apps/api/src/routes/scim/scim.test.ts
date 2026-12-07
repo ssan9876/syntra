@@ -188,7 +188,7 @@ describe('discovery', () => {
     expect(res.statusCode).toBe(200);
     const body = res.json();
     expect(body.patch.supported).toBe(true);
-    expect(body.bulk.supported).toBe(false);
+    expect(body.bulk.supported).toBe(true);
     expect(body.filter.supported).toBe(true);
     expect(body.filter.maxResults).toEqual(expect.any(Number));
   });
@@ -495,20 +495,22 @@ describe('deactivating', () => {
 
 describe('listing', () => {
   it('refuses an unsupported filter, naming what works', async () => {
-    const res = await scim('GET', '/Users?filter=userName co "ad"', token);
+    const res = await scim('GET', '/Users?filter=title eq "Engineer"', token);
 
     expect(res.statusCode).toBe(400);
     expect(res.json().scimType).toBe('invalidFilter');
     expect(res.json().detail).toContain('userName');
   });
 
-  it('paginates from 1 and refuses startIndex=0', async () => {
-    // The RFC is 1-based. Silently reading 0 as 1 hides the client's bug
-    // until a page is skipped.
+  it('paginates from 1, and reads startIndex=0 as 1 as the RFC says', async () => {
+    // RFC 7644 3.4.2.4: "A value less than 1 SHALL be interpreted as 1."
     await createAda();
 
     expect((await scim('GET', '/Users?startIndex=1&count=1', token)).json().startIndex).toBe(1);
-    expect((await scim('GET', '/Users?startIndex=0', token)).statusCode).toBe(400);
+    const zero = await scim('GET', '/Users?startIndex=0', token);
+    expect(zero.statusCode).toBe(200);
+    expect(zero.json().startIndex).toBe(1);
+    expect((await scim('GET', '/Users?startIndex=one', token)).statusCode).toBe(400);
   });
 
   it('builds meta.location from the public URL, whatever forwarded headers claim', async () => {
@@ -729,6 +731,57 @@ describe('groups', () => {
       tx.groupMembership.count({ where: { groupId: id } }),
     );
     expect(members).toBe(1);
+  });
+});
+
+describe('_ and % in a userName or displayName', () => {
+  it('finds no user for userName eq "a_a" or "a%" when only ada exists', async () => {
+    await createAda();
+
+    for (const value of ['a_a', 'a%', '%']) {
+      const res = await scim('GET', `/Users?filter=${encodeURIComponent(`userName eq "${value}"`)}`, token);
+      expect(res.json().totalResults, value).toBe(0);
+    }
+    const exact = await scim('GET', '/Users?filter=userName eq "ADA"', token);
+    expect(exact.json().totalResults).toBe(1);
+  });
+
+  it('creates a_a beside ada, and leaves ada alone', async () => {
+    const ada = (await createAda()).json();
+
+    const created = await createAda({ userName: 'a_a', externalId: 'e-2', name: undefined, emails: [{ value: 'a_a@acme.test' }] });
+
+    expect(created.statusCode).toBe(201);
+    expect(created.json().id).not.toBe(ada.id);
+    expect((await scim('GET', `/Users/${ada.id}`, token)).json().userName).toBe('ada');
+  });
+
+  it('renames a user to a_a while ada exists, by PUT and by PATCH', async () => {
+    await createAda();
+    const other = (await createAda({ userName: 'bob', externalId: 'e-2', name: undefined, emails: [{ value: 'bob@acme.test' }] })).json();
+
+    const put = await scim('PUT', `/Users/${other.id}`, token, { schemas: [SCIM_USER_SCHEMA], userName: 'a_a', externalId: 'e-2' });
+    expect(put.statusCode).toBe(200);
+    const patch = await scim('PATCH', `/Users/${other.id}`, token, {
+      Operations: [{ op: 'replace', path: 'userName', value: 'a%' }],
+    });
+    expect(patch.statusCode).toBe(200);
+    expect(patch.json().userName).toBe('a%');
+  });
+
+  it('finds no group for displayName eq "Pay_oll", and creates and renames onto it', async () => {
+    await scim('POST', '/Groups', token, { displayName: 'Payroll' });
+
+    const listed = await scim('GET', '/Groups?filter=displayName eq "Pay_oll"', token);
+    expect(listed.json().totalResults).toBe(0);
+
+    const created = await scim('POST', '/Groups', token, { displayName: 'Pay_oll' });
+    expect(created.statusCode).toBe(201);
+
+    const renamed = await scim('PATCH', `/Groups/${created.json().id}`, token, {
+      Operations: [{ op: 'replace', path: 'displayName', value: 'Pay%' }],
+    });
+    expect(renamed.statusCode).toBe(200);
   });
 });
 

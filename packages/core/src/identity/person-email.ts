@@ -1,4 +1,5 @@
 import type { TenantClient } from '@syntra/db';
+import { caseInsensitiveEquals } from '../list.js';
 
 /**
  * One address per person, and their logins use it.
@@ -39,10 +40,6 @@ export class EmailInUseError extends Error {
 const blank = (value: string | null | undefined): value is null | undefined | '' =>
   value === null || value === undefined || value.trim() === '';
 
-// Compared again in code: an insensitive `equals` is ILIKE underneath, where
-// `_` in an address is a wildcard.
-const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-
 /** The other person whose business email this is, of any status. */
 export async function personHoldingEmail(
   tx: TenantClient,
@@ -50,16 +47,14 @@ export async function personHoldingEmail(
   exceptPersonId?: string | null,
 ): Promise<EmailHolder | null> {
   if (blank(email)) return null;
-  const rows = await tx.person.findMany({
+  const row = await tx.person.findFirst({
     where: {
-      businessEmail: { equals: email.trim(), mode: 'insensitive' },
+      businessEmail: caseInsensitiveEquals(email.trim()),
       ...(exceptPersonId ? { id: { not: exceptPersonId } } : {}),
     },
-    select: { id: true, givenName: true, familyName: true, businessEmail: true },
+    select: { id: true, givenName: true, familyName: true },
     orderBy: { createdAt: 'asc' },
-    take: 10,
   });
-  const row = rows.find((p) => p.businessEmail !== null && same(p.businessEmail, email));
   return row ? { kind: 'person', id: row.id, name: `${row.givenName} ${row.familyName}` } : null;
 }
 
@@ -76,20 +71,19 @@ export async function userHoldingEmail(
   if (blank(email)) return null;
   const rows = await tx.user.findMany({
     where: {
-      email: { equals: email.trim(), mode: 'insensitive' },
+      email: caseInsensitiveEquals(email.trim()),
       sourceId: null,
       status: 'active',
       ...(opts.exceptUserId ? { id: { not: opts.exceptUserId } } : {}),
     },
-    select: { id: true, login: true, email: true, personId: true },
+    select: { id: true, login: true, personId: true },
     take: 10,
   });
   const row = rows.find(
     (u) =>
-      same(u.email, email) &&
-      (opts.exceptPersonId === undefined ||
-        opts.exceptPersonId === null ||
-        u.personId !== opts.exceptPersonId),
+      opts.exceptPersonId === undefined ||
+      opts.exceptPersonId === null ||
+      u.personId !== opts.exceptPersonId,
   );
   return row ? { kind: 'user', id: row.id, name: row.login } : null;
 }
