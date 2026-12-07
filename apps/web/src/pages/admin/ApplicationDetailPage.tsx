@@ -9,6 +9,7 @@ import { PageHeader } from './PageHeader.js';
 import { ApplicationSso } from './ApplicationSso.js';
 import { ApplicationLdap } from './ApplicationLdap.js';
 import { ApplicationLdapActivity } from './ApplicationLdapActivity.js';
+import { ApplicationProxy } from './ApplicationProxy.js';
 import { AppLogoPicker } from './AppLogoPicker.js';
 import { ApplicationDangerZone } from './ApplicationDangerZone.js';
 import type { ApplicationIconView } from '@syntra/contracts';
@@ -55,6 +56,7 @@ export function ApplicationDetailPage() {
     applications: {
       id: string;
       name: string;
+      slug?: string;
       status?: string;
       type?: string;
       launchUrl?: string | null;
@@ -272,6 +274,9 @@ export function ApplicationDetailPage() {
           />
           {application?.type === 'ldap' && <ApplicationLdap applicationId={id} />}
           {application?.type === 'ldap' && <ApplicationLdapActivity applicationId={id} />}
+          {application?.type === 'proxy' && (
+            <ApplicationProxy applicationId={id} slug={application.slug ?? 'app'} />
+          )}
         </div>
       )}
 

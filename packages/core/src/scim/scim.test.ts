@@ -3,10 +3,15 @@ import {
   ScimError,
   SCIM_USER_SCHEMA,
   parseScimUser,
+  projectScimResource,
+  scimGroupVersion,
+  scimUserVersion,
+  scimVersionMatches,
+  toScimGroup,
   toScimList,
   toScimUser,
 } from './resource.js';
-import { parsePagination, parseScimFilter } from './filter.js';
+import { parsePagination } from './filter.js';
 import { interpretPatch } from './patch.js';
 
 const BASE = 'https://acme.test/scim/v2';
@@ -84,6 +89,7 @@ describe('toScimUser', () => {
     status: 'active',
     sourceAnchor: 'e-1',
     createdAt: new Date('2026-08-30T00:00:00Z'),
+    updatedAt: new Date('2026-09-02T00:00:00Z'),
   };
 
   it('carries the schema urn, the id and a location', () => {
@@ -110,6 +116,88 @@ describe('toScimUser', () => {
   it('never carries a password', () => {
     expect(JSON.stringify(toScimUser(row, BASE))).not.toContain('password');
   });
+
+  it('reports the address as the primary work address', () => {
+    expect(toScimUser(row, BASE).emails).toEqual([
+      { value: 'ada@acme.test', type: 'work', primary: true },
+    ]);
+  });
+
+  it('carries created, lastModified and a weak version in meta', () => {
+    const meta = toScimUser(row, BASE).meta as Record<string, unknown>;
+
+    expect(meta.created).toBe('2026-08-30T00:00:00.000Z');
+    expect(meta.lastModified).toBe('2026-09-02T00:00:00.000Z');
+    expect(meta.version).toMatch(/^W\/"[0-9a-f]{24}"$/);
+    expect(meta.version).toBe(scimUserVersion(row));
+  });
+
+  it('changes the version when something a client can see changes, and only then', () => {
+    expect(scimUserVersion({ ...row, displayName: 'Ada L' })).not.toBe(scimUserVersion(row));
+    expect(scimUserVersion({ ...row, status: 'inactive' })).not.toBe(scimUserVersion(row));
+    expect(scimUserVersion({ ...row, updatedAt: new Date() })).toBe(scimUserVersion(row));
+  });
+});
+
+describe('group versions', () => {
+  const group = { id: 'g-1', name: 'Payroll', status: 'active', sourceAnchor: null };
+  const ada = { id: 'u-1', displayName: 'Ada' };
+  const bob = { id: 'u-2', displayName: 'Bob' };
+
+  it('changes when a member is added, and not with the order members are read in', () => {
+    expect(scimGroupVersion(group, [ada])).not.toBe(scimGroupVersion(group, []));
+    expect(scimGroupVersion(group, [ada, bob])).toBe(scimGroupVersion(group, [bob, ada]));
+  });
+
+  it('is what meta.version carries', () => {
+    const meta = toScimGroup(group, [ada], BASE).meta as Record<string, unknown>;
+
+    expect(meta.version).toBe(scimGroupVersion(group, [ada]));
+  });
+});
+
+describe('scimVersionMatches', () => {
+  it('compares weakly, so a tag matches with or without W/', () => {
+    expect(scimVersionMatches('W/"abc"', 'W/"abc"')).toBe(true);
+    expect(scimVersionMatches('"abc"', 'W/"abc"')).toBe(true);
+    expect(scimVersionMatches('W/"abd"', 'W/"abc"')).toBe(false);
+  });
+
+  it('reads a list, and * as any version', () => {
+    expect(scimVersionMatches('W/"x", W/"abc"', 'W/"abc"')).toBe(true);
+    expect(scimVersionMatches('*', 'W/"abc"')).toBe(true);
+  });
+
+  it('matches nothing for a malformed tag', () => {
+    expect(scimVersionMatches('abc', 'W/"abc"')).toBe(false);
+    expect(scimVersionMatches('', 'W/"abc"')).toBe(false);
+  });
+});
+
+describe('projectScimResource', () => {
+  const resource = { schemas: ['s'], id: 'g-1', displayName: 'Payroll', members: [], meta: {} };
+
+  it('drops excludedAttributes, which is how Entra reads a group without its members', () => {
+    expect(projectScimResource(resource, undefined, 'members')).toEqual({
+      schemas: ['s'],
+      id: 'g-1',
+      displayName: 'Payroll',
+      meta: {},
+    });
+  });
+
+  it('returns only attributes, and always schemas, id and meta', () => {
+    expect(projectScimResource(resource, 'DisplayName', undefined)).toEqual({
+      schemas: ['s'],
+      id: 'g-1',
+      displayName: 'Payroll',
+      meta: {},
+    });
+  });
+
+  it('returns everything when neither is given', () => {
+    expect(projectScimResource(resource, undefined, undefined)).toBe(resource);
+  });
 });
 
 describe('toScimList', () => {
@@ -126,62 +214,18 @@ describe('toScimList', () => {
   });
 });
 
-describe('parseScimFilter', () => {
-  const allowed = ['userName', 'externalId'];
-
-  it('parses the two filters an IdP actually sends', () => {
-    expect(parseScimFilter('userName eq "ada"', allowed)).toEqual({
-      attribute: 'userName',
-      value: 'ada',
-    });
-    expect(parseScimFilter('externalId eq "abc-123"', allowed)).toEqual({
-      attribute: 'externalId',
-      value: 'abc-123',
-    });
-  });
-
-  it('is case-insensitive about the operator and the attribute', () => {
-    // SCIM attribute names are case-insensitive; a client sending `username`
-    // is not making a mistake.
-    expect(parseScimFilter('userName EQ "ada"', allowed)).not.toBeNull();
-    expect(parseScimFilter('username eq "ada"', allowed)?.attribute).toBe('userName');
-  });
-
-  it('returns null for no filter, which means everything', () => {
-    expect(parseScimFilter(undefined, allowed)).toBeNull();
-    expect(parseScimFilter('  ', allowed)).toBeNull();
-  });
-
-  it('refuses an attribute that is not on the list, naming what is', () => {
-    expect(() => parseScimFilter('title eq "x"', allowed)).toThrow(/userName/);
-  });
-
-  it('refuses an operator it does not implement rather than guessing', () => {
-    // A filter half-understood and applied wrongly returns the wrong users,
-    // and the client believes it: an unmatched eq becomes a POST, and a
-    // dropped clause returns somebody else's account and becomes a PATCH of
-    // it.
-    expect(() => parseScimFilter('userName co "ad"', allowed)).toThrow(ScimError);
-    expect(() => parseScimFilter('userName pr', allowed)).toThrow(ScimError);
-    expect(() => parseScimFilter('userName eq "a" and active eq true', allowed)).toThrow(
-      ScimError,
-    );
-  });
-
-  it('unescapes a quote inside the value', () => {
-    expect(parseScimFilter('userName eq "a\\"b"', allowed)?.value).toBe('a"b');
-  });
-});
-
 describe('parsePagination', () => {
   it('defaults to the first page and the cap', () => {
     expect(parsePagination(undefined, undefined, 100)).toEqual({ startIndex: 1, count: 100 });
   });
 
-  it('refuses startIndex=0 rather than reading it as 1', () => {
-    // A client off by one is a client whose next page skips a resource, and
-    // silently correcting it hides that until somebody notices a missing user.
-    expect(() => parsePagination('0', undefined, 100)).toThrow(ScimError);
+  it('reads a startIndex below 1 as 1, as RFC 7644 3.4.2.4 says', () => {
+    expect(parsePagination('0', undefined, 100).startIndex).toBe(1);
+    expect(parsePagination('-5', undefined, 100).startIndex).toBe(1);
+  });
+
+  it('reads a negative count as 0', () => {
+    expect(parsePagination('1', '-1', 100).count).toBe(0);
   });
 
   it('caps count rather than refusing it', () => {
@@ -190,8 +234,10 @@ describe('parsePagination', () => {
     expect(parsePagination('1', '5000', 100).count).toBe(100);
   });
 
-  it('refuses a count that is not a number', () => {
+  it('refuses a startIndex or count that is not an integer', () => {
     expect(() => parsePagination('1', 'lots', 100)).toThrow(ScimError);
+    expect(() => parsePagination('first', undefined, 100)).toThrow(ScimError);
+    expect(() => parsePagination('1.5', undefined, 100)).toThrow(ScimError);
   });
 });
 
@@ -261,12 +307,17 @@ describe('interpretPatch', () => {
     ]);
   });
 
-  it('refuses replace of members rather than half-performing it', () => {
+  it('reads replace of members as the whole set, not as an add', () => {
     // A whole-set assignment treated as an add leaves the members being taken
     // away in place.
-    expect(() =>
+    expect(
+      interpretPatch({
+        Operations: [{ op: 'replace', path: 'members', value: [{ value: 'u-1' }] }],
+      }),
+    ).toEqual([{ kind: 'replaceMembers', ids: ['u-1'] }]);
+    expect(
       interpretPatch({ Operations: [{ op: 'replace', path: 'members', value: [] }] }),
-    ).toThrow(ScimError);
+    ).toEqual([{ kind: 'replaceMembers', ids: [] }]);
   });
 
   it('reads the filtered remove of one member', () => {
@@ -289,12 +340,132 @@ describe('interpretPatch', () => {
       throw new Error(`${path} was accepted`);
     };
     expect(refused('members[display eq "Ann"]').scimType).toBe('invalidFilter');
-    expect(refused('members[value eq "u-1" or value eq "u-2"]').scimType).toBe('invalidFilter');
+    expect(refused('members[value eq "u-1" and value eq "u-2"]').scimType).toBe('invalidFilter');
+    expect(refused('members[not (value eq "u-1")]').scimType).toBe('invalidFilter');
     expect(refused('members[value co "u"]').scimType).toBe('invalidFilter');
-    expect(refused('members[value eq "\\q"]').scimType).toBe('invalidFilter');
+    expect(refused('members[value eq "\\q"]').scimType).toBe('invalidPath');
+    expect(refused('members[value eq "u-1"].display').scimType).toBe('invalidPath');
     expect(refused('members[value eq ""]').scimType).toBe('invalidValue');
     expect(refused('members[value eq "u-1"]', 'add').scimType).toBe('invalidPath');
     expect(refused('members[value eq "u-1"]', 'replace').scimType).toBe('invalidPath');
+  });
+
+  it('reads a members filter that names several members with or', () => {
+    expect(
+      interpretPatch({
+        Operations: [{ op: 'remove', path: 'members[value eq "u-1" or value eq "u-2"]' }],
+      }),
+    ).toEqual([{ kind: 'removeMembers', ids: ['u-1', 'u-2'] }]);
+  });
+
+  it("reads Entra's path-less replace whose keys are whole paths", () => {
+    // Verbatim from Entra's provisioning service: one operation, a value
+    // object keyed by attribute paths, the op capitalised.
+    expect(
+      interpretPatch({
+        schemas: ['urn:ietf:params:scim:api:messages:2.0:PatchOp'],
+        Operations: [
+          {
+            op: 'Replace',
+            value: {
+              displayName: 'Ada King',
+              'name.givenName': 'Ada',
+              'name.familyName': 'King',
+              'emails[type eq "work"].value': 'ada.king@acme.test',
+              externalId: 'e-9',
+              active: 'False',
+            },
+          },
+        ],
+      }),
+    ).toEqual([
+      { kind: 'setDisplayName', value: 'Ada King' },
+      { kind: 'ignored', attribute: 'name.givenName' },
+      { kind: 'ignored', attribute: 'name.familyName' },
+      { kind: 'setEmail', value: 'ada.king@acme.test' },
+      { kind: 'setExternalId', value: 'e-9' },
+      { kind: 'setActive', value: false },
+    ]);
+  });
+
+  it('reads the email by value path, for add, replace and remove', () => {
+    const one = (operation: Record<string, unknown>) =>
+      interpretPatch({ Operations: [operation] })[0];
+
+    expect(
+      one({ op: 'Add', path: 'emails[type eq "work"].value', value: 'a@acme.test' }),
+    ).toEqual({ kind: 'setEmail', value: 'a@acme.test' });
+    expect(
+      one({ op: 'replace', path: 'emails[primary eq true].value', value: 'b@acme.test' }),
+    ).toEqual({ kind: 'setEmail', value: 'b@acme.test' });
+    expect(
+      one({
+        op: 'replace',
+        path: 'emails',
+        value: [{ value: 'alt@acme.test' }, { value: 'c@acme.test', primary: true }],
+      }),
+    ).toEqual({ kind: 'setEmail', value: 'c@acme.test' });
+    expect(one({ op: 'remove', path: 'emails[type eq "work"].value' })).toEqual({
+      kind: 'clearEmail',
+    });
+  });
+
+  it('refuses an email of a type that is not stored', () => {
+    expect(() =>
+      interpretPatch({
+        Operations: [{ op: 'add', path: 'emails[type eq "home"].value', value: 'h@x.test' }],
+      }),
+    ).toThrow(expect.objectContaining({ status: 400, scimType: 'invalidPath' }));
+  });
+
+  it("ignores the id Okta echoes when it renames a group, and a password", () => {
+    // Okta: { op: "replace", value: { id: "<group id>", displayName: "New" } }.
+    expect(
+      interpretPatch({ Operations: [{ op: 'replace', value: { id: 'g-1', displayName: 'New' } }] }),
+    ).toEqual([
+      { kind: 'ignored', attribute: 'id' },
+      { kind: 'setDisplayName', value: 'New' },
+    ]);
+    expect(
+      interpretPatch({ Operations: [{ op: 'replace', value: { password: 'hunter2' } }] }),
+    ).toEqual([{ kind: 'ignored', attribute: 'password' }]);
+  });
+
+  it('refuses an operation that targets a read-only attribute by path', () => {
+    expect(() =>
+      interpretPatch({ Operations: [{ op: 'replace', path: 'id', value: 'x' }] }),
+    ).toThrow(expect.objectContaining({ status: 400, scimType: 'mutability' }));
+  });
+
+  it('reads a path prefixed with the core schema URN, and refuses an extension', () => {
+    expect(
+      interpretPatch({
+        Operations: [
+          {
+            op: 'replace',
+            path: 'urn:ietf:params:scim:schemas:core:2.0:User:userName',
+            value: 'ada2',
+          },
+        ],
+      }),
+    ).toEqual([{ kind: 'setUserName', value: 'ada2' }]);
+    expect(() =>
+      interpretPatch({
+        Operations: [
+          {
+            op: 'add',
+            path: 'urn:ietf:params:scim:schemas:extension:enterprise:2.0:User:department',
+            value: 'R&D',
+          },
+        ],
+      }),
+    ).toThrow(expect.objectContaining({ status: 400, scimType: 'invalidPath' }));
+  });
+
+  it('refuses a remove with no path, as noTarget', () => {
+    expect(() => interpretPatch({ Operations: [{ op: 'remove' }] })).toThrow(
+      expect.objectContaining({ status: 400, scimType: 'noTarget' }),
+    );
   });
 
   it('refuses a path it does not implement rather than reporting success', () => {

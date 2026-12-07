@@ -31,7 +31,7 @@ export const applicationResponse = z.object({
   description: z.string().nullable(),
   iconUrl: z.string().nullable(),
   launchUrl: z.string().nullable(),
-  type: z.enum(['bookmark', 'saml', 'oidc', 'ldap']),
+  type: z.enum(['bookmark', 'saml', 'oidc', 'ldap', 'proxy']),
   category: z.string().nullable(),
   /** The catalog entry the application was made from, or null. */
   catalogKey: z.string().nullable(),
@@ -100,6 +100,7 @@ const oidcClientFields = {
   backchannelLogoutSessionRequired: z.boolean(),
   grantTypes: z.array(z.enum(['authorization_code', 'refresh_token'])),
   clientCredentialsEnabled: z.boolean(),
+  deviceGrantEnabled: z.boolean(),
   scopes: z.array(z.string()),
   requirePkce: z.boolean(),
   tokenEndpointAuthMethod: z.enum(['client_secret_basic', 'client_secret_post', 'none']),

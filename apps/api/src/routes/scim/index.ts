@@ -5,6 +5,7 @@ import { perTenantRateLimit, tenantAndIpKey } from '../../plugins/rate-limit.js'
 import { registerScimDiscovery } from './discovery.js';
 import { registerScimUserRoutes } from './users.js';
 import { registerScimGroupRoutes } from './groups.js';
+import { registerScimBulkRoute } from './bulk.js';
 
 /** How many resources a list may return, whatever a client asks for. */
 export const SCIM_MAX_RESULTS = 200;
@@ -131,13 +132,24 @@ export async function registerScimRoutes(
     app.getDefaultJsonParser('error', 'error'),
   );
 
-  app.setNotFoundHandler((_request, reply) =>
-    reply.code(404).type('application/scim+json').send({
+  app.setNotFoundHandler((request, reply) => {
+    // `/Me` IS NOT IMPLEMENTED, and says so with the status RFC 7644 §3.11
+    // names for that. The credential here is a machine token for a service
+    // account: there is no person behind it for `/Me` to be an alias of.
+    const path = request.url.slice(app.prefix.length).split('?')[0]!;
+    if (/^\/Me(\/|$)/i.test(path)) {
+      return reply.code(501).type('application/scim+json').send({
+        schemas: [SCIM_ERROR_SCHEMA],
+        status: '501',
+        detail: '/Me is not supported. Address the resource by its id under /Users.',
+      });
+    }
+    return reply.code(404).type('application/scim+json').send({
       schemas: [SCIM_ERROR_SCHEMA],
       status: '404',
       detail: 'No such SCIM endpoint',
-    }),
-  );
+    });
+  });
 
   // Both dimensions, as every other credential-presenting route carries
   // them: a machine token is a credential, and a route that takes one and
@@ -192,4 +204,5 @@ export async function registerScimRoutes(
   await registerScimDiscovery(app);
   await registerScimUserRoutes(app);
   await registerScimGroupRoutes(app);
+  await registerScimBulkRoute(app);
 }

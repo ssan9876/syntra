@@ -73,6 +73,7 @@ export * from './rbac/permissions.js';
 export * from './rbac/rbac-service.js';
 export * from './auth/password.js';
 export * from './auth/password-policy.js';
+export * from './auth/breached-passwords.js';
 export * from './auth/refresh-token.js';
 export * from './auth/password-change.js';
 export * from './auth/password-reset.js';
@@ -105,7 +106,9 @@ export * from './auth/end-sessions.js';
 export * from './auth/api-token-service.js';
 export * from './scim/resource.js';
 export * from './scim/filter.js';
+export * from './scim/filter-query.js';
 export * from './scim/patch.js';
+export * from './scim/bulk.js';
 // authenticate() is deliberately NOT exported. It is the password half of
 // authorize(), and a caller that reached it directly would skip policy
 // evaluation, second factors and the audit event. authorize() is the door.
@@ -148,6 +151,7 @@ export * from './policy/evaluate.js';
 export * from './policy/policy-service.js';
 export * from './policy/context.js';
 export * from './policy/impact.js';
+export * from './policy/negotiate.js';
 export * from './notify/notification-service.js';
 export * from './notify/mail-transport.js';
 export * from './notify/mail-check.js';
@@ -234,12 +238,17 @@ export * from './access/ldap/ldap-config-service.js';
 export * from './access/ldap/ldap-directory.js';
 export * from './access/ldap/ldap-throttle.js';
 export * from './access/ldap/ldap-activity.js';
+export * from './access/proxy/proxy-config-service.js';
+export * from './access/proxy/proxy-token.js';
+export * from './access/proxy/proxy-session.js';
 export * from './federation/routing.js';
 // upstreamClientSecret is exported because the federation flow needs it to
 // complete a token exchange. No route returns its value.
 export * from './federation/upstream-service.js';
 export * from './federation/federation-request-service.js';
 export * from './federation/jit-service.js';
+export * from './federation/group-mapping.js';
+export * from './kerberos/kerberos-service.js';
 export * from './provision/condition.js';
 export * from './provision/templates.js';
 export * from './provision/names.js';

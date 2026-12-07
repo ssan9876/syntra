@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Alert, Button, Field } from '@syntra/ui';
 import { isRateLimited } from '../session/api.js';
@@ -13,6 +13,7 @@ import {
   storeChallenge,
 } from '../mfa/challenge-store.js';
 import { leaveTo } from '../mfa/leave.js';
+import { windowsSignInTarget } from '../session/windows-sign-in.js';
 import { LanguagePicker, useT } from '../i18n/LocaleProvider.js';
 
 export function Login() {
@@ -40,6 +41,22 @@ export function Login() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Leaving for Windows sign-in. The form stays usable: a browser that
+  // cannot answer comes straight back here.
+  const [windows, setWindows] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void windowsSignInTarget(search, returnTo).then((target) => {
+      if (cancelled || !target) return;
+      setWindows(true);
+      leaveTo(target);
+    });
+    return () => {
+      cancelled = true;
+    };
+    // Once per arrival on the page, with the query it arrived with.
+  }, [search, returnTo]);
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -103,6 +120,11 @@ export function Login() {
         <div className="rounded-panel border border-border-subtle bg-bg p-6">
           <h1 className="text-lg font-semibold text-ink">{t('login.title')}</h1>
           {stepUp && <p className="mt-2 text-sm text-muted">{t('login.step_up')}</p>}
+          {windows && (
+            <p className="mt-2 text-sm text-muted" role="status">
+              {t('login.windows')}
+            </p>
+          )}
 
           <form onSubmit={onSubmit} noValidate className="mt-6 space-y-4">
             <Field

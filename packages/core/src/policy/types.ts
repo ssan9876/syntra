@@ -116,6 +116,14 @@ export interface PolicyDecision {
  * before anyone is identified, and it grants nothing. `loadPolicy` splits the
  * two apart so the authorization engine never sees one.
  */
-export type RuleOutcome = PolicyOutcome | 'federate';
+export type RuleOutcome = PolicyOutcome | 'federate' | 'kerberos';
 
-export const RULE_OUTCOMES: RuleOutcome[] = [...POLICY_OUTCOMES, 'federate'];
+/**
+ * `kerberos` is a routing rule too, for the same reason as `federate`: it says
+ * whether the sign-in page asks the browser for a Windows (Kerberos) ticket,
+ * before anybody is identified, and it grants nothing. See `negotiate.ts`.
+ */
+export const RULE_OUTCOMES: RuleOutcome[] = [...POLICY_OUTCOMES, 'federate', 'kerberos'];
+
+/** Rule outcomes that route a sign-in rather than decide it. */
+export const ROUTING_OUTCOMES: RuleOutcome[] = ['federate', 'kerberos'];
