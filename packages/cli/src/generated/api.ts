@@ -511,6 +511,7 @@ export const OPERATION_INDEX: readonly OperationIndexEntry[] = [
   { operationId: "postGovernCampaignsPreviewScope", method: "POST", path: "/api/admin/govern/campaigns/preview-scope", tokenAllowed: true, heldForApproval: false, paginated: false, permissions: ["govern.manage"] },
   { operationId: "postGovernClassifications", method: "POST", path: "/api/admin/govern/classifications", tokenAllowed: true, heldForApproval: false, paginated: false, permissions: ["govern.manage"] },
   { operationId: "postGovernDispatchesByIdSkip", method: "POST", path: "/api/admin/govern/dispatches/{id}/skip", tokenAllowed: true, heldForApproval: false, paginated: false, permissions: ["govern.manage"] },
+  { operationId: "postGovernDormancyRun", method: "POST", path: "/api/admin/govern/dormancy/run", tokenAllowed: true, heldForApproval: false, paginated: false, permissions: ["govern.manage"] },
   { operationId: "postGovernEvidence", method: "POST", path: "/api/admin/govern/evidence", tokenAllowed: true, heldForApproval: false, paginated: false, permissions: ["govern.export"] },
   { operationId: "getGovernEvidenceById", method: "GET", path: "/api/admin/govern/evidence/{id}", tokenAllowed: true, heldForApproval: false, paginated: false, permissions: ["govern.read","govern.export"] },
   { operationId: "postGovernExportsCsv", method: "POST", path: "/api/admin/govern/exports/csv", tokenAllowed: true, heldForApproval: false, paginated: false, permissions: ["govern.read","govern.export"] },
