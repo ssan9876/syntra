@@ -51,6 +51,27 @@ describe('createUser', () => {
     ).rejects.toThrow(/login already exists/i);
   });
 
+  it('treats _, % and \\ in a login as characters, not a pattern', async () => {
+    await withTenant(tenantId, async (tx) => {
+      await createUser(tx, { login: 'ada', email: 'ada@acme.test', displayName: 'Ada' });
+      await createUser(tx, { login: 'dom\\ada', email: 'dom-ada@acme.test', displayName: 'Dom Ada' });
+    });
+
+    // Not taken by `ada`.
+    for (const [n, login] of ['a_a', 'a%'].entries()) {
+      const created = await withTenant(tenantId, (tx) =>
+        createUser(tx, { login, email: `new${n}@acme.test`, displayName: login }),
+      );
+      expect(created.login).toBe(login);
+    }
+    // Taken by itself, in any case.
+    await expect(
+      withTenant(tenantId, (tx) =>
+        createUser(tx, { login: 'DOM\\ADA', email: 'again@acme.test', displayName: 'Again' }),
+      ),
+    ).rejects.toThrow(/login already exists/i);
+  });
+
   it('rejects an email already used by a locally managed account', async () => {
     await withTenant(tenantId, (tx) =>
       createUser(tx, { login: 'a', email: 'shared@acme.test', displayName: 'A' }),

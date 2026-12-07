@@ -8,15 +8,26 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Security
+- Return paths after sign-in, MFA and federation are validated more strictly. A path that resolves to another host is refused, and the browser goes to `/`.
+- Upstream identity providers: an email address from the provider is written to an account only when it is one plain address, not sent with `email_verified: false`, in one of the tenant's verified email domains, and held by no other account (any status, as email or login) and no person, compared without regard to letter case. With `refreshOnLogin`, a refused address leaves the stored one unchanged, the sign-in goes on, and `federation.email_refresh_refused` records the reason; an address another account holds no longer fails the sign-in with a 500. A login containing `@` that the provider creates an account with is held to the verified domains, and to no other account having it in any letter case. No migration.
+- Case-insensitive lookups of logins, group names, addresses and DNs now match the value exactly. SCIM `userName eq` and `displayName eq` filters, LDAP bind names and the break-glass activation login each name one account exactly; `_`, `%` and `\` in them are ordinary characters.
+
 ### Added
 - Inbound SCIM: filters take the RFC 7644 grammar (`eq` `ne` `co` `sw` `ew` `pr` `gt` `ge` `lt` `le`, `and`, `or`, `not`, parentheses and value paths such as `emails[type eq "work"].value`) on the attributes Syntra stores; any other attribute is `400 invalidFilter`. `sortBy` and `sortOrder`, `attributes` and `excludedAttributes`. Weak ETags in `meta.version`: `If-Match` on `PUT`, `PATCH` and `DELETE` answers `412` when the resource has changed, `If-None-Match` on a read answers `304`. `PUT /Groups/{id}`. `POST /Bulk` with up to 100 operations and 1 MiB, `bulkId` references and `failOnErrors`; each operation runs as its own request, with the same permission, ownership rule, rate limit and audit event. PATCH accepts the payloads Entra ID and Okta send: path-less values keyed by attribute paths, `"True"` and `"False"` for `active`, and members removed by value or by filter. `/Me` answers `501`. No migration.
 
-### Changed
-- Inbound SCIM: `startIndex` below 1 is read as 1, as RFC 7644 says; it was refused with `400`.
-
 ### Fixed
+- A login, group name, correlation key, business email or container DN containing `_` or `%` was reported as taken by another one, such as `a_a` while `ada` existed. One containing a backslash, such as `dom\ada` or `OU=Sales\,West`, was not found. Affected account creation, SCIM create and rename, account adoption and **Switch to mirrored**. Each now matches the value exactly, ignoring case.
+- Creating a person warned about a namesake whose name only matched through `_` or `%`. Searches on lifecycle operations, the target catalog and the employee work queue treated `_` and `%` as wildcards. Both now match the text as typed.
 - Inbound SCIM: filters, the `userName` check and the group name check match `%` and `_` in a value literally.
 - Inbound SCIM: a group member id that is not a UUID answers `400 invalidValue`; it was `500`.
+
+### Changed
+- Upstream identity providers with **Create users** on (`createUsers`) create an account only for an email in a verified email domain. With no usable email, an unverified domain or an address already in use, the sign-in is refused and `federation.provision_refused` records `jit_email_missing`, `jit_email_unverified`, `jit_domain_not_verified` or `jit_identity_in_use`. A new account no longer takes its login as its email.
+- Inbound SCIM: `startIndex` below 1 is read as 1, as RFC 7644 says; it was refused with `400`.
+
+### Upgrade notes
+- With account creation from an upstream identity provider on, accounts are created only for an email in a verified email domain. Verify the domains under **Settings, Domains** before upgrading, or that provider creates no accounts. With no verified domain, `refreshOnLogin` also keeps every stored email.
 
 ## [1.28.0] - 2026-12-06
 

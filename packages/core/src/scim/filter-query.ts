@@ -1,6 +1,7 @@
 import type { ScimCompareOperator, ScimFilterNode, ScimFilterValue, ScimPath } from './filter.js';
 import { parseScimPath } from './filter.js';
 import { SCIM_GROUP_SCHEMA, SCIM_USER_SCHEMA, ScimError } from './resource.js';
+import { caseInsensitiveEquals, likeLiteral } from '../list.js';
 
 /**
  * A parsed filter, turned into a Prisma `where`.
@@ -27,25 +28,6 @@ type Where = Record<string, unknown>;
  */
 const NOTHING: Where = { id: { in: [] } };
 const EVERYTHING: Where = { NOT: NOTHING };
-
-/**
- * The value as literal text inside a LIKE pattern. Prisma builds `co`, `sw`
- * and `ew` as `LIKE '%' || value || '%'` and escapes nothing, so `%` and `_`
- * from a client would otherwise be wildcards. Backslash is PostgreSQL's
- * default LIKE escape character.
- */
-const likeLiteral = (value: string): string => value.replace(/[\\%_]/g, (char) => `\\${char}`);
-
-/**
- * A case-insensitive `equals` that matches `value` and nothing else.
- *
- * Prisma builds `equals` with `mode: 'insensitive'` as `ILIKE` on PostgreSQL,
- * so a bare `{ equals: 'a_a', mode: 'insensitive' }` also finds `ada`. For a
- * SCIM correlation filter that is the wrong account, and the IdP PATCHes it.
- */
-export function caseInsensitiveEquals(value: string) {
-  return { equals: likeLiteral(value), mode: 'insensitive' as const };
-}
 
 type Leaf =
   /** A text column. `absent` is how "no value" is stored. */

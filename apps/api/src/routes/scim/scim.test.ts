@@ -734,6 +734,57 @@ describe('groups', () => {
   });
 });
 
+describe('_ and % in a userName or displayName', () => {
+  it('finds no user for userName eq "a_a" or "a%" when only ada exists', async () => {
+    await createAda();
+
+    for (const value of ['a_a', 'a%', '%']) {
+      const res = await scim('GET', `/Users?filter=${encodeURIComponent(`userName eq "${value}"`)}`, token);
+      expect(res.json().totalResults, value).toBe(0);
+    }
+    const exact = await scim('GET', '/Users?filter=userName eq "ADA"', token);
+    expect(exact.json().totalResults).toBe(1);
+  });
+
+  it('creates a_a beside ada, and leaves ada alone', async () => {
+    const ada = (await createAda()).json();
+
+    const created = await createAda({ userName: 'a_a', externalId: 'e-2', name: undefined, emails: [{ value: 'a_a@acme.test' }] });
+
+    expect(created.statusCode).toBe(201);
+    expect(created.json().id).not.toBe(ada.id);
+    expect((await scim('GET', `/Users/${ada.id}`, token)).json().userName).toBe('ada');
+  });
+
+  it('renames a user to a_a while ada exists, by PUT and by PATCH', async () => {
+    await createAda();
+    const other = (await createAda({ userName: 'bob', externalId: 'e-2', name: undefined, emails: [{ value: 'bob@acme.test' }] })).json();
+
+    const put = await scim('PUT', `/Users/${other.id}`, token, { schemas: [SCIM_USER_SCHEMA], userName: 'a_a', externalId: 'e-2' });
+    expect(put.statusCode).toBe(200);
+    const patch = await scim('PATCH', `/Users/${other.id}`, token, {
+      Operations: [{ op: 'replace', path: 'userName', value: 'a%' }],
+    });
+    expect(patch.statusCode).toBe(200);
+    expect(patch.json().userName).toBe('a%');
+  });
+
+  it('finds no group for displayName eq "Pay_oll", and creates and renames onto it', async () => {
+    await scim('POST', '/Groups', token, { displayName: 'Payroll' });
+
+    const listed = await scim('GET', '/Groups?filter=displayName eq "Pay_oll"', token);
+    expect(listed.json().totalResults).toBe(0);
+
+    const created = await scim('POST', '/Groups', token, { displayName: 'Pay_oll' });
+    expect(created.statusCode).toBe(201);
+
+    const renamed = await scim('PATCH', `/Groups/${created.json().id}`, token, {
+      Operations: [{ op: 'replace', path: 'displayName', value: 'Pay%' }],
+    });
+    expect(renamed.statusCode).toBe(200);
+  });
+});
+
 describe('rate limiting', () => {
   it('has a ceiling, because a machine token is still a credential', async () => {
     // Every other credential-presenting route carries one. The SCIM ceiling
