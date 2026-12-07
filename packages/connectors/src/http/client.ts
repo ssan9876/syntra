@@ -2,7 +2,7 @@ import { guardedFetch } from '../net/guarded-fetch.js';
 import { isTransportError, retryingGet } from '../net/retry.js';
 import { REDACTED, scrubText } from '../observability/redact.js';
 import { isRetryable, type WriteFailure } from '../types.js';
-import type { ListSpec, ResolvedHttpConnectorDocument } from './document.js';
+import type { HttpTransportDocument, ListSpec } from './document.js';
 import { forgetServiceAccountTokens, serviceAccountToken } from './google-service-account.js';
 import { renderParams, type TemplateVars } from './template.js';
 import { TokenRequestError, tokenFailure } from './token-error.js';
@@ -137,7 +137,7 @@ export function forgetAccessTokens(): void {
 }
 
 async function authHeaders(
-  document: ResolvedHttpConnectorDocument,
+  document: HttpTransportDocument,
   credential: Credential,
 ): Promise<Record<string, string>> {
   switch (document.auth.type) {
@@ -145,7 +145,11 @@ async function authHeaders(
       return { authorization: `Bearer ${credential}` };
     case 'basic':
       return {
-        authorization: `Basic ${Buffer.from(`${document.auth.username}:${credential}`).toString('base64')}`,
+        authorization: `Basic ${Buffer.from(
+          document.auth.credentialAs === 'username'
+            ? `${credential}:x`
+            : `${document.auth.username ?? ''}:${credential}`,
+        ).toString('base64')}`,
       };
     case 'header':
       return { [document.auth.header]: `${document.auth.prefix}${credential}` };
@@ -178,7 +182,7 @@ async function authHeaders(
  * real one.
  */
 function requestHeaders(
-  document: ResolvedHttpConnectorDocument,
+  document: HttpTransportDocument,
   headers: Record<string, string> | undefined,
 ): Record<string, string> {
   const reserved = new Set(['authorization', 'content-type']);
@@ -225,7 +229,7 @@ function formBody(body: unknown): string {
  * socket to the address it classified.
  */
 export async function httpRequest(
-  document: ResolvedHttpConnectorDocument,
+  document: HttpTransportDocument,
   credential: Credential,
   input: {
     method: string;
@@ -298,7 +302,7 @@ export async function httpRequest(
  * boundaries; it may not invent a category.
  */
 export function classify(
-  document: ResolvedHttpConnectorDocument,
+  document: HttpTransportDocument,
   status: number,
 ): WriteFailure {
   const { failures } = document;
@@ -348,7 +352,7 @@ function flattenMessages(value: unknown, out: string[], depth = 0): void {
  * pattern can recognise. The request body itself is never read here.
  */
 export function bodyFailure(
-  document: ResolvedHttpConnectorDocument,
+  document: HttpTransportDocument,
   body: unknown,
   secrets: readonly (string | undefined)[] = [],
 ): { failure: WriteFailure; message: string } | undefined {
@@ -400,7 +404,7 @@ function explain(
  * when the document names where it is.
  */
 export function errorFailure(
-  document: ResolvedHttpConnectorDocument,
+  document: HttpTransportDocument,
   response: HttpResponse,
   secrets: readonly (string | undefined)[] = [],
 ): { failure: WriteFailure; message: string } {
@@ -425,9 +429,15 @@ export { isServiceAccountSubject } from './google-service-account.js';
  * is returned as it is, failure or not.
  */
 export async function readRequest(
-  document: ResolvedHttpConnectorDocument,
+  document: HttpTransportDocument,
   credential: Credential,
-  input: { path: string; query?: Record<string, string> },
+  input: {
+    path: string;
+    query?: Record<string, string>;
+    /** `POST` only for a read an API spells as one, such as a report. */
+    method?: 'GET' | 'POST';
+    body?: unknown;
+  },
 ): Promise<HttpResponse> {
   return retryingGet(() => httpRequest(document, credential, { method: 'GET', ...input }), {
     // A token endpoint that is down or throttling is asked again, as the
@@ -522,11 +532,17 @@ function statedTotal(spec: ListSpec, totalAt: string, body: unknown): number {
 }
 
 export async function* paginate(
-  document: ResolvedHttpConnectorDocument,
+  document: HttpTransportDocument,
   credential: Credential,
-  spec: ListSpec,
+  spec: ListSpec & { method?: 'GET' | 'POST' | undefined; body?: unknown },
   vars: TemplateVars = {},
 ): AsyncIterable<unknown> {
+  // A list an API reads with `POST` (a report with its fields in the body)
+  // sends the same body on every page.
+  const send =
+    spec.method === 'POST'
+      ? { method: 'POST' as const, ...(spec.body === undefined ? {} : { body: spec.body }) }
+      : {};
   const fixed = renderParams(spec.query, vars);
   let path = spec.path;
   let query: Record<string, string> = firstPageQuery(spec, vars);
@@ -540,7 +556,7 @@ export async function* paginate(
       );
     }
 
-    const response = await readRequest(document, credential, { path, query });
+    const response = await readRequest(document, credential, { path, query, ...send });
     if (response.status >= 400) {
       throw new PagingError(`${spec.path}: ${errorFailure(document, response, [credential]).message}`);
     }

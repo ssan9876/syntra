@@ -39,6 +39,7 @@ import {
   assertRectificationCase,
   recordRectification,
   PrivacyCaseRefusedError,
+  caseInsensitiveEquals,
 } from '@syntra/core';
 import type { TenantClient } from '@syntra/db';
 import { ProblemError } from '../../plugins/problem-json.js';
@@ -228,8 +229,8 @@ export async function registerAdminPersonRoutes(
           const candidates = await tx.person.findMany({
             where: {
               status: 'active',
-              givenName: { equals: body.givenName.trim(), mode: 'insensitive' },
-              familyName: { equals: body.familyName.trim(), mode: 'insensitive' },
+              givenName: caseInsensitiveEquals(body.givenName.trim()),
+              familyName: caseInsensitiveEquals(body.familyName.trim()),
             },
             select: {
               id: true,

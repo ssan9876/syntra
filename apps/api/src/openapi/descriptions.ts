@@ -40,8 +40,10 @@ import { targetsOpenApi } from '../routes/admin/targets.openapi.js';
 import { tenantOpenApi } from '../routes/admin/tenant.openapi.js';
 import { tokensOpenApi } from '../routes/admin/tokens.openapi.js';
 import { ldapOpenApi } from '../routes/ldap.openapi.js';
+import { forwardAuthOpenApi } from '../routes/forward-auth.openapi.js';
 import { updateOpenApi } from '../routes/admin/update.openapi.js';
 import { upstreamsOpenApi } from '../routes/admin/upstreams.openapi.js';
+import { kerberosOpenApi } from '../routes/admin/kerberos.openapi.js';
 import { usersOpenApi } from '../routes/admin/users.openapi.js';
 import { webhooksOpenApi } from '../routes/admin/webhooks.openapi.js';
 
@@ -91,11 +93,13 @@ export const ADMIN_ROUTE_DESCRIPTIONS: readonly DescribedRoute[] = [
   ...tenantOpenApi,
   ...tokensOpenApi,
   ...ldapOpenApi,
+  ...forwardAuthOpenApi,
   ...updateOpenApi,
   ...restoreHoldOpenApi,
   ...auditStreamsOpenApi,
   ...backupsOpenApi,
   ...upstreamsOpenApi,
+  ...kerberosOpenApi,
   ...usersOpenApi,
   ...webhooksOpenApi,
 ];

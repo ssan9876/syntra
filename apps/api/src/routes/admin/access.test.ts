@@ -352,6 +352,8 @@ describe('the policy', () => {
       // Federate rows come back separately from the rules the authorization
       // engine evaluates, so a routing rule can never be read as an outcome.
       routes: [],
+      // Windows sign-in rules likewise: they decide whether a ticket is asked for.
+      negotiate: [],
     });
   });
 

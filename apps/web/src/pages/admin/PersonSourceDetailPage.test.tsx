@@ -27,6 +27,9 @@ const savedSource = (over: Record<string, unknown> = {}) => ({
 });
 
 interface Routes {
+  documents?: unknown[];
+  /** Answers the next PATCH or POST of a source with this problem. */
+  saveProblem?: Record<string, unknown>;
   source?: Record<string, unknown>;
   test?: unknown;
   rules?: unknown[];
@@ -39,6 +42,17 @@ function mockFetch(routes: Routes = {}) {
     const request = (init ?? {}) as RequestInit;
     calls.push({ url, init: request });
 
+    if (url.includes('/source-documents')) {
+      return Promise.resolve(json({ documents: routes.documents ?? [] }));
+    }
+    if (routes.saveProblem && (request.method === 'PATCH' || request.method === 'POST')) {
+      return Promise.resolve(
+        new Response(JSON.stringify(routes.saveProblem), {
+          status: 400,
+          headers: { 'content-type': 'application/problem+json' },
+        }),
+      );
+    }
     if (request.method === 'POST' && url.includes('/test')) {
       return Promise.resolve(json(routes.test ?? { ok: true, message: 'read 2 rows' }));
     }
@@ -360,5 +374,187 @@ describe('a test result beside a draft that has moved on', () => {
     expect(screen.getByText('Columns out of date — test again')).toBeVisible();
     expect(screen.getByText('Test result is out of date')).toBeVisible();
     expect(screen.getByText('Unsaved changes')).toBeVisible();
+  });
+});
+
+describe('an HR source read over an HTTP API', () => {
+  const bamboo = {
+    name: 'BambooHR',
+    version: 1,
+    notes: 'Not run against BambooHR.',
+    baseUrl: 'https://{companyDomain}.bamboohr.com/api/v1',
+    auth: { type: 'basic', credentialAs: 'username' },
+    people: { list: { method: 'POST', path: '/reports/custom' }, columns: { employeeId: 'id' } },
+  };
+  const personio = {
+    name: 'Personio',
+    version: 1,
+    baseUrl: 'https://api.personio.de/v1',
+    auth: { type: 'oauth2', tokenUrl: 'https://api.personio.de/v2/auth/token', clientId: '{clientId}' },
+    people: { list: { path: '/company/employees' }, columns: { employeeId: 'attributes.id.value' } },
+  };
+  const documents = [
+    { key: 'bamboohr', name: 'BambooHR', document: bamboo },
+    { key: 'personio', name: 'Personio', document: personio },
+  ];
+  const httpSource = (document: Record<string, unknown> = personio) =>
+    savedSource({ name: 'Personio', type: 'httpJson', config: { document, maxRecords: 200_000 } });
+
+  const chooseHttp = async () => {
+    await userEvent.selectOptions(screen.getByLabelText('Source type'), 'HTTP API');
+  };
+
+  it('offers the SFTP fields until HTTP API is chosen', async () => {
+    mockFetch({ documents });
+    renderNew();
+    expect(screen.getByLabelText('Host')).toBeVisible();
+    expect(screen.queryByLabelText('Source document')).toBeNull();
+
+    await chooseHttp();
+    expect(screen.queryByLabelText('Host')).toBeNull();
+    expect(screen.getByLabelText('Base URL')).toHaveValue('https://');
+    expect(screen.getByLabelText('Source document')).toBeVisible();
+  });
+
+  it('starts from a shipped document and creates the source with it', async () => {
+    const calls = mockFetch({ documents });
+    renderNew();
+    await chooseHttp();
+    await userEvent.selectOptions(await screen.findByLabelText('Start from'), 'BambooHR');
+    expect(screen.getByText('Not run against BambooHR.')).toBeVisible();
+
+    await userEvent.type(screen.getByLabelText('Name'), 'BambooHR');
+    await userEvent.clear(screen.getByLabelText('Base URL'));
+    await userEvent.type(screen.getByLabelText('Base URL'), 'https://acme.bamboohr.com/api/v1');
+    await userEvent.type(screen.getByLabelText(/api key, token or client secret/i), 'bamboo-key');
+    await userEvent.click(screen.getByRole('radio', { name: /everyone currently employed/i }));
+    expect(screen.getByText('People missing from the response are treated as leavers.')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: /create source/i }));
+
+    await waitFor(() => {
+      const post = calls.find((c) => c.init.method === 'POST' && c.url.endsWith('/person-sources'));
+      expect(post).toBeDefined();
+      const sent = bodyOf(post!) as unknown as Record<string, unknown>;
+      expect(sent).toMatchObject({
+        name: 'BambooHR',
+        type: 'httpJson',
+        feedMode: 'snapshot',
+        credential: 'bamboo-key',
+        config: { document: { ...bamboo, baseUrl: 'https://acme.bamboohr.com/api/v1' } },
+      });
+      // The credential is its own field, never part of the document.
+      expect(JSON.stringify(sent.config)).not.toContain('bamboo-key');
+    });
+  });
+
+  it('edits the client ID in the document for an OAuth source', async () => {
+    mockFetch({ documents });
+    renderNew();
+    await chooseHttp();
+    await userEvent.selectOptions(await screen.findByLabelText('Start from'), 'Personio');
+
+    await userEvent.clear(screen.getByLabelText('Client ID'));
+    await userEvent.type(screen.getByLabelText('Client ID'), 'papi-123');
+    const text = (screen.getByLabelText('Source document') as HTMLTextAreaElement).value;
+    expect(JSON.parse(text).auth.clientId).toBe('papi-123');
+  });
+
+  it('does not save a document that is not JSON', async () => {
+    const calls = mockFetch({ documents });
+    renderNew();
+    await chooseHttp();
+    await userEvent.type(screen.getByLabelText('Source document'), 'oops');
+    expect(screen.getByText('Source document is not valid JSON.')).toBeVisible();
+
+    await userEvent.click(screen.getByRole('radio', { name: /only what changed/i }));
+    await userEvent.click(screen.getByRole('button', { name: /create source/i }));
+    expect(calls.find((c) => c.init.method === 'POST' && c.url.endsWith('/person-sources'))).toBeUndefined();
+  });
+
+  it('loads a saved source, keeps its type, and sends no credential unless one is typed', async () => {
+    const calls = mockFetch({ source: httpSource() });
+    renderEdit();
+    await screen.findByDisplayValue('Personio');
+    expect(screen.queryByLabelText('Source type')).toBeNull();
+    expect(screen.queryByLabelText('Host')).toBeNull();
+    expect(screen.getByLabelText('Base URL')).toHaveValue('https://api.personio.de/v1');
+    // Nothing the server returned is a credential, and the field starts empty.
+    expect(screen.getByLabelText('Replace credential')).toHaveValue('');
+
+    await userEvent.click(screen.getByRole('button', { name: /save source/i }));
+    await waitFor(() => {
+      const patch = calls.find((c) => c.init.method === 'PATCH');
+      expect(patch).toBeDefined();
+      const sent = bodyOf(patch!) as unknown as Record<string, unknown>;
+      expect(sent.credential).toBeUndefined();
+      expect(sent.config).toEqual({ document: personio, maxRecords: 200_000 });
+    });
+  });
+
+  it('shows what the server found wrong in the document, with its path', async () => {
+    mockFetch({
+      source: httpSource(),
+      saveProblem: {
+        type: 'https://syntra.dev/problems/bad-request',
+        title: 'Bad Request',
+        status: 400,
+        errors: [{ path: 'document.people.list.path', message: 'A path may not contain ".."' }],
+      },
+    });
+    renderEdit();
+    await screen.findByDisplayValue('Personio');
+    await userEvent.click(screen.getByRole('button', { name: /save source/i }));
+    expect((await screen.findAllByText(/people\.list\.path: A path may not contain "\.\."/)).length).toBeGreaterThan(0);
+  });
+
+  it('shows a refused base URL on the Base URL field', async () => {
+    mockFetch({
+      source: httpSource(),
+      saveProblem: {
+        type: 'https://syntra.dev/problems/bad-request',
+        title: 'Bad Request',
+        status: 400,
+        errors: [{ path: 'document.baseUrl', message: 'Use an https:// URL.' }],
+      },
+    });
+    renderEdit();
+    await screen.findByDisplayValue('Personio');
+    await userEvent.click(screen.getByRole('button', { name: /save source/i }));
+    await waitFor(() => expect(screen.getByLabelText('Base URL')).toBeInvalid());
+    expect(screen.getByLabelText('Source document')).toBeValid();
+  });
+
+  it('asks for the credential again when the server wants it', async () => {
+    mockFetch({
+      source: httpSource(),
+      saveProblem: {
+        type: 'https://syntra.dev/problems/credential-required',
+        title: 'Credential required',
+        status: 400,
+        errors: [{ path: 'credential', message: 'Base URL or authentication changed. Enter the credential again.' }],
+      },
+    });
+    renderEdit();
+    await screen.findByDisplayValue('Personio');
+    await userEvent.click(screen.getByRole('button', { name: /save source/i }));
+    await waitFor(() => expect(screen.getByLabelText('Replace credential')).toBeInvalid());
+  });
+
+  it('tests the saved source and offers its columns, with no host key', async () => {
+    mockFetch({
+      source: httpSource(),
+      test: { ok: true, message: 'Read 2 records.', columns: ['employeeId', 'hireDate'], recordsSampled: 2 },
+    });
+    renderEdit();
+    await screen.findByDisplayValue('Personio');
+    await userEvent.click(screen.getByRole('button', { name: /test connection/i }));
+
+    expect(await screen.findByText('Read 2 records.')).toBeVisible();
+    expect(screen.getByLabelText(/column for employee id/i)).toBeVisible();
+    expect(screen.queryByText(/host key/i)).toBeNull();
+
+    // The document is what the test read: editing it makes the result stale.
+    await userEvent.type(screen.getByLabelText('Base URL'), '/x');
+    expect(screen.getByText('Columns out of date — test again')).toBeVisible();
   });
 });

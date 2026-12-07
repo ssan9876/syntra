@@ -9,6 +9,7 @@ export * from './reset.js';
 export * from './access.js';
 export * from './app-icons.js';
 export * from './policy.js';
+export * from './kerberos.js';
 export * from './tenant.js';
 export * from './webhook.js';
 export * from './protocol.js';

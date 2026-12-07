@@ -12,9 +12,12 @@ import type { HttpConnectorDocument } from '../document.js';
  * controls > Domain-wide delegation in the Google Admin console. Replace
  * `{adminEmail}`: a target is not saved with it.
  *
- * **There is no `archive`.** The Directory API's removal is
- * `DELETE /users/{key}`, which this connector cannot express. Suspension is
- * what archiving means here, and it is reversible.
+ * **There is no `archive`.** Suspension is what archiving means here, and it
+ * is reversible.
+ *
+ * **There is no `delete`.** The Directory API's removal is
+ * `DELETE /users/{key}`, but this document reads `suspended` as an attribute,
+ * not as the enabled state a delete is checked against.
  */
 export const googleWorkspaceDocument: HttpConnectorDocument = {
   name: 'Google Workspace',

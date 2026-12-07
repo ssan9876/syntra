@@ -110,7 +110,7 @@ An erasure finds rows through each table's *subject links* and then, per table, 
 | `SweepAction` | person: `subjectPersonId` | retain | Identifiers only. |
 | `SweepException` | person: `personId` | pseudonymize | The message can name the person and is replaced. |
 | `SyncChange` | any: `targetId` | pseudonymize | Kept as the record of what a sync did; the before and after values are cleared. |
-| `TargetAccount` | person: `personId` | pseudonymize | Accounts are disabled or archived before an erasure. The login Syntra generated and the attributes it last wrote are replaced; the target's immutable object id is kept so a later run recognises the account. The copy in the target system itself must be erased there, unless the target's `deleteAfterDays` has already deleted it (Active Directory and Entra ID only). |
+| `TargetAccount` | person: `personId` | pseudonymize | Accounts are disabled or archived before an erasure. The login Syntra generated and the attributes it last wrote are replaced; the target's immutable object id is kept so a later run recognises the account. The copy in the target system itself must be erased there, unless the target's `deleteAfterDays` has already deleted it (Active Directory, Entra ID, and REST API and connector service targets that declare a delete). |
 | `TargetPersonExclusion` | person: `personId`; user: `createdByUserId` | retain | That a person is left out of one target, who decided it and why. Kept through an erasure: removing it would hand the person back to the business rules and create an account for them. |
 | `TotpCredential` | user: `userId` | delete | Credential material; the vault secret it names is deleted with it. |
 | `UpstreamLink` | user: `userId` | pseudonymize | The upstream provider's subject identifier is replaced by a pseudonym so the binding can no longer be used to recognise the person. |
@@ -230,7 +230,7 @@ Linked to a data subject by user: `userId`. Erasure: **retain** -- Identifiers o
 | `groupId` | operational | retained |  |
 | `userId` | identity | retained |  |
 
-Not personal data: `tenantId`, `origin`.
+Not personal data: `tenantId`, `origin`, `upstreamIdpId`.
 
 #### `RoleAssignment`
 
@@ -636,6 +636,14 @@ Not personal data: `tenantId`.
 
 Not personal data: `tenantId`.
 
+#### `KerberosReplay`
+
+| Column | Category | Erasure | Notes |
+| --- | --- | --- | --- |
+| `digest` | authentication |  |  |
+
+Not personal data: `id`, `tenantId`, `expiresAt`.
+
 #### `LdapBindThrottle`
 
 | Column | Category | Erasure | Notes |
@@ -746,7 +754,7 @@ Not personal data: `tenantId`.
 
 - **Purpose.** Know which account each person holds in each connected system, and what it was granted, so access follows employment.
 - **Source.** Provisioning runs and the target systems they read.
-- **Retention.** For as long as the target is connected. Disabled and archived; deleted at Active Directory and Entra ID targets after `deleteAfterDays`, when set, with the row kept as `deleted`; pseudonymised by a data-subject erasure; removed with the target or tenant.
+- **Retention.** For as long as the target is connected. Disabled and archived; deleted after `deleteAfterDays`, when set, at Active Directory and Entra ID targets and at REST API and connector service targets that declare a delete, with the row kept as `deleted`; pseudonymised by a data-subject erasure; removed with the target or tenant.
 - **Legal basis.** PLACEHOLDER -- to be confirmed by the controller. Typically performance of the employment contract (6(1)(b)) and legitimate interests in securing systems (6(1)(f)).
 - **Access.** `provision.read`, `provision.manage`; `privacy.manage`.
 
@@ -806,7 +814,7 @@ Not personal data: `tenantId`.
 
 #### `TargetAccount`
 
-Linked to a data subject by person: `personId`. Erasure: **pseudonymize** -- Accounts are disabled or archived before an erasure. The login Syntra generated and the attributes it last wrote are replaced; the target's immutable object id is kept so a later run recognises the account. The copy in the target system itself must be erased there, unless the target's `deleteAfterDays` has already deleted it (Active Directory and Entra ID only).
+Linked to a data subject by person: `personId`. Erasure: **pseudonymize** -- Accounts are disabled or archived before an erasure. The login Syntra generated and the attributes it last wrote are replaced; the target's immutable object id is kept so a later run recognises the account. The copy in the target system itself must be erased there, unless the target's `deleteAfterDays` has already deleted it (Active Directory, Entra ID, and REST API and connector service targets that declare a delete).
 
 | Column | Category | Erasure | Notes |
 | --- | --- | --- | --- |
@@ -2481,6 +2489,10 @@ Linked to a data subject by user: `acknowledgedById`, `resolvedById`. Erasure: *
 
 Not personal data: `tenantId`, `kind`.
 
+#### `KerberosConfig`
+
+No personal data. Columns: `id`, `tenantId`, `enabled`, `realm`, `servicePrincipal`, `directorySourceId`, `matchBy`, `keytabSecretName`, `keytabKeys`, `keytabUploadedAt`, `createdAt`, `updatedAt`.
+
 #### `LdapConfig`
 
 No personal data. Columns: `id`, `tenantId`, `applicationId`, `baseDn`, `baseDnNormalized`, `attributeMapping`, `createdAt`, `updatedAt`.
@@ -2496,7 +2508,7 @@ Not personal data: `id`, `tenantId`, `requireApprovalForAccountCreation`, `requi
 
 #### `OidcClient`
 
-No personal data. Columns: `id`, `tenantId`, `applicationId`, `clientId`, `clientSecretHash`, `redirectUris`, `postLogoutRedirectUris`, `backchannelLogoutUri`, `backchannelLogoutSessionRequired`, `grantTypes`, `clientCredentialsEnabled`, `scopes`, `requirePkce`, `tokenEndpointAuthMethod`, `idTokenSignedResponseAlg`, `accessTokenTtlSeconds`, `refreshTokenTtlSeconds`, `createdAt`, `updatedAt`.
+No personal data. Columns: `id`, `tenantId`, `applicationId`, `clientId`, `clientSecretHash`, `redirectUris`, `postLogoutRedirectUris`, `backchannelLogoutUri`, `backchannelLogoutSessionRequired`, `grantTypes`, `clientCredentialsEnabled`, `deviceGrantEnabled`, `scopes`, `requirePkce`, `tokenEndpointAuthMethod`, `idTokenSignedResponseAlg`, `accessTokenTtlSeconds`, `refreshTokenTtlSeconds`, `createdAt`, `updatedAt`.
 
 #### `OrgUnit`
 
@@ -2540,6 +2552,10 @@ Not personal data: `id`, `tenantId`, `name`, `slug`, `description`, `category`, 
 #### `ProductGrant`
 
 No personal data. Columns: `id`, `tenantId`, `productId`, `resourceType`, `resourceId`, `targetSystemId`, `optional`.
+
+#### `ProxyConfig`
+
+No personal data. Columns: `id`, `tenantId`, `applicationId`, `externalUrl`, `secretHash`, `userHeader`, `emailHeader`, `nameHeader`, `groupsHeader`, `sessionMinutes`, `createdAt`, `updatedAt`.
 
 #### `ResourceClassification`
 
@@ -2607,7 +2623,7 @@ Not personal data: `id`, `tenantId`, `name`, `type`, `config`, `secretName`, `pa
 
 #### `Tenant`
 
-No personal data. Columns: `id`, `name`, `slug`, `primaryDomain`, `additionalDomains`, `status`, `adminMfaRequired`, `passwordMinLength`, `selfEnrolmentEnabled`, `welcomeEmailEnabled`, `lockoutThreshold`, `personPurgeAfterDays`, `lockoutWindowMinutes`, `lockoutDurationMinutes`, `passwordMaxAgeDays`, `passwordHistoryDepth`, `emailOtpEnabled`, `portalSessionIdleMinutes`, `portalSessionAbsoluteMinutes`, `adminSessionIdleMinutes`, `adminSessionAbsoluteMinutes`, `adminWebauthnRequired`, `brandName`, `brandLogo`, `brandPrimary`, `brandAccent`, `brandSupportUrl`, `brandSupportLabel`, `oidcConfigGeneration`, `privilegedChangeClasses`, `breakGlassActivationDelayMinutes`, `securityEmailCategories`, `credentialAlertDays`, `operator`, `createdAt`.
+No personal data. Columns: `id`, `name`, `slug`, `primaryDomain`, `additionalDomains`, `status`, `adminMfaRequired`, `passwordMinLength`, `selfEnrolmentEnabled`, `welcomeEmailEnabled`, `lockoutThreshold`, `personPurgeAfterDays`, `lockoutWindowMinutes`, `lockoutDurationMinutes`, `passwordMaxAgeDays`, `passwordHistoryDepth`, `breachedPasswordCheck`, `breachedPasswordUnavailable`, `breachedPasswordSignInCheck`, `emailOtpEnabled`, `portalSessionIdleMinutes`, `portalSessionAbsoluteMinutes`, `adminSessionIdleMinutes`, `adminSessionAbsoluteMinutes`, `adminWebauthnRequired`, `brandName`, `brandLogo`, `brandPrimary`, `brandAccent`, `brandSupportUrl`, `brandSupportLabel`, `oidcConfigGeneration`, `privilegedChangeClasses`, `breakGlassActivationDelayMinutes`, `securityEmailCategories`, `credentialAlertDays`, `operator`, `createdAt`.
 
 #### `TenantDeletionRequest`
 
@@ -2628,6 +2644,10 @@ Not personal data: `id`, `tenantId`, `status`, `assessmentDigest`, `assessmentAu
 | `resumedByUserId` | identity |  |  |
 
 Not personal data: `id`, `tenantId`, `pausedAt`, `pauseReason`, `pauseExpiresAt`, `resumedAt`, `updatedAt`.
+
+#### `UpstreamGroupMapping`
+
+No personal data. Columns: `id`, `tenantId`, `upstreamIdpId`, `value`, `groupId`, `createdAt`.
 
 #### `UpstreamIdp`
 

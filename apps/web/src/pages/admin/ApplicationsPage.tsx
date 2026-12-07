@@ -284,6 +284,8 @@ function CatalogPicker({
 const APP_TYPE_LABEL: Record<string, string> = {
   saml: 'SAML',
   oidc: 'OpenID Connect',
+  ldap: 'LDAP',
+  proxy: 'Proxy',
   bookmark: 'Link',
 };
 

@@ -46,6 +46,7 @@ const NOUNS: Record<string, ConsoleKey> = {
   groups: 'console.noun.group',
   'org-units': 'console.noun.org_unit',
   applications: 'console.noun.application',
+  'identity-providers': 'console.noun.identity_provider',
   sources: 'console.noun.source',
   'person-sources': 'console.noun.hr_source',
   'person-import-runs': 'console.noun.import_run',

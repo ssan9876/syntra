@@ -30,6 +30,12 @@ export const remoteTargetConfigSchema = z.object({
    * it matches what the service says.
    */
   placesAccountsInContainers: z.boolean().default(false),
+  /**
+   * Whether runs may delete accounts through this service. Off by default.
+   * The connection test refuses it for a service that does not declare
+   * `delete_account`, and a delete is never sent to one that does not.
+   */
+  deleteAccounts: z.boolean().default(false),
   pageSize: z.number().int().positive().max(1000).default(200),
   /** Per request. Writes that time out are retried, so keep it under the service's own limits. */
   timeoutMs: z.number().int().min(1000).max(120_000).default(30_000),

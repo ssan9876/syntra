@@ -3,7 +3,7 @@ import { withTenant } from '@syntra/db';
 import { recordEvent } from '../audit/audit-service.js';
 import { sourceWithPassword } from '../sync/source-service.js';
 import type { MasterKeyProvider } from '../vault/master-key.js';
-import { validateNewPassword } from './password-policy.js';
+import { checkNewPassword } from './password-policy.js';
 import { passwordWasUsedBefore } from './password-ageing.js';
 import { hashPassword, setPasswordHash, verifyPassword } from './password.js';
 import { endSessions } from './end-sessions.js';
@@ -193,10 +193,14 @@ export async function changeOwnPassword(
   if (context.writesPassword) {
     // Checked before the round trip: a local rejection is free, and it spends
     // neither a request nor an attempt against the domain's lockout counter.
-    const policy = validateNewPassword(input.newPassword, {
+    const policy = await checkNewPassword(tenantId, input.newPassword, {
       minLength: context.minLength,
       login: context.user.login,
       email: context.user.email,
+      userId: context.user.id,
+      actorUserId: context.user.id,
+      sourceIp: input.sourceIp,
+      via: 'change',
     });
     if (!policy.ok) {
       return { ok: false, reason: 'weak_password', detail: policy.reason };
@@ -313,10 +317,14 @@ export async function changeOwnPassword(
     return { ok: false, reason: 'wrong_password' };
   }
 
-  const check = validateNewPassword(input.newPassword, {
+  const check = await checkNewPassword(tenantId, input.newPassword, {
     minLength: context.minLength,
     login: context.user.login,
     email: context.user.email,
+    userId: context.user.id,
+    actorUserId: context.user.id,
+    sourceIp: input.sourceIp,
+    via: 'change',
   });
   if (!check.ok) return { ok: false, reason: 'weak_password', detail: check.reason };
 
@@ -474,10 +482,14 @@ export async function setPasswordAsAdmin(
     return { ok: false, reason: 'directory_owned', sourceId: context.sourceId! };
   }
 
-  const policy = validateNewPassword(input.newPassword, {
+  const policy = await checkNewPassword(tenantId, input.newPassword, {
     minLength: context.minLength,
     login: context.user.login,
     email: context.user.email,
+    userId: input.userId,
+    actorUserId: input.actorUserId,
+    sourceIp: input.sourceIp,
+    via: 'admin_set',
   });
   if (!policy.ok) {
     return { ok: false, reason: 'weak_password', detail: policy.reason };
