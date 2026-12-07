@@ -209,6 +209,13 @@ export interface TargetObject {
   /** Entitlement ids (Syntra's, resolved from externalIds), not externalIds. */
   entitlementIds: string[];
   /**
+   * Entitlements held through a nested group, keyed by entitlement id, each
+   * with the names of the account's own groups that confer it. May overlap
+   * `entitlementIds` (held both ways). Absent for a target that does not
+   * read nesting.
+   */
+  inheritedEntitlements?: ReadonlyMap<string, readonly string[]>;
+  /**
    * False when the connector saw the object but could not read it in full — a
    * range walk that could not finish. Every person whose account this is
    * becomes unprocessable rather than being diffed against half a truth.
@@ -269,6 +276,12 @@ export interface ActualState {
    * target" are different claims, and only the first is ever true.
    */
   heldWithinRemit: Set<string>;
+  /**
+   * Entitlements held through a nested group, with the names of the groups
+   * that confer them. Never revocable here: a revoke writes a direct
+   * membership, and the parent group is not Provision's to change.
+   */
+  inheritedEntitlements?: ReadonlyMap<string, readonly string[]>;
 }
 
 export interface DraftDriftFinding {

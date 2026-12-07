@@ -94,6 +94,34 @@ export async function resolveApplicationsForUser(tx: TenantClient, userId: strin
   });
 }
 
+/**
+ * The assignment rows that give this user one application, by the same three
+ * paths as `resolveApplicationIdsForUser`. Empty when the application is
+ * retired or nothing assigns it. SSH certificates read it to find out whether
+ * an access grant's end limits the access.
+ */
+export async function applicableAssignments(
+  tx: TenantClient,
+  userId: string,
+  applicationId: string,
+): Promise<{ id: string; subjectType: string; groupId: string | null }[]> {
+  const groups = await listActiveGroupsForUser(tx, userId);
+  const unit = await effectiveOrgUnitForUser(tx, userId);
+  const orgUnitIds = await orgUnitChain(tx, unit?.orgUnitId ?? null);
+  return tx.appAssignment.findMany({
+    where: {
+      applicationId,
+      application: { status: 'active' },
+      OR: [
+        { userId },
+        ...(groups.length > 0 ? [{ groupId: { in: groups.map((g) => g.id) } }] : []),
+        ...(orgUnitIds.length > 0 ? [{ orgUnitId: { in: orgUnitIds } }] : []),
+      ],
+    },
+    select: { id: true, subjectType: true, groupId: true },
+  });
+}
+
 export async function isApplicationAssigned(
   tx: TenantClient,
   userId: string,

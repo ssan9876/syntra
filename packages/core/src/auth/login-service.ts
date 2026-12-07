@@ -2,6 +2,7 @@ import { withTenant, type TenantClient } from '@syntra/db';
 import { recordEvent } from '../audit/audit-service.js';
 import { isAdministrator } from '../rbac/rbac-service.js';
 import { hashPassword, verifyPassword } from './password.js';
+import { startSignInBreachCheck } from './password-policy.js';
 import {
   clearLockout,
   isLocked,
@@ -72,6 +73,8 @@ export async function authenticate(
       user,
       hash: credential?.hash ?? null,
       lockout: await readLockout(tx, user.id),
+      breachSignInCheck:
+        tenant.breachedPasswordSignInCheck && tenant.breachedPasswordCheck !== 'off',
       policy: {
         threshold: tenant.lockoutThreshold,
         windowMinutes: tenant.lockoutWindowMinutes,
@@ -149,6 +152,14 @@ export async function authenticate(
     await audit(tx, found.user.id, input, 'success', null);
     return admin;
   });
+  // Not awaited: a breach list that is slow or down never delays a sign-in.
+  if (found.breachSignInCheck) {
+    startSignInBreachCheck(tenantId, {
+      userId: found.user.id,
+      password: input.password,
+      sourceIp: input.sourceIp,
+    });
+  }
   return { ok: true, userId: found.user.id, mayElevate };
 }
 

@@ -55,6 +55,11 @@ export interface DecisionInput {
   /** In minutes. Null when the approver did not shorten it. */
   shortenedToMinutes: number | null;
   sourceIp: string | null;
+  /**
+   * Where the decision was made, when not in the portal or console: `slack`
+   * for the Approve button in a Slack message. Recorded on the audit event.
+   */
+  decidedVia?: 'slack';
 }
 
 export interface DecisionOptions extends FulfilOptions {
@@ -249,6 +254,7 @@ export async function recordDecision(
         via,
         onBehalfOfPersonId,
         shortenedToMinutes: input.shortenedToMinutes,
+        ...(input.decidedVia === undefined ? {} : { decidedVia: input.decidedVia }),
       },
     });
 

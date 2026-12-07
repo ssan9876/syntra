@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import {
   Alert,
   Button,
@@ -46,7 +46,9 @@ interface MemberRow {
   displayName: string;
   status: string;
   /** 'rule' when the group's membership rule added them. */
-  membershipOrigin?: 'direct' | 'rule';
+  membershipOrigin?: 'direct' | 'rule' | 'upstream';
+  /** The identity provider whose group mapping added them. */
+  membershipUpstream?: string | null;
 }
 
 /**
@@ -64,6 +66,7 @@ interface MemberRow {
  */
 export function GroupDetailPage() {
   const { id } = useParams();
+  const location = useLocation();
   const { data, error, reload } = useApiResource<GroupDetail>(
     `/api/admin/groups/${id}`,
   );
@@ -240,6 +243,7 @@ export function GroupDetailPage() {
               reload();
               reloadMembers();
             }}
+            suggested={(location.state as { membershipRulePrefill?: unknown } | null)?.membershipRulePrefill}
           />
         )}
 
@@ -280,11 +284,17 @@ export function GroupDetailPage() {
                       </td>
                       <td className="font-mono text-sm">{member.login}</td>
                       <td className="text-sm text-muted">
-                        {member.membershipOrigin === 'rule' ? 'Rule' : 'Direct'}
+                        {member.membershipOrigin === 'rule'
+                          ? 'Rule'
+                          : member.membershipOrigin === 'upstream'
+                            ? `Identity provider${member.membershipUpstream ? `: ${member.membershipUpstream}` : ''}`
+                            : 'Direct'}
                       </td>
                       <td className="text-right">
                         {member.membershipOrigin === 'rule' ? (
                           <span className="text-sm text-muted">Change the rule to remove</span>
+                        ) : member.membershipOrigin === 'upstream' ? (
+                          <span className="text-sm text-muted">Change the group mapping to remove</span>
                         ) : (
                           <Button
                             size="sm"

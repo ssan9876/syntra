@@ -336,6 +336,16 @@ export const TEMPLATES = {
     text: 'Hello {{displayName}},\n\nThis test email was sent through {{server}} at {{sentAt}}. Mail delivery works.',
     html: '<p>Hello {{displayName}},</p><p>This test email was sent through {{server}} at {{sentAt}}. Mail delivery works.</p>',
   },
+  /**
+   * A scheduled report is ready. A LINK to the result in the console, never
+   * the rows and never an attachment: opening it needs a sign-in and checks
+   * the reader's access again.
+   */
+  'report-ready': {
+    subject: 'Report ready: {{scheduleName}} — {{tenantName}}',
+    text: 'Hello {{displayName}},\n\nThe scheduled report "{{scheduleName}}" ({{reportTitle}}) is ready: {{rowCount}} rows.{{truncatedNote}}\n\nOpen it in the console. You will be asked to sign in:\n\n{{resultUrl}}\n\nThe result expires on {{expiresAt}}.',
+    html: '<p>Hello {{displayName}},</p><p>The scheduled report <strong>{{scheduleName}}</strong> ({{reportTitle}}) is ready: {{rowCount}} rows.{{truncatedNote}}</p><p>Open it in the console. You will be asked to sign in:</p><p><a href="{{resultUrl}}">{{resultUrl}}</a></p><p>The result expires on {{expiresAt}}.</p>',
+  },
 } satisfies Record<string, Template>;
 
 export type TemplateName = keyof typeof TEMPLATES;

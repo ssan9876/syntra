@@ -22,6 +22,7 @@ import {
 import { resolveApiToken } from './api-token-service.js';
 import { clearFactorLockout, factorLockedUntil, recordFactorFailure } from './factor-lockout.js';
 import { authenticate } from './login-service.js';
+import { noteAccountUse } from './last-use.js';
 import { identifyLdapBind, type LdapBindInput, type LdapCredential } from './ldap-bind.js';
 import { auditRadius, identifyRadiusRequest, type RadiusAuthInput, type RadiusRequestFacts } from './radius-auth.js';
 import { isServiceAccount, mustRenewPassword } from './password-ageing.js';
@@ -56,7 +57,15 @@ export type Principal =
    * asserted the identity; `issuer` goes into the audit event so a decision
    * can be traced back to who vouched for it.
    */
-  | { kind: 'external'; userId: string; issuer: string };
+  | { kind: 'external'; userId: string; issuer: string }
+  /**
+   * Windows sign-in: a Kerberos ticket the caller has already validated and
+   * mapped to exactly one directory account (`kerberos-service.ts`). A first
+   * factor like a password, so the policy still decides whether a second one
+   * is needed: `satisfied` stays null. `kerberosPrincipal` (user@REALM) goes
+   * into the audit event.
+   */
+  | { kind: 'kerberos'; userId: string; kerberosPrincipal: string };
 
 /**
  * What a request says about itself beyond its address.
@@ -446,6 +455,27 @@ export async function authorize(
   request: AuthorizeRequest,
 ): Promise<AuthorizeResult> {
   const now = request.now ?? new Date();
+  const result = await decideRequest(tenantId, request, now);
+  // Last use, for dormancy findings and access reviews. Every allow passes
+  // here, whichever kind of request produced it, so this is the one place a
+  // sign-in, a launch, an LDAP bind and a token are all counted. After the
+  // decision has committed and outside its transaction: `noteAccountUse`
+  // never throws, so bookkeeping cannot refuse a sign-in.
+  if (result.status === 'allow') {
+    await noteAccountUse(tenantId, {
+      userId: result.userId,
+      applicationId: result.applicationId,
+      now,
+    });
+  }
+  return result;
+}
+
+async function decideRequest(
+  tenantId: string,
+  request: AuthorizeRequest,
+  now: Date,
+): Promise<AuthorizeResult> {
   if (request.kind === 'primary') return primary(tenantId, request, now);
   if (request.kind === 'token') return fromToken(tenantId, request, now);
   if (request.kind === 'ldap_bind') return fromLdapBind(tenantId, request, now);
@@ -802,7 +832,9 @@ async function identify(
       payload:
         principal.kind === 'external'
           ? { principal: 'external', issuer: principal.issuer }
-          : { principal: 'session', satisfiedFactor: satisfied },
+          : principal.kind === 'kerberos'
+            ? { principal: 'kerberos', method: 'kerberos', kerberosPrincipal: principal.kerberosPrincipal }
+            : { principal: 'session', satisfiedFactor: satisfied },
     });
     return { ok: true, userId, satisfied };
   });

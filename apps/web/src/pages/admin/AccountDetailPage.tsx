@@ -20,6 +20,7 @@ import { DeleteButton } from './DeleteButton.js';
 import { AccountSessions } from './AccountSessions.js';
 import { AccountTokens } from './AccountTokens.js';
 import { AccountAppPasswords } from './AccountAppPasswords.js';
+import { AccountSshCertificates } from './AccountSshCertificates.js';
 import { StatusToggle } from './StatusToggle.js';
 import { SubjectLog } from './SubjectLog.js';
 import { PageFacts, PageHeader } from './PageHeader.js';
@@ -820,6 +821,8 @@ export function AccountDetailPage() {
         <AccountTokens userId={data.id} />
 
         <AccountAppPasswords userId={data.id} service={data.kind === 'service'} />
+
+        <AccountSshCertificates userId={data.id} />
 
         <SubjectLog subjects={[data.id]} />
 

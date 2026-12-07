@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useLocation, useParams } from 'react-router-dom';
 import { Alert, Button, Empty, Panel, Select, SkeletonRows, type ComboOption } from '@syntra/ui';
 import { ApiError, api } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
@@ -10,6 +10,8 @@ import { ApplicationSso } from './ApplicationSso.js';
 import { ApplicationLdap } from './ApplicationLdap.js';
 import { ApplicationLdapActivity } from './ApplicationLdapActivity.js';
 import { ApplicationRadius } from './ApplicationRadius.js';
+import { ApplicationSsh } from './ApplicationSsh.js';
+import { ApplicationProxy } from './ApplicationProxy.js';
 import { AppLogoPicker } from './AppLogoPicker.js';
 import { ApplicationDangerZone } from './ApplicationDangerZone.js';
 import type { ApplicationIconView } from '@syntra/contracts';
@@ -56,6 +58,7 @@ export function ApplicationDetailPage() {
     applications: {
       id: string;
       name: string;
+      slug?: string;
       status?: string;
       type?: string;
       launchUrl?: string | null;
@@ -70,10 +73,14 @@ export function ApplicationDetailPage() {
   const assignments = assignmentsData?.assignments ?? null;
 
   const [problem, setProblem] = useState<string | null>(null);
+  // An org unit handed over by Governance's suggested rules: chosen, not yet
+  // assigned. Assign is still the administrator's click.
+  const location = useLocation();
+  const suggestedUnit = (location.state as { assignOrgUnit?: { id: string; name: string } } | null)?.assignOrgUnit;
   const [chosen, setChosen] = useState<Record<SubjectType, ComboOption | null>>({
     user: null,
     group: null,
-    orgUnit: null,
+    orgUnit: suggestedUnit ? { value: suggestedUnit.id, label: suggestedUnit.name } : null,
   });
   const choose = (type: SubjectType) => (option: ComboOption | null) =>
     setChosen((current) => ({ ...current, [type]: option }));
@@ -274,6 +281,10 @@ export function ApplicationDetailPage() {
           {application?.type === 'ldap' && <ApplicationLdap applicationId={id} />}
           {application?.type === 'ldap' && <ApplicationLdapActivity applicationId={id} />}
           {application?.type === 'radius' && <ApplicationRadius applicationId={id} />}
+          {application?.type === 'ssh' && <ApplicationSsh applicationId={id} slug={application.slug ?? ''} />}
+          {application?.type === 'proxy' && (
+            <ApplicationProxy applicationId={id} slug={application.slug ?? 'app'} />
+          )}
         </div>
       )}
 

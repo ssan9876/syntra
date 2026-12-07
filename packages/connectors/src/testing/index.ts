@@ -13,8 +13,11 @@ export * from './fake-target.js';
 export * from './fake-person-source.js';
 export * from './fake-scim-server.js';
 export * from './fake-graph-server.js';
+export * from './fake-gitlab.js';
 export * from './fake-mattermost.js';
 export * from './fake-snipe-it.js';
+export * from './fake-bamboohr.js';
+export * from './fake-personio.js';
 export * from './target-connector-certification.js';
 
 /**

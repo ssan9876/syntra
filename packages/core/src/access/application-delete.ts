@@ -114,6 +114,12 @@ export type DeleteApplicationOutcome =
       products: string[];
       /** Live (scheduled, pending or active) Automate grants of it. */
       liveGrants: number;
+      /**
+       * SSH certificates for it that have not expired. Deleting their rows
+       * would drop them from the tenant's revoked keys while servers still
+       * accept them, so the application waits until the last one expires.
+       */
+      liveSshCertificates: number;
     };
 
 /** What the audit event records. Never a secret, never a token. */
@@ -121,8 +127,8 @@ export interface DeletedApplicationSummary {
   name: string;
   slug: string;
   type: string;
-  /** 'saml', 'oidc', 'saml+oidc', 'ldap', 'radius' or 'none' -- what it could sign in over. */
-  protocol: 'saml' | 'oidc' | 'saml+oidc' | 'ldap' | 'radius' | 'none';
+  /** 'saml', 'oidc', 'saml+oidc', 'ldap', 'ssh', 'radius' or 'none' -- what it could sign in over. */
+  protocol: 'saml' | 'oidc' | 'saml+oidc' | 'ldap' | 'ssh' | 'radius' | 'none';
   /** The LDAP base DN it answered under, for an LDAP application. */
   ldapBaseDn: string | null;
   entityId: string | null;
@@ -184,13 +190,14 @@ export async function deleteApplication(
       oidcClient: { select: { clientId: true } },
       ldapConfig: { select: { baseDn: true } },
       radiusConfig: { select: { id: true } },
+      sshConfig: { select: { id: true } },
     },
   });
   if (!application) return { ok: false, reason: 'not_found' };
 
   if (!confirms(input.confirm, application.name)) return { ok: false, reason: 'confirm_mismatch' };
 
-  const [productGrants, liveGrants] = await Promise.all([
+  const [productGrants, liveGrants, liveSshCertificates] = await Promise.all([
     tx.productGrant.findMany({
       where: { resourceType: 'application', resourceId: id },
       select: { product: { select: { name: true } } },
@@ -202,13 +209,15 @@ export async function deleteApplication(
         status: { in: [...LIVE_GRANT_STATUSES] },
       },
     }),
+    tx.sshCertificate.count({ where: { applicationId: id, validBefore: { gt: new Date() } } }),
   ]);
-  if (productGrants.length > 0 || liveGrants > 0) {
+  if (productGrants.length > 0 || liveGrants > 0 || liveSshCertificates > 0) {
     return {
       ok: false,
       reason: 'in_use',
       products: [...new Set(productGrants.map((g) => g.product.name))].sort(),
       liveGrants,
+      liveSshCertificates,
     };
   }
 
@@ -293,6 +302,8 @@ export async function deleteApplication(
               ? 'ldap'
               : application.radiusConfig
                 ? 'radius'
+              : application.sshConfig
+                ? 'ssh'
                 : 'none',
     ldapBaseDn: application.ldapConfig?.baseDn ?? null,
     entityId,

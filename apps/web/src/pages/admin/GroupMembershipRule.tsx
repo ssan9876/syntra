@@ -43,6 +43,7 @@ export function GroupMembershipRule({
   heldRemoveCount,
   active,
   onChanged,
+  suggested,
 }: {
   groupId: string;
   groupName: string;
@@ -52,9 +53,21 @@ export function GroupMembershipRule({
   heldRemoveCount: number | null;
   active: boolean;
   onChanged: () => void;
+  /**
+   * A condition from Governance's suggested rules. Opens the editor with it,
+   * added to the existing rule when there is one; the ordinary preview and
+   * save apply.
+   */
+  suggested?: unknown;
 }) {
   const toast = useToast();
-  const [draft, setDraft] = useState<ConditionDraft | null>(null);
+  const [draft, setDraft] = useState<ConditionDraft | null>(() =>
+    suggested === undefined || suggested === null
+      ? null
+      : rule !== null && rule !== undefined
+        ? draftConditionFrom({ any: [rule, suggested] })
+        : draftConditionFrom(suggested),
+  );
   const [preview, setPreview] = useState<Preview | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

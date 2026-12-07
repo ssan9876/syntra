@@ -1,8 +1,9 @@
 import { Alert, StateBadge, Status, Table } from '@syntra/ui';
 import { StaleBadge } from './DraftState.js';
+import { useConsoleT } from '../../i18n/console/index.js';
 
 export interface ConnectorRight {
-  right: 'createUser' | 'modifyUser' | 'moveUser' | 'modifyMembership';
+  right: 'createUser' | 'modifyUser' | 'moveUser' | 'modifyMembership' | 'modifyRoleAssignableMembership';
   status: 'granted' | 'denied' | 'unverified';
   detail: string;
 }
@@ -26,7 +27,7 @@ export interface TestResult {
   preview?: AccountPreview;
 }
 
-const RIGHT_LABELS: Record<ConnectorRight['right'], string> = {
+const RIGHT_LABELS: Record<Exclude<ConnectorRight['right'], 'modifyRoleAssignableMembership'>, string> = {
   createUser: 'Create accounts',
   modifyUser: 'Modify accounts',
   moveUser: 'Move accounts between containers',
@@ -58,6 +59,7 @@ function rightTone(
 }
 
 export function RightsReport({ rights }: { rights: ConnectorRight[] }) {
+  const t = useConsoleT();
   return (
     <ul className="space-y-2" aria-label="What the bind account may do">
       {rights.map((r) => (
@@ -68,7 +70,11 @@ export function RightsReport({ rights }: { rights: ConnectorRight[] }) {
           >
             {r.status === 'unverified' ? 'Could not check' : r.status}
           </Status>
-          <span className="text-ink">{RIGHT_LABELS[r.right]}</span>
+          <span className="text-ink">
+            {r.right === 'modifyRoleAssignableMembership'
+              ? t('entra.right_role_assignable')
+              : RIGHT_LABELS[r.right]}
+          </span>
           <span className="text-muted">{r.detail}</span>
         </li>
       ))}

@@ -8,6 +8,7 @@ import { LoginInfo } from './PersonAccessLoginInfo.js';
 import { LeaveOut } from './PersonAccessExclusion.js';
 import {
   HoldingsTable,
+  InheritedTable,
   accountStatus,
   type Access,
 } from './PersonAccessEntitlements.js';
@@ -121,6 +122,9 @@ export function PersonAccessPage() {
                 <div className="p-4 text-muted">No entitlements</div>
               ) : (
                 <HoldingsTable holdings={account.entitlements} />
+              )}
+              {account.inherited !== undefined && account.inherited.length > 0 && (
+                <InheritedTable inherited={account.inherited} />
               )}
             </Panel>
           ))}

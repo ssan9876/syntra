@@ -14,6 +14,7 @@ import { AppShell } from '../../components/AppShell.js';
 import { api, ApiError, problemMessage } from '../../session/api.js';
 import { useApiResource } from '../../session/use-api-resource.js';
 import { formatNow } from '../../i18n/format-now.js';
+import { useT } from '../../i18n/LocaleProvider.js';
 import { counted } from '../../i18n/english-plural.js';
 
 interface ReviewItem {
@@ -32,6 +33,8 @@ interface ReviewItem {
   sourceAgeHours: number | null;
   sourceSlaHours: number;
   riskFlags: string[];
+  lastUseStatus: 'used' | 'not_since' | 'unknown' | null;
+  lastUsedAt: string | null;
   campaign: { id: string; name: string; dueAt: string; allowBulkCertify: boolean };
 }
 
@@ -41,6 +44,7 @@ const HIGH_RISK: Record<string, string> = {
   sod_violation: 'part of an open segregation-of-duties violation',
   stale: 'source data is out of date',
   needs_review: 'job changed and access no longer matches',
+  unused: 'dormant account or unused assignment',
 };
 
 const carveOut = (item: ReviewItem): string | null => {
@@ -59,8 +63,10 @@ export function MyReviewsPage() {
 }
 
 function Reviews() {
+  const t = useT();
+  const [sort, setSort] = useState<'resource' | 'last_used'>('resource');
   const { data, error, loading, reload } = useApiResource<{ items: ReviewItem[] }>(
-    '/api/portal/govern/reviews',
+    sort === 'last_used' ? '/api/portal/govern/reviews?sort=last_used' : '/api/portal/govern/reviews',
   );
   const [groupBy, setGroupBy] = useState<'subject' | 'resource'>('subject');
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -231,6 +237,14 @@ function Reviews() {
             >
               Group by resource
             </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              aria-pressed={sort === 'last_used'}
+              onClick={() => setSort(sort === 'last_used' ? 'resource' : 'last_used')}
+            >
+              {sort === 'last_used' ? t('reviews.sort_name') : t('reviews.sort_last_used')}
+            </Button>
             {items.some((item) => item.campaign.allowBulkCertify) && (
               <Button
                 size="sm"
@@ -265,6 +279,15 @@ function Reviews() {
                             ? 'Never certified.'
                             : `Last certified by ${item.lastCertifiedBy} on ${formatNow().date(item.lastCertifiedAt)}.`}
                         </p>
+                        {(item.lastUseStatus ?? null) !== null && (
+                          <p className="text-muted">
+                            {item.lastUseStatus === 'unknown' || item.lastUsedAt === null
+                              ? t('reviews.last_use_unknown')
+                              : t(item.lastUseStatus === 'used' ? 'reviews.last_used' : 'reviews.not_used_since', {
+                                  date: formatNow().date(item.lastUsedAt),
+                                })}
+                          </p>
+                        )}
                       </div>
                       <div className="flex items-center gap-2">
                         {item.riskFlags.map((flag) => (

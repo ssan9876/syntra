@@ -9,13 +9,14 @@ import {
   ensureActiveKey,
   listClaimMappings,
   listOidcClients,
+  noteAccountUse,
   type MasterKeyProvider,
   publishedKeys,
   readSigningKeyPem,
   resolveClaims,
 } from '@syntra/core';
 import { withTenant } from '@syntra/db';
-import { providerFor, type ProviderDeps } from '@syntra/protocols';
+import { DEVICE_CODE_GRANT, providerFor, type ProviderDeps } from '@syntra/protocols';
 import { assertProtocolHost, tenantProtocolIdentity } from './protocol-identity.js';
 
 export interface OidcRouteOptions {
@@ -80,6 +81,10 @@ const PROVIDER_ROUTES: ReadonlyArray<{ path: RegExp; methods: ReadonlySet<string
   { path: /^\/session\/end\/confirm$/, methods: new Set(['POST']) },
   { path: /^\/session\/end\/success$/, methods: new Set(['GET', 'HEAD']) },
   { path: /^\/request$/, methods: new Set(['POST', 'OPTIONS']) },
+  // No device route, on purpose. `/device/auth` is Syntra's in
+  // `oidc-token.ts`, which authenticates the client and checks the client's
+  // switch; `/device` and `/device/:uid` are the library's verification
+  // pages, replaced by `/api/portal/device/*` in `oidc-device.ts`.
   // CORS preflight only. The POSTs themselves are Syntra's routes.
   {
     path: /^\/(token|token\/revocation|token\/introspection|jwks)$/,
@@ -227,9 +232,20 @@ export function oidcProviderDeps(
         const mappings = oidcClient
           ? await listClaimMappings(tx, oidcClient.applicationId, 'oidc')
           : [];
-        return { user, facts, mappings };
+        return { user, facts, mappings, applicationId: oidcClient?.applicationId ?? null };
       });
       if (!result) return null;
+
+      // An application asking for this person's claims -- a code exchange, a
+      // refresh, userinfo -- is the application in use, including when no
+      // new sign-in reached `authorize()`. Throttled and never throws.
+      if (result.applicationId !== null) {
+        await noteAccountUse(tenantId, {
+          userId: accountId,
+          applicationId: result.applicationId,
+          now: new Date(),
+        });
+      }
 
       const claims: Record<string, unknown> = {};
       for (const claim of resolveClaims(result.mappings, result.facts, 'oidc')) {
@@ -269,6 +285,9 @@ export function oidcProviderDeps(
             (g) => g !== 'refresh_token' || c.refreshTokenTtlSeconds > 0,
           ),
           ...(c.clientCredentialsEnabled ? ['client_credentials'] : []),
+          // The same rule for the device grant: one flag, and no way to
+          // register the grant type by name.
+          ...(c.deviceGrantEnabled ? [DEVICE_CODE_GRANT] : []),
         ],
         response_types: c.grantTypes.includes('authorization_code') ? ['code'] : [],
         scope: c.scopes.join(' '),
@@ -339,6 +358,25 @@ export async function registerOidcRoutes(
       .type('application/jwk-set+json')
       .header('cache-control', 'public, max-age=300')
       .send({ keys: keys.map((key) => key.publicJwk) });
+  });
+
+  /**
+   * `verification_uri`, RFC 8628 section 3.2: the address a device shows.
+   *
+   * oidc-provider publishes this path in the device authorization response
+   * and would serve its own page here. Syntra's web application has the page
+   * instead, at `/device`, behind normal sign-in, so the browser is sent
+   * there. `verification_uri_complete` carries the code in `user_code`; it is
+   * passed on only if it looks like one, and the page still asks for
+   * confirmation.
+   *
+   * GET on this exact path only. Any other method or spelling falls to the
+   * catch-all, which hands oidc-provider none of its device routes.
+   */
+  app.get('/device', async (request, reply) => {
+    const raw = (request.query as Record<string, unknown> | undefined)?.user_code;
+    const code = typeof raw === 'string' && /^[A-Za-z0-9-]{1,32}$/.test(raw) ? raw : null;
+    return reply.redirect(code === null ? '/device' : `/device?user_code=${code}`, 302);
   });
 
   /**

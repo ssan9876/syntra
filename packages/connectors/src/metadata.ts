@@ -162,7 +162,9 @@ const catalog = {
           status: 'passed',
           verifiedAt: VERIFIED_AT,
           evidence: 'Shared contract with correlation and provenance read-back enforced',
-          capabilities: ACCOUNT_AND_ENTITLEMENT_WRITES,
+          // `delete_account` only through a document's `account.delete`, for
+          // a disabled account; a document without one does not advertise it.
+          capabilities: [...ACCOUNT_AND_ENTITLEMENT_WRITES, 'delete_account'],
         },
       },
     ],
@@ -208,7 +210,9 @@ const catalog = {
           // Certifies Syntra's side of the protocol. A service is certified
           // by its author with `certifyConnectorService` from the SDK.
           evidence: 'Shared contract against the SDK example service, protocol 1',
-          capabilities: ACCOUNT_AND_ENTITLEMENT_WRITES,
+          // `delete_account` only for a target with `deleteAccounts` on, and
+          // only to a service that declares it.
+          capabilities: [...ACCOUNT_AND_ENTITLEMENT_WRITES, 'delete_account'],
         },
       },
     ],

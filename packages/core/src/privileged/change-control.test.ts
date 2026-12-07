@@ -196,7 +196,8 @@ describe('authentication-policy relaxation', () => {
     adminMfaRequired: true, adminWebauthnRequired: true, emailOtpEnabled: false, passwordMinLength: 14, passwordHistoryDepth: 5,
     lockoutThreshold: 5, lockoutWindowMinutes: 15, lockoutDurationMinutes: 30, passwordMaxAgeDays: 0,
     portalSessionIdleMinutes: 60, portalSessionAbsoluteMinutes: 720, adminSessionIdleMinutes: 15, adminSessionAbsoluteMinutes: 120,
-  };
+    breachedPasswordCheck: 'off', breachedPasswordUnavailable: 'allow', breachedPasswordSignInCheck: false,
+  } as const;
 
   it('names each setting a change weakens, and nothing it tightens', () => {
     expect(authPolicyRelaxations(base, { passwordMinLength: 16, lockoutThreshold: 3, adminSessionIdleMinutes: 10 })).toEqual([]);
@@ -211,5 +212,13 @@ describe('authentication-policy relaxation', () => {
     expect(authPolicyRelaxations(base, { lockoutDurationMinutes: 0 })).toEqual([]);
     expect(authPolicyRelaxations(base, { passwordMaxAgeDays: 90 })).toEqual([]);
     expect(authPolicyRelaxations({ ...base, passwordMaxAgeDays: 90 }, { passwordMaxAgeDays: 0 })).toEqual(['passwordMaxAgeDays']);
+  });
+
+  it('holds switching the breached-password check off, not switching it on or between lists', () => {
+    const on = { ...base, breachedPasswordCheck: 'online', breachedPasswordUnavailable: 'refuse', breachedPasswordSignInCheck: true } as const;
+    expect(authPolicyRelaxations(base, { breachedPasswordCheck: 'online', breachedPasswordUnavailable: 'refuse', breachedPasswordSignInCheck: true })).toEqual([]);
+    expect(authPolicyRelaxations(on, { breachedPasswordCheck: 'offline' })).toEqual([]);
+    expect(authPolicyRelaxations(on, { breachedPasswordCheck: 'off', breachedPasswordUnavailable: 'allow', breachedPasswordSignInCheck: false }))
+      .toEqual(['breachedPasswordCheck', 'breachedPasswordUnavailable', 'breachedPasswordSignInCheck']);
   });
 });

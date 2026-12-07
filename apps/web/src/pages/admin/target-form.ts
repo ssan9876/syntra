@@ -101,6 +101,8 @@ export interface Form {
   // target that was built from it.
   documentKey: string;
   documentJson: string;
+  // Connector service only: whether runs may send it `delete_account`.
+  deleteAccounts: boolean;
   // Microsoft Graph's OAuth values. These remain ordinary target configuration
   // (identifiers, not credentials); the client secret stays in the vault.
   entraTenantId: string;
@@ -113,6 +115,9 @@ export interface Form {
   // id is itself a domain. Not a transport setting: changing it never asks
   // for the client secret again.
   entraUserPrincipalDomain: string;
+  // Native Entra ID only: grant a group directly even when the person holds
+  // it through a nested group.
+  entraRequireDirectMembership: boolean;
   schedule: string;
   enabled: boolean;
   autoApply: boolean;
@@ -158,10 +163,12 @@ export const BLANK: Form = {
   groupResourcePath: '/Groups',
   documentKey: '',
   documentJson: '',
+  deleteAccounts: false,
   entraTenantId: '',
   entraClientId: '',
   entraCorrelationField: 'employeeId',
   entraUserPrincipalDomain: '',
+  entraRequireDirectMembership: false,
   schedule: '',
   enabled: true,
   autoApply: false,
@@ -174,7 +181,8 @@ export const BLANK: Form = {
   entitlementRevocationDelayDays: '0',
   disableGraceDays: '0',
   archiveAfterDays: '',
-  // What the server gives a new Active Directory or Entra ID target.
+  // What the server gives a new Active Directory or Entra ID target. A REST
+  // API or connector service target starts at never: see `initialDeleteAfterDays`.
   deleteAfterDays: '30',
   reenableWithoutConfirmationDays: '7',
   renameEnabled: false,
@@ -207,6 +215,9 @@ export const OWNED_CONFIG_KEYS = [
   'clientId',
   'correlationField',
   'userPrincipalDomain',
+  'requireDirectMembership',
+  // Connector service.
+  'deleteAccounts',
 ];
 
 export const ENTRA_CORRELATION_FIELDS = [
@@ -214,10 +225,54 @@ export const ENTRA_CORRELATION_FIELDS = [
   ...Array.from({ length: 15 }, (_, i) => `extensionAttribute${i + 1}`),
 ];
 
-/** Target types whose connector deletes accounts (`delete_account`). */
+/** Target types whose connector always deletes accounts (`delete_account`). */
 export const DELETE_CAPABLE_TYPES: ReadonlySet<string> = new Set(['activeDirectory', 'entraId']);
 
-export const deletesAccounts = (type: string): boolean => DELETE_CAPABLE_TYPES.has(type);
+/**
+ * Target types whose delete is declared per target: a connector document's
+ * `account.delete`, a connector service target's `deleteAccounts`.
+ */
+export const DELETE_DECLARED_TYPES: ReadonlySet<string> = new Set(['httpJson', 'remote']);
+
+/** The field spellings the server reads an account's enabled state from. */
+const ENABLED_SPELLINGS = new Set(['active', 'enabled', 'accountenabled']);
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/**
+ * Whether a connector document declares a delete the server will use: an
+ * `account.delete`, and an enabled state to check it against. The same rule
+ * as `capabilitiesForTarget` in `@syntra/connectors`.
+ */
+export function documentDeletes(document: Record<string, unknown> | null): boolean {
+  const account = isRecord(document?.account) ? document.account : {};
+  if (!isRecord(account.delete)) return false;
+  if (isRecord(account.enabledWhen)) return true;
+  const fields = isRecord(account.fields) ? Object.values(account.fields) : [];
+  return fields.some((name) => typeof name === 'string' && ENABLED_SPELLINGS.has(name.toLowerCase()));
+}
+
+/** Whether this target, as the form has it, deletes accounts. */
+export function deletesAccounts(form: Pick<Form, 'type' | 'documentJson' | 'deleteAccounts'>): boolean {
+  if (DELETE_CAPABLE_TYPES.has(form.type)) return true;
+  if (form.type === 'remote') return form.deleteAccounts;
+  if (form.type === 'httpJson') return documentDeletes(parseDocument(form.documentJson));
+  return false;
+}
+
+/**
+ * The `deleteAfterDays` part of the ladder PATCH. A document or service
+ * target that no longer declares a delete gets `null` (never), which the
+ * server requires; other types that cannot delete send nothing.
+ */
+export function deleteAfterDaysPatch(
+  form: Pick<Form, 'type' | 'documentJson' | 'deleteAccounts'>,
+  deleteAfterDays: number | null | undefined,
+): { deleteAfterDays?: number | null } {
+  if (deletesAccounts(form)) return deleteAfterDays === undefined ? {} : { deleteAfterDays };
+  return DELETE_DECLARED_TYPES.has(form.type) ? { deleteAfterDays: null } : {};
+}
 
 export const THRESHOLDS = [
   ['createAccountThresholdPercent', 'Accounts created'],
@@ -337,6 +392,14 @@ export function parseDocument(json: string): Record<string, unknown> | null {
   }
 }
 
+/**
+ * `deleteAfterDays` for a new target of `type`: 30 where the connector always
+ * deletes, as the server does, and never where the target declares it.
+ */
+export function initialDeleteAfterDays(type: string): string {
+  return DELETE_CAPABLE_TYPES.has(type) ? BLANK.deleteAfterDays : '';
+}
+
 export function formFrom(target: Target): Form {
   const config = target.config ?? {};
   const document = config.document as Record<string, unknown> | undefined;
@@ -358,6 +421,7 @@ export function formFrom(target: Target): Form {
     documentKey: '',
     documentJson:
       config.document === undefined ? '' : JSON.stringify(config.document, null, 2),
+    deleteAccounts: target.type === 'remote' && config.deleteAccounts === true,
     // The native connector stores these as plain config keys; the document
     // connector keeps them inside the document's OAuth block.
     entraTenantId:
@@ -373,6 +437,8 @@ export function formFrom(target: Target): Form {
     entraCorrelationField: text(config.correlationField, BLANK.entraCorrelationField),
     entraUserPrincipalDomain:
       target.type === 'entraId' ? text(config.userPrincipalDomain) : '',
+    entraRequireDirectMembership:
+      target.type === 'entraId' && config.requireDirectMembership === true,
     baseUrl: text(config.baseUrl, BLANK.baseUrl),
     userResourcePath: text(config.userResourcePath, BLANK.userResourcePath),
     groupResourcePath: text(config.groupResourcePath, BLANK.groupResourcePath),
@@ -443,10 +509,11 @@ export function configFromForm(
     };
   }
   if (form.type === 'remote') {
-    // The service URL and the shared secret are all the console asks for;
-    // `placesAccountsInContainers`, `naming` and the timeouts are carried
+    // The service URL, the shared secret and deletes are all the console asks
+    // for; `placesAccountsInContainers`, `naming` and the timeouts are carried
     // through from `extraConfig` and set over the API.
-    return { ...extraConfig, baseUrl: form.baseUrl.trim() };
+    // Absent is off: the server's default.
+    return { ...extraConfig, baseUrl: form.baseUrl.trim(), ...(form.deleteAccounts ? { deleteAccounts: true } : {}) };
   }
   if (form.type === 'scim2') {
     return { ...extraConfig, baseUrl: form.baseUrl.trim(), userResourcePath: form.userResourcePath.trim(), groupResourcePath: form.groupResourcePath.trim() };
@@ -461,6 +528,8 @@ export function configFromForm(
       clientId: form.entraClientId.trim(),
       correlationField: form.entraCorrelationField,
       ...(domain === '' ? {} : { userPrincipalDomain: domain }),
+      // Absent when off: the connector's default.
+      ...(form.entraRequireDirectMembership ? { requireDirectMembership: true } : {}),
     };
   }
   return {

@@ -44,6 +44,7 @@ const oidcClient = (over: Record<string, unknown> = {}) => ({
 function mockApi(options: {
   saml?: unknown | null;
   oidc?: unknown | null;
+  deliveries?: unknown[];
   write?: () => Response;
 }) {
   const sent: { url: string; method: string; body: unknown }[] = [];
@@ -53,6 +54,9 @@ function mockApi(options: {
     if (method !== 'GET') {
       sent.push({ url, method, body: init?.body ? JSON.parse(String(init.body)) : null });
       return Promise.resolve(options.write ? options.write() : json({}));
+    }
+    if (url.endsWith('/logout-deliveries')) {
+      return Promise.resolve(json({ deliveries: options.deliveries ?? [] }));
     }
     if (url.endsWith('/saml')) {
       return Promise.resolve(
@@ -143,6 +147,58 @@ describe('ApplicationSso launch address', () => {
 
     expect(await screen.findAllByText(/cannot be cleared/i)).not.toHaveLength(0);
     expect(sent).toHaveLength(0);
+  });
+});
+
+describe('ApplicationSso single logout', () => {
+  it('sends the SOAP URL, the binding and the propagation switch with the rest', async () => {
+    const user = userEvent.setup();
+    const sent = mockApi({ saml: samlConfig({ sloSoapUrl: null, sloPropagate: true }) });
+    renderPanel();
+
+    await user.type(
+      await screen.findByLabelText(/SOAP single logout URL/i),
+      'https://acme.slack.com/slo/soap',
+    );
+    await user.selectOptions(screen.getByLabelText(/single logout binding/i), 'HTTP-Redirect');
+    await user.click(screen.getByLabelText(/sign out of this application when the Syntra session ends/i));
+    await user.click(screen.getByRole('button', { name: /save saml settings/i }));
+
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toMatchObject({
+      sloSoapUrl: 'https://acme.slack.com/slo/soap',
+      sloBinding: 'HTTP-Redirect',
+      sloPropagate: false,
+    });
+  });
+
+  it('lists the logout deliveries with their result', async () => {
+    mockApi({
+      saml: samlConfig(),
+      deliveries: [
+        {
+          id: 'd1', protocol: 'saml', channel: 'back', state: 'delivered', attempts: 1,
+          lastStatus: 200, lastError: null, deliveredAt: '2026-12-06T10:00:00.000Z',
+          createdAt: '2026-12-06T10:00:00.000Z',
+        },
+        {
+          id: 'd2', protocol: 'saml', channel: 'front', state: 'skipped', attempts: 0,
+          lastStatus: null, lastError: 'Skipped: no browser to carry a front-channel logout.',
+          deliveredAt: null, createdAt: '2026-12-06T09:00:00.000Z',
+        },
+      ],
+    });
+    renderPanel();
+    expect(await screen.findByText('SAML over SOAP')).toBeInTheDocument();
+    expect(screen.getByText('Delivered')).toBeInTheDocument();
+    expect(screen.getByText('SAML through the browser')).toBeInTheDocument();
+    expect(screen.getByText(/no browser to carry/i)).toBeInTheDocument();
+  });
+
+  it('says so when nothing was sent yet', async () => {
+    mockApi({ saml: samlConfig() });
+    renderPanel();
+    expect(await screen.findByText('No logout deliveries yet')).toBeInTheDocument();
   });
 });
 
@@ -281,6 +337,53 @@ describe('ApplicationSso', () => {
       // refuses `authorization_code` without one.
       grantTypes: [],
     });
+  });
+
+  it('turns device sign-in on for one client, off by default', async () => {
+    const user = userEvent.setup();
+    const sent = mockApi({ oidc: oidcClient() });
+    renderPanel();
+
+    const box = await screen.findByLabelText(/device sign-in/i);
+    expect(box).not.toBeChecked();
+    await user.click(box);
+    await user.click(screen.getByRole('button', { name: /save openid connect/i }));
+
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toMatchObject({
+      deviceGrantEnabled: true,
+      grantTypes: ['authorization_code', 'refresh_token'],
+    });
+  });
+
+  it('saves a device-only client without a redirect URI or the code flow', async () => {
+    // A CLI has no redirect URI, and the contract refuses the authorization
+    // code grant without one.
+    const user = userEvent.setup();
+    const sent = mockApi({ oidc: oidcClient({ redirectUris: [], deviceGrantEnabled: true }) });
+    renderPanel();
+
+    expect(await screen.findByLabelText(/device sign-in/i)).toBeChecked();
+    await user.click(screen.getByRole('button', { name: /save openid connect/i }));
+
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toMatchObject({
+      deviceGrantEnabled: true,
+      redirectUris: [],
+      grantTypes: ['refresh_token'],
+    });
+  });
+
+  it('offers no device sign-in to a machine client', async () => {
+    const user = userEvent.setup();
+    const sent = mockApi({ oidc: oidcClient({ deviceGrantEnabled: true }) });
+    renderPanel();
+
+    await user.click(await screen.findByLabelText(/machine client/i));
+    expect(screen.queryByLabelText(/device sign-in/i)).toBeNull();
+    await user.click(screen.getByRole('button', { name: /save openid connect/i }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toMatchObject({ clientCredentialsEnabled: true, deviceGrantEnabled: false });
   });
 
   it('hides redirect URIs once the client is a machine', async () => {
