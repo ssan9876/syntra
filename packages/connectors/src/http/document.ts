@@ -60,15 +60,15 @@ const requestPath = z
   .refine((v) => !v.includes('..'), { message: 'A path may not contain ".."' });
 
 /**
- * The methods a document may name for an ACCOUNT operation. `DELETE` is
- * absent, and its absence is the point.
+ * The methods a document may name for an ACCOUNT operation other than
+ * `delete`. `DELETE` is absent, and its absence is the point.
  *
- * `WriteOperation`'s one delete, `delete_account`, is refused by this connector,
- * and `archive_account` moves and strips rather than destroys. A document that
- * could write `"archive": { "method": "DELETE", "path": "/users/{{anchor}}" }`
- * would reintroduce the delete through the back door, wearing the name of the
- * operation that exists to avoid it — and it would be a delete the planner
- * proposes with no disabled check and no delete threshold.
+ * The one operation that destroys an account is `account.delete` below, run
+ * only for `delete_account`: proposed for a disabled leaver, counted against
+ * the delete threshold, and checked against the target before it is sent. A
+ * document that could write `"archive": { "method": "DELETE", ... }` would
+ * delete through the back door, wearing the name of the operation that exists
+ * to avoid it, with no disabled check and no delete threshold.
  *
  * Refused by the schema, so it is a configuration error at save time rather
  * than four thousand destroyed accounts at apply time.
@@ -198,6 +198,36 @@ const writeSpec = <T extends z.ZodType<string>>(method: T) =>
   });
 
 /**
+ * `account.delete`: how the target deletes ONE account, named by its anchor.
+ *
+ * Its own shape rather than `writeSpec`: no body, and the path must name
+ * `{{anchor}}`, so a delete can only ever address one account and never the
+ * collection. `POST` is for an API that spells delete as
+ * `POST /users/{{anchor}}/delete`.
+ *
+ * Only a status in `successStatuses` is a delete. Any other 2xx or a 3xx is
+ * recorded as not deleted. A status in `failures.notFound` means "already
+ * gone" only when `notFoundMeansDeleted` is set, and then only once a read
+ * confirms the account is no longer there.
+ */
+const deleteSpec = z
+  .object({
+    method: z.enum(['DELETE', 'POST']).default('DELETE'),
+    path: requestPath.refine((v) => v.includes('{{anchor}}'), {
+      message: 'The delete path must name the account with {{anchor}}',
+    }),
+    query: queryMap,
+    headers: z.record(z.string(), z.string()).default({}),
+    successStatuses: z
+      .array(z.number().int().min(200).max(299))
+      .min(1)
+      .max(10)
+      .default([200, 204]),
+    notFoundMeansDeleted: z.boolean().default(true),
+  })
+  .strict();
+
+/**
  * Reads ONE object by its anchor — `GET /users/{{anchor}}`.
  *
  * Optional. Without it, read-back after a write enumerates the whole
@@ -288,6 +318,11 @@ const accountResource = z.object({
   disable: writeSpec(accountMethod).optional(),
   archive: writeSpec(accountMethod).optional(),
   rename: writeSpec(accountMethod).optional(),
+  /**
+   * Deletes a disabled leaver's account, `deleteAfterDays` after departure.
+   * Optional: a document without it never deletes. See `deleteSpec`.
+   */
+  delete: deleteSpec.optional(),
   /**
    * Further writes after a create or an update, each made only when the
    * account's attributes carry a value for `when`. For what a target changes
@@ -647,6 +682,7 @@ export const httpConnectorDocument = z
       ['account.disable', account.disable],
       ['account.archive', account.archive],
       ['account.rename', account.rename],
+      ['account.delete', account.delete],
       ['entitlement', entitlement],
       ['container', document.container],
       ['lookups', document.lookups],
@@ -677,6 +713,7 @@ export type HttpConnectorDocument = z.input<typeof httpConnectorDocument>;
 export type ResolvedHttpConnectorDocument = z.output<typeof httpConnectorDocument>;
 export type ListSpec = z.output<typeof httpListSpec>;
 export type WriteSpec = z.output<ReturnType<typeof writeSpec>>;
+export type DeleteSpec = z.output<typeof deleteSpec>;
 export type ReadOneSpec = z.output<typeof readOneSpec>;
 export type BodyFailureSpec = z.output<typeof bodyFailure>;
 export type FieldEquals = z.output<typeof fieldEquals>;

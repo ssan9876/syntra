@@ -1082,8 +1082,10 @@ What every target has in common:
   [Held actions and renames](operate.md#held-actions-and-renames).
 - **A leaver ladder** — revoke entitlements, disable, archive, delete — timed by
   `entitlementRevocationDelayDays`, `disableGraceDays`, `archiveAfterDays` and
-  `deleteAfterDays` (*Delete accounts after N days inactive*). Only the Active
-  Directory and Entra ID connectors delete; see
+  `deleteAfterDays` (*Delete accounts after N days inactive*). Active
+  Directory and Entra ID delete, and so do a REST API target whose document
+  declares `account.delete` and a connector service target with
+  `deleteAccounts` on; see
   [Deleting leavers' accounts](operate.md#deleting-leavers-accounts).
 - **Failures surface as incidents** under **Activity → Attention** and on the
   Overview's *Needs you*, where they can be acknowledged or resolved: see
@@ -1491,7 +1493,37 @@ shows the same document as text; keys the form has no control for are kept.
   names a target sends HTML-escaped (`R&amp;D`). An attribute with no value
   sends no field. Lookups run when an action is applied, never for a preview.
 - **Only what the document declares is possible.** A document with no create
-  cannot create, and no document can express `DELETE` on an account.
+  cannot create. `DELETE` is refused on every account operation except
+  `account.delete`, below.
+- **Deleting accounts**: `account.delete` declares how one account is deleted.
+
+  ```json
+  "delete": {
+    "method": "DELETE",
+    "path": "/users/{{anchor}}",
+    "successStatuses": [204],
+    "notFoundMeansDeleted": true
+  }
+  ```
+
+  | Key | Default | Meaning |
+  |---|---|---|
+  | `method` | `DELETE` | `DELETE` or `POST` (for `POST /users/{{anchor}}/delete`). |
+  | `path` | required | Must contain `{{anchor}}`. |
+  | `query`, `headers` | none | As for other requests. No body. |
+  | `successStatuses` | `[200, 204]` | 2xx statuses that mean deleted. |
+  | `notFoundMeansDeleted` | `true` | A `failures.notFound` status counts as already deleted, once the account list confirms the account is gone. |
+
+  The document also needs an enabled state (`enabledWhen`, or a field mapped
+  to `active`, `enabled` or `accountEnabled`); without one the target does not
+  advertise delete. Before the request Syntra reads the account and sends
+  nothing when it is enabled, unreadable, excluded or already gone. Any other
+  status, a timeout or a network error is a failure, never a delete. Runs
+  delete only after *Delete accounts after N days inactive* is set on the
+  target: it starts empty (never) for a REST API target, and it must be
+  emptied before `account.delete` is taken out of the document. In the
+  console: **Connector document → Account changes → Delete accounts**.
+  Of the shipped documents only Microsoft Entra ID declares a delete.
 - **Refusals**: HTTP status lists for unauthorized, not-found, conflict and
   throttled; optionally `failures.body` for an API that answers `200` and puts
   the refusal in the body (Snipe-IT does), and `failures.error` for one that
@@ -1766,11 +1798,15 @@ with; it is never sent.
 | `timeoutMs` | `30000` | Per request, 1000 to 120000. A write that times out is retried. |
 | `allowPrivateAddresses` | `false` | |
 | `naming` | `sam` | `{ "allow": "email" }` for logins that are email addresses, as for a REST document. |
+| `deleteAccounts` | `false` | Runs may send `delete_account`. Console label: Delete accounts through this service. |
 
-The console sets `baseUrl` and the secret; set the other keys with
-`PATCH /api/admin/targets/{id}`. **Test connection** checks the protocol
-version and the container setting before it asks the service to test itself.
-Deleting accounts is not certified for connector services in this release.
+The console sets `baseUrl`, the secret and `deleteAccounts`; set the other
+keys with `PATCH /api/admin/targets/{id}`. **Test connection** checks the
+protocol version, the container setting and, with `deleteAccounts` on, that
+the service declares `delete_account`, before it asks the service to test
+itself. A delete is sent only when `deleteAccounts` is on, *Delete accounts
+after N days inactive* is set (it starts empty), and the service's `describe`
+lists `delete_account` at the time of the delete.
 
 ### Connector certification, capabilities and rollout
 
@@ -1785,8 +1821,8 @@ with a version, a channel (`stable` or `canary`), a support state, a
 deprecation date, and a certification — `passed`, `partial`, `failed` or
 `not-run` — naming the writes it covers: `create_container`,
 `move_container`, `create_account`, `update_account`, `rename_account`,
-`enable_account`, `disable_account`, `archive_account`, `grant_entitlement`,
-`revoke_entitlement`. A certification speaks only for its own version; a
+`enable_account`, `disable_account`, `archive_account`, `delete_account`,
+`grant_entitlement`, `revoke_entitlement`. A certification speaks only for its own version; a
 `failed` or `not-run` one certifies nothing. Shipped releases, all 1.0.0 on
 the stable channel:
 
@@ -1794,9 +1830,9 @@ the stable channel:
 | --- | --- | --- |
 | `activeDirectory` | passed | everything, including creating and moving OUs |
 | `scim2` | passed | every account and entitlement write; no containers |
-| `httpJson` | passed | every account and entitlement write; no containers |
+| `httpJson` | passed | every account and entitlement write, and `delete_account` where the document declares it; no containers |
 | `entraId` | partial | every account and entitlement write; no containers |
-| `remote` | passed | every account and entitlement write; no containers. Certifies Syntra's side of the protocol; certify your service with `certifyConnectorService` |
+| `remote` | passed | every account and entitlement write, and `delete_account` with `deleteAccounts` on; no containers. Certifies Syntra's side of the protocol; certify your service with `certifyConnectorService` |
 
 **Enforcement.** Every action a run plans is checked twice — is the target's
 release certified for this write, and does its configuration advertise it (for

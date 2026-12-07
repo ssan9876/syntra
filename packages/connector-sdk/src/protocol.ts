@@ -194,6 +194,12 @@ export const writeOperationSchema = z.discriminatedUnion('op', [
     /** The entitlement ids Syntra manages for this account. Revoke these, no others. */
     entitlementDns: z.array(id),
   }),
+  /**
+   * Optional. Sent only to a service whose `describe` lists it in
+   * `capabilities.operations`, and only for a target with deletes turned on.
+   * Delete only a disabled account (`rejected` otherwise). An anchor that no
+   * longer exists answers `ok`: the account is gone, which is what was asked.
+   */
   z.object({ op: z.literal('delete_account'), actionId, anchor: id }),
   z.object({ op: z.literal('rename_account'), actionId, anchor: id, correlationKey: id }),
   z.object({ op: z.literal('grant_entitlement'), actionId, anchor: id, entitlementId: id }),
@@ -242,7 +248,10 @@ export const describeResponseSchema = z.object({
     /** Whether accounts are placed in containers. Must match the target's setting. */
     placesAccountsInContainers: z.boolean(),
     entitlements: z.boolean(),
-    /** The writes the service performs. Anything else is answered `rejected`. */
+    /**
+     * The writes the service performs. Anything else is answered `rejected`.
+     * `delete_account` is never sent to a service that does not list it.
+     */
     operations: z.array(z.enum(WRITE_OPERATIONS)),
   }),
   schema: z.object({

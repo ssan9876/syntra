@@ -211,6 +211,39 @@ describe('capability enforcement at plan time', () => {
     // Syntra-only actions touch no adapter.
     expect(context.refusalFor('deactivate_syntra_user')).toBeNull();
   });
+
+  it('refuses a delete for a document or service that does not declare one', () => {
+    const facts = {
+      id: 't', adapterChannel: 'stable' as const, adapterVersionPin: null,
+      deprecationOverrideVersion: null, deprecationOverrideReason: null, deprecationOverrideExpiresAt: null,
+    };
+    const account = { list: { path: '/users' }, anchorAt: 'id', fields: { active: 'active' } };
+    const undeclared = /does not advertise the ability to delete accounts/;
+    expect(
+      adapterWriteContext({ ...facts, type: 'httpJson', config: { document: { account } } }).refusalFor('delete_account'),
+    ).toMatch(undeclared);
+    // A delete with no enabled state to read: every account would look disabled.
+    expect(
+      adapterWriteContext({
+        ...facts, type: 'httpJson',
+        config: { document: { account: { list: account.list, anchorAt: 'id', delete: { path: '/users/{{anchor}}' } } } },
+      }).refusalFor('delete_account'),
+    ).toMatch(undeclared);
+    expect(
+      adapterWriteContext({
+        ...facts, type: 'httpJson',
+        config: { document: { account: { ...account, delete: { path: '/users/{{anchor}}' } } } },
+      }).refusalFor('delete_account'),
+    ).toBeNull();
+    expect(adapterWriteContext({ ...facts, type: 'remote', config: { baseUrl: 'https://x' } }).refusalFor('delete_account')).toMatch(
+      undeclared,
+    );
+    expect(
+      adapterWriteContext({ ...facts, type: 'remote', config: { baseUrl: 'https://x', deleteAccounts: true } }).refusalFor(
+        'delete_account',
+      ),
+    ).toBeNull();
+  });
 });
 
 describe('canary and rollback', () => {

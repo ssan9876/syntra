@@ -13,6 +13,7 @@ import {
   type ResponseOf,
   type WriteFailure,
   type WriteOperation,
+  type WriteOperationName,
   type WriteResultBody,
 } from './protocol.js';
 import { MIN_SECRET_LENGTH, signRequest } from './signing.js';
@@ -248,6 +249,11 @@ export class ConnectorClient {
     return null;
   }
 
+  /** Whether the service lists `operation` among the writes it performs. */
+  static declares(described: DescribeResponse, operation: WriteOperationName): boolean {
+    return described.capabilities.operations.includes(operation);
+  }
+
   test(): Promise<ResponseOf<'test'>> {
     return this.call('test', {});
   }
@@ -313,6 +319,19 @@ export class ConnectorClient {
   async write(operation: WriteOperation): Promise<WriteResultBody> {
     let result: WriteResultBody;
     try {
+      // A delete cannot be walked back, and a protocol 1 service written
+      // before delete was used may still act on one it does not declare. It
+      // is sent only to a service whose `describe` lists `delete_account`.
+      if (operation.op === 'delete_account') {
+        const described = await this.describe();
+        if (!ConnectorClient.declares(described, 'delete_account')) {
+          return {
+            ok: false,
+            failure: 'rejected',
+            message: clip(`Not deleted: connector service "${described.connector.name}" does not declare delete_account.`),
+          };
+        }
+      }
       result = await this.call('write', { operation });
     } catch (cause) {
       return writeFailureFrom(cause, operation);
