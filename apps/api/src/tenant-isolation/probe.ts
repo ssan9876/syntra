@@ -79,6 +79,14 @@ export const PARAM_KINDS: ReadonlyMap<string, Kind | StaticParam | DerivedParam>
   ['groups/:id', 'group'],
   ['Groups/:id', 'group'],
   ['members/:userId', 'user'],
+  ['ResourceTypes/:id', {
+    static: 'User',
+    why: 'A SCIM resource type name (User, Group), compiled into the product and the same in every tenant.',
+  }],
+  ['Schemas/:id', {
+    static: 'urn:ietf:params:scim:schemas:core:2.0:User',
+    why: 'A SCIM schema URN, compiled into the product and the same in every tenant.',
+  }],
   ['org-units/:id', 'orgUnit'],
   ['containers/:targetSystemId', 'target'],
   ['persons/:id', 'person'],
@@ -371,6 +379,45 @@ export const BODY_OVERRIDES: ReadonlyMap<string, (b: IdOf, a: IdOf) => unknown> 
   [
     'PUT /scim/v2/Users/:id',
     () => ({ schemas: ['urn:ietf:params:scim:schemas:core:2.0:User'], userName: 'probe-put' }),
+  ],
+  [
+    'PUT /scim/v2/Groups/:id',
+    (b) => ({
+      schemas: ['urn:ietf:params:scim:schemas:core:2.0:Group'],
+      displayName: 'probe-put',
+      members: [{ value: b('user') }],
+    }),
+  ],
+  // Every operation aimed at B: each runs as its own single request, so each
+  // must be refused exactly as that request is.
+  [
+    'POST /scim/v2/Bulk',
+    (b) => ({
+      schemas: ['urn:ietf:params:scim:api:messages:2.0:BulkRequest'],
+      Operations: [
+        {
+          method: 'PATCH',
+          path: `/Groups/${b('group')}`,
+          data: {
+            schemas: ['urn:ietf:params:scim:api:messages:2.0:PatchOp'],
+            Operations: [{ op: 'replace', path: 'displayName', value: 'probe' }],
+          },
+        },
+        {
+          method: 'PUT',
+          path: `/Users/${b('user')}`,
+          data: { schemas: ['urn:ietf:params:scim:schemas:core:2.0:User'], userName: 'probe-bulk' },
+        },
+        { method: 'DELETE', path: `/Users/${b('user')}` },
+        { method: 'DELETE', path: `/Groups/${b('group')}` },
+        {
+          method: 'POST',
+          path: '/Groups',
+          bulkId: 'probe',
+          data: { displayName: 'probe-bulk', members: [{ value: b('user') }] },
+        },
+      ],
+    }),
   ],
   ['POST /api/portal/app-passwords', (b) => ({ applicationId: b('application'), name: 'probe' })],
   [

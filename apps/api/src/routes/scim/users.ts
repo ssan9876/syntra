@@ -16,12 +16,17 @@ import {
   parseScimFilter,
   parseScimUser,
   recordEvent,
+  scimFilterWhere,
+  scimOrderBy,
+  scimUserVersion,
   toScimList,
   toScimUser,
+  projectScimResource,
   type ScimUserInput,
 } from '@syntra/core';
 import { requirePermission } from '../../plugins/require-permission.js';
 import { SCIM_MAX_RESULTS, scimBaseUrl } from './index.js';
+import { assertIfMatch, assertResourceId, sendResource } from './conditional.js';
 
 /**
  * The source that owns what this client pushes.
@@ -68,6 +73,7 @@ const scimUserSelect = {
   status: true,
   sourceAnchor: true,
   createdAt: true,
+  updatedAt: true,
 } as const;
 
 /** The account, or a SCIM 404. Scoped to what this source owns for writes. */
@@ -75,6 +81,35 @@ async function readUser(tx: TenantClient, id: string) {
   const user = await tx.user.findUnique({ where: { id }, select: scimUserSelect });
   if (!user) throw new ScimError(404, null, `No user with id ${id}`);
   return user;
+}
+
+/**
+ * Locks the account's row for the rest of the transaction and checks
+ * `If-Match` against the version it has now.
+ *
+ * LOCKED FIRST, so the version compared is the version written over: two
+ * conditional writes holding the same ETag cannot both pass the check. The
+ * statement runs on the tenant's transaction, so row-level security scopes it
+ * like every other query here, and the id is a bound parameter.
+ */
+async function lockForWrite(request: FastifyRequest, tx: TenantClient, id: string) {
+  await tx.$queryRaw(Prisma.sql`SELECT id FROM "User" WHERE id = ${id}::uuid FOR UPDATE`);
+  assertIfMatch(request, scimUserVersion(await readUser(tx, id)));
+}
+
+/**
+ * A second account in this source with the same externalId is a 409 the
+ * client can stop on; left to the unique index it is a P2002 the SCIM error
+ * handler can only report as 500, which a client retries forever.
+ */
+async function assertAnchorFree(tx: TenantClient, sourceId: string, externalId: string, id: string) {
+  const anchored = await tx.user.findFirst({
+    where: { sourceId, sourceAnchor: externalId, NOT: { id } },
+    select: { id: true },
+  });
+  if (anchored) {
+    throw new ScimError(409, 'uniqueness', `A user with externalId '${externalId}' already exists.`);
+  }
 }
 
 /**
@@ -103,7 +138,10 @@ async function linkedPersonEmail(tx: TenantClient, id: string): Promise<string |
   return personOwnedEmail(tx, row?.personId);
 }
 
-/** Case-insensitively, matching the index and `createUser`'s own check. */
+/**
+ * Case-insensitively, matching the index and `createUser`'s own check, with
+ * `%` and `_` read as themselves.
+ */
 async function findByLogin(tx: TenantClient, login: string) {
   return tx.user.findFirst({
     where: { login: caseInsensitiveEquals(login) },
@@ -137,15 +175,20 @@ export async function registerScimUserRoutes(app: FastifyInstance): Promise<void
     { preHandler: requirePermission(PERMISSIONS.DIRECTORY_READ) },
     async (request, reply) => {
       const query = request.query as Record<string, string | undefined>;
-      const filter = parseScimFilter(query.filter, ['userName', 'externalId']);
+      // A `where` object built from the parsed filter: values are bound
+      // parameters, and the tenant client scopes the read by row-level
+      // security as it does every other.
+      const where = scimFilterWhere(parseScimFilter(query.filter), 'User') as Prisma.UserWhereInput;
       const page = parsePagination(query.startIndex, query.count, SCIM_MAX_RESULTS);
-
-      const where =
-        filter === null
-          ? {}
-          : filter.attribute === 'userName'
-            ? { login: caseInsensitiveEquals(filter.value) }
-            : { sourceAnchor: filter.value };
+      // The default is a total order. `createdAt` alone is not unique --
+      // accounts bulk-imported in one transaction share a timestamp -- and
+      // rows that tie straddle a page boundary in whichever order the plan
+      // happened to produce, so a client walking the pages sees one twice and
+      // never sees another. `scimOrderBy` ends every order with the id.
+      const orderBy = scimOrderBy('User', query.sortBy, query.sortOrder, [
+        { createdAt: 'asc' },
+        { id: 'asc' },
+      ]) as Prisma.UserOrderByWithRelationInput[];
 
       const [total, rows] = await request.db((tx) =>
         Promise.all([
@@ -153,12 +196,7 @@ export async function registerScimUserRoutes(app: FastifyInstance): Promise<void
           tx.user.findMany({
             where,
             select: scimUserSelect,
-            // A total order. `createdAt` alone is not unique -- accounts
-            // bulk-imported in one transaction share a timestamp -- and rows
-            // that tie straddle a page boundary in whichever order the plan
-            // happened to produce, so a client walking the pages sees one
-            // twice and never sees another.
-            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            orderBy,
             skip: page.startIndex - 1,
             take: page.count,
           }),
@@ -168,7 +206,15 @@ export async function registerScimUserRoutes(app: FastifyInstance): Promise<void
       const base = scimBaseUrl(request);
       return reply
         .type('application/scim+json')
-        .send(toScimList(rows.map((row) => toScimUser(row, base)), total, page.startIndex));
+        .send(
+          toScimList(
+            rows.map((row) =>
+              projectScimResource(toScimUser(row, base), query.attributes, query.excludedAttributes),
+            ),
+            total,
+            page.startIndex,
+          ),
+        );
     },
   );
 
@@ -177,8 +223,9 @@ export async function registerScimUserRoutes(app: FastifyInstance): Promise<void
     { preHandler: requirePermission(PERMISSIONS.DIRECTORY_READ) },
     async (request, reply) => {
       const { id } = request.params as { id: string };
+      assertResourceId(id, 'user');
       const user = await request.db((tx) => readUser(tx, id));
-      return reply.type('application/scim+json').send(toScimUser(user, scimBaseUrl(request)));
+      return sendResource(request, reply, toScimUser(user, scimBaseUrl(request)));
     },
   );
 
@@ -259,11 +306,8 @@ export async function registerScimUserRoutes(app: FastifyInstance): Promise<void
       });
 
       const base = scimBaseUrl(request);
-      return reply
-        .code(201)
-        .header('location', `${base}/Users/${created.id}`)
-        .type('application/scim+json')
-        .send(toScimUser(created, base));
+      reply.header('location', `${base}/Users/${created.id}`);
+      return sendResource(request, reply, toScimUser(created, base), 201);
     },
   );
 
@@ -272,11 +316,17 @@ export async function registerScimUserRoutes(app: FastifyInstance): Promise<void
     { preHandler: requirePermission(PERMISSIONS.DIRECTORY_WRITE) },
     async (request, reply) => {
       const { id } = request.params as { id: string };
+      assertResourceId(id, 'user');
       const input = parseScimUser(request.body);
 
       const updated = await request.db(async (tx) => {
         const sourceId = await scimSourceId(tx);
         await assertOwned(tx, id, sourceId);
+        await lockForWrite(request, tx, id);
+
+        if (input.externalId !== null) {
+          await assertAnchorFree(tx, sourceId, input.externalId, id);
+        }
 
         const clash = await findByLogin(tx, input.userName);
         if (clash && clash.id !== id) {
@@ -322,7 +372,7 @@ export async function registerScimUserRoutes(app: FastifyInstance): Promise<void
         return row;
       });
 
-      return reply.type('application/scim+json').send(toScimUser(updated, scimBaseUrl(request)));
+      return sendResource(request, reply, toScimUser(updated, scimBaseUrl(request)));
     },
   );
 
@@ -331,14 +381,30 @@ export async function registerScimUserRoutes(app: FastifyInstance): Promise<void
     { preHandler: requirePermission(PERMISSIONS.DIRECTORY_WRITE) },
     async (request, reply) => {
       const { id } = request.params as { id: string };
+      assertResourceId(id, 'user');
       const operations = interpretPatch(request.body);
 
       const updated = await request.db(async (tx) => {
         const sourceId = await scimSourceId(tx);
         await assertOwned(tx, id, sourceId);
+        await lockForWrite(request, tx, id);
 
         for (const operation of operations) {
           switch (operation.kind) {
+            case 'ignored':
+              // Accepted and not stored: see `interpretPatch`.
+              break;
+            case 'setExternalId':
+              await assertAnchorFree(tx, sourceId, operation.value, id);
+              await tx.user.update({ where: { id }, data: { sourceAnchor: operation.value } });
+              await audit(request, tx, 'scim.user_updated', id, { externalId: operation.value });
+              break;
+            case 'clearEmail':
+              // Ignored for a linked login: the person owns the address.
+              if ((await linkedPersonEmail(tx, id)) !== null) break;
+              await tx.user.update({ where: { id }, data: { email: '' } });
+              await audit(request, tx, 'scim.user_updated', id, { email: true });
+              break;
             case 'setActive': {
               const before = await readUser(tx, id);
               if (!operation.value && before.status === 'active') {
@@ -389,7 +455,7 @@ export async function registerScimUserRoutes(app: FastifyInstance): Promise<void
         return readUser(tx, id);
       });
 
-      return reply.type('application/scim+json').send(toScimUser(updated, scimBaseUrl(request)));
+      return sendResource(request, reply, toScimUser(updated, scimBaseUrl(request)));
     },
   );
 
@@ -412,10 +478,12 @@ export async function registerScimUserRoutes(app: FastifyInstance): Promise<void
     { preHandler: requirePermission(PERMISSIONS.DIRECTORY_WRITE) },
     async (request, reply) => {
       const { id } = request.params as { id: string };
+      assertResourceId(id, 'user');
 
       await request.db(async (tx) => {
         const sourceId = await scimSourceId(tx);
         await assertOwned(tx, id, sourceId);
+        await lockForWrite(request, tx, id);
         await deactivateUser(tx, id, 'removed over SCIM');
         await audit(request, tx, 'scim.user_deactivated', id, { via: 'DELETE' });
       });

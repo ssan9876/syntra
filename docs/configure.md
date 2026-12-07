@@ -2996,25 +2996,104 @@ register with half-records that no HR feed will ever reconcile against would be
 worse than leaving the account standing alone, which is what a service account
 does anyway.
 
-### Filters and paging
+### Filters
 
-`userName eq "…"` and `externalId eq "…"` on `/Users`; `displayName eq "…"` and
-`externalId eq "…"` on `/Groups`. Anything else is a `400 invalidFilter`
-naming what is supported.
+`filter` on `/Users` and `/Groups` takes the RFC 7644 grammar: `eq`, `ne`,
+`co`, `sw`, `ew`, `pr`, `gt`, `ge`, `lt`, `le`, `and`, `or`, `not ( … )`,
+parentheses, and value paths such as `emails[type eq "work"].value`. It works
+on the attributes Syntra stores:
 
-That is what Entra and Okta send to correlate before deciding whether to POST
-or PATCH. The rest of the filter grammar is a parser with its own surface, and
-a filter half-understood and applied wrongly returns the wrong users while the
-client believes the answer.
+| Resource | Attribute | Operators |
+|---|---|---|
+| User | `userName`, `displayName` | `eq` `ne` `co` `sw` `ew` `pr`, ignoring case |
+| User | `externalId` | `eq` `ne` `co` `sw` `ew` `pr`, case-sensitive |
+| User | `id` | `eq` `ne` `pr` |
+| User | `active` | `eq` `ne` with `true` or `false` |
+| User | `emails.value`, `emails[…]` | `eq` `ne` `co` `sw` `ew` `pr`; `type` is always `work` and `primary` always `true` |
+| User | `meta.created`, `meta.lastModified` | `eq` `ne` `gt` `ge` `lt` `le` with a date-time such as `"2026-01-31T09:00:00Z"` |
+| Group | `displayName` | `eq` `ne` `co` `sw` `ew` `pr`, ignoring case |
+| Group | `externalId` | `eq` `ne` `co` `sw` `ew` `pr`, case-sensitive |
+| Group | `id` | `eq` `ne` `pr` |
+| Group | `members.value`, `members.display`, `members[…]` | `value`: `eq` `ne`; `display`: as `displayName` |
 
-`startIndex` is **1-based**, as the RFC specifies. `startIndex=0` is refused
-rather than read as 1, because a client that is off by one is a client whose
-next page skips somebody.
+Any other attribute (`title`, `name.familyName`, the enterprise extension) and
+`gt` `ge` `lt` `le` on text answer `400 invalidFilter` with the supported list.
+`%` and `_` in a value are matched as themselves. A filter is at most 1,000
+characters, 8 levels of nesting and 32 comparisons.
 
-### What is deliberately absent
+### Sorting, paging and attributes
 
-`/Me`, bulk operations, and ETags. `ServiceProviderConfig` reports each as
-unsupported so a client learns it by reading rather than by failing.
+- `sortBy` and `sortOrder` (`ascending` or `descending`). Users sort by `id`,
+  `userName`, `externalId`, `displayName`, `emails.value`, `meta.created` and
+  `meta.lastModified`; groups by `id`, `displayName` and `externalId`. A
+  resource with no value sorts last ascending. With no `sortBy`, users come in
+  creation order and groups by name.
+- `startIndex` is **1-based**. A value below 1 is read as 1, as the RFC says.
+  `count` is capped at 200, which `ServiceProviderConfig` publishes.
+- `attributes` and `excludedAttributes` select top-level attributes.
+  `excludedAttributes=members` reads a group without its members.
+
+### PATCH
+
+`add`, `replace` and `remove`, with a `path` or with a path-less object value
+whose keys are paths, as Entra sends (`"name.givenName"`,
+`"emails[type eq \"work\"].value"`). Operation names are read in any case.
+
+- `active` takes `true`, `false`, or the strings `"True"` and `"False"`.
+  `remove` of `active` is refused: replace it with `false` to deactivate.
+- One email address is stored: set it with `emails` or
+  `emails[type eq "work"].value`, clear it with `remove`. On a login linked to
+  a Person the address is the Person's, and the change is ignored.
+- `members`: `add`; `remove` with the members as the value or as
+  `members[value eq "<id>"]`; `replace` sets exactly the members given. An id
+  that is not a user in this tenant is `400 invalidValue`.
+- `name.*` and `password` are accepted and not stored. `id`, `schemas` and
+  `meta` inside a path-less value are ignored; as a `path` they are
+  `400 mutability`.
+- Anything else, the enterprise extension included, is `400 invalidPath`. A
+  PATCH runs in one transaction: a refused operation changes nothing.
+
+### ETags
+
+Every user and group carries `meta.version`, a weak ETag, also sent as the
+`ETag` header. A group's version covers its members.
+
+- `If-Match` on `PUT`, `PATCH` and `DELETE`: `412` when the resource has
+  changed since that version. `*` matches any version.
+- `If-None-Match` on `GET /Users/<id>` and `GET /Groups/<id>`: `304` while the
+  version is unchanged.
+- A write without `If-Match` is unconditional.
+
+### Bulk
+
+`POST /scim/v2/Bulk` takes up to **100 operations** and **1 MiB**; over either
+is `413`. Each operation is a `POST`, `PUT`, `PATCH` or `DELETE` on `/Users` or
+`/Groups`.
+
+- A `POST` needs a `bulkId`. Other operations refer to what it created as
+  `bulkId:<id>`, in a path or in data, in any order. A reference to a `bulkId`
+  no `POST` in the request defines fails with `400`; one whose `POST` failed,
+  or a circular reference, fails with `409`.
+- `version` on an operation is sent as `If-Match`.
+- `failOnErrors: n` stops after `n` failed operations. Operations not run are
+  not listed in the response.
+- Each operation runs as its own request with the caller's token: the same
+  permission check, ownership rule, rate limit and audit event as when sent
+  alone. Operations are not atomic: each commits or fails on its own.
+- A malformed operation refuses the whole request with `400` before any
+  operation runs. The token needs `directory.write`.
+
+### Not supported
+
+- `/Me` answers `501`. A SCIM token belongs to a service account, not to a
+  person.
+- The enterprise extension, password changes, and `name` after the account
+  exists.
+- A welcome email. An account created over SCIM, alone or in a bulk request,
+  is not sent one; see [A new Syntra login](#a-new-syntra-login).
+
+`ServiceProviderConfig`, `ResourceTypes` and `Schemas` report what is listed
+here.
 
 ## The administration API
 
