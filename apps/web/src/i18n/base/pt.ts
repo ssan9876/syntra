@@ -244,4 +244,9 @@ export const pt: Catalog = {
   'app_passwords.step_up': 'Inicie sessão de novo com um segundo fator para criar uma senha de aplicação.',
   'app_passwords.sign_in_again': 'Iniciar sessão de novo',
   'app_passwords.created_on': 'Criada em {date}',
+  'reviews.last_used': 'Último uso em {date}.',
+  'reviews.not_used_since': 'Não usado desde {date}.',
+  'reviews.last_use_unknown': 'Último uso desconhecido.',
+  'reviews.sort_name': 'Ordenar por nome',
+  'reviews.sort_last_used': 'Ordenar por último uso',
 };

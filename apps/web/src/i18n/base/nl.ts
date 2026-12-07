@@ -238,4 +238,9 @@ export const nl: Catalog = {
   'app_passwords.step_up': 'Meld je opnieuw aan met een tweede factor om een app-wachtwoord te maken.',
   'app_passwords.sign_in_again': 'Opnieuw aanmelden',
   'app_passwords.created_on': 'Gemaakt {date}',
+  'reviews.last_used': 'Laatst gebruikt op {date}.',
+  'reviews.not_used_since': 'Niet gebruikt sinds {date}.',
+  'reviews.last_use_unknown': 'Laatste gebruik onbekend.',
+  'reviews.sort_name': 'Sorteren op naam',
+  'reviews.sort_last_used': 'Sorteren op laatste gebruik',
 };

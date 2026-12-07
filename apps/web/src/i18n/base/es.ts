@@ -239,4 +239,9 @@ export const es: Catalog = {
   'app_passwords.step_up': 'Vuelve a iniciar sesión con un segundo factor para crear una contraseña de aplicación.',
   'app_passwords.sign_in_again': 'Volver a iniciar sesión',
   'app_passwords.created_on': 'Creada el {date}',
+  'reviews.last_used': 'Último uso el {date}.',
+  'reviews.not_used_since': 'Sin usar desde {date}.',
+  'reviews.last_use_unknown': 'Último uso desconocido.',
+  'reviews.sort_name': 'Ordenar por nombre',
+  'reviews.sort_last_used': 'Ordenar por último uso',
 };

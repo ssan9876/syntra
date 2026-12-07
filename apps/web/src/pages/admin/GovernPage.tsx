@@ -10,6 +10,8 @@ import { GovernReportsTab } from './GovernReportsTab.js';
 import { GovernSnapshotsTab } from './GovernSnapshotsTab.js';
 import { GovernSodTab } from './GovernSodTab.js';
 import { GovernIntegrityTab } from './GovernIntegrityTab.js';
+import { GovernDormancyTab } from './GovernDormancyTab.js';
+import { useConsoleT } from '../../i18n/console/index.js';
 
 interface Finding {
   id: string;
@@ -46,6 +48,7 @@ interface CampaignRow {
  * something you check rather than work.
  */
 export function GovernPage() {
+  const t = useConsoleT();
   const findings = useApiResource<{ findings: Finding[] }>('/api/admin/govern/findings');
   const orphans = useApiResource<{ proposals: Proposal[] }>('/api/admin/govern/orphans');
   const campaigns = useApiResource<{ campaigns: CampaignRow[] }>('/api/admin/govern/campaigns');
@@ -76,6 +79,7 @@ export function GovernPage() {
         tabs={[
           { id: 'findings', label: 'Findings', badge: open || undefined, content: <GovernFindingsTab /> },
           { id: 'orphans', label: 'Orphans', badge: orphanRows.length || undefined, content: <GovernOrphansTab /> },
+          { id: 'dormancy', label: t('dormancy.tab'), content: <GovernDormancyTab /> },
           { id: 'reviews', label: 'Access reviews', badge: running || undefined, content: <GovernCampaignsTab /> },
           { id: 'reports', label: 'Reports', content: <GovernReportsTab /> },
           { id: 'snapshots', label: 'Snapshots', content: <GovernSnapshotsTab /> },

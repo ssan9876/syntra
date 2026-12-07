@@ -241,4 +241,9 @@ export const fr: Catalog = {
   'app_passwords.step_up': 'Reconnectez-vous avec un second facteur pour créer un mot de passe d\'application.',
   'app_passwords.sign_in_again': 'Se reconnecter',
   'app_passwords.created_on': 'Créé le {date}',
+  'reviews.last_used': 'Dernière utilisation le {date}.',
+  'reviews.not_used_since': 'Non utilisé depuis le {date}.',
+  'reviews.last_use_unknown': 'Dernière utilisation inconnue.',
+  'reviews.sort_name': 'Trier par nom',
+  'reviews.sort_last_used': 'Trier par dernière utilisation',
 };
