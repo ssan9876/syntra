@@ -8,6 +8,10 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Added
+- REST API targets: a shipped **GitLab** connector document for GitLab self-managed (REST API v4), marked Untested: not yet run against a real instance. With an administrator's personal access token it creates users, updates their name, renames, blocks and unblocks them, and grants and revokes direct group membership at one access level (Developer unless edited). Email is set on create only. Leavers are blocked; nothing is archived or deleted. See `docs/configure.md#gitlab`.
+- Docs: setting up Atlassian Cloud and Slack as SCIM 2.0 targets, both Untested, with the points to check on the first run. GitHub organization membership and Zoom have no document; `docs/compatibility.md` says why.
+
 ## [1.28.0] - 2026-12-06
 
 ### Added

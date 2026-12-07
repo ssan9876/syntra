@@ -965,7 +965,7 @@ connector types to choose from:
 | `activeDirectory` | Active Directory | LDAP over LDAPS or StartTLS | yes (OUs) | supported |
 | `entraId` | Microsoft Entra ID | Microsoft Graph v1.0 | no | preview, controlled rollout |
 | `scim2` | SCIM 2.0 | any SCIM 2.0 service provider | no | supported |
-| `httpJson` | REST API | whatever a connector document describes: shipped for Snipe-IT, Google Workspace and Entra ID | only if the document describes `container` | preview, controlled rollout |
+| `httpJson` | REST API | whatever a connector document describes: shipped for Snipe-IT, Mattermost, GitLab, Google Workspace and Entra ID | only if the document describes `container` | preview, controlled rollout |
 | `remote` | Connector service | a service you run, built with the [connector SDK](connector-sdk.md) | only if `placesAccountsInContainers` is set | preview, controlled rollout |
 
 What every target has in common:
@@ -1332,6 +1332,81 @@ assign those entitlements through provisioning rules. FMX's “Add newly
 provisioned users automatically” option works independently of Syntra group
 assignments.
 
+#### Atlassian Cloud
+
+Atlassian Cloud provisions users and groups through its SCIM-based user
+provisioning API, so it is a SCIM 2.0 target, not a REST document.
+
+Status: Untested. Set up from Atlassian's API reference; not yet run against a
+real Atlassian organization.
+
+1. In Atlassian Administration, set up user provisioning for your identity
+   provider directory, and copy the **directory base URL** and the
+   **API key**. Atlassian shows the key once.
+2. **Target systems → New target → SCIM 2.0**. **Base URL**:
+   `https://api.atlassian.com/scim/directory/<directory id>`. **Bearer token**:
+   the API key. Keep the resource paths `/Users` and `/Groups`.
+3. **Account profile**: correlation key `%person.businessEmail%`; attributes
+   `emails` = `%person.businessEmail%` (Atlassian requires it),
+   `name.givenName`, `name.familyName` and `displayName`.
+4. Create the groups in Atlassian first; they are then discovered as
+   entitlements.
+
+What to check on the first run, because the API reference does not settle it:
+
+- **Removing a group member.** Syntra sends
+  `{"op": "remove", "path": "members[value eq \"<id>\"]"}`; Atlassian documents
+  only adding members by `PATCH`.
+- **Re-enabling.** Disabling sets `active` to `false`. Atlassian documents
+  reactivation in Atlassian Administration, not through the API.
+- **Large groups.** Group membership is read from `GET /Groups/{id}`; Atlassian
+  allows 35,000 members in a group and does not say whether all are returned.
+- **Existing Atlassian accounts.** A create for an email that already has a
+  managed Atlassian account links to that account instead of making a new one.
+
+#### Slack
+
+Slack's SCIM API is on the Business+ and Enterprise plans.
+
+Status: Untested. Set up from Slack's SCIM API reference; not yet run against
+a real workspace.
+
+1. Create a Slack app with the `admin` user scope and install it: a workspace
+   Owner or Admin on Business+, an Org Owner on Enterprise. Copy the user
+   OAuth token. It acts with its installer's rights, so that person must stay
+   an Owner or Admin.
+2. **Target systems → New target → SCIM 2.0**. **Base URL**:
+   `https://api.slack.com/scim/v2`. **Bearer token**: the user OAuth token.
+   Keep the resource paths `/Users` and `/Groups`.
+3. **Account profile**: correlation key without an `@`, at most 21
+   characters, e.g. `%person.givenName.initial%%person.familyName%`: Slack
+   usernames take letters, digits, `.`, `_` and `-`, and Slack converts any
+   other character to `_`. Attributes `emails` = `%person.businessEmail%`
+   (Slack requires it), `name.givenName`, `name.familyName` and `displayName`.
+
+Slack never deletes a user: disabling deactivates. An email address that
+belongs to a deactivated Slack user cannot be used for a new one until it is
+changed in Slack.
+
+What to check on the first run:
+
+- **Removing a group member.** Syntra sends
+  `members[value eq "<id>"]`; Slack's example writes the id without quotes.
+- **Long usernames.** Syntra does not shorten SCIM keys to 21 characters. A
+  longer key is refused by Slack.
+- **Create retries.** Slack's v2 API does not filter users, so the check before
+  a create reads every user. On a large workspace this is slow.
+- **Rate limits.** Concurrent writes to one user or group answer `429` with
+  `Retry-After`; the run retries them.
+
+**GitHub** has no shipped document. Organization membership cannot be
+expressed as a REST document: an invitation becomes a membership only when the
+person accepts it, removal is a `DELETE`, and the members list has no email to
+correlate by. GitHub Enterprise Managed Users are provisioned by SCIM
+(`https://api.github.com/scim/v2/enterprises/<enterprise>`); this target has
+not been run against it, and GitHub requires `emails[].type`, which this
+target does not send.
+
 ### REST API connector documents
 
 Type `httpJson` runs a **connector document**: JSON describing a system's REST
@@ -1339,7 +1414,7 @@ API — its base URL, authentication, how to list, create, update, enable,
 disable and read back an account, optionally entitlements and containers, and
 how its refusals look. **Target systems → New target → REST API** offers the
 shipped documents as starting points (`GET /api/admin/targets/connector-documents`):
-Snipe-IT, Mattermost, Google Workspace and Microsoft Entra ID. The one you pick is
+Snipe-IT, Mattermost, GitLab, Google Workspace and Microsoft Entra ID. The one you pick is
 **copied into the target's own configuration** and edited there, so editing
 one target's never changes another's — or changes a plan between its preview
 and its apply.
@@ -1661,6 +1736,74 @@ Identity Provider".
 The document is tested against an in-memory Mattermost that follows the API
 v4 reference. Run a lifecycle simulation and one real create, team grant and
 deactivate against a test server before enabling writes.
+
+### GitLab
+
+The shipped GitLab document provisions **user accounts** and **direct group
+membership** on a GitLab self-managed instance through REST API v4. GitLab.com
+is not supported: creating and blocking users there is not open to customers.
+
+Status: Untested. It has not been run against a real GitLab instance yet.
+
+| Operation | Request | Notes |
+| --- | --- | --- |
+| Read accounts | `GET /api/v4/users?pagination=keyset&order_by=id&sort=asc&per_page=100&humans=true` | Keyset paging, following the `Link` header. Bots and internal users are left out. |
+| Look up before a create | `GET /api/v4/users?username={username}` | An empty list means free. |
+| Create | `POST /api/v4/users` | `username`, `name`, `email`, `password` (the run's initial password), `skip_confirmation: true`, and Syntra's marker in `note`. |
+| Update | `PUT /api/v4/users/{id}` | `name`. |
+| Rename | `PUT /api/v4/users/{id}` | `username`. |
+| Disable / enable | `POST /api/v4/users/{id}/block`, `POST /api/v4/users/{id}/unblock` | Enabled state is read from `state`: only `active` is enabled. |
+| Read-back | `GET /api/v4/users/{id}` | |
+| Groups | `GET /api/v4/groups?all_available=true`, `GET /api/v4/groups/{id}/members` | Each group is an entitlement, named by its full path. Direct members only. |
+| Grant / revoke a group | `POST /api/v4/groups/{id}/members`, `DELETE /api/v4/groups/{id}/members/{user}?skip_subresources=true` | Granted as Developer (`access_level` 30). Revoking keeps the user's direct memberships of subgroups and projects. |
+
+No archive and no delete: a leaver is blocked.
+
+**Setting it up.**
+
+1. Sign in to GitLab as an administrator, or create an administrator account
+   for Syntra.
+2. Create a personal access token for that account in its user settings, with
+   the `api` scope and an expiry date. Copy it (it is shown once).
+3. **Target systems → New target → REST API → GitLab**, and paste the token as
+   **API key**. It is sent as the `PRIVATE-TOKEN` header.
+4. **Edit the connector document** and replace `{instance}` in `baseUrl` with
+   the host of the instance's `external_url`: `https://gitlab.example.com/api/v4`.
+   GitLab's page links point at that host, and a page link to any other host
+   fails the read.
+5. **Test connection**, and check the first accounts it read.
+
+**Account profile.** Correlation key: GitLab usernames take letters, digits,
+`_`, `-` and `.`, and no `@`; the default naming rule fits, e.g.
+`%person.givenName.initial%%person.familyName%`. Attributes `displayName`
+(required: GitLab refuses a user with no name) and `mail` (required). The
+initial password must meet the instance's minimum password length and
+complexity settings.
+
+**Limits.**
+
+- **Email is set when the user is created, never after.** GitLab changes a
+  primary email only to an address already added to the user as a secondary
+  one, so the update does not send `mail`.
+- **One access level per target.** Every group is granted at Developer. For
+  another role, change `access_level` in `entitlement.grant` (10 Guest, 20
+  Reporter, 30 Developer, 40 Maintainer, 50 Owner). A member whose level was
+  changed in GitLab still counts as a member and is not changed back.
+- **`note` holds Syntra's marker.** A create writes its action id into the
+  user's administrator note. If your administrators use notes, point
+  `provenance.path` and the create body's `note` at a field you do not use
+  before the first create.
+- **Deactivated and LDAP-blocked users cannot be unblocked by the API.** GitLab
+  answers `403`, and the enable fails as unauthorized. A user GitLab
+  deactivated for being dormant reads as disabled, and is reactivated by
+  signing in.
+- **Revoking a group membership that is already gone** fails with `404`.
+- **Rate limits** answer `429`; reads wait and retry, writes are retried by the
+  run.
+
+The document is tested against an in-memory GitLab written from GitLab's API
+reference. Run a lifecycle simulation and one real create, group grant and
+block against a test instance before enabling writes.
 
 ### Connector service targets
 

@@ -35,11 +35,27 @@ be edited there.
 |---|---|---|---|
 | Snipe-IT (REST API v1) | Preview | An in-memory Snipe-IT that follows the API reference, and Snipe-IT 8.7.2 in the maintainer's lab: create, update (including job title) and SAML sign-in of the provisioned users. | Users only: no groups, permissions, departments, locations or companies. No delete or archive; leavers are deactivated. |
 | Mattermost (REST API v4) | Preview | An in-memory Mattermost that follows the API v4 reference, and Mattermost 11.11.1 in the maintainer's lab: create, update, adopting existing users, and switching existing users to SAML sign-in, followed by a SAML sign-in. | Users and team membership. No channels, archive or delete. SAML sign-in switch needs Mattermost Enterprise. |
+| GitLab self-managed (REST API v4) | Untested | An in-memory GitLab written from the API reference, and the shared certification suite. Not yet run against a real instance. | Users and direct group membership, all groups at one access level (Developer unless edited). Email is set on create only. No archive or delete; leavers are blocked. Deactivated and LDAP-blocked users cannot be unblocked. Not for GitLab.com. |
 | Google Workspace (Admin SDK Directory API) | Untested | Unit tests against a mocked token endpoint and API. Not yet verified against a real tenant. | Signs in as a service account with domain-wide delegation (`google_service_account`). No archive: suspension only. |
 | Microsoft Entra ID (document) | Preview | As REST API. | Superseded by the native connector; a document target converts in place. |
 
 For Snipe-IT and Mattermost, the docs ask for one real create, change and
 deactivate against a test instance before you turn on writes.
+
+GitHub organization membership and Zoom have no document. GitHub's invitation
+becomes a membership only when accepted and its removal is a `DELETE`; Zoom's
+server-to-server OAuth needs the `account_credentials` grant, which the
+`oauth2` sign-in does not send.
+
+### SCIM services
+
+Services set up as a SCIM 2.0 target, following
+[SCIM 2.0 targets](configure.md#scim-20-targets).
+
+| Service | Status | Tested against | Known limits |
+|---|---|---|---|
+| Atlassian Cloud (user provisioning API) | Untested | Not yet. Set up from Atlassian's API reference. | Removing a group member and re-enabling a user are not documented by Atlassian for the API. |
+| Slack (SCIM API v2, Business+ and Enterprise) | Untested | Not yet. Set up from Slack's SCIM API reference. | Usernames at most 21 characters, no `@`. Deactivation only. Group member removal syntax differs from Slack's example. |
 
 ## Sources
 
