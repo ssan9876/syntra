@@ -39,7 +39,7 @@ these entry points:
 | Configure SAML, OIDC or WS-Federation sign-in | **Access → Applications**; [SSO guide](sso-from-catalog.md), [configuration](../configure.md#access-signing-in-second-factors-and-policy) |
 | Connect sources and review synchronization | **Connected systems → Sources**; [configuration](../configure.md#connecting-a-directory-source) |
 | Provision accounts and control assignments | **Connected systems → Targets**, **Business rules**, **Assignments**; [configuration](../configure.md#connectors-provisioning-into-target-systems) |
-| Manage joiners, movers, leavers, approvals and service levels | **Lifecycle / Employee work**; [operations](../operate.md#day-to-day-work) |
+| Manage joiners, movers, leavers, approvals and service levels | **Lifecycle / Employee work**; [operations](../operate.md#work-held-for-review) |
 | Review access, investigate audit events, or export evidence | **Governance** and **Activity**; [operations](../operate.md#audit-search) |
 | Change sign-in policy, branding, credentials, or mail | **Settings**; [configuration](../configure.md) |
 | Handle backups, restore, updates, and service health | **Operations**; [runbooks](../operate.md#runbooks) |
