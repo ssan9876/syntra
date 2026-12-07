@@ -11,6 +11,7 @@ import { setupOpenApi } from '../routes/setup.openapi.js';
 import { automateOpenApi } from '../routes/admin/automate.openapi.js';
 import { employeeLifecycleOpenApi } from '../routes/admin/employee-lifecycle.openapi.js';
 import { governOpenApi } from '../routes/admin/govern.openapi.js';
+import { roleMiningOpenApi } from '../routes/admin/role-mining.openapi.js';
 import { groupsOpenApi } from '../routes/admin/groups.openapi.js';
 import { incidentsOpenApi } from '../routes/admin/incidents.openapi.js';
 import { emailDomainsOpenApi } from '../routes/admin/email-domains.openapi.js';
@@ -64,6 +65,7 @@ export const ADMIN_ROUTE_DESCRIPTIONS: readonly DescribedRoute[] = [
   ...automateOpenApi,
   ...employeeLifecycleOpenApi,
   ...governOpenApi,
+  ...roleMiningOpenApi,
   ...groupsOpenApi,
   ...incidentsOpenApi,
   ...emailDomainsOpenApi,

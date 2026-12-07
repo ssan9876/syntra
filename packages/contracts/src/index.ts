@@ -17,6 +17,7 @@ export * from './provision.js';
 export * from './credential-pickup.js';
 export * from './automate.js';
 export * from './govern.js';
+export * from './role-mining.js';
 export * from './exports.js';
 export * from './operations.js';
 export * from './credentials.js';
