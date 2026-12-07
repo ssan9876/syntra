@@ -50,10 +50,10 @@ export function exportProblem(cause: ExportRefusedError): ProblemError {
 }
 
 /** A token narrower than the account cannot take a copy the token was not minted for. */
-export function assertTokenCovers(request: FastifyRequest, kind: ExportKind): void {
+export function assertTokenCovers(request: FastifyRequest, kind: ExportKind, params?: unknown): void {
   const { viaToken, tokenScopes } = request.session;
   if (!viaToken || tokenScopes.length === 0) return;
-  const missing = exportPermissions(kind).filter((p) => !tokenScopes.includes(p));
+  const missing = exportPermissions(kind, params).filter((p) => !tokenScopes.includes(p));
   if (missing.length > 0) {
     throw new ProblemError(403, 'forbidden', 'Forbidden', `Requires ${missing.join(' and ')}`);
   }
@@ -161,7 +161,7 @@ export async function registerAdminExportRoutes(
       readExport(tx, id, { userId: request.session.userId, all: false }),
     );
     if (summary === null) throw new ProblemError(404, 'not-found', 'Export not found');
-    assertTokenCovers(request, summary.kind as ExportKind);
+    assertTokenCovers(request, summary.kind as ExportKind, summary.params);
 
     try {
       const file = await downloadExport(request.tenantId, {

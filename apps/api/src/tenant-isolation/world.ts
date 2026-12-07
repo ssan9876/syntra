@@ -66,6 +66,7 @@ export const KINDS = [
   'legalHold',
   'lifecycleSimulation',
   'auditView',
+  'reportSchedule',
   'export',
   'deletionRequest',
   'webhook',
@@ -329,6 +330,19 @@ async function seed(tx: TenantClient, tenantId: string, tag: string): Promise<Re
   // ---- tenant administration ---------------------------------------------------------
   const auditView = await tx.auditSavedView.create({
     data: { tenantId, userId: user.id, name: `${tag} view`, filters: {} },
+  });
+  const reportSchedule = await tx.reportSchedule.create({
+    data: {
+      tenantId,
+      name: `${tag} schedule`,
+      report: 'orphan_accounts',
+      params: {},
+      cadence: 'daily',
+      minuteOfDay: 420,
+      ownerUserId: user.id,
+      nextRunAt: new Date(Date.now() + 86_400_000),
+      recipients: { create: [{ tenantId, userId: user.id }] },
+    },
   });
   const dataExport = await tx.dataExport.create({
     data: {
@@ -699,6 +713,7 @@ async function seed(tx: TenantClient, tenantId: string, tag: string): Promise<Re
     legalHold: legalHold.id,
     lifecycleSimulation: simulation.id,
     auditView: auditView.id,
+    reportSchedule: reportSchedule.id,
     export: dataExport.id,
     deletionRequest: deletionRequest.id,
     webhook: webhook.id,

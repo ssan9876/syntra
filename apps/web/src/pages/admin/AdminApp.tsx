@@ -65,6 +65,8 @@ const GovernSnapshotDetailPage = page(() => import('./GovernSnapshotDetailPage.j
 const GovernCampaignNewPage = page(() => import('./GovernCampaignNewPage.js'), 'GovernCampaignNewPage');
 const GovernCampaignDetailPage = page(() => import('./GovernCampaignDetailPage.js'), 'GovernCampaignDetailPage');
 const GovernBatchPage = page(() => import('./GovernBatchPage.js'), 'GovernBatchPage');
+const ReportsPage = page(() => import('./ReportsPage.js'), 'ReportsPage');
+const ReportResultPage = page(() => import('./ReportResultPage.js'), 'ReportResultPage');
 const LifecyclePage = page(() => import('./LifecyclePage.js'), 'LifecyclePage');
 const EmployeeWorkPage = page(() => import('./EmployeeWorkPage.js'), 'EmployeeWorkPage');
 const GuidedOnboardingPage = page(() => import('./GuidedOnboardingPage.js'), 'GuidedOnboardingPage');
@@ -205,6 +207,8 @@ export function AdminApp() {
             <Route path="govern/campaigns/new" element={<GovernCampaignNewPage />} />
             <Route path="govern/campaigns/:id" element={<KeyedByParams><GovernCampaignDetailPage /></KeyedByParams>} />
             <Route path="govern/batches/:id" element={<KeyedByParams><GovernBatchPage /></KeyedByParams>} />
+            <Route path="reports" element={<ReportsPage />} />
+            <Route path="reports/results/:id" element={<KeyedByParams><ReportResultPage /></KeyedByParams>} />
             <Route path="govern/sod" element={<Navigate to="/admin/govern?tab=sod" replace />} />
             <Route path="govern/orphans" element={<Navigate to="/admin/govern?tab=orphans" replace />} />
             <Route path="govern/integrity" element={<Navigate to="/admin/govern?tab=integrity" replace />} />

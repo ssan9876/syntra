@@ -43,6 +43,11 @@ export * from './audit/audit-search.js';
 export * from './audit/saved-views.js';
 export * from './exports/export-service.js';
 export * from './exports/support-bundle.js';
+// Built-in reports, run now and on a schedule.
+export * from './reports/definitions.js';
+export * from './reports/report-service.js';
+export * from './reports/schedule-service.js';
+export * from './reports/jobs.js';
 // Privacy: the data inventory (#69) and data-subject request cases (#70).
 // Grepped workspace-wide before adding: none of these names is exported
 // elsewhere in this package.

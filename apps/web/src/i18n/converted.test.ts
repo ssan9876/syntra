@@ -60,6 +60,9 @@ export const CONVERTED = [
   'src/pages/admin/ApplicationLdap.tsx',
   'src/pages/admin/ApplicationLdapActivity.tsx',
   'src/pages/admin/AccountAppPasswords.tsx',
+  // Reports.
+  'src/pages/admin/ReportsPage.tsx',
+  'src/pages/admin/ReportResultPage.tsx',
 ];
 
 /** The offending literals in a TSX source, comments removed first. */

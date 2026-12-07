@@ -131,6 +131,8 @@ export const PARAM_KINDS: ReadonlyMap<string, Kind | StaticParam | DerivedParam>
   ['deliveries/:deliveryId', 'webhookDelivery'],
   ['views/:id', 'auditView'],
   ['exports/:id', 'export'],
+  ['schedules/:id', 'reportSchedule'],
+  ['results/:id', 'export'],
   // ---- sync and HR import --------------------------------------------------------
   ['sources/:id', 'source'],
   ['sync-runs/:id', 'syncRun'],
@@ -332,6 +334,9 @@ export const NO_ID_INPUT: ReadonlyMap<string, string> = new Map<string, string>(
   ['POST /api/admin/applications/from-catalog', 'Installs a catalog template by its product-wide key.'],
   ['POST /api/admin/catalog/templates', 'Saves a catalog entry from its own settings; references no saved object.'],
   ['POST /api/admin/applications', 'Creates an application from a name, slug and launch details.'],
+  ['POST /api/admin/reports/run', 'Runs a built-in report of the calling tenant; its ids are search terms read under RLS.'],
+  ['POST /api/admin/reports/download', 'Queues a report export of the calling tenant; its ids are search terms read under RLS.'],
+  ['PUT /api/admin/reports/settings', "The calling tenant's report time zone; takes no id."],
   ['POST /api/admin/govern/snapshots', 'Builds a snapshot of the calling tenant; takes only a kind.'],
   ['POST /api/admin/automate/sweeps', 'Previews an expiry sweep of the calling tenant; takes no body.'],
   ['POST /api/admin/automate/grant-expiry/release', 'Releases the held grant expiry of the calling tenant; takes no body.'],

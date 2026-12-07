@@ -33,9 +33,11 @@ import {
   registerGroupRuleJobs,
   registerPrivilegedAccessJobs,
   registerExportJobs,
+  registerReportJobs,
   registerCredentialJobs,
   scheduleCredentialScan,
   scheduleExportSweep,
+  scheduleReportPass,
   scheduleKeyRotation,
   scheduleLifecycleMaintenance,
   scheduleWriteStopExpiry,
@@ -377,6 +379,18 @@ export async function scheduleBackgroundWork(
     }
   }
 
+  // Report schedules. Appended with the fixed-cadence passes: it opens no
+  // transaction, and `scheduler.test.ts` counts them.
+  for (const tenant of tenants) {
+    try {
+      attempt('report schedules');
+      await scheduleReportPass(scheduler, tenant.id);
+    } catch (cause) {
+      failure('report schedules');
+      logger.error({ err: cause, tenantId: tenant.id }, 'failed to schedule report schedules');
+    }
+  }
+
   // Credential expiry scan (backlog #34). Appended last for the same reason
   // as the export sweep: it opens no transaction, and `scheduler.test.ts`
   // counts them.
@@ -525,6 +539,9 @@ export async function startSyncScheduler(
     // The provider is NOT optional: the generator seals every file under it,
     // and the API's download route opens it with the same master key.
     registerExportJobs(scheduler, provider);
+    // The same provider: a scheduled report is a `report` export per
+    // recipient, sealed like any other. `publicUrl` is the link in the mail.
+    registerReportJobs(scheduler, provider, { publicUrl: config.publicUrl });
     // The provider is NOT optional: Entra expiry discovery unseals each
     // target's client secret to ask Graph about it.
     registerCredentialJobs(scheduler, provider);
