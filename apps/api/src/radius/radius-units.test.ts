@@ -69,6 +69,9 @@ describe('RadiusClientRegistry', () => {
       },
       (r, cause) => problems.push(`${r.clientId}: ${cause}`),
       0,
+      5_000,
+      // A fixed clock: one load, whatever the machine's speed.
+      () => 1_000,
     );
     const found = await registry.clientsFor('10.1.2.3');
     expect(found.map((m) => m.client.clientId)).toEqual(['narrow', 'wide']);
