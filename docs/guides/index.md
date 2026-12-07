@@ -20,3 +20,31 @@ background are in [Configure](../configure.md) and [Operate](../operate.md).
 | [Hand lifecycle steps to ServiceNow](servicenow-lifecycle-steps.md) | 45 min | `admin` on the ServiceNow instance |
 
 The times are estimates for a first attempt.
+
+## Other tasks
+
+The [console tour](../console-guide.md) explains where to find every area.
+For full administration API calls and response schemas, use the live
+`/api/openapi.json` document on your installation; the
+[API configuration reference](../configure.md#the-administration-api)
+explains authentication, paging and errors. The API definition is generated
+from the routes and checked in CI.
+
+For setup and day-to-day console tasks without a dedicated walkthrough, use
+these entry points:
+
+| Task | Console area or reference |
+|---|---|
+| Add people and accounts, import CSV, manage groups and org units | **Directory**; [console tour](../console-guide.md) |
+| Configure SAML, OIDC or WS-Federation sign-in | **Access → Applications**; [SSO guide](sso-from-catalog.md), [configuration](../configure.md#access-signing-in-second-factors-and-policy) |
+| Connect sources and review synchronization | **Connected systems → Sources**; [configuration](../configure.md#connecting-a-directory-source) |
+| Provision accounts and control assignments | **Connected systems → Targets**, **Business rules**, **Assignments**; [configuration](../configure.md#connectors-provisioning-into-target-systems) |
+| Manage joiners, movers, leavers, approvals and service levels | **Lifecycle / Employee work**; [operations](../operate.md#day-to-day-work) |
+| Review access, investigate audit events, or export evidence | **Governance** and **Activity**; [operations](../operate.md#audit-search) |
+| Change sign-in policy, branding, credentials, or mail | **Settings**; [configuration](../configure.md) |
+| Handle backups, restore, updates, and service health | **Operations**; [runbooks](../operate.md#runbooks) |
+
+These procedures depend on the permissions assigned to the signed-in
+administrator. A missing action may be hidden by role-based access control;
+ask a tenant administrator to grant the needed role rather than using a
+shared administrator account.
