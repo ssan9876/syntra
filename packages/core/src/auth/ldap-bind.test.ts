@@ -91,6 +91,15 @@ describe('identifyLdapBind: constant cost', () => {
   });
 });
 
+describe('identifyLdapBind: the login is a name, not a pattern', () => {
+  it('binds jane as JANE, and refuses j_ne and j% with her app password', async () => {
+    expect(await bind({ login: 'JANE' })).toMatchObject({ ok: true, userId: janeId });
+    for (const login of ['j_ne', 'j%', '%']) {
+      expect(await bind({ login }), login).toEqual({ ok: false, userId: null, reason: 'invalid_credentials' });
+    }
+  });
+});
+
 describe('identifyLdapBind: an expired app password', () => {
   /** Moves the expiry of the app password `value` names into the past. */
   const expire = (value: string) =>

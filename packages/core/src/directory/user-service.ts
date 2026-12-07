@@ -2,7 +2,7 @@ import type { TenantClient } from '@syntra/db';
 import { endSessions } from '../auth/end-sessions.js';
 import { currentTenant } from '../tenant-context.js';
 import { assertReferenceInTenant } from '../tenant-reference.js';
-import { escapeLike, normalisePaging, type ListOptions } from '../list.js';
+import { caseInsensitiveEquals, escapeLike, normalisePaging, type ListOptions } from '../list.js';
 import { userHoldingEmail } from '../identity/person-email.js';
 
 export type UserStatus = 'active' | 'inactive';
@@ -30,7 +30,7 @@ export async function createUser(tx: TenantClient, input: CreateUserInput) {
   // in case is the same login to everyone except Postgres, and two accounts
   // that read identically on screen could both sign in.
   const existing = await tx.user.findFirst({
-    where: { login: { equals: input.login, mode: 'insensitive' } },
+    where: { login: caseInsensitiveEquals(input.login) },
   });
   if (existing) {
     throw new Error(`login already exists: ${input.login}`);

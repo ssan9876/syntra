@@ -47,6 +47,7 @@ const ApplicationDetailPage = page(() => import('./ApplicationDetailPage.js'), '
 const PoliciesPage = page(() => import('./PoliciesPage.js'), 'PoliciesPage');
 const UpstreamsPage = page(() => import('./UpstreamsPage.js'), 'UpstreamsPage');
 const UpstreamDetailPage = page(() => import('./UpstreamDetailPage.js'), 'UpstreamDetailPage');
+const WindowsSignInPage = page(() => import('./WindowsSignInPage.js'), 'WindowsSignInPage');
 const RolesPage = page(() => import('./RolesPage.js'), 'RolesPage');
 const TenantSettingsPage = page(() => import('./TenantSettingsPage.js'), 'TenantSettingsPage');
 const TargetsPage = page(() => import('./TargetsPage.js'), 'TargetsPage');
@@ -216,6 +217,7 @@ export function AdminApp() {
             <Route path="identity-providers" element={<UpstreamsPage />} />
             <Route path="identity-providers/new" element={<UpstreamDetailPage />} />
             <Route path="identity-providers/:id" element={<KeyedByParams><UpstreamDetailPage /></KeyedByParams>} />
+            <Route path="windows-sign-in" element={<WindowsSignInPage />} />
             {/* Attention is the audit log filtered, not a second place. */}
             <Route path="activity" element={<ActivityPage />} />
             <Route path="operations" element={<OperationsPage />} />

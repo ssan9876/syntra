@@ -1,5 +1,6 @@
 import type { TenantClient } from '@syntra/db';
 import type { RoutingRule } from '../federation/routing.js';
+import type { NegotiateRule } from './negotiate.js';
 import { currentTenant } from '../tenant-context.js';
 import { isIpRangeUsable } from './ip-match.js';
 import { isDevicePlatform } from './device-match.js';
@@ -24,8 +25,20 @@ export interface LoadedPolicy {
    * where a login goes before anybody is identified, and they grant nothing.
    */
   routes: RoutingRule[];
+  /**
+   * Rows whose outcome is 'kerberos'. Never seen by evaluatePolicy either:
+   * they say whether the sign-in page asks the browser for a Windows ticket.
+   */
+  negotiate: NegotiateRule[];
   fallback: PolicyFallback;
 }
+
+/**
+ * A rule as stored, with its outcome as written. `addRule` and `updateRule`
+ * return this rather than the narrowed `PolicyRule`, whose outcome would read
+ * a routing rule's 'federate' or 'kerberos' as 'deny'.
+ */
+export type SavedRule = Omit<PolicyRule, 'outcome'> & { outcome: RuleOutcome };
 
 export interface RuleInput {
   name: string;
@@ -138,6 +151,30 @@ function toRoute(row: RuleRow): RoutingRule | null {
   };
 }
 
+function toNegotiate(row: RuleRow): NegotiateRule {
+  return {
+    id: row.id,
+    name: row.name,
+    enabled: row.enabled,
+    position: row.position,
+    applicationIds: row.applicationIds,
+    ipRanges: row.ipRanges,
+    devicePlatforms: row.devicePlatforms,
+    countries: row.countries,
+    daysOfWeek: row.daysOfWeek,
+    startMinute: row.startMinute,
+    endMinute: row.endMinute,
+    timezone: row.timezone,
+  };
+}
+
+function toSaved(row: RuleRow): SavedRule {
+  const outcome = (RULE_OUTCOMES as string[]).includes(row.outcome)
+    ? (row.outcome as RuleOutcome)
+    : 'deny';
+  return { ...toRule(row), outcome };
+}
+
 /**
  * A policy rule the administrator wrote that could never be honoured.
  *
@@ -187,6 +224,20 @@ function validate(input: RuleInput): void {
       throw new PolicyRuleInvalidError(
         'Federate rules cannot require a factor.',
       );
+    }
+  } else if (input.outcome === 'kerberos') {
+    // Evaluated before anybody is identified, like a federate rule.
+    if ((input.groupIds?.length ?? 0) > 0) {
+      throw new PolicyRuleInvalidError('Windows sign-in rules cannot match on group membership.');
+    }
+    if (input.contractField) {
+      throw new PolicyRuleInvalidError('Windows sign-in rules cannot match on a contract attribute.');
+    }
+    if (input.factorType) {
+      throw new PolicyRuleInvalidError('Windows sign-in rules cannot require a factor.');
+    }
+    if (input.upstreamIdpId) {
+      throw new PolicyRuleInvalidError('upstreamIdpId is only meaningful on a federate rule');
     }
   } else if (input.upstreamIdpId) {
     throw new PolicyRuleInvalidError('upstreamIdpId is only meaningful on a federate rule');
@@ -294,7 +345,7 @@ async function policyId(tx: TenantClient): Promise<string> {
 export async function loadPolicy(tx: TenantClient): Promise<LoadedPolicy> {
   const policy = await tx.authPolicy.findFirst();
   if (!policy) {
-    return { rules: [], routes: [], fallback: { outcome: 'allow', factorType: null } };
+    return { rules: [], routes: [], negotiate: [], fallback: { outcome: 'allow', factorType: null } };
   }
 
   const rows = await tx.authPolicyRule.findMany({
@@ -306,7 +357,11 @@ export async function loadPolicy(tx: TenantClient): Promise<LoadedPolicy> {
   // would narrow its outcome to 'deny', and a routing rule sitting at position
   // 0 would then refuse every sign-in in the tenant.
   const federate = rows.filter((row) => row.outcome === 'federate');
-  const authorization = rows.filter((row) => row.outcome !== 'federate');
+  // The same split for Windows sign-in rules, for the same reason.
+  const negotiate = rows.filter((row) => row.outcome === 'kerberos');
+  const authorization = rows.filter(
+    (row) => row.outcome !== 'federate' && row.outcome !== 'kerberos',
+  );
 
   const outcome = asOutcome(policy.defaultOutcome);
   return {
@@ -314,6 +369,7 @@ export async function loadPolicy(tx: TenantClient): Promise<LoadedPolicy> {
     routes: federate
       .map(toRoute)
       .filter((route): route is RoutingRule => route !== null),
+    negotiate: negotiate.map(toNegotiate),
     fallback: {
       outcome,
       factorType: outcome === 'require_factor' ? asFactor(policy.defaultFactorType) : null,
@@ -359,7 +415,7 @@ const data = (input: RuleInput) => ({
   loginDomains: input.loginDomains ?? [],
 });
 
-export async function addRule(tx: TenantClient, input: RuleInput): Promise<PolicyRule> {
+export async function addRule(tx: TenantClient, input: RuleInput): Promise<SavedRule> {
   validate(input);
   await assertFactorUsable(tx, input.outcome, input.factorType);
   const tenantId = await currentTenant(tx);
@@ -374,18 +430,18 @@ export async function addRule(tx: TenantClient, input: RuleInput): Promise<Polic
   const row = await tx.authPolicyRule.create({
     data: { tenantId, policyId: id, position: (last?.position ?? 0) + 1, ...data(input) },
   });
-  return toRule(row);
+  return toSaved(row);
 }
 
 export async function updateRule(
   tx: TenantClient,
   ruleId: string,
   input: RuleInput,
-): Promise<PolicyRule> {
+): Promise<SavedRule> {
   validate(input);
   await assertFactorUsable(tx, input.outcome, input.factorType);
   const row = await tx.authPolicyRule.update({ where: { id: ruleId }, data: data(input) });
-  return toRule(row);
+  return toSaved(row);
 }
 
 /**

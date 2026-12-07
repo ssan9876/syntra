@@ -14,6 +14,7 @@ import {
   generateRecoveryCodes,
   hashBreakGlassCredential,
   hashPassword,
+  setBreachedPasswordsFile,
   setPasswordHash,
   type Permission,
 } from '@syntra/core';
@@ -546,6 +547,54 @@ describe('PUT /api/admin/tenant and the password policy', () => {
       passwordMaxAgeDays: 90,
       passwordHistoryDepth: 5,
     });
+  });
+
+  it('persists the breached-password settings, which are off by default', async () => {
+    const before = await get(cookie);
+    expect(before.json()).toMatchObject({
+      breachedPasswordCheck: 'off',
+      breachedPasswordUnavailable: 'allow',
+      breachedPasswordSignInCheck: false,
+    });
+
+    const res = await put(cookie, {
+      breachedPasswordCheck: 'online',
+      breachedPasswordUnavailable: 'refuse',
+      breachedPasswordSignInCheck: true,
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({
+      breachedPasswordCheck: 'online',
+      breachedPasswordUnavailable: 'refuse',
+      breachedPasswordSignInCheck: true,
+    });
+
+    const saved = await prisma.tenant.findUniqueOrThrow({ where: { id: ctx.tenantId } });
+    expect(saved).toMatchObject({
+      breachedPasswordCheck: 'online',
+      breachedPasswordUnavailable: 'refuse',
+      breachedPasswordSignInCheck: true,
+    });
+  });
+
+  it('refuses the offline list when no file is installed, and accepts it when one is', async () => {
+    const refused = await put(cookie, { breachedPasswordCheck: 'offline' });
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json().type).toContain('breached-passwords-file-missing');
+    expect(refused.json().detail).toContain('BREACHED_PASSWORDS_FILE');
+
+    setBreachedPasswordsFile('/var/lib/syntra/pwnedpasswords.txt');
+    try {
+      const accepted = await put(cookie, { breachedPasswordCheck: 'offline' });
+      expect(accepted.statusCode).toBe(200);
+    } finally {
+      setBreachedPasswordsFile(null);
+    }
+  });
+
+  it('refuses a breached-password mode it does not know', async () => {
+    const res = await put(cookie, { breachedPasswordCheck: 'sometimes' });
+    expect(res.statusCode).toBe(400);
   });
 
   it('refuses an expiry short enough to be a denial of service', async () => {

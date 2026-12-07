@@ -225,6 +225,14 @@ export default tseslint.config(
           selector: 'MemberExpression[object.name="Prisma"][property.name="raw"]',
           message: 'Prisma.raw splices text into SQL. Use Prisma.sql, or justify it in an eslint-disable comment.',
         },
+        {
+          // Prisma builds `equals` and `not` with `mode: 'insensitive'` as
+          // `ILIKE` with the value as the pattern, so `a_a` finds `ada`. Only
+          // `caseInsensitiveEquals` (packages/core/src/list.ts) escapes it.
+          selector:
+            'ObjectExpression:has(> Property[key.name="mode"]:matches([value.value="insensitive"], [value.expression.value="insensitive"])):has(> Property[key.name=/^(equals|not)$/]:not([value.callee.name="likeLiteral"]))',
+          message: "Use caseInsensitiveEquals(value) from @syntra/core: Prisma matches an insensitive equals with ILIKE, where _ and % are wildcards.",
+        },
       ],
     },
   },

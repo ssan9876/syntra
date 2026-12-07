@@ -28,6 +28,7 @@ import { CountryPicker, DEVICE_OPTIONS, DevicePicker, countryName } from './poli
 import type { RuleImpactResponse } from '@syntra/contracts';
 import { StatCard, StatGrid } from '../../components/StatCards.js';
 import { counted } from '../../i18n/english-plural.js';
+import { useConsoleT } from '../../i18n/console/index.js';
 
 interface Rule {
   id: string;
@@ -49,9 +50,18 @@ interface Rule {
   timezone: string | null;
 }
 
+/** A Windows sign-in rule: whether the sign-in page asks for a Kerberos ticket. */
+type NegotiateRule = Omit<Rule, 'outcome' | 'factorType' | 'groupIds' | 'contractField' | 'contractValues'>;
+
+/** What the new-rule form can create: an authorization outcome, or a Windows sign-in rule. */
+type DraftOutcome = Rule['outcome'] | 'kerberos';
+
 interface Policy {
   fallback: { outcome: Rule['outcome']; factorType: Rule['factorType'] };
   rules: Rule[];
+  /** Federation routing rules. Not shown here; named so a reorder keeps them. */
+  routes?: Array<{ id: string }>;
+  negotiate?: NegotiateRule[];
 }
 
 
@@ -137,6 +147,7 @@ function conditionCount(
 }
 
 export function PoliciesPage() {
+  const t = useConsoleT();
   const { data: policy, error, loading, reload } = useApiResource<Policy>('/api/admin/policy');
   const toast = useToast();
   const [formError, setFormError] = useState<string | null>(null);
@@ -155,7 +166,7 @@ export function PoliciesPage() {
   const [busy, setBusy] = useState(false);
 
   const [name, setName] = useState('');
-  const [outcome, setOutcome] = useState<Rule['outcome']>('require_mfa');
+  const [outcome, setOutcome] = useState<DraftOutcome>('require_mfa');
   const [factorType, setFactorType] = useState<'totp' | 'webauthn' | 'email_otp'>(
     'webauthn',
   );
@@ -190,8 +201,10 @@ export function PoliciesPage() {
     ipRanges: list(ipRanges),
     devicePlatforms,
     countries,
-    contractField: contractField || null,
-    contractValues: list(contractValues),
+    // A Windows sign-in rule is decided before anybody is known, so it has
+    // no contract condition to carry.
+    contractField: outcome === 'kerberos' ? null : contractField || null,
+    contractValues: outcome === 'kerberos' ? [] : list(contractValues),
   });
 
   /**
@@ -292,6 +305,9 @@ export function PoliciesPage() {
     const target = index + delta;
     if (target < 0 || target >= ids.length) return;
     [ids[index], ids[target]] = [ids[target]!, ids[index]!];
+    // The order names every rule in the policy. Routing and Windows sign-in
+    // rules are evaluated on their own, so they keep their order after these.
+    ids.push(...(policy.routes ?? []).map((r) => r.id), ...(policy.negotiate ?? []).map((r) => r.id));
     setActionError(null);
     try {
       await api('/api/admin/policy/rules/order', {
@@ -315,7 +331,7 @@ export function PoliciesPage() {
       await api(`/api/admin/policy/rules/${id}`, { method: 'DELETE' });
       reload();
     } catch (cause) {
-      const rule = policy?.rules.find((r) => r.id === id);
+      const rule = [...(policy?.rules ?? []), ...(policy?.negotiate ?? [])].find((r) => r.id === id);
       setActionError(problemMessage(cause, `Rule "${rule?.name ?? id}" not removed. Try again.`));
     }
   }
@@ -385,12 +401,20 @@ export function PoliciesPage() {
                 name="outcome"
                 label="Outcome"
                 value={outcome}
-                onChange={(value) => setOutcome(value as Rule['outcome'])}
-                options={(Object.keys(OUTCOME_LABEL) as Rule['outcome'][]).map((value) => ({
-                  value,
-                  label: OUTCOME_LABEL[value],
-                }))}
+                onChange={(value) => setOutcome(value as DraftOutcome)}
+                options={[
+                  ...(Object.keys(OUTCOME_LABEL) as Rule['outcome'][]).map((value) => ({
+                    value,
+                    label: OUTCOME_LABEL[value],
+                  })),
+                  { value: 'kerberos', label: t('policy.outcome_kerberos') },
+                ]}
                 error={formFields.outcome}
+                warning={
+                  outcome === 'kerberos' && conditionTotal === 0
+                    ? t('policy.kerberos_everywhere')
+                    : undefined
+                }
               />
               {outcome === 'require_factor' && (
                 <Select
@@ -437,20 +461,24 @@ export function PoliciesPage() {
                 error={formFields.ipRanges}
               />
               <CountryPicker value={countries} onChange={setCountries} />
-              <Field
-                name="contractField"
-                label="Contract field"
-                value={contractField}
-                onChange={setContractField}
-                error={formFields.contractField}
-              />
-              <Field
-                name="contractValues"
-                label="Contract values"
-                value={contractValues}
-                onChange={setContractValues}
-                error={formFields.contractValues}
-              />
+              {outcome !== 'kerberos' && (
+                <>
+                  <Field
+                    name="contractField"
+                    label="Contract field"
+                    value={contractField}
+                    onChange={setContractField}
+                    error={formFields.contractField}
+                  />
+                  <Field
+                    name="contractValues"
+                    label="Contract values"
+                    value={contractValues}
+                    onChange={setContractValues}
+                    error={formFields.contractValues}
+                  />
+                </>
+              )}
               <div className="sm:col-span-2">
                 <DevicePicker value={devicePlatforms} onChange={setDevicePlatforms} />
               </div>
@@ -461,6 +489,7 @@ export function PoliciesPage() {
               )}
             </FormSection>
 
+            {outcome !== 'kerberos' && (
             <FormSection
               title="Who this affects"
               status={
@@ -494,6 +523,7 @@ export function PoliciesPage() {
                 </Button>
               </div>
             </FormSection>
+            )}
 
             <FormActions
               status={dirty ? <span className="text-muted">Unsaved changes</span> : null}
@@ -568,6 +598,36 @@ export function PoliciesPage() {
               </li>
             ))}
           </ol>
+        )}
+
+        {!loading && policy && (policy.negotiate ?? []).length > 0 && (
+          <Panel title={t('policy.kerberos_rules')}>
+            <ul className="divide-y divide-border-subtle">
+              {(policy.negotiate ?? []).map((rule) => (
+                <li key={rule.id} className="flex items-start gap-3 p-4">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium text-ink">{rule.name}</span>
+                      {!rule.enabled && <Status tone="neutral">{t('policy.kerberos_disabled')}</Status>}
+                    </div>
+                    <p className="mt-1 text-sm text-muted">
+                      {conditions({
+                        ...rule,
+                        outcome: 'allow',
+                        factorType: null,
+                        groupIds: [],
+                        contractField: null,
+                        contractValues: [],
+                      }).join(' · ')}
+                    </p>
+                  </div>
+                  <Button size="sm" variant="danger-quiet" onClick={() => remove(rule.id)}>
+                    {t('policy.kerberos_remove')}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </Panel>
         )}
 
         {!loading && policy && (

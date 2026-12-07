@@ -8,6 +8,7 @@ import {
   FormActions,
   FormSection,
   Panel,
+  Select,
   SkeletonRows,
   Textarea,
   useToast,
@@ -16,6 +17,7 @@ import { ApiError, api } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
 import { formFieldErrors, summaryErrors } from './RecordPanel.js';
 import { counted } from '../../i18n/english-plural.js';
+import { useConsoleT } from '../../i18n/console/index.js';
 
 interface TenantView {
   name: string;
@@ -31,6 +33,9 @@ interface TenantView {
   lockoutDurationMinutes: number;
   passwordMaxAgeDays: number;
   passwordHistoryDepth: number;
+  breachedPasswordCheck: 'off' | 'online' | 'offline';
+  breachedPasswordUnavailable: 'allow' | 'refuse';
+  breachedPasswordSignInCheck: boolean;
   emailOtpEnabled: boolean;
   portalSessionIdleMinutes: number;
   portalSessionAbsoluteMinutes: number;
@@ -77,6 +82,9 @@ interface SignInForm {
   expiryOn: boolean;
   maxAge: string;
   historyDepth: string;
+  breachMode: string;
+  breachUnavailable: string;
+  breachSignIn: boolean;
   emailOtp: boolean;
   adminWebauthn: boolean;
   portalIdle: string;
@@ -104,6 +112,9 @@ const BLANK: SignInForm = {
   expiryOn: false,
   maxAge: '90',
   historyDepth: '0',
+  breachMode: 'off',
+  breachUnavailable: 'allow',
+  breachSignIn: false,
   emailOtp: false,
   adminWebauthn: false,
   portalIdle: '60',
@@ -137,6 +148,9 @@ function fromView(data: TenantView): SignInForm {
     expiryOn: data.passwordMaxAgeDays > 0,
     maxAge: String(data.passwordMaxAgeDays > 0 ? data.passwordMaxAgeDays : 90),
     historyDepth: String(data.passwordHistoryDepth),
+    breachMode: data.breachedPasswordCheck,
+    breachUnavailable: data.breachedPasswordUnavailable,
+    breachSignIn: data.breachedPasswordSignInCheck,
     emailOtp: data.emailOtpEnabled,
     adminWebauthn: data.adminWebauthnRequired,
     portalIdle: String(data.portalSessionIdleMinutes),
@@ -194,6 +208,7 @@ const LABELS: Record<string, string> = {
  */
 export function SettingsSignInTab() {
   const toast = useToast();
+  const t = useConsoleT();
   const { data, error, loading, reload } =
     useApiResource<TenantView>('/api/admin/tenant');
 
@@ -229,6 +244,9 @@ export function SettingsSignInTab() {
     expiryOn,
     maxAge,
     historyDepth,
+    breachMode,
+    breachUnavailable,
+    breachSignIn,
     emailOtp,
     adminWebauthn,
     portalIdle,
@@ -257,6 +275,9 @@ export function SettingsSignInTab() {
           lockoutDurationMinutes: Number(duration),
           passwordMaxAgeDays: expiryOn ? Number(maxAge) : 0,
           passwordHistoryDepth: Number(historyDepth),
+          breachedPasswordCheck: breachMode,
+          breachedPasswordUnavailable: breachUnavailable,
+          breachedPasswordSignInCheck: breachSignIn,
           emailOtpEnabled: emailOtp,
           adminWebauthnRequired: adminWebauthn,
           portalSessionIdleMinutes: Number(portalIdle),
@@ -322,7 +343,16 @@ export function SettingsSignInTab() {
     <form onSubmit={submit} noValidate>
       <Panel bodyClassName="space-y-8 p-4">
         <ErrorSummary
-          errors={summaryErrors(errors, LABELS, saveError)}
+          errors={summaryErrors(
+            errors,
+            {
+              ...LABELS,
+              breachedPasswordCheck: t('signin.breach.mode'),
+              breachedPasswordUnavailable: t('signin.breach.unavailable'),
+              breachedPasswordSignInCheck: t('signin.breach.sign_in'),
+            },
+            saveError,
+          )}
           {...(Object.keys(errors).length === 0 ? { title: 'Not saved' } : {})}
         />
 
@@ -519,6 +549,44 @@ export function SettingsSignInTab() {
                   Passwords managed by a source directory do not expire here.
                 </Alert>
               </div>
+            </>
+          )}
+
+          <Select
+            name="breachedPasswordCheck"
+            label={t('signin.breach.mode')}
+            value={breachMode}
+            onChange={(v) => set('breachMode', v)}
+            options={[
+              { value: 'off', label: t('signin.breach.mode_off') },
+              { value: 'online', label: t('signin.breach.mode_online') },
+              { value: 'offline', label: t('signin.breach.mode_offline') },
+            ]}
+            error={errors.breachedPasswordCheck}
+          />
+
+          {breachMode !== 'off' && (
+            <>
+              <Select
+                name="breachedPasswordUnavailable"
+                label={t('signin.breach.unavailable')}
+                value={breachUnavailable}
+                onChange={(v) => set('breachUnavailable', v)}
+                options={[
+                  { value: 'allow', label: t('signin.breach.unavailable_allow') },
+                  { value: 'refuse', label: t('signin.breach.unavailable_refuse') },
+                ]}
+                warning={
+                  breachUnavailable === 'refuse' ? t('signin.breach.refuse_warning') : undefined
+                }
+                error={errors.breachedPasswordUnavailable}
+              />
+              <Check
+                className="sm:col-span-2"
+                checked={breachSignIn}
+                onChange={(v) => set('breachSignIn', v)}
+                label={t('signin.breach.sign_in')}
+              />
             </>
           )}
         </FormSection>

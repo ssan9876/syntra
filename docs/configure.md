@@ -94,6 +94,7 @@ supported, working configuration.
 | `GOVERN_CHECKPOINT_KEY_ID` | `govern-checkpoint-1` | The id the checkpoint key above is known by. |
 | `GOVERN_ANCHOR_DIR` | unset | A directory on a write-once volume where the weekly Govern anchor receipt is written. Neither this nor `GOVERN_ANCHOR_EMAIL` configured means the anchor job reports `not_configured` and the integrity screen states, in words, that nothing protects against the operator. |
 | `GOVERN_ANCHOR_EMAIL` | unset | An address the weekly anchor receipt is mailed to, instead of or alongside `GOVERN_ANCHOR_DIR`. |
+| `BREACHED_PASSWORDS_FILE` | unset | The Have I Been Pwned SHA-1 list, as one file ordered by hash, for tenants whose breached-password check uses the offline list. Unset, the console refuses that choice. See [Refusing breached passwords](#refusing-breached-passwords). |
 
 ### Outgoing mail
 
@@ -692,10 +693,13 @@ What happens to an address outside every verified domain:
 | An account profile template with a literal domain, e.g. `%person.givenName%@contoso.com` | The profile save is refused |
 | An Entra ID target's `userPrincipalDomain` (or a domain `tenantId`) | The target save is refused when the domain changes, and every run fails with the reason until the domain is verified |
 | An address a person source brings in (LDAP, the HR feed, inbound SCIM) | Stored as the source says, but provisioning makes that person unprocessable (`email_domain_unverified`) on any target that would write it |
+| An upstream identity provider creating an account (`createUsers`) | No account is created; the sign-in is refused with `jit_domain_not_verified` |
+| An upstream identity provider changing an address (`refreshOnLogin`) | The stored address is kept, the sign-in goes on, and `federation.email_refresh_refused` is recorded |
 
 **Before upgrading an instance that already provisions**, add and verify the
 domains its targets and profiles use. Until then its runs fail or mark people
-unprocessable, which raises incidents.
+unprocessable, which raises incidents. The same goes for an upstream identity
+provider that creates accounts: with no verified domain, it creates none.
 
 ## Connecting a directory source
 
@@ -1839,6 +1843,93 @@ off refuses every administrator who does not already hold one, so the screen
 refuses to save that pair until the administrator making the change holds a
 factor themselves.
 
+### Refusing breached passwords
+
+**Settings → Sign-in → Passwords → Check new passwords against leaked
+passwords** refuses a new password that appears in the
+[Have I Been Pwned](https://haveibeenpwned.com/Passwords) list of passwords
+found in breaches. It is off by default, and set per tenant.
+
+| Setting | Values | Default |
+|---|---|---|
+| Check new passwords against leaked passwords (`breachedPasswordCheck`) | `off`, `online`, `offline` | `off` |
+| When the list cannot be reached (`breachedPasswordUnavailable`) | `allow`: accept the password and record it. `refuse`: refuse the password | `allow` |
+| Also check at sign-in and require a change when leaked (`breachedPasswordSignInCheck`) | on, off | off |
+
+The check runs wherever a person types a new password: the portal's password
+change, a forgot-password reset, a password setup link (including the one in
+the welcome email), renewal of an expired password at sign-in, and an
+administrator's **Set password**. It does not run for first-run setup, `BOOTSTRAP_ADMIN_PASSWORD`, the seed, generated
+initial passwords, break-glass credentials or LDAP app passwords.
+
+A refused password gets `This password is in a list of leaked passwords. Choose
+a different one.` in the portal, the console and the API (`weak-password`, with
+`errors[].message` = `breached`), and an `auth.password_refused_breached` audit
+event naming the account and how the password was being set.
+
+**Online** asks `https://api.pwnedpasswords.com/range/<prefix>`. Only the first
+five hexadecimal characters of the password's SHA-1 are sent (k-anonymity),
+with the `Add-Padding` header so every answer is the same size. The request
+goes through the outbound guard with a 3-second idle timeout and a 5-second
+deadline. The server needs outbound HTTPS to `api.pwnedpasswords.com`. In
+[demo mode](operate.md#demo-mode) the request is refused, so the list counts as
+unreachable.
+
+**Offline** reads a file on the server, for an install with no internet
+access. Syntra never loads the file into memory: it does a binary search, about
+35 small reads per password.
+
+1. On a machine with internet access and the .NET SDK, download the SHA-1 list
+   as one file ordered by hash, with the
+   [official downloader](https://github.com/HaveIBeenPwned/PwnedPasswordsDownloader):
+
+   ```sh
+   dotnet tool install --global haveibeenpwned-downloader
+   haveibeenpwned-downloader pwnedpasswords
+   ```
+
+   This writes `pwnedpasswords.txt`, tens of gigabytes, one
+   `<40 hex characters>:<count>` line per password, sorted by hash. Do not pass
+   `-n` (NTLM hashes) or `-s false` (one file per range): Syntra reads the
+   single SHA-1 file only.
+2. Copy the file to the server, readable by the user Syntra runs as.
+3. Set `BREACHED_PASSWORDS_FILE` to its path and restart Syntra.
+4. Choose **Offline list on this server** and save. The console refuses the
+   choice with `No offline list is installed` while the variable is unset.
+
+To update the list, download it again and replace the file. Write the new file
+beside the old one and rename it into place; no restart is needed.
+
+**When the list cannot be reached** (network down, timeout, an error from the
+service, demo mode, the file missing or not in the expected format): with
+`allow`, the password is accepted and `auth.password_breach_check_unavailable`
+is recorded with the cause. With `refuse`, the person is told `The password
+could not be checked against leaked passwords. Try again later.` and no
+password can be set until the list is reachable again. Sign-in is never
+refused or delayed by this setting, but a person who must choose a new password
+at sign-in (expired, or flagged by the sign-in check below) cannot finish
+signing in until the list is reachable.
+
+**The sign-in check** runs after a successful password sign-in, in the
+background. A leaked password sets the same must-change flag an administrator's
+**Set password** sets, so the person chooses a new password at their next
+sign-in; `auth.password_breached_at_sign_in` records it. Service accounts,
+accounts whose password is held upstream or written back to a directory, and
+LDAP binds are not checked. If the list cannot be reached, the sign-in check is
+skipped and a `breached-password check failed` line is logged.
+
+Syntra never logs or stores the password, its SHA-1 or the five-character
+prefix, and the audit events carry none of them. The three events are in the
+**Credentials** webhook group.
+
+Switching the check off, switching the sign-in check off, or changing `refuse`
+to `allow` counts as relaxing the authentication policy for
+[separation of duties](#separation-of-duties-for-privileged-changes).
+
+Both lists are tested against stand-ins: the online check against a fake range
+API, the offline check against generated files in the published format.
+**Untested** against the live service and the full download.
+
 ### Session lifetimes
 
 **Each tenant sets its own idle and absolute session lifetimes**, per scope,
@@ -2306,6 +2397,31 @@ when a mapping or the provider goes.
 value gives that group, and whatever the group reaches, to whoever it signs
 in. Map only groups the provider's own administrators control.
 
+**An address from an upstream is checked before it is written.** The address
+of an account an upstream creates (`createUsers`), and an address
+`refreshOnLogin` would write over the stored one, must pass all of these:
+
+- one plain address (`jane@contoso.com`, not two, not `Jane <jane@contoso.com>`);
+- not sent with `email_verified: false` (OIDC, when `emailAttribute` is `email`);
+- in a verified [email domain](#email-domains) of the tenant, or a subdomain of one;
+- not already held by another account, of any status and from any source, as
+  its email or its login, nor by a person as their business email, compared
+  without regard to letter case.
+
+A login that contains `@` must be in a verified domain too, and no other
+account may have it in any letter case.
+
+When an account would be created, the sign-in is refused and
+`federation.provision_refused` records the reason (`jit_email_missing`,
+`jit_email_unverified`, `jit_domain_not_verified`, `jit_identity_in_use`).
+When a refreshed address fails, the sign-in goes on with the stored address
+and `federation.email_refresh_refused` records the reason
+(`email_not_plain`, `email_unverified`, `no_verified_domains`,
+`email_domain_not_verified`, `email_in_use`). A tenant with no verified domain
+accepts no new address from an upstream. The display name is still refreshed;
+the login never is, and neither is the email of an account linked to a person,
+which carries the person's business email.
+
 **An `id_token` signed with HS256 from an upstream is refused, and the reason
 is only in the log.** `openid-client` does not verify an `id_token`'s
 signature by default; Syntra turns that on, which means the signature must
@@ -2347,6 +2463,77 @@ is bounded by four things:
 
 If you are auditing this deployment, `oidc.client_credentials_authorized` is
 the event to read, and `clientCredentialsEnabled` is the column to list.
+
+#### Device sign-in (device authorization grant)
+
+The OAuth 2.0 device authorization grant (RFC 8628) signs in a command-line
+tool, a TV or another device with no browser of its own: the device shows a
+short code, and the person types it into Syntra in a browser on another
+device.
+
+**Off unless you turn it on for the client.** Tick **Device sign-in (device
+authorization grant)** on the application's **OpenID Connect** panel, or send
+`"deviceGrantEnabled": true` to `PUT /api/admin/applications/:id/oidc`.
+A client can have it and the authorization code flow both, or only it: a
+device-only client has no redirect URIs, and the console then saves it with
+`grantTypes: ["refresh_token"]`. A machine client (client credentials) cannot
+have it. The discovery document lists `device_authorization_endpoint` and the
+`urn:ietf:params:oauth:grant-type:device_code` grant only while at least one
+client of the tenant has it on.
+
+What the device does:
+
+1. `POST https://<primary domain>/oidc/device/auth` with its client
+   authentication and `scope` (`openid`, plus `offline_access` for a refresh
+   token). A public client (`token_endpoint_auth_method: none`) sends
+   `client_id`. The answer carries `device_code`, `user_code`
+   (`BCDF-GHJK`), `verification_uri`, `verification_uri_complete`,
+   `expires_in` (600) and `interval` (5).
+2. Shows `user_code` and `verification_uri`
+   (`https://<primary domain>/oidc/device`), or a QR code of
+   `verification_uri_complete`.
+3. Polls `POST /oidc/token` with
+   `grant_type=urn:ietf:params:oauth:grant-type:device_code` and the
+   `device_code`, authenticated the same way, every `interval` seconds. The
+   answer is `authorization_pending` until the person decides, then the
+   tokens, or `access_denied` or `expired_token`.
+
+What the person does: `/oidc/device` sends the browser to the portal's
+**Sign in a device** page (`/device`), behind normal sign-in. The code is
+looked up, and `authorize()` runs for the application it belongs to: the
+person must be assigned to it, and the sign-in policy applies, including a
+second factor or a password renewal it asks for. Then a confirm screen names
+the application and shows the code, and nothing is approved until the person
+presses **Approve** (or **Deny**). `verification_uri_complete` fills the code
+in and still stops at that screen. A person who is not assigned, or whom a
+rule denies, is refused and the device keeps waiting.
+
+Limits:
+
+- A user code is 8 letters from a 20-letter alphabet (no vowels, no digits;
+  about 34 bits), lives 10 minutes and is used once: approved or denied, it
+  is spent. The device code is a random 43-character value (about 256 bits).
+- Typing codes is rate-limited per address and per signed-in person
+  (`AUTH_RATE_LIMIT_MAX` a minute) and per tenant
+  (`AUTH_RATE_LIMIT_TENANT_MAX`).
+- A device that polls the same code faster than every 5 seconds is answered
+  `slow_down`. Polls are counted apart from other token requests, at six
+  times the per-address allowance, so a waiting device does not use up the
+  allowance of authorization code exchanges from the same address.
+- An approval writes an `authorize()` decision that the token endpoint spends,
+  exactly as for an authorization code (`oidc.decision_missing` if there is
+  none). It lives as long as the device code.
+
+The tokens are those of the authorization code flow: the client's access and
+refresh token lifetimes, rotation on every refresh, and the same revocation.
+Ending the person's sessions, a password reset or a deactivation revokes them
+and queues a back-channel logout for the client. Device codes are
+`OidcArtifact` rows and the retention job removes them after they expire.
+
+Audited as `oidc.device_approved` (with where the device asked from),
+`oidc.device_denied` and `oidc.device_refused` (not assigned or denied by a
+rule). Requesting a code is not audited: a public client authenticates with
+nothing, so anybody could write that event.
 
 ### Setting up a SAML application
 
@@ -2493,7 +2680,7 @@ list. This slice adds:
 
 | Event | What it means |
 | --- | --- |
-| `auth.login` | Primary authentication, success or failure, with the reason on a failure |
+| `auth.login` | Primary authentication, success or failure, with the reason on a failure. A Windows sign-in carries `method: kerberos` and the ticket's principal, never ticket bytes |
 | `auth.policy_denied` | A rule refused the sign-in, naming the rule |
 | `auth.mfa_challenged` | A factor was demanded, naming what and why |
 | `auth.mfa_verified` / `auth.mfa_failed` | The factor was presented, and taken or not |
@@ -2515,12 +2702,16 @@ list. This slice adds:
 | `oidc.interaction_resolved` | `authorize()` allowed an OIDC authorization request |
 | `oidc.decision_missing` | **A token was requested for an authorization code with no `authorize()` decision behind it.** The second chokepoint control fired. This should never happen in normal operation — alert on it |
 | `oidc.client_credentials_authorized` | A machine token was authorized. The one path with no policy decision behind it — see above |
+| `oidc.device_approved` | A person approved a device sign-in, carrying the client, the scope, the factor and the device's address and user agent |
+| `oidc.device_denied` | A person denied a device sign-in |
+| `oidc.device_refused` | `authorize()` refused a device sign-in (`reason: not-assigned` or `policy-deny`). The device was not signed in |
 | `oidc.logout` | An application ended a Syntra session through RP-initiated logout |
 | `federation.user_provisioned` | An upstream login created a local account (just-in-time), carrying the groups the upstream asserted |
 | `federation.user_linked` | An upstream login was matched to a local account that already existed, and refreshed it. **The first one for a given account is where a login was adopted by an upstream** |
-| `federation.provision_refused` | An upstream authenticated somebody Syntra has no account for, or sent too little to identify them, with the `reason` (see [Upstream identity providers](#upstream-identity-providers)) |
 | `federation.group_member_added` / `federation.group_member_removed` | An upstream sign-in added a person to a mapped group, or removed a membership that provider had given, naming the person, the group and the provider |
 | `federation.group_members_removed` | Memberships a provider had given were removed because a group mapping or the provider was removed, one event per group with the people |
+| `federation.provision_refused` | An upstream authenticated somebody Syntra has no account for, or sent too little to identify them, or an address or login that failed the checks above (`reason`, and `emailDomain` when there is one) |
+| `federation.email_refresh_refused` | `refreshOnLogin` kept an account's stored email because the asserted one failed the checks above. The sign-in went on. `reason`, `emailDomain`, `upstream`, `subject` |
 | `federation.assertion_refused` | An upstream assertion failed verification |
 | `federation.exchange_refused` | An upstream token exchange failed, including an `id_token` whose signature could not be verified against the provider's published keys |
 | `access.saml_configured` / `access.saml_metadata_imported` / `access.oidc_configured` | An application's protocol configuration changed, carrying the allowlist that changed with it |
@@ -2530,6 +2721,7 @@ list. This slice adds:
 | `access.upstream_group_mappings_changed` | The group mapping of an upstream identity provider changed, with the mappings added and removed |
 | `access.upstream_tested` | An administrator tested an upstream identity provider, with the checks that failed |
 | `access.upstream_deleted` | An upstream identity provider was deleted, with how many account links and memberships went with it |
+| `kerberos.settings_changed` / `kerberos.keytab_uploaded` / `kerberos.keytab_removed` | [Windows sign-in](guides/kerberos.md) settings or its service keytab changed. The upload carries each key's principal, version and enctype, **never the key** |
 | `policy.rule_added` / `policy.rule_updated` / `policy.rule_deleted` / `policy.rules_reordered` / `policy.default_set` | The policy changed, and who changed it |
 | `tenant.created` | The tenant was made, by [first-run setup](#first-run-setup) (`via: setup`, with the address it came from) or the bootstrap script (`via: bootstrap`). The first event in every tenant's chain |
 | `tenant.settings_updated` | Admin MFA, self-enrolment, the password floor or the session lifetimes changed |
@@ -2541,6 +2733,9 @@ list. This slice adds:
 | `auth.break_glass_refused` | An emergency account tried to reach the console outside an activation, or a token acting as one was presented |
 | `session.revoked` | One person's sessions ended, with the trigger (`admin`, `self`, `logout`, `password_reset`, `password_change`, `deactivation`, `mass_revoke`) |
 | `session.mass_revoked` | Sessions ended across the tenant, with scope, reason and counts; outcome `failure` means a partial run |
+| `auth.password_refused_breached` | A new password was refused because it is in the breach list, with how it was being set (`via`: `change`, `admin_set`, `renewal`, `reset`) and the list used (`mode`). Never the password, its hash or a part of the hash |
+| `auth.password_breach_check_unavailable` | The breach list could not be read while a password was being set, with the `cause` and whether the password was accepted (`passwordAccepted`). **Repeated events mean the check is not running** |
+| `auth.password_breached_at_sign_in` | A password in the breach list was used to sign in, and the account must choose a new one at its next sign-in |
 | `auth.password_reset_requested` / `auth.password_reset_factor_failed` / `auth.password_reset_completed` | A self-service reset was asked for, refused at the factor, or applied |
 
 The forced-enrolment trade above is defensible *because* the enrolment is
@@ -3060,25 +3255,104 @@ register with half-records that no HR feed will ever reconcile against would be
 worse than leaving the account standing alone, which is what a service account
 does anyway.
 
-### Filters and paging
+### Filters
 
-`userName eq "…"` and `externalId eq "…"` on `/Users`; `displayName eq "…"` and
-`externalId eq "…"` on `/Groups`. Anything else is a `400 invalidFilter`
-naming what is supported.
+`filter` on `/Users` and `/Groups` takes the RFC 7644 grammar: `eq`, `ne`,
+`co`, `sw`, `ew`, `pr`, `gt`, `ge`, `lt`, `le`, `and`, `or`, `not ( … )`,
+parentheses, and value paths such as `emails[type eq "work"].value`. It works
+on the attributes Syntra stores:
 
-That is what Entra and Okta send to correlate before deciding whether to POST
-or PATCH. The rest of the filter grammar is a parser with its own surface, and
-a filter half-understood and applied wrongly returns the wrong users while the
-client believes the answer.
+| Resource | Attribute | Operators |
+|---|---|---|
+| User | `userName`, `displayName` | `eq` `ne` `co` `sw` `ew` `pr`, ignoring case |
+| User | `externalId` | `eq` `ne` `co` `sw` `ew` `pr`, case-sensitive |
+| User | `id` | `eq` `ne` `pr` |
+| User | `active` | `eq` `ne` with `true` or `false` |
+| User | `emails.value`, `emails[…]` | `eq` `ne` `co` `sw` `ew` `pr`; `type` is always `work` and `primary` always `true` |
+| User | `meta.created`, `meta.lastModified` | `eq` `ne` `gt` `ge` `lt` `le` with a date-time such as `"2026-01-31T09:00:00Z"` |
+| Group | `displayName` | `eq` `ne` `co` `sw` `ew` `pr`, ignoring case |
+| Group | `externalId` | `eq` `ne` `co` `sw` `ew` `pr`, case-sensitive |
+| Group | `id` | `eq` `ne` `pr` |
+| Group | `members.value`, `members.display`, `members[…]` | `value`: `eq` `ne`; `display`: as `displayName` |
 
-`startIndex` is **1-based**, as the RFC specifies. `startIndex=0` is refused
-rather than read as 1, because a client that is off by one is a client whose
-next page skips somebody.
+Any other attribute (`title`, `name.familyName`, the enterprise extension) and
+`gt` `ge` `lt` `le` on text answer `400 invalidFilter` with the supported list.
+`%` and `_` in a value are matched as themselves. A filter is at most 1,000
+characters, 8 levels of nesting and 32 comparisons.
 
-### What is deliberately absent
+### Sorting, paging and attributes
 
-`/Me`, bulk operations, and ETags. `ServiceProviderConfig` reports each as
-unsupported so a client learns it by reading rather than by failing.
+- `sortBy` and `sortOrder` (`ascending` or `descending`). Users sort by `id`,
+  `userName`, `externalId`, `displayName`, `emails.value`, `meta.created` and
+  `meta.lastModified`; groups by `id`, `displayName` and `externalId`. A
+  resource with no value sorts last ascending. With no `sortBy`, users come in
+  creation order and groups by name.
+- `startIndex` is **1-based**. A value below 1 is read as 1, as the RFC says.
+  `count` is capped at 200, which `ServiceProviderConfig` publishes.
+- `attributes` and `excludedAttributes` select top-level attributes.
+  `excludedAttributes=members` reads a group without its members.
+
+### PATCH
+
+`add`, `replace` and `remove`, with a `path` or with a path-less object value
+whose keys are paths, as Entra sends (`"name.givenName"`,
+`"emails[type eq \"work\"].value"`). Operation names are read in any case.
+
+- `active` takes `true`, `false`, or the strings `"True"` and `"False"`.
+  `remove` of `active` is refused: replace it with `false` to deactivate.
+- One email address is stored: set it with `emails` or
+  `emails[type eq "work"].value`, clear it with `remove`. On a login linked to
+  a Person the address is the Person's, and the change is ignored.
+- `members`: `add`; `remove` with the members as the value or as
+  `members[value eq "<id>"]`; `replace` sets exactly the members given. An id
+  that is not a user in this tenant is `400 invalidValue`.
+- `name.*` and `password` are accepted and not stored. `id`, `schemas` and
+  `meta` inside a path-less value are ignored; as a `path` they are
+  `400 mutability`.
+- Anything else, the enterprise extension included, is `400 invalidPath`. A
+  PATCH runs in one transaction: a refused operation changes nothing.
+
+### ETags
+
+Every user and group carries `meta.version`, a weak ETag, also sent as the
+`ETag` header. A group's version covers its members.
+
+- `If-Match` on `PUT`, `PATCH` and `DELETE`: `412` when the resource has
+  changed since that version. `*` matches any version.
+- `If-None-Match` on `GET /Users/<id>` and `GET /Groups/<id>`: `304` while the
+  version is unchanged.
+- A write without `If-Match` is unconditional.
+
+### Bulk
+
+`POST /scim/v2/Bulk` takes up to **100 operations** and **1 MiB**; over either
+is `413`. Each operation is a `POST`, `PUT`, `PATCH` or `DELETE` on `/Users` or
+`/Groups`.
+
+- A `POST` needs a `bulkId`. Other operations refer to what it created as
+  `bulkId:<id>`, in a path or in data, in any order. A reference to a `bulkId`
+  no `POST` in the request defines fails with `400`; one whose `POST` failed,
+  or a circular reference, fails with `409`.
+- `version` on an operation is sent as `If-Match`.
+- `failOnErrors: n` stops after `n` failed operations. Operations not run are
+  not listed in the response.
+- Each operation runs as its own request with the caller's token: the same
+  permission check, ownership rule, rate limit and audit event as when sent
+  alone. Operations are not atomic: each commits or fails on its own.
+- A malformed operation refuses the whole request with `400` before any
+  operation runs. The token needs `directory.write`.
+
+### Not supported
+
+- `/Me` answers `501`. A SCIM token belongs to a service account, not to a
+  person.
+- The enterprise extension, password changes, and `name` after the account
+  exists.
+- A welcome email. An account created over SCIM, alone or in a bulk request,
+  is not sent one; see [A new Syntra login](#a-new-syntra-login).
+
+`ServiceProviderConfig`, `ResourceTypes` and `Schemas` report what is listed
+here.
 
 ## The administration API
 

@@ -181,6 +181,9 @@ export const KNOWN_MIGRATIONS: readonly string[] = [
   '20261205040000_ldap_interface',
   '20261208010000_welcome_email',
   '20261209010000_upstream_group_mapping',
+  '20261209040000_breached_passwords',
+  '20261209060000_oidc_device_grant',
+  '20261209170000_kerberos_sign_in',
 ];
 
 /**

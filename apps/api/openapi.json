@@ -142,6 +142,9 @@
     },
     {
       "name": "Webhooks"
+    },
+    {
+      "name": "Windows sign-in"
     }
   ],
   "paths": {
@@ -3245,6 +3248,9 @@
                     "clientCredentialsEnabled": {
                       "type": "boolean"
                     },
+                    "deviceGrantEnabled": {
+                      "type": "boolean"
+                    },
                     "scopes": {
                       "type": "array",
                       "items": {
@@ -3304,6 +3310,7 @@
                     "backchannelLogoutSessionRequired",
                     "grantTypes",
                     "clientCredentialsEnabled",
+                    "deviceGrantEnabled",
                     "scopes",
                     "requirePkce",
                     "tokenEndpointAuthMethod",
@@ -3435,6 +3442,10 @@
                     "default": false,
                     "type": "boolean"
                   },
+                  "deviceGrantEnabled": {
+                    "default": false,
+                    "type": "boolean"
+                  },
                   "scopes": {
                     "default": [
                       "openid",
@@ -3549,6 +3560,9 @@
                     "clientCredentialsEnabled": {
                       "type": "boolean"
                     },
+                    "deviceGrantEnabled": {
+                      "type": "boolean"
+                    },
                     "scopes": {
                       "type": "array",
                       "items": {
@@ -3598,6 +3612,7 @@
                     "backchannelLogoutSessionRequired",
                     "grantTypes",
                     "clientCredentialsEnabled",
+                    "deviceGrantEnabled",
                     "scopes",
                     "requirePkce",
                     "tokenEndpointAuthMethod",
@@ -19600,6 +19615,264 @@
         }
       }
     },
+    "/api/admin/kerberos": {
+      "get": {
+        "operationId": "getKerberos",
+        "tags": [
+          "Windows sign-in"
+        ],
+        "summary": "Read the Windows sign-in (Kerberos) settings",
+        "description": "Requires `access.read`.",
+        "x-syntra-permission": [
+          "access.read"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "putKerberos",
+        "tags": [
+          "Windows sign-in"
+        ],
+        "summary": "Save the Windows sign-in settings",
+        "description": "Requires `access.manage`.",
+        "x-syntra-permission": [
+          "access.manage"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "realm": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "servicePrincipal": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "directorySourceId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "matchBy": {
+                    "type": "string",
+                    "enum": [
+                      "samAccountName",
+                      "userPrincipalName"
+                    ]
+                  }
+                },
+                "required": [
+                  "enabled",
+                  "realm",
+                  "servicePrincipal",
+                  "directorySourceId",
+                  "matchBy"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/admin/kerberos/keytab": {
+      "put": {
+        "operationId": "putKerberosKeytab",
+        "tags": [
+          "Windows sign-in"
+        ],
+        "summary": "Upload the service keytab; only AES keys are kept",
+        "description": "Requires `access.manage`.",
+        "x-syntra-permission": [
+          "access.manage"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "keytab": {
+                    "type": "string",
+                    "minLength": 4,
+                    "maxLength": 87386,
+                    "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+                  }
+                },
+                "required": [
+                  "keytab"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteKerberosKeytab",
+        "tags": [
+          "Windows sign-in"
+        ],
+        "summary": "Remove the service keys and turn Windows sign-in off",
+        "description": "Requires `access.manage`.",
+        "x-syntra-permission": [
+          "access.manage"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/api/admin/lifecycle-legal-holds": {
       "get": {
         "operationId": "getLifecycleLegalHolds",
@@ -27055,7 +27328,8 @@
                       "require_mfa",
                       "require_factor",
                       "deny",
-                      "federate"
+                      "federate",
+                      "kerberos"
                     ]
                   },
                   "factorType": {
@@ -27313,7 +27587,8 @@
                       "require_mfa",
                       "require_factor",
                       "deny",
-                      "federate"
+                      "federate",
+                      "kerberos"
                     ]
                   },
                   "factorType": {
@@ -27621,7 +27896,8 @@
                       "require_mfa",
                       "require_factor",
                       "deny",
-                      "federate"
+                      "federate",
+                      "kerberos"
                     ]
                   },
                   "factorType": {
@@ -37402,6 +37678,24 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 24
+                  },
+                  "breachedPasswordCheck": {
+                    "type": "string",
+                    "enum": [
+                      "off",
+                      "online",
+                      "offline"
+                    ]
+                  },
+                  "breachedPasswordUnavailable": {
+                    "type": "string",
+                    "enum": [
+                      "allow",
+                      "refuse"
+                    ]
+                  },
+                  "breachedPasswordSignInCheck": {
+                    "type": "boolean"
                   },
                   "emailOtpEnabled": {
                     "type": "boolean"

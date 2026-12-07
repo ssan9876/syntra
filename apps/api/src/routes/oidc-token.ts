@@ -1,13 +1,16 @@
+import { createHash } from 'node:crypto';
 import type { IncomingHttpHeaders } from 'node:http';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import {
+  artifactExpired,
   artifactRevokeByGrantId,
   consumeAuthorizationDecision,
   findOidcClient,
   recordEvent,
   verifyClientSecret,
 } from '@syntra/core';
-import { authRateLimit } from '../plugins/rate-limit.js';
+import { DEVICE_CODE_GRANT, DEVICE_POLL_INTERVAL_SECONDS } from '@syntra/protocols';
+import { authRateLimit, perTenantRateLimit, tenantAndIpKey } from '../plugins/rate-limit.js';
 import {
   oidcProviderFor,
   PROVIDER_CLIENT_SECRET,
@@ -287,6 +290,58 @@ async function guardClientCredentials(
   return null;
 }
 
+/** The fields the device arm reads off a stored device code. */
+interface StoredDeviceCode {
+  accountId?: unknown;
+  clientId?: unknown;
+  consumed?: unknown;
+  error?: unknown;
+  isExpired?: unknown;
+}
+
+/**
+ * How many times the ordinary allowance a polling device gets, per minute.
+ *
+ * A device waiting for its person polls every five seconds: twelve requests a
+ * minute from one address, against a default allowance of ten for everything
+ * else at this endpoint. Counted against that allowance, every device sign-in
+ * that took a minute would end in 429, and would spend the tenant's ceiling
+ * for authorization code exchanges while it waited. Polls are therefore
+ * counted on their own, per address and per tenant, at this multiple: five
+ * devices behind one address by default.
+ *
+ * What a poll presents is a device code of oidc-provider's own minting, which
+ * cannot be guessed at any rate, so the wider allowance buys an attacker
+ * nothing the narrow one withheld. A client secret presented alongside it is
+ * 256 random bits and in the same position.
+ */
+const DEVICE_POLL_ALLOWANCE = 6;
+
+/** The form body, once Fastify has parsed it. Read by the limiter and the handler. */
+function formOf(request: FastifyRequest): URLSearchParams {
+  const body = Buffer.isBuffer(request.body) ? request.body : Buffer.alloc(0);
+  return new URLSearchParams(body.toString('utf8'));
+}
+
+const isDevicePoll = (request: FastifyRequest): boolean =>
+  formOf(request).get('grant_type') === DEVICE_CODE_GRANT;
+
+/**
+ * The client a request names, authenticated or not: the one whose credential
+ * was verified, or the `client_id` field a public client sends in its place.
+ */
+function namedClientId(
+  credentials: ClientCredentials | null,
+  params: URLSearchParams,
+): string {
+  return credentials?.clientId ?? params.get('client_id') ?? '';
+}
+
+const DEVICE_GRANT_OFF = {
+  error: 'unauthorized_client',
+  error_description: 'This client is not enabled for the device grant',
+} as const;
+
 /**
  * The token endpoint.
  *
@@ -362,18 +417,225 @@ export async function registerOidcTokenRoutes(
     (_request, body, done) => done(null, body),
   );
 
+  // A token request presents a credential, so both rate-limit dimensions, as
+  // at every other credential-presenting route. Built by hand here, not with
+  // `authRateLimit`, because this is the one route where the allowance
+  // depends on the body: a device poll is counted apart from everything else
+  // (see `DEVICE_POLL_ALLOWANCE`), and which of the two a request is cannot
+  // be known before the form is parsed. So the per-address limit runs in
+  // `preHandler`, and the tenant ceiling is the first thing the handler does,
+  // which keeps the order `authRateLimit` documents: a request the
+  // per-address limit refused never counts against the tenant.
+  const tokenCeiling = perTenantRateLimit(app, options.authRateLimitTenantMax, 'oidc-token');
+  const pollCeiling = perTenantRateLimit(
+    app,
+    options.authRateLimitTenantMax * DEVICE_POLL_ALLOWANCE,
+    'oidc-device-poll',
+  );
+
+  /**
+   * One poll per device code per interval; a faster one is `slow_down`.
+   *
+   * oidc-provider answers every early poll `authorization_pending` and never
+   * `slow_down`, so RFC 8628 section 3.5's back-off is enforced here. Counted
+   * in the shared rate-limit store, so a device polling through two replicas
+   * is one device. The window is a second shorter than the interval a device
+   * is told: a client that waits exactly five seconds has its requests arrive
+   * 4.9 and 5.1 seconds apart, and it kept its side of the bargain.
+   *
+   * Keyed on a hash, because the key is written to the rate-limit table and a
+   * device code is a credential.
+   */
+  const pollPace = app.createRateLimit({
+    max: 1,
+    timeWindow: (DEVICE_POLL_INTERVAL_SECONDS - 1) * 1000,
+    keyGenerator: (request) => {
+      const deviceCode = formOf(request).get('device_code') ?? '';
+      const digest = createHash('sha256').update(deviceCode, 'utf8').digest('base64url');
+      return `device-code|${request.tenantId || 'unscoped'}|${digest}`;
+    },
+  });
+
+  /**
+   * The device arm of the token endpoint.
+   *
+   * oidc-provider runs the grant. What is checked here first:
+   *
+   * - The client has the grant turned on, read from Syntra's own row and not
+   *   only from the `grant_types` derived from it, as for client credentials.
+   * - The device is not polling faster than it was told.
+   * - An approved code has a live `authorize()` decision behind it, recorded
+   *   by the verification route (`oidc-device.ts`) when the person pressed
+   *   Approve. The same second control `refuseWithoutDecision` is for an
+   *   authorization code: a device code approved by any other road has none.
+   *
+   * A code that is unknown, pending, denied, expired, already spent or
+   * another client's is handed on untouched; each has an answer of the
+   * library's own, and a replayed code makes it revoke the grant.
+   */
+  async function guardDeviceCode(
+    request: FastifyRequest,
+    provider: Awaited<ReturnType<typeof oidcProviderFor>>,
+    params: URLSearchParams,
+    credentials: ClientCredentials | null,
+  ): Promise<{ error: string; error_description: string } | null> {
+    const clientId = namedClientId(credentials, params);
+    const record = clientId === '' ? null : await findOidcClient(request.tenantId, clientId);
+    // An unknown client is oidc-provider's to refuse, as `invalid_client`.
+    if (record && !record.deviceGrantEnabled) return DEVICE_GRANT_OFF;
+
+    const deviceCode = params.get('device_code');
+    if (deviceCode === null || deviceCode === '') return null;
+
+    const pace = await pollPace(request);
+    if (!pace.isAllowed && pace.isExceeded) {
+      return {
+        error: 'slow_down',
+        error_description: `Polling too fast. Wait ${DEVICE_POLL_INTERVAL_SECONDS} seconds longer between requests.`,
+      };
+    }
+
+    const stored = (await provider.DeviceCode.find(deviceCode, {
+      ignoreExpiration: true,
+    })) as StoredDeviceCode | undefined;
+    if (!stored) {
+      // The store hides an expired artifact, so oidc-provider would call this
+      // code unknown and answer `invalid_grant`. A device that waited out the
+      // lifetime is owed `expired_token`, RFC 8628 section 3.5.
+      if (await artifactExpired(request.tenantId, 'DeviceCode', deviceCode)) {
+        return { error: 'expired_token', error_description: 'The device code has expired' };
+      }
+      return null;
+    }
+    if (stored.consumed || stored.isExpired || stored.error) return null;
+
+    const accountId = stored.accountId;
+    if (typeof accountId !== 'string' || stored.clientId !== clientId) return null;
+
+    if (await consumeAuthorizationDecision(request.tenantId, accountId, clientId)) {
+      return null;
+    }
+
+    await request.db((tx) =>
+      recordEvent(tx, {
+        actorUserId: accountId,
+        action: 'oidc.decision_missing',
+        targetType: 'User',
+        targetId: accountId,
+        outcome: 'failure',
+        sourceIp: request.ip,
+        payload: {
+          clientId,
+          grant: 'device_code',
+          reason: 'no live authorize() decision for this device code',
+        },
+      }),
+    );
+    return {
+      error: 'invalid_grant',
+      error_description: 'This authorization was not granted by this identity provider',
+    };
+  }
+
+  /**
+   * Client authentication as `/token` does it, for a request that may also
+   * come from a public client. `'refused'` is a credential that was presented
+   * and is wrong or unreadable; null is none presented, which oidc-provider
+   * accepts only from a client registered with no secret.
+   */
+  async function verifiedCredentials(
+    request: FastifyRequest,
+    params: URLSearchParams,
+  ): Promise<ClientCredentials | null | 'refused'> {
+    const presented = presentedCredentials(request, params);
+    if (presented === 'malformed') return 'refused';
+    if (presented === null) return null;
+    // Constant-time, against the stored SHA-256 hash. oidc-provider never
+    // sees the real secret.
+    const ok = await verifyClientSecret(request.tenantId, presented.clientId, presented.secret);
+    return ok ? presented : 'refused';
+  }
+
+  /**
+   * The device authorization endpoint, RFC 8628 section 3.1.
+   *
+   * Syntra's route for the reason `/token` is: oidc-provider authenticates
+   * the client here, and it holds only the placeholder secret. The catch-all
+   * does not hand this path over in any spelling (`isProviderRoute`), so the
+   * library's own handler is reached through this one or not at all.
+   *
+   * Refused before the library sees it unless the client has the grant
+   * turned on. Nothing is audited: a public client authenticates with
+   * nothing, so an event here is one any caller could write. The approval is
+   * what is audited, and a person makes that.
+   */
   app.post(
-    '/token',
+    '/device/auth',
     {
-      // A token request presents a credential, so both rate-limit dimensions,
-      // as at every other credential-presenting route.
       ...authRateLimit(
         app,
         { perAddress: options.authRateLimitMax, perTenant: options.authRateLimitTenantMax },
-        'oidc-token',
+        'oidc-device-authorization',
       ),
     },
     async (request, reply) => {
+      const provider = await oidcProviderFor(request, options);
+      const body = Buffer.isBuffer(request.body) ? request.body : Buffer.alloc(0);
+      const params = new URLSearchParams(body.toString('utf8'));
+
+      const credentials = await verifiedCredentials(request, params);
+      if (credentials === 'refused') {
+        return reply.status(401).type('application/json').send({
+          error: 'invalid_client',
+          error_description: 'Client authentication failed',
+        });
+      }
+
+      const clientId = namedClientId(credentials, params);
+      const record = clientId === '' ? null : await findOidcClient(request.tenantId, clientId);
+      if (!record) {
+        return reply.status(401).type('application/json').send({
+          error: 'invalid_client',
+          error_description: 'Client authentication failed',
+        });
+      }
+      if (!record.deviceGrantEnabled) {
+        return reply.status(400).type('application/json').send(DEVICE_GRANT_OFF);
+      }
+
+      const forProvider = substitutedRequest(request.raw.headers, body, params, credentials);
+      reply.hijack();
+      await provider.callback()(
+        requestForProvider(request.raw, forProvider.body, forProvider.headers),
+        reply.raw,
+      );
+    },
+  );
+
+  app.post(
+    '/token',
+    {
+      config: {
+        rateLimit: {
+          hook: 'preHandler',
+          timeWindow: '1 minute',
+          max: (request: FastifyRequest) =>
+            isDevicePoll(request)
+              ? options.authRateLimitMax * DEVICE_POLL_ALLOWANCE
+              : options.authRateLimitMax,
+          keyGenerator: (request: FastifyRequest) =>
+            isDevicePoll(request)
+              ? `${tenantAndIpKey(request)}|device-poll`
+              : tenantAndIpKey(request),
+        },
+      },
+      // The limiter now runs after the form is read, so the form is bounded.
+      // A token request is a code, a verifier and a credential.
+      bodyLimit: 64 * 1024,
+    },
+    async function (request, reply) {
+      await (isDevicePoll(request) ? pollCeiling : tokenCeiling).call(this, request, reply);
+
       const provider = await oidcProviderFor(request, options);
       const body = Buffer.isBuffer(request.body) ? request.body : Buffer.alloc(0);
       const params = new URLSearchParams(body.toString('utf8'));
@@ -415,6 +677,9 @@ export async function registerOidcTokenRoutes(
           const status = refusal.error === 'invalid_client' ? 401 : 400;
           return reply.status(status).type('application/json').send(refusal);
         }
+      } else if (grantType === DEVICE_CODE_GRANT) {
+        const refusal = await guardDeviceCode(request, provider, params, credentials);
+        if (refusal) return reply.status(400).type('application/json').send(refusal);
       }
 
       const forProvider = substitutedRequest(

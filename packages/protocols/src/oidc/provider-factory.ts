@@ -32,6 +32,24 @@ export type SyntraClientMetadata = Record<string, unknown> & {
   syntraTtl?: ClientTtl;
 };
 
+/** The device authorization grant's name at the token endpoint (RFC 8628). */
+export const DEVICE_CODE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
+
+/**
+ * How long a device code and its user code live, in seconds.
+ *
+ * Ten minutes: long enough to find a phone, sign in and pass a second factor,
+ * short enough that a code read off somebody's screen is soon worth nothing.
+ */
+export const DEVICE_CODE_TTL_SECONDS = 600;
+
+/**
+ * The polling interval a device is told, in seconds. RFC 8628's own default,
+ * sent explicitly because oidc-provider leaves the member out and the token
+ * endpoint answers `slow_down` to a device that polls faster.
+ */
+export const DEVICE_POLL_INTERVAL_SECONDS = 5;
+
 export interface ProviderDeps {
   /** Reads the user and their mapped claims. Returns null if unknown. */
   findAccount(accountId: string, clientId: string | null): Promise<AccountClaims | null>;
@@ -238,6 +256,10 @@ async function buildProvider(
     }
   }
 
+  const deviceFlowEnabled = (clients as { grant_types?: string[] }[]).some((client) =>
+    client.grant_types?.includes(DEVICE_CODE_GRANT),
+  );
+
   const configuration: Configuration = {
     adapter: makeAdapterFactory(tenantId) as never,
     clients: clients as never,
@@ -285,6 +307,41 @@ async function buildProvider(
         },
       },
       clientCredentials: { enabled: true },
+      /**
+       * The device authorization grant, RFC 8628, as the library ships it:
+       * the device authorization endpoint, the user code, the `DeviceCode`
+       * artifact and the `device_code` grant at the token endpoint.
+       *
+       * On only while some client of this tenant has it turned on, so a
+       * tenant that never uses it advertises no `device_authorization_endpoint`
+       * and registers no routes for it. A client change rebuilds the provider.
+       *
+       * The library's own verification pages are NOT used and are not
+       * reachable: `isProviderRoute` hands the catch-all none of them. The
+       * person types the code into Syntra's web application, and
+       * `routes/oidc-device.ts` records the approval after `authorize()`
+       * allowed it. The three sources below answer 404 so that a route added
+       * to the allow-list by mistake serves nothing, and never the library's
+       * stock page.
+       *
+       * `base-20` and eight characters are the library's defaults and RFC
+       * 8628 section 6.1's own example: 20^8 codes, about 34 bits, with no
+       * vowels to spell anything and no digits to mistake for letters.
+       */
+      deviceFlow: {
+        enabled: deviceFlowEnabled,
+        charset: 'base-20',
+        mask: '****-****',
+        userCodeInputSource: async (ctx) => {
+          ctx.status = 404;
+        },
+        userCodeConfirmSource: async (ctx) => {
+          ctx.status = 404;
+        },
+        successSource: async (ctx) => {
+          ctx.status = 404;
+        },
+      },
       resourceIndicators: { enabled: false },
       /**
        * Back-channel logout, so a relying party is TOLD when a session ends
@@ -380,6 +437,7 @@ async function buildProvider(
       ClientCredentials: (_ctx, _token, client) => clientTtl(client).accessToken,
       // The same constant `AuthorizationDecision` uses for its own lifetime.
       AuthorizationCode: AUTHORIZATION_CODE_TTL_SECONDS,
+      DeviceCode: DEVICE_CODE_TTL_SECONDS,
       IdToken: 3600,
       // Never zero: a client whose refresh lifetime is 0 is not registered
       // for the grant at all (see `loadClients`), so nothing reaches here
@@ -405,5 +463,24 @@ async function buildProvider(
   // is already told what to trust via TRUST_PROXY; this tells Koa the same
   // thing, or every cookie oidc-provider sets is dropped as insecure.
   provider.proxy = true;
+
+  // `interval` on the device authorization response. oidc-provider builds
+  // that body and leaves the member out; a device then assumes RFC 8628's
+  // default, which is the same number, but a client told nothing has no
+  // reason to expect `slow_down`. Added after the library has answered, on
+  // its success body only.
+  provider.use(async (ctx, next) => {
+    await next();
+    const body = ctx.body as Record<string, unknown> | null | undefined;
+    if (
+      ctx.oidc?.route === 'device_authorization' &&
+      ctx.status === 200 &&
+      body !== null &&
+      typeof body === 'object' &&
+      typeof body.device_code === 'string'
+    ) {
+      body.interval = DEVICE_POLL_INTERVAL_SECONDS;
+    }
+  });
   return provider;
 }

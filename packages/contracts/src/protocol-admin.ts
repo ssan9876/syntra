@@ -142,6 +142,14 @@ export const oidcClientRequest = z
       .max(2)
       .default(['authorization_code', 'refresh_token']),
     clientCredentialsEnabled: z.boolean().default(false),
+    /**
+     * The device authorization grant (RFC 8628), for a CLI, a TV or another
+     * client with no browser of its own. Its own field and default false for
+     * the reason `clientCredentialsEnabled` is: turning it on is one decision
+     * about one client. Every approval still goes through `authorize()` for
+     * the person who types the code.
+     */
+    deviceGrantEnabled: z.boolean().default(false),
     scopes: z.array(z.string().max(64)).max(32).default(['openid', 'profile', 'email']),
     // Settable but not to false: spec section 7 asks for the code flow with
     // PKCE without qualification, and a client registered without it is a
@@ -185,10 +193,25 @@ export const oidcClientRequest = z
      */
     rotateSecret: z.boolean().default(false),
   })
-  .refine((v) => v.clientCredentialsEnabled || v.grantTypes.length > 0, {
-    message: 'A client needs at least one grant',
-    path: ['grantTypes'],
-  })
+  .refine(
+    // A device-only client (a CLI) has no redirect URI and so no
+    // authorization code grant; the device grant is its one way in.
+    (v) => v.clientCredentialsEnabled || v.deviceGrantEnabled || v.grantTypes.length > 0,
+    {
+      message: 'A client needs at least one grant',
+      path: ['grantTypes'],
+    },
+  )
+  .refine(
+    // A machine client's tokens carry no person and none of the user scopes;
+    // a device sign-in issues exactly a person's token. One client cannot be
+    // both.
+    (v) => !(v.clientCredentialsEnabled && v.deviceGrantEnabled),
+    {
+      message: 'A machine client cannot use the device grant',
+      path: ['deviceGrantEnabled'],
+    },
+  )
   .refine((v) => !v.grantTypes.includes('authorization_code') || v.redirectUris.length > 0, {
     message: 'A client using the authorization code flow needs a redirect URI',
     path: ['redirectUris'],
