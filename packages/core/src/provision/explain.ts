@@ -25,6 +25,8 @@ import { listPersonExclusions } from './exclusion-service.js';
 export interface PersonAccessEntitlement {
   entitlementId: string;
   displayName: string;
+  /** Entra ID's kind of group; null for other targets. */
+  groupKind: string | null;
   origin: string;
   /**
    * The rule this holding is attributed to **as verified against the rules as
@@ -104,6 +106,20 @@ export interface PersonAccess {
     status: string;
     anchor: string | null;
     entitlements: PersonAccessEntitlement[];
+    /**
+     * What the account holds through a nested group, as the last run read
+     * it. Never granted or revoked by Syntra; listed so "why does she have
+     * this" has an answer when no rule and no grant is the reason.
+     */
+    inherited: {
+      entitlementId: string;
+      displayName: string;
+      groupKind: string | null;
+      /** Names of the person's own groups that confer it. */
+      via: string[];
+      /** Also held as a direct membership. */
+      direct: boolean;
+    }[];
   }[];
 }
 
@@ -196,10 +212,27 @@ export async function explainPersonAccess(
           // Revoked holdings are history, not access. The question this view
           // answers is "what can this person do now".
           where: { state: 'held' },
-          include: { entitlement: { select: { id: true, displayName: true } } },
+          include: { entitlement: { select: { id: true, displayName: true, groupKind: true } } },
         },
       },
     });
+
+    // The entitlements held through nesting, named. One read, bounded by
+    // what this person's accounts hold.
+    const inheritedByAccount = new Map(
+      accounts.map((a) => [a.id, parseInherited(a.inheritedEntitlements)]),
+    );
+    const inheritedIds = [
+      ...new Set([...inheritedByAccount.values()].flatMap((list) => list.map((h) => h.entitlementId))),
+    ];
+    const inheritedRows =
+      inheritedIds.length === 0
+        ? []
+        : await tx.entitlement.findMany({
+            where: { id: { in: inheritedIds } },
+            select: { id: true, displayName: true, groupKind: true },
+          });
+    const inheritedFacts = new Map(inheritedRows.map((row) => [row.id, row]));
 
     const ruleIds = [
       ...new Set(
@@ -407,6 +440,7 @@ export async function explainPersonAccess(
           return {
             entitlementId: holding.entitlement.id,
             displayName: holding.entitlement.displayName,
+            groupKind: holding.entitlement.groupKind,
             origin: holding.origin,
             ruleId: shown?.id ?? null,
             ruleName: shown?.name ?? null,
@@ -431,8 +465,39 @@ export async function explainPersonAccess(
             currentRules: asking.map(attribution),
           };
         }),
+        inherited: (inheritedByAccount.get(account.id) ?? []).flatMap((held) => {
+          const facts = inheritedFacts.get(held.entitlementId);
+          // An entitlement since deleted from the catalog has nothing to name.
+          if (facts === undefined) return [];
+          return [
+            {
+              entitlementId: held.entitlementId,
+              displayName: facts.displayName,
+              groupKind: facts.groupKind,
+              via: held.via,
+              direct: held.direct,
+            },
+          ];
+        }),
       })),
     };
+  });
+}
+
+/** `TargetAccount.inheritedEntitlements`, read defensively: it is a Json column. */
+function parseInherited(value: unknown): { entitlementId: string; via: string[]; direct: boolean }[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item: unknown) => {
+    if (item === null || typeof item !== 'object') return [];
+    const { entitlementId, via, direct } = item as Record<string, unknown>;
+    if (typeof entitlementId !== 'string') return [];
+    return [
+      {
+        entitlementId,
+        via: Array.isArray(via) ? via.filter((v): v is string => typeof v === 'string') : [],
+        direct: direct === true,
+      },
+    ];
   });
 }
 

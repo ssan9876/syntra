@@ -2707,6 +2707,18 @@ model Entitlement {
   unmanageableReason String?
   /// 'assigned' | 'dynamic' where the target says; null where it does not.
   membershipKind     String?
+  /// Entra ID: 'security' | 'microsoft365' | 'mailEnabledSecurity' |
+  /// 'distribution'. Null for a target that does not say.
+  groupKind          String?
+  /// Synced from on-premises Active Directory: membership is written there.
+  onPremisesSynced   Boolean      @default(false)
+  /// Entra ID role-assignable group: writes need RoleManagement.ReadWrite.Directory.
+  roleAssignable     Boolean      @default(false)
+  /// Whether the group has groups as members. Null when not read.
+  hasGroupMembers    Boolean?
+  /// Why a membership write would be refused now although the group is
+  /// manageable: a permission the connection lacks. Null when none.
+  writeRefusal       String?
   /// Flagged by an administrator or matched by policy patterns: changes to
   /// membership of this entitlement are high-impact and may need approval.
   privileged         Boolean      @default(false)
@@ -2748,6 +2760,10 @@ model TargetAccount {
   /// What Provision last wrote, so update_account can carry the complete
   /// managed set and a no-op run stays a no-op.
   lastAppliedAttributes Json?
+  /// What the account holds through a nested group, as the last run read it:
+  /// `[{ entitlementId, via: [group names], direct }]`. An observation, not
+  /// a grant: Provision never writes these memberships.
+  inheritedEntitlements Json?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

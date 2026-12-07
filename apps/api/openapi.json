@@ -32663,6 +32663,9 @@
                               }
                             },
                             "additionalProperties": false
+                          },
+                          "requireDirectMembership": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -33529,6 +33532,9 @@
                               }
                             },
                             "additionalProperties": false
+                          },
+                          "requireDirectMembership": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -38406,6 +38412,9 @@
                               }
                             },
                             "additionalProperties": false
+                          },
+                          "requireDirectMembership": {
+                            "type": "boolean"
                           }
                         },
                         "required": [

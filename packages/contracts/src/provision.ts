@@ -136,6 +136,8 @@ export const entraTargetConfigSchema = z
       })
       .strict()
       .optional(),
+    /** Grant a group directly even when it is held through a nested group. */
+    requireDirectMembership: z.boolean().optional(),
   })
   .strict();
 
