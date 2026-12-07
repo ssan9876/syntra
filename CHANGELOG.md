@@ -8,6 +8,9 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Security
+- Return paths after sign-in, MFA and federation are validated more strictly. A path that resolves to another host is refused, and the browser goes to `/`.
+
 ## [1.28.0] - 2026-12-06
 
 ### Added
