@@ -1,5 +1,13 @@
+import { generateKeyPairSync } from 'node:crypto';
 import type { CatalogRoute } from '../openapi/route-catalog.js';
 import type { Kind } from './world.js';
+
+/** A fresh Ed25519 public key line, made at run time so no key sits in the source. */
+function probeSshPublicKey(): string {
+  const raw = generateKeyPairSync('ed25519').publicKey.export({ format: 'der', type: 'spki' }).subarray(-32);
+  const field = (bytes: Buffer) => Buffer.concat([Buffer.from([0, 0, 0, bytes.length]), bytes]);
+  return `ssh-ed25519 ${Buffer.concat([field(Buffer.from('ssh-ed25519')), field(raw)]).toString('base64')} probe`;
+}
 
 /**
  * THE CLASSIFICATION OF EVERY ROUTE THE TENANT-ISOLATION PROBE COVERS.
@@ -115,6 +123,8 @@ export const PARAM_KINDS: ReadonlyMap<string, Kind | StaticParam | DerivedParam>
   ['tokens/:tokenId', 'token'],
   ['app-passwords/:appPasswordId', 'appPassword'],
   ['app-passwords/:id', 'appPassword'],
+  ['ssh-certificates/:certificateId', 'sshCertificate'],
+  ['certificates/:id', 'sshCertificate'],
   ['factors/:type', {
     static: 'totp',
     why: 'A factor TYPE (totp, webauthn, recovery_code), not a row; the user in :id is the tenant boundary.',
@@ -245,6 +255,14 @@ export const UNPROBED_ROUTES: ReadonlyMap<string, string> = new Map<string, stri
       'oidc-boundary.test.ts and oidc-authorize.test.ts own whose interaction a browser may resume.',
   ],
   [
+    'GET /ssh/applications/:id/revoked-keys',
+    'Authenticated by the SSH application\'s server token, not a session: another tenant\'s application id finds no token under RLS and is answered 401 like a wrong token. ssh.test.ts covers the token.',
+  ],
+  [
+    'GET /ssh/applications/:id/ca-keys',
+    'Authenticated by the SSH application\'s server token, as the revoked keys are.',
+  ],
+  [
     'GET /saml/logout/:chainId',
     'A browser sign-out in `SamlLogoutChain`, read under the tenant the hostname names and only with the SAML binding ' +
       'cookie of the browser that started it; any other browser gets 410. saml-slo-propagation.test.ts owns that check.',
@@ -271,6 +289,7 @@ export const ABSENT_IS_EMPTY: ReadonlyMap<string, string> = new Map<string, stri
   ['GET /api/admin/users/:id/sessions', EMPTY_LIST],
   ['GET /api/admin/users/:id/tokens', EMPTY_LIST],
   ['GET /api/admin/users/:id/app-passwords', EMPTY_LIST],
+  ['GET /api/admin/users/:id/ssh-certificates', EMPTY_LIST],
   ['GET /api/admin/groups/:id/members', EMPTY_LIST],
   ['GET /api/admin/org-units/:id/containers', EMPTY_LIST],
   ['GET /api/admin/persons/:id/provision-receipts', EMPTY_LIST],
@@ -382,6 +401,9 @@ export const NO_ID_INPUT: ReadonlyMap<string, string> = new Map<string, string>(
   ['POST /api/portal/automate/requests', 'Probed by BODY_OVERRIDES.'],
   ['POST /api/portal/govern/reviews/bulk-certify', 'Probed by BODY_OVERRIDES.'],
   ['POST /api/portal/app-passwords', 'Probed by BODY_OVERRIDES.'],
+  ['POST /api/admin/ssh/ca', 'Makes the calling tenant\'s SSH CA; takes no body.'],
+  ['POST /api/admin/ssh/ca/rotate', 'Rotates the calling tenant\'s SSH CA; takes only an overlap.'],
+  ['POST /api/portal/ssh/certificates', 'Probed by BODY_OVERRIDES.'],
   ['POST /api/portal/device/lookup', "Takes a device user code, looked up in the calling tenant's own OIDC artifacts; no object id."],
   ['POST /api/portal/device/approve', "Takes a device user code, looked up in the calling tenant's own OIDC artifacts; no object id."],
   ['POST /api/portal/device/deny', "Takes a device user code, looked up in the calling tenant's own OIDC artifacts; no object id."],
@@ -455,6 +477,10 @@ export const BODY_OVERRIDES: ReadonlyMap<string, (b: IdOf, a: IdOf) => unknown> 
     }),
   ],
   ['POST /api/portal/app-passwords', (b) => ({ applicationId: b('application'), name: 'probe' })],
+  [
+    'POST /api/portal/ssh/certificates',
+    (b) => ({ applicationId: b('application'), publicKey: probeSshPublicKey() }),
+  ],
   [
     'POST /api/portal/automate/requests',
     (b) => ({ subjectPersonId: b('person'), items: [{ productId: b('product') }], justification: 'probe' }),

@@ -9,6 +9,7 @@ import { PageHeader } from './PageHeader.js';
 import { ApplicationSso } from './ApplicationSso.js';
 import { ApplicationLdap } from './ApplicationLdap.js';
 import { ApplicationLdapActivity } from './ApplicationLdapActivity.js';
+import { ApplicationSsh } from './ApplicationSsh.js';
 import { ApplicationProxy } from './ApplicationProxy.js';
 import { AppLogoPicker } from './AppLogoPicker.js';
 import { ApplicationDangerZone } from './ApplicationDangerZone.js';
@@ -278,6 +279,7 @@ export function ApplicationDetailPage() {
           />
           {application?.type === 'ldap' && <ApplicationLdap applicationId={id} />}
           {application?.type === 'ldap' && <ApplicationLdapActivity applicationId={id} />}
+          {application?.type === 'ssh' && <ApplicationSsh applicationId={id} slug={application.slug ?? ''} />}
           {application?.type === 'proxy' && (
             <ApplicationProxy applicationId={id} slug={application.slug ?? 'app'} />
           )}

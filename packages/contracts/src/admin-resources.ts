@@ -31,7 +31,7 @@ export const applicationResponse = z.object({
   description: z.string().nullable(),
   iconUrl: z.string().nullable(),
   launchUrl: z.string().nullable(),
-  type: z.enum(['bookmark', 'saml', 'oidc', 'ldap', 'proxy']),
+  type: z.enum(['bookmark', 'saml', 'oidc', 'ldap', 'proxy', 'ssh']),
   category: z.string().nullable(),
   /** The catalog entry the application was made from, or null. */
   catalogKey: z.string().nullable(),

@@ -114,6 +114,7 @@ An erasure finds rows through each table's *subject links* and then, per table, 
 | `Session` | user: `userId` | pseudonymize | Kept as the evidence that sessions existed and were ended; the network address and browser are cleared. |
 | `SodException` | person: `personId`, `approvedByPersonId` | retain | Risk-acceptance evidence, including its justification. |
 | `SodViolation` | person: `personId` | retain | Risk evidence; identifiers only. |
+| `SshCertificate` | user: `userId` | pseudonymize | SSH certificates signed for the person. The serial, validity and revocation stay, so a revoked certificate still reaches servers' revoked keys until it expires; the login, key id, principals and key fingerprint are erased. |
 | `SweepAction` | person: `subjectPersonId` | retain | Identifiers only. |
 | `SweepException` | person: `personId` | pseudonymize | The message can name the person and is replaced. |
 | `SyncChange` | any: `targetId` | pseudonymize | Kept as the record of what a sync did; the before and after values are cleared. |
@@ -539,6 +540,32 @@ Linked to a data subject by user: `userId`. Erasure: **pseudonymize** -- Kept as
 | `breakGlassActivationId` | authentication | retained |  |
 
 Not personal data: `tenantId`.
+
+#### `SshCertificate`
+
+Linked to a data subject by user: `userId`. Erasure: **pseudonymize** -- SSH certificates signed for the person. The serial, validity and revocation stay, so a revoked certificate still reaches servers' revoked keys until it expires; the login, key id, principals and key fingerprint are erased.
+
+| Column | Category | Erasure | Notes |
+| --- | --- | --- | --- |
+| `id` | authentication | retained |  |
+| `applicationId` | authentication | retained |  |
+| `userId` | identity | retained |  |
+| `login` | identity | pseudonym `erased-<id>` |  |
+| `serial` | authentication | retained |  |
+| `keyId` | identity | pseudonym `erased-<id>` |  |
+| `principals` | identity | cleared |  |
+| `validAfter` | authentication | retained |  |
+| `validBefore` | authentication | retained |  |
+| `publicKeyType` | authentication | retained |  |
+| `publicKeyFingerprint` | authentication | cleared |  |
+| `extensions` | authentication | retained |  |
+| `sourceAddresses` | authentication | retained |  |
+| `createdAt` | operational | retained |  |
+| `revokedAt` | authentication | retained |  |
+| `revokedBy` | authentication | retained |  |
+| `revokedReason` | authentication | retained |  |
+
+Not personal data: `tenantId`, `caKid`.
 
 #### `TotpCredential`
 
@@ -2785,6 +2812,10 @@ No personal data. Columns: `id`, `tenantId`, `applicationId`, `spEntityId`, `acs
 #### `SodRule`
 
 No personal data. Columns: `id`, `tenantId`, `name`, `functionAId`, `functionBId`, `severity`, `rationale`, `exceptionWorkflowId`, `enabled`, `createdAt`, `updatedAt`.
+
+#### `SshConfig`
+
+No personal data. Columns: `id`, `tenantId`, `applicationId`, `principalTemplates`, `fixedPrincipals`, `maxLifetimeMinutes`, `permitPty`, `permitPortForwarding`, `permitAgentForwarding`, `permitX11Forwarding`, `sourceAddresses`, `requireFreshFactor`, `serverTokenHash`, `serverTokenCreatedAt`, `createdAt`, `updatedAt`.
 
 #### `TargetSystem`
 

@@ -15,6 +15,7 @@ export * from './webhook.js';
 export * from './chat.js';
 export * from './protocol.js';
 export * from './protocol-admin.js';
+export * from './ssh.js';
 export * from './provision.js';
 export * from './credential-pickup.js';
 export * from './automate.js';

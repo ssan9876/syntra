@@ -39,6 +39,7 @@ export const KINDS = [
   'session',
   'token',
   'appPassword',
+  'sshCertificate',
   'webauthnCredential',
   'source',
   'syncRun',
@@ -235,6 +236,23 @@ async function seed(tx: TenantClient, tenantId: string, tag: string): Promise<Re
   });
   const appPassword = await tx.appPassword.create({
     data: { tenantId, userId: user.id, applicationId: application.id, name: `${tag} app password`, publicId: token().slice(0, 8), hash: token() },
+  });
+  const sshCertificate = await tx.sshCertificate.create({
+    data: {
+      tenantId,
+      applicationId: application.id,
+      userId: user.id,
+      login: user.login,
+      serial: BigInt(Math.floor(Math.random() * 1e12) + 1),
+      keyId: `${tag}:ssh`,
+      principals: [user.login],
+      validAfter: new Date(),
+      validBefore: new Date(Date.now() + 3600_000),
+      publicKeyType: 'ssh-ed25519',
+      publicKeyFingerprint: `SHA256:${tag}`,
+      caKid: `SHA256:${tag}-ca`,
+      extensions: ['permit-pty'],
+    },
   });
   const claim = await tx.claimMapping.create({
     data: {
@@ -753,6 +771,7 @@ async function seed(tx: TenantClient, tenantId: string, tag: string): Promise<Re
     session: session.id,
     token: apiToken.id,
     appPassword: appPassword.id,
+    sshCertificate: sshCertificate.id,
     webauthnCredential: credential.id,
     source: source.id,
     syncRun: syncRun.id,

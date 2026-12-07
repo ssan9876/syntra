@@ -293,6 +293,12 @@ export async function registerPortalRoutes(
         };
       }
 
+      // An SSH application opens the portal's own page, where the person
+      // gets a certificate for it.
+      if (application.type === 'ssh') {
+        return { status: 'launch' as const, url: `/ssh?application=${application.id}` };
+      }
+
       // An LDAP application is signed in to at the application, with an app
       // password. It has a page to open only when an administrator gave it a
       // launch address; without one the portal says where the password is made.

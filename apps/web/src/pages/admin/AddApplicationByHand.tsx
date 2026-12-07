@@ -21,7 +21,7 @@ import { ProxySnippets } from './ApplicationProxy.js';
 import type { ProxyConfigResponse } from '@syntra/contracts';
 import { formFieldErrors, summaryErrors } from './RecordPanel.js';
 
-type Protocol = 'bookmark' | 'saml' | 'oidc' | 'ldap' | 'proxy';
+type Protocol = 'bookmark' | 'saml' | 'oidc' | 'ldap' | 'proxy' | 'ssh';
 type SamlSource = 'metadataUrl' | 'metadataXml' | 'manual';
 
 /** The server's slug rule: lower-case letters, digits and hyphens. */
@@ -168,7 +168,7 @@ export function AddApplicationByHand({ onCancel, onCreated }: { onCancel(): void
   async function save() {
     setErrors({});
     setProblem(null);
-    if (protocol !== 'proxy' && launchUrl.trim() && !isLaunchableUrl(launchUrl.trim())) {
+    if (protocol !== 'proxy' && protocol !== 'ssh' && launchUrl.trim() && !isLaunchableUrl(launchUrl.trim())) {
       setErrors({ launchUrl: 'Must be an http or https URL' });
       return;
     }
@@ -178,21 +178,22 @@ export function AddApplicationByHand({ onCancel, onCreated }: { onCancel(): void
     }
     setBusy(true);
     try {
-      if (protocol === 'ldap') {
-        // Not through /applications/setup: an LDAP application is the tile
-        // plus its directory settings, saved with their defaults.
+      if (protocol === 'ldap' || protocol === 'ssh') {
+        // Not through /applications/setup: an LDAP or SSH application is the
+        // tile plus its directory or certificate settings, saved with their
+        // defaults.
         const app = await api<{ id: string }>('/api/admin/applications', {
           method: 'POST',
           body: JSON.stringify({
             name,
-            slug: slug.trim() || slugFromName(name, 'ldap'),
-            type: 'ldap',
+            slug: slug.trim() || slugFromName(name, protocol),
+            type: protocol,
             ...(description ? { description } : {}),
             ...(category.trim() ? { category: category.trim() } : {}),
-            ...(launchUrl.trim() ? { launchUrl: launchUrl.trim() } : {}),
+            ...(protocol === 'ldap' && launchUrl.trim() ? { launchUrl: launchUrl.trim() } : {}),
           }),
         });
-        await api(`/api/admin/applications/${app.id}/ldap`, { method: 'PUT', body: '{}' });
+        await api(`/api/admin/applications/${app.id}/${protocol}`, { method: 'PUT', body: '{}' });
         toast({ tone: 'success', title: `${name} added` });
         onCreated();
         return;
@@ -343,6 +344,7 @@ export function AddApplicationByHand({ onCancel, onCreated }: { onCancel(): void
               { value: 'saml', label: 'SAML' },
               { value: 'oidc', label: 'OpenID Connect' },
               { value: 'ldap', label: 'LDAP' },
+              { value: 'ssh', label: 'SSH certificates' },
               { value: 'proxy', label: 'Proxy (forward-auth)' },
             ]}
           />
@@ -356,7 +358,7 @@ export function AddApplicationByHand({ onCancel, onCreated }: { onCancel(): void
               placeholder="https://wiki.example.com"
               error={errors.externalUrl}
             />
-          ) : (
+          ) : protocol === 'ssh' ? null : (
             <Field
               name="launchUrl"
               label="Launch URL"
@@ -480,7 +482,7 @@ export function AddApplicationByHand({ onCancel, onCreated }: { onCancel(): void
           </fieldset>
         )}
 
-        {protocol !== 'bookmark' && protocol !== 'ldap' && protocol !== 'proxy' && (
+        {protocol !== 'bookmark' && protocol !== 'ldap' && protocol !== 'proxy' && protocol !== 'ssh' && (
           <div className="max-w-md">
             <Select
               name="claims"

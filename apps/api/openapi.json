@@ -138,6 +138,9 @@
       "name": "Roles"
     },
     {
+      "name": "SSH certificates"
+    },
+    {
       "name": "Sessions"
     },
     {
@@ -259,7 +262,8 @@
                       "saml",
                       "oidc",
                       "ldap",
-                      "proxy"
+                      "proxy",
+                      "ssh"
                     ]
                   },
                   "launchUrl": {
@@ -345,7 +349,8 @@
                         "saml",
                         "oidc",
                         "ldap",
-                        "proxy"
+                        "proxy",
+                        "ssh"
                       ]
                     },
                     "category": {
@@ -595,7 +600,8 @@
                         "saml",
                         "oidc",
                         "ldap",
-                        "proxy"
+                        "proxy",
+                        "ssh"
                       ]
                     },
                     "category": {
@@ -822,7 +828,8 @@
                       "saml",
                       "oidc",
                       "ldap",
-                      "proxy"
+                      "proxy",
+                      "ssh"
                     ]
                   },
                   "launchUrl": {
@@ -910,7 +917,8 @@
                         "saml",
                         "oidc",
                         "ldap",
-                        "proxy"
+                        "proxy",
+                        "ssh"
                       ]
                     },
                     "category": {
@@ -4717,6 +4725,425 @@
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/admin/applications/{id}/ssh": {
+      "get": {
+        "operationId": "getApplicationsByIdSsh",
+        "tags": [
+          "SSH certificates"
+        ],
+        "summary": "Read an SSH application's certificate settings",
+        "description": "With the `sshd_config` lines for its servers and the addresses servers fetch the revoked keys and CA keys from.\n\nRequires `access.read`.",
+        "x-syntra-permission": [
+          "access.read"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "applicationId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "principalTemplates": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "fixedPrincipals": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "maxLifetimeMinutes": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "permitPty": {
+                      "type": "boolean"
+                    },
+                    "permitPortForwarding": {
+                      "type": "boolean"
+                    },
+                    "permitAgentForwarding": {
+                      "type": "boolean"
+                    },
+                    "permitX11Forwarding": {
+                      "type": "boolean"
+                    },
+                    "sourceAddresses": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "requireFreshFactor": {
+                      "type": "boolean"
+                    },
+                    "serverTokenCreatedAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "sshdConfig": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "revokedKeysUrl": {
+                      "type": "string"
+                    },
+                    "caKeysUrl": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "applicationId",
+                    "principalTemplates",
+                    "fixedPrincipals",
+                    "maxLifetimeMinutes",
+                    "permitPty",
+                    "permitPortForwarding",
+                    "permitAgentForwarding",
+                    "permitX11Forwarding",
+                    "sourceAddresses",
+                    "requireFreshFactor",
+                    "serverTokenCreatedAt",
+                    "sshdConfig",
+                    "revokedKeysUrl",
+                    "caKeysUrl"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "putApplicationsByIdSsh",
+        "tags": [
+          "SSH certificates"
+        ],
+        "summary": "Set an SSH application's principals, lifetime, extensions and source addresses",
+        "description": "Fields left out keep their value; on the first save they take the defaults: principal `{login}@{application}`, 8 hours, `permit-pty` only, no source addresses, no fresh second factor. The lifetime is 5 to 1440 minutes.\n\nRequires `access.manage`.",
+        "x-syntra-permission": [
+          "access.manage"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "principalTemplates": {
+                    "maxItems": 16,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    }
+                  },
+                  "fixedPrincipals": {
+                    "maxItems": 16,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    }
+                  },
+                  "maxLifetimeMinutes": {
+                    "type": "integer",
+                    "minimum": 5,
+                    "maximum": 1440
+                  },
+                  "permitPty": {
+                    "type": "boolean"
+                  },
+                  "permitPortForwarding": {
+                    "type": "boolean"
+                  },
+                  "permitAgentForwarding": {
+                    "type": "boolean"
+                  },
+                  "permitX11Forwarding": {
+                    "type": "boolean"
+                  },
+                  "sourceAddresses": {
+                    "maxItems": 32,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "requireFreshFactor": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "applicationId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "principalTemplates": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "fixedPrincipals": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "maxLifetimeMinutes": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "permitPty": {
+                      "type": "boolean"
+                    },
+                    "permitPortForwarding": {
+                      "type": "boolean"
+                    },
+                    "permitAgentForwarding": {
+                      "type": "boolean"
+                    },
+                    "permitX11Forwarding": {
+                      "type": "boolean"
+                    },
+                    "sourceAddresses": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "requireFreshFactor": {
+                      "type": "boolean"
+                    },
+                    "serverTokenCreatedAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "sshdConfig": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "revokedKeysUrl": {
+                      "type": "string"
+                    },
+                    "caKeysUrl": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "applicationId",
+                    "principalTemplates",
+                    "fixedPrincipals",
+                    "maxLifetimeMinutes",
+                    "permitPty",
+                    "permitPortForwarding",
+                    "permitAgentForwarding",
+                    "permitX11Forwarding",
+                    "sourceAddresses",
+                    "requireFreshFactor",
+                    "serverTokenCreatedAt",
+                    "sshdConfig",
+                    "revokedKeysUrl",
+                    "caKeysUrl"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/admin/applications/{id}/ssh/server-token": {
+      "post": {
+        "operationId": "postApplicationsByIdSshServerToken",
+        "tags": [
+          "SSH certificates"
+        ],
+        "summary": "Make an SSH application's server token",
+        "description": "The token its servers send to fetch the revoked keys and CA keys. Shown once; the previous one stops working. Needs a console session from the last 10 minutes.\n\nRequires `access.manage`. API tokens are refused here (`403 token-not-accepted`); sign in as a person.",
+        "x-syntra-permission": [
+          "access.manage"
+        ],
+        "x-syntra-token-allowed": false,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "token": {
+                      "type": "string",
+                      "readOnly": true,
+                      "x-syntra-returned-once": true
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "token",
+                    "createdAt"
+                  ]
+                }
               }
             }
           },
@@ -33787,6 +34214,211 @@
         }
       }
     },
+    "/api/admin/ssh/ca": {
+      "get": {
+        "operationId": "getSshCa",
+        "tags": [
+          "SSH certificates"
+        ],
+        "summary": "Read the tenant's SSH user CA public keys",
+        "description": "The active key, and an outgoing one until its overlap ends, as the `TrustedUserCAKeys` file. The private key is never returned. Empty until the CA is made.\n\nRequires `access.read`.",
+        "x-syntra-permission": [
+          "access.read"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "keys": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kid": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "active",
+                              "outgoing"
+                            ]
+                          },
+                          "publicKey": {
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          },
+                          "trustedUntil": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "kid",
+                          "status",
+                          "publicKey",
+                          "createdAt",
+                          "trustedUntil"
+                        ]
+                      }
+                    },
+                    "trustedUserCaKeys": {
+                      "type": "string"
+                    },
+                    "sshdConfig": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "keys",
+                    "trustedUserCaKeys",
+                    "sshdConfig"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "postSshCa",
+        "tags": [
+          "SSH certificates"
+        ],
+        "summary": "Make the tenant's SSH user CA",
+        "description": "Before the first certificate, so servers can trust it first. Does nothing when the CA exists.\n\nRequires `access.manage`.",
+        "x-syntra-permission": [
+          "access.manage"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success; no content."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/admin/ssh/ca/rotate": {
+      "post": {
+        "operationId": "postSshCaRotate",
+        "tags": [
+          "SSH certificates"
+        ],
+        "summary": "Rotate the tenant's SSH user CA",
+        "description": "New certificates are signed by a new key. The old key stays in the CA keys for `overlapDays` (1 to 30, default 7). Needs a console session from the last 10 minutes.\n\nRequires `tenant.manage`. API tokens are refused here (`403 token-not-accepted`); sign in as a person.",
+        "x-syntra-permission": [
+          "tenant.manage"
+        ],
+        "x-syntra-token-allowed": false,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "overlapDays": {
+                    "default": 7,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 30
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/api/admin/status": {
       "get": {
         "operationId": "getStatus",
@@ -43710,6 +44342,231 @@
                 "schema": {}
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/admin/users/{id}/ssh-certificates": {
+      "get": {
+        "operationId": "getUsersByIdSshCertificates",
+        "tags": [
+          "SSH certificates"
+        ],
+        "summary": "List a login's SSH certificates that have not expired",
+        "description": "Revoked ones included, with the reason. Certificates whose holder lost the access are revoked first.\n\nRequires `access.read`.",
+        "x-syntra-permission": [
+          "access.read"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "certificates": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "applicationId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "applicationName": {
+                            "type": "string"
+                          },
+                          "login": {
+                            "type": "string"
+                          },
+                          "serial": {
+                            "type": "string"
+                          },
+                          "keyId": {
+                            "type": "string"
+                          },
+                          "principals": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "validAfter": {
+                            "type": "string"
+                          },
+                          "validBefore": {
+                            "type": "string"
+                          },
+                          "publicKeyType": {
+                            "type": "string"
+                          },
+                          "publicKeyFingerprint": {
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          },
+                          "revokedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "revokedReason": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "revoked",
+                                  "user_inactive",
+                                  "access_ended",
+                                  "login_deleted"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "applicationId",
+                          "applicationName",
+                          "login",
+                          "serial",
+                          "keyId",
+                          "principals",
+                          "validAfter",
+                          "validBefore",
+                          "publicKeyType",
+                          "publicKeyFingerprint",
+                          "createdAt",
+                          "revokedAt",
+                          "revokedReason"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "certificates"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/admin/users/{id}/ssh-certificates/{certificateId}": {
+      "delete": {
+        "operationId": "deleteUsersByIdSshCertificatesByCertificateId",
+        "tags": [
+          "SSH certificates"
+        ],
+        "summary": "Revoke an SSH certificate",
+        "description": "It is in the tenant's revoked keys from the next fetch.\n\nRequires `access.manage`.",
+        "x-syntra-permission": [
+          "access.manage"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "certificateId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success; no content."
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"

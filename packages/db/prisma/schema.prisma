@@ -259,6 +259,8 @@ model Tenant {
   proxyConfigs              ProxyConfig[]
   appPasswords              AppPassword[]
   ldapBindThrottles         LdapBindThrottle[]
+  sshConfigs                SshConfig[]
+  sshCertificates           SshCertificate[]
   chatConnection            ChatConnection?
   chatAccountLinks          ChatAccountLink[]
   chatLinkCodes             ChatLinkCode[]
@@ -472,6 +474,7 @@ model User {
   attributes  UserAttribute[]
   apiTokens   ApiToken[]
   appPasswords AppPassword[]
+  sshCertificates SshCertificate[]
   chatAccountLinks ChatAccountLink[]
   chatLinkCodes ChatLinkCode[]
   factorLockout FactorLockout?
@@ -1331,6 +1334,8 @@ model Application {
   ldapConfig    LdapConfig?
   proxyConfig   ProxyConfig?
   appPasswords  AppPassword[]
+  sshConfig     SshConfig?
+  sshCertificates SshCertificate[]
   usages        ApplicationUsage[]
   claimMappings ClaimMapping[]
 
@@ -1613,6 +1618,79 @@ model AppPassword {
   @@unique([tenantId, publicId])
   @@index([tenantId])
   @@index([userId, applicationId])
+}
+
+/// An SSH application's certificate settings. The application stands for a
+/// set of servers that trust the tenant's SSH user CA (`TrustedUserCAKeys`);
+/// Syntra never connects to them.
+model SshConfig {
+  id                    String      @id @default(uuid()) @db.Uuid
+  tenantId              String      @db.Uuid
+  tenant                Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  applicationId         String      @unique @db.Uuid
+  application           Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  /// Principals made from the person, e.g. `{login}`. See `ssh-config-service.ts`.
+  principalTemplates    String[]    @default([])
+  /// Principals every certificate carries as written, e.g. a role account.
+  fixedPrincipals       String[]    @default([])
+  /// 5 to 1440. CHECK `SshConfig_max_lifetime_range`.
+  maxLifetimeMinutes    Int         @default(480)
+  permitPty             Boolean     @default(true)
+  permitPortForwarding  Boolean     @default(false)
+  permitAgentForwarding Boolean     @default(false)
+  permitX11Forwarding   Boolean     @default(false)
+  /// The `source-address` critical option, as CIDR blocks. Empty: none.
+  sourceAddresses       String[]    @default([])
+  /// Issue only to a session with a second factor from the last 10 minutes.
+  requireFreshFactor    Boolean     @default(false)
+  /// SHA-256 of the token servers fetch the revoked keys with. Shown once.
+  serverTokenHash       String?
+  serverTokenCreatedAt  DateTime?
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
+
+  @@index([tenantId])
+}
+
+/// One SSH certificate Syntra signed. The certificate itself is not kept:
+/// what a revoked-keys list and the audit need is the serial, the key id and
+/// the validity. `userId` is set null if the login is deleted, which puts a
+/// still-valid certificate in the revoked keys.
+model SshCertificate {
+  /// The issue id, also in the certificate's key id.
+  id                   String      @id @default(uuid()) @db.Uuid
+  tenantId             String      @db.Uuid
+  tenant               Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  applicationId        String      @db.Uuid
+  application          Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  userId               String?     @db.Uuid
+  user                 User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  /// The login at issue, kept if the login is deleted.
+  login                String
+  /// Unique per tenant. Random, below 2^63.
+  serial               BigInt
+  keyId                String
+  principals           String[]
+  validAfter           DateTime
+  validBefore          DateTime
+  /// The subject key's type, e.g. `ssh-ed25519`.
+  publicKeyType        String
+  /// `SHA256:<base64>`, as `ssh-keygen -l` prints it.
+  publicKeyFingerprint String
+  /// The `SigningKey.kid` of the CA that signed it.
+  caKid                String
+  extensions           String[]
+  sourceAddresses      String[]    @default([])
+  createdAt            DateTime    @default(now())
+  revokedAt            DateTime?
+  revokedBy            String?     @db.Uuid
+  /// 'revoked' | 'user_inactive' | 'access_ended' | 'login_deleted'
+  revokedReason        String?
+
+  @@unique([tenantId, serial])
+  @@index([tenantId])
+  @@index([applicationId, validBefore])
+  @@index([userId, validBefore])
 }
 
 /// Failed LDAP binds, counted apart from `LoginLockout`.
@@ -2335,7 +2413,7 @@ model SigningKey {
   id          String    @id @default(uuid()) @db.Uuid
   tenantId    String    @db.Uuid
   tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  /// 'oidc' | 'saml'
+  /// 'oidc' | 'saml' | 'ssh'
   kind        String
   /// RFC 7638 thumbprint. The JWKS `kid`, and the SAML KeyDescriptor id.
   kid         String

@@ -83,6 +83,25 @@ describe('AddApplicationByHand', () => {
     });
   });
 
+  it('adds an SSH application without a launch URL, then saves its default settings', async () => {
+    const user = userEvent.setup();
+    const onCreated = vi.fn();
+    const urls: string[] = [];
+    const sent = mockApi((body) => (body.type === 'ssh' ? json({ id: 'a-ssh' }, 201) : json({}, 200)));
+    const fetchSpy = vi.mocked(globalThis.fetch);
+    renderForm(onCreated);
+
+    await user.type(screen.getByLabelText(/^name$/i), 'Web servers');
+    await user.selectOptions(screen.getByLabelText(/^sign-in$/i), 'ssh');
+    expect(screen.queryByLabelText(/launch url/i)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /save application/i }));
+
+    await waitFor(() => expect(onCreated).toHaveBeenCalled());
+    for (const [input] of fetchSpy.mock.calls) urls.push(String(input));
+    expect(sent[0]).toEqual({ name: 'Web servers', slug: 'web-servers', type: 'ssh' });
+    expect(urls).toContain('/api/admin/applications/a-ssh/ssh');
+  });
+
   it('marks the field the server refused', async () => {
     const user = userEvent.setup();
     mockApi(() =>

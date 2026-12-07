@@ -8,6 +8,7 @@ import { Elevate } from './pages/Elevate.js';
 import { MfaChallenge } from './pages/MfaChallenge.js';
 import { EnrolFactor } from './pages/EnrolFactor.js';
 import { Security } from './pages/Security.js';
+import { SshCertificates } from './pages/SshCertificates.js';
 import { Device } from './pages/Device.js';
 import { ForgotPassword } from './pages/ForgotPassword.js';
 import { RenewPassword } from './pages/RenewPassword.js';
@@ -140,6 +141,14 @@ export function AppRoutes() {
         element={
           <RequireSession scope="portal">
             <Security />
+          </RequireSession>
+        }
+      />
+      <Route
+        path="/ssh"
+        element={
+          <RequireSession scope="portal">
+            <SshCertificates />
           </RequireSession>
         }
       />

@@ -11,6 +11,7 @@ background are in [Configure](../configure.md) and [Operate](../operate.md).
 | [Walkthrough: from `read ECONNRESET` to a working AD target](active-directory-walkthrough.md) | Reading: 20 min | Nothing: a worked example of the two AD guides |
 | [Provision accounts into Active Directory](provision-active-directory.md) | 45 min | A service account with rights on one OU, LDAPS |
 | [Sign in to LDAP-only applications](ldap.md) | 30 min | A TLS certificate for the listener, `access.manage` |
+| [SSH into Linux servers with short-lived certificates](ssh-certificates.md) | 30 min | Root on the servers, `access.manage` |
 | [Put Syntra sign-in in front of an application with a reverse proxy](forward-auth.md) | 30 min | nginx, Traefik or Caddy in front of the application, `access.manage` |
 | [Windows sign-in (Kerberos)](kerberos.md) | 30 min | A Domain Admin, an AD directory source, `access.manage` |
 | [Switch existing Mattermost users to SAML sign-in](mattermost-saml.md) | 30 min | A Mattermost target, Mattermost Enterprise |

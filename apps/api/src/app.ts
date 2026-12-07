@@ -93,6 +93,7 @@ import { registerPortalRoutes } from './routes/portal.js';
 import { registerAutomatePortalRoutes } from './routes/automate-portal.js';
 import { registerGovernPortalRoutes } from './routes/govern-portal.js';
 import { registerAdminLdapRoutes, registerPortalAppPasswordRoutes } from './routes/ldap.js';
+import { registerAdminSshRoutes, registerPortalSshRoutes, registerSshServerRoutes } from './routes/ssh.js';
 import {
   createForwardAuthCache,
   registerAdminForwardAuthRoutes,
@@ -781,6 +782,17 @@ export async function buildApp(
   // same reason as the two above: each needs its own session hook.
   await app.register(registerAdminLdapRoutes, { prefix: '/api/admin' });
   await app.register(registerPortalAppPasswordRoutes, { prefix: '/api/portal' });
+  // SSH certificates: application settings and the CA, a person's own
+  // certificates, and what servers fetch with their token.
+  const sshOptions = {
+    keyProvider,
+    publicUrl: config.publicUrl,
+    authRateLimitMax: config.authRateLimitMax,
+    authRateLimitTenantMax: config.authRateLimitTenantMax,
+  };
+  await app.register(registerAdminSshRoutes, { prefix: '/api/admin', ...sshOptions });
+  await app.register(registerPortalSshRoutes, { prefix: '/api/portal', ...sshOptions });
+  await app.register(registerSshServerRoutes, { prefix: '/ssh', ...sshOptions });
   // A person's notification preferences and Slack connection.
   await app.register(registerPortalChatRoutes, { prefix: '/api/portal' });
   // Slack's button presses and slash command. Unauthenticated: each request
