@@ -2270,6 +2270,9 @@ SAML NameID) is the identity; the email and login are attributes. In order:
 A provider registered while `createUsers` defaulted to on keeps that value,
 and creates accounts only in verified domains.
 
+An account created at first sign-in has its password at the provider, so it
+gets no [welcome email](#a-new-syntra-login) (`not_local`).
+
 None of this grants a session. The account then goes through `authorize()`
 like every other sign-in, and a deactivated account is refused there.
 

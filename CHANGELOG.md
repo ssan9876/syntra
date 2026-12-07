@@ -8,6 +8,13 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Added
+- Console: **Access → Identity providers** lists, adds, edits, tests and deletes upstream SAML and OIDC identity providers, and shows the addresses to register at the provider. **Test** reads an OIDC provider's discovery document through the outbound guard, or a SAML provider's certificates; it signs nobody in. Delete removes the provider's account links, group mappings and the memberships they gave; the accounts stay. API: `GET` and `DELETE /upstreams/{id}`, `POST /upstreams/{id}/test`, `GET` and `PUT /upstreams/{id}/group-mappings`. Contract version 1.4.0.
+- Group mapping for upstream identity providers: a group name or id the provider asserts is mapped to a Syntra group. At each sign-in through that provider the person is added to the mapped groups it asserts and removed from the memberships it gave and no longer asserts. Memberships added by an administrator, a group rule or another provider are not changed. Audited as `federation.group_member_added`, `federation.group_member_removed`, `federation.group_members_removed` and `access.upstream_group_mappings_changed`. Migration `20261209010000_upstream_group_mapping`.
+
+### Changed
+- Upstream identity providers: **Create an account at first sign-in** (`createUsers`) is off for a new provider; it was on. With it on, an account is created only for an email address in a verified email domain of the tenant that no account and no person already has; otherwise the sign-in is refused and `federation.provision_refused` records the reason. An existing provider keeps its setting and is held to the verified domains. An account created this way gets no welcome email: its password is at the provider.
+
 ## [1.28.0] - 2026-12-06
 
 ### Added
