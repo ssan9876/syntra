@@ -122,7 +122,6 @@ export function kerberosString(el: BerElement, what: string): string {
   } catch {
     throw new BerError(`${what}: not UTF-8`);
   }
-  // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001f\u007f]/.test(text)) throw new BerError(`${what}: control character`);
   return text;
 }

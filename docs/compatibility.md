@@ -61,6 +61,7 @@ Where people and accounts come from. Every run is previewed before it applies.
 | WS-Federation (passive) | Supported | Turned on per SAML application (**Also accept WS-Federation**). Not yet verified against a real relying party. |
 | LDAP (read-only, Syntra as the directory) | Untested | Built to RFC 4511, tested with the `ldapts` client and, in CI, with OpenLDAP's `ldapwhoami` and `ldapsearch`; not yet verified against Jenkins, Proxmox VE, Nextcloud or a NAS. Simple bind with an app password (primary password only when allowed per application). No SASL, no writes, no compare. Extensible filters match nothing. Search results are cached for up to 10 seconds. See [Sign in to LDAP-only applications](guides/ldap.md). |
 | Upstream SAML or OIDC identity provider | Preview | API only, no console form. Groups asserted upstream grant nothing. HS256 `id_token`s are refused. |
+| Windows sign-in (Kerberos through SPNEGO) | Untested | Checked against the Samba AD domain controller of the integration suite: a real AES256 service ticket (with PAC), MIT `curl --negotiate`, and Samba's SPNEGO client verifying Syntra's mutual-authentication reply. Not yet verified with Edge, Chrome or Firefox on a domain-joined Windows PC. AES keys only (RC4 and DES refused). NTLM refused. No constrained delegation, no PAC use, no channel bindings behind a TLS-terminating proxy. See [Windows sign-in](guides/kerberos.md). |
 
 ## Application catalog
 

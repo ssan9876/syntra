@@ -189,6 +189,10 @@ export const WEBHOOK_EVENT_GROUPS = {
       'access.oidc_configured',
       'access.upstream_configured',
       'access.claim_mapping_changed',
+      // Windows sign-in: its settings, and the service keys it trusts.
+      'kerberos.settings_changed',
+      'kerberos.keytab_uploaded',
+      'kerberos.keytab_removed',
       // An endpoint subscribed to configuration changes is told when webhook
       // endpoints change, including its own. Somebody quietly repointing an
       // integration is exactly the change an integration should announce.
