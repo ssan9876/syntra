@@ -2541,7 +2541,7 @@ Not personal data: `id`, `tenantId`, `name`, `type`, `config`, `secretName`, `pa
 
 #### `Tenant`
 
-No personal data. Columns: `id`, `name`, `slug`, `primaryDomain`, `additionalDomains`, `status`, `adminMfaRequired`, `passwordMinLength`, `selfEnrolmentEnabled`, `welcomeEmailEnabled`, `lockoutThreshold`, `personPurgeAfterDays`, `lockoutWindowMinutes`, `lockoutDurationMinutes`, `passwordMaxAgeDays`, `passwordHistoryDepth`, `emailOtpEnabled`, `portalSessionIdleMinutes`, `portalSessionAbsoluteMinutes`, `adminSessionIdleMinutes`, `adminSessionAbsoluteMinutes`, `adminWebauthnRequired`, `brandName`, `brandLogo`, `brandPrimary`, `brandAccent`, `brandSupportUrl`, `brandSupportLabel`, `oidcConfigGeneration`, `privilegedChangeClasses`, `breakGlassActivationDelayMinutes`, `securityEmailCategories`, `credentialAlertDays`, `operator`, `createdAt`.
+No personal data. Columns: `id`, `name`, `slug`, `primaryDomain`, `additionalDomains`, `status`, `adminMfaRequired`, `passwordMinLength`, `selfEnrolmentEnabled`, `welcomeEmailEnabled`, `lockoutThreshold`, `personPurgeAfterDays`, `lockoutWindowMinutes`, `lockoutDurationMinutes`, `passwordMaxAgeDays`, `passwordHistoryDepth`, `breachedPasswordCheck`, `breachedPasswordUnavailable`, `breachedPasswordSignInCheck`, `emailOtpEnabled`, `portalSessionIdleMinutes`, `portalSessionAbsoluteMinutes`, `adminSessionIdleMinutes`, `adminSessionAbsoluteMinutes`, `adminWebauthnRequired`, `brandName`, `brandLogo`, `brandPrimary`, `brandAccent`, `brandSupportUrl`, `brandSupportLabel`, `oidcConfigGeneration`, `privilegedChangeClasses`, `breakGlassActivationDelayMinutes`, `securityEmailCategories`, `credentialAlertDays`, `operator`, `createdAt`.
 
 #### `TenantDeletionRequest`
 

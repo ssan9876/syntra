@@ -8,6 +8,12 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Added
+- Breached passwords: a tenant can refuse a new password that is in the Have I Been Pwned list, under **Settings → Sign-in → Passwords**. Off by default. **Online** asks the range API and sends only the first 5 characters of the password's SHA-1; **Offline** searches a copy of the list on the server, named by `BREACHED_PASSWORDS_FILE`. Checked on password change, reset, setup links (including the welcome email), renewal at sign-in and an administrator's **Set password**. When the list cannot be reached, the tenant chooses to accept the password and record it (default) or refuse it. An optional check at sign-in requires a leaked password to be changed at the next sign-in; it never refuses or delays the sign-in. Audited as `auth.password_refused_breached`, `auth.password_breach_check_unavailable` and `auth.password_breached_at_sign_in`, without the password or any part of its hash. API contract 1.4.0.
+
+### Upgrade notes
+- Migration `20261209040000_breached_passwords` adds `Tenant.breachedPasswordCheck` (`off`), `Tenant.breachedPasswordUnavailable` (`allow`) and `Tenant.breachedPasswordSignInCheck` (false). It does not rewrite existing data.
+
 ## [1.28.0] - 2026-12-06
 
 ### Added

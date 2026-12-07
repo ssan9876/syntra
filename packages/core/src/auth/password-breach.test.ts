@@ -11,7 +11,7 @@ import { setBreachedPasswordsFetch, setBreachedPasswordsFile } from './breached-
 import { changeOwnPassword, setPasswordAsAdmin } from './password-change.js';
 import { signInBreachChecksSettled } from './password-policy.js';
 import { renewExpiredPassword } from './password-renewal.js';
-import { completePasswordReset, requestPasswordReset } from './password-reset.js';
+import { completePasswordReset, issuePasswordSetup, requestPasswordReset } from './password-reset.js';
 import { hashPassword, setPasswordHash, verifyPassword } from './password.js';
 import { createSession, resolveSession } from './session-service.js';
 
@@ -206,6 +206,32 @@ describe('a new password in the breach list', () => {
     expect(await complete(LEAKED)).toEqual({ ok: false, reason: 'weak_password', detail: 'breached' });
     expect((await complete(CLEAN)).ok).toBe(true);
     expect((await events('auth.password_refused_breached'))[0]).toMatchObject({ payload: { via: 'reset' } });
+  });
+
+  it('is refused on a setup link, the one the welcome email sends', async () => {
+    const transport = memoryTransport();
+    const joinerId = await withTenant(tenantId, async (tx) => {
+      const joiner = await createUser(tx, { login: 'newbie', email: 'new.bie@acme.test', displayName: 'New Bie' });
+      return joiner.id;
+    });
+    // Minted unprompted, as for an account created by onboarding.
+    const issued = await withTenant(tenantId, (tx) =>
+      issuePasswordSetup(tx, { userId: joinerId, actorUserId: null, sourceIp: null }),
+    );
+    if (!issued.ok) throw new Error(`setup link not issued: ${issued.reason}`);
+    const complete = (newPassword: string) =>
+      completePasswordReset(tenantId, transport, provider, {
+        token: issued.token,
+        newPassword,
+        relyingParty: RP,
+        sourceIp: '10.1.2.3',
+      });
+
+    expect(await complete(LEAKED)).toEqual({ ok: false, reason: 'weak_password', detail: 'breached' });
+    const refused = await events('auth.password_refused_breached');
+    expect(refused[0]).toMatchObject({ targetId: joinerId, payload: { via: 'reset' } });
+    expectNoTrace(refused, LEAKED);
+    expect((await complete(CLEAN)).ok).toBe(true);
   });
 
   it('accepts a password that is not listed', async () => {

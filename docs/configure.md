@@ -1854,9 +1854,9 @@ found in breaches. It is off by default, and set per tenant.
 | Also check at sign-in and require a change when leaked (`breachedPasswordSignInCheck`) | on, off | off |
 
 The check runs wherever a person types a new password: the portal's password
-change, a forgot-password reset or a new account's sign-in link, renewal of an
-expired password at sign-in, and an administrator's **Set password**. It does
-not run for first-run setup, `BOOTSTRAP_ADMIN_PASSWORD`, the seed, generated
+change, a forgot-password reset, a password setup link (including the one in
+the welcome email), renewal of an expired password at sign-in, and an
+administrator's **Set password**. It does not run for first-run setup, `BOOTSTRAP_ADMIN_PASSWORD`, the seed, generated
 initial passwords, break-glass credentials or LDAP app passwords.
 
 A refused password gets `This password is in a list of leaked passwords. Choose
