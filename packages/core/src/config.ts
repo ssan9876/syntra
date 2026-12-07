@@ -204,10 +204,17 @@ const schema = z.object({
    * read this file already holds strictly more than this token grants, and
    * what it grants is read-only access to release assets in one repository.
    */
-  RELEASE_REPO: z.string().trim().min(1).optional(),
+  // Blank is unset: docker-compose.yml passes `${RELEASE_REPO:-}`.
+  RELEASE_REPO: blankIsUnset(z.string().trim().min(1)),
   RELEASE_TOKEN: z.string().trim().min(1).optional(),
   /** Where the release layout lives. Only meaningful once syntra-install has run. */
   RELEASE_ROOT: z.string().trim().min(1).default('/opt/syntra'),
+  /**
+   * What the updater does when a new release does not come up. `manual` is
+   * the Proxmox container updater: it keeps the previous files and a dump,
+   * and puts neither back.
+   */
+  RELEASE_ROLLBACK: z.preprocess(blankToUndefined, z.enum(['automatic', 'manual']).default('automatic')),
   /**
    * The bearer token a scraper presents at `/metrics`.
    *
@@ -456,6 +463,7 @@ export interface Config {
   /** Null means `/metrics` is not registered at all. */
   metricsToken: string | null;
   releaseRoot: string;
+  releaseRollback: 'automatic' | 'manual';
 }
 
 /**
@@ -548,5 +556,6 @@ export function loadConfig(
     releaseToken: v.RELEASE_TOKEN ?? null,
     metricsToken: v.METRICS_TOKEN ?? null,
     releaseRoot: v.RELEASE_ROOT,
+    releaseRollback: v.RELEASE_ROLLBACK,
   };
 }

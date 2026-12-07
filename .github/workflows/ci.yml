@@ -161,6 +161,9 @@ jobs:
           shellcheck --severity=warning "${scripts[@]}"
           bash ops/syntra-update.test.sh
           bash ops/syntra-backup.test.sh
+          # Writes /opt/syntra and /usr/local/sbin, so it gets a container.
+          docker run --rm -v "$PWD":/src:ro -e SYNTRA_CT_TEST_DISPOSABLE=1 \
+            debian:13-slim bash /src/deploy/proxmox/syntra-ct-update.test.sh
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:

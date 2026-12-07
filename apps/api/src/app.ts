@@ -648,6 +648,7 @@ export async function buildApp(
     releaseRepo: config.releaseRepo,
     releaseToken: config.releaseToken,
     releaseRoot: config.releaseRoot,
+    rollback: config.releaseRollback,
     readyUrl: `http://127.0.0.1:${config.port}/health/ready`,
     ...(config.backupAgent ? { backupStatus: backupStatusReader(config.backupAgent) } : {}),
   });

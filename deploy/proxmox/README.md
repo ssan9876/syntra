@@ -77,6 +77,39 @@ forwarded to it from the internet.
 
 ## Update
 
+### From the console
+
+**Administration → Updates** shows the installed and latest release, runs the
+checks, and starts the update. It needs the `deployment.manage` permission
+and a recent sign-in. A container made by `syntra-lxc.sh` from this release on
+has it turned on; `--no-console-updates` leaves it off.
+
+For a container made earlier, update once from the host (below), then turn it
+on:
+
+```bash
+pct exec <ctid> -- /usr/local/sbin/syntra-ct-update --console-updates on
+```
+
+`--console-updates off` turns it off again. Both restart the API.
+
+The console runs the same `syntra-ct-update` as the command line, as root in
+the container, with the same checksum and provenance checks. The API
+container can only write a release number to `/opt/syntra/var/request/update`;
+`syntra-ct-update-request.path` starts the updater when that file appears.
+Progress is in `/opt/syntra/var/update.status`.
+
+A release that does not start is **not rolled back**. The console shows
+`Update failed` with where the previous files and the database dump are. The
+console's rollback is refused on these installs: restore the dump, see
+[Backups](../../docs/operate.md#backups).
+
+A container installed with `--checksum-only` updates from the console on the
+checksum alone (`/etc/default/syntra-ct-update`). Delete that file to require
+the provenance check.
+
+### From the host
+
 ```bash
 pct exec <ctid> -- /usr/local/sbin/syntra-ct-update --check    # installed and latest
 pct exec <ctid> -- /usr/local/sbin/syntra-ct-update            # to the latest release
@@ -132,6 +165,9 @@ pct exec <ctid> -- install -m 0755 /opt/syntra/deploy/proxmox/syntra-ct-update.s
 | `/opt/syntra` | the release, `.env` (mode 600), `docker-compose.override.yml` |
 | `/opt/syntra-dumps` | database dumps taken before each update |
 | `/usr/local/sbin/syntra-ct-update` | the updater |
+| `/opt/syntra/var` | update requests from the console (`request/`) and progress (`update.status`) |
+| `syntra-ct-update-request.path`, `.service` | start the updater when the console asks |
+| `/etc/default/syntra-ct-update` | `SYNTRA_UPDATE_CHECKSUM_ONLY=1` for console updates, when installed with `--checksum-only` |
 | `/etc/syntra-allow-from`, `syntra-allow-from.service` | the port 8080 allow-list (`--tls proxy`) |
 | Docker volumes `syntra_syntra-data`, `syntra_syntra-backups` | the database and the console's restore points |
 

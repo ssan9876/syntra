@@ -111,6 +111,16 @@ describe('UpdatesPage', () => {
     expect(screen.getByText(/Roll back to 1\.4\.0 automatically/i)).toBeInTheDocument();
   });
 
+  it('does not promise a rollback on an install that is rolled back by hand', async () => {
+    mockApi(availability({ rollback: 'manual' }));
+    render(<UpdatesPage />);
+
+    await userEvent.click(await screen.findByRole('button', { name: /update to 1\.5\.0/i }));
+
+    expect(screen.getByText(/a failed update is not rolled back/i)).toBeInTheDocument();
+    expect(screen.queryByText(/automatically/i)).not.toBeInTheDocument();
+  });
+
   it('does not start anything until the confirmation is taken', async () => {
     const fetch = mockApi(availability());
     render(<UpdatesPage />);
