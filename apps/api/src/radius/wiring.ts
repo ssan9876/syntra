@@ -1,6 +1,7 @@
 import { withTenant } from '@syntra/db';
 import {
   authorize,
+  caseInsensitiveEquals,
   listRadiusClientRoutes,
   radiusReplyAttributesFor,
   readRadiusClientSecret,
@@ -35,7 +36,7 @@ export function defaultRadiusBackendDeps(input: {
     replyAttributes: (tenantId, applicationId, userId) => withTenant(tenantId, (tx) => radiusReplyAttributesFor(tx, applicationId, userId)),
     lookupUser: (tenantId, login) =>
       withTenant(tenantId, (tx) =>
-        tx.user.findFirst({ where: { login: { equals: login, mode: 'insensitive' } }, select: { id: true, personId: true } }),
+        tx.user.findFirst({ where: { login: caseInsensitiveEquals(login) }, select: { id: true, personId: true } }),
       ),
     rateLimit: input.rateLimit,
     limits: input.limits,

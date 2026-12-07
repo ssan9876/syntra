@@ -1,4 +1,5 @@
 import { withTenant, type TenantClient } from '@syntra/db';
+import { caseInsensitiveEquals } from '../list.js';
 import { recordEvent } from '../audit/audit-service.js';
 import { isApplicationAssigned } from '../access/resolve.js';
 import { appPasswordPublicId, findAppPasswordForBind, touchAppPassword } from '../access/ldap/app-password-service.js';
@@ -72,7 +73,7 @@ export async function identifyRadiusRequest(tenantId: string, input: RadiusAuthI
     const throttled = (await ldapThrottleBlockedUntil(tx, keys, now)) !== null;
     if (throttled && !publicId) return { blocked: true as const };
     const user = await tx.user.findFirst({
-      where: { login: { equals: input.login, mode: 'insensitive' } },
+      where: { login: caseInsensitiveEquals(input.login) },
       select: { id: true, login: true, status: true, kind: true },
     });
     const app = await tx.application.findUnique({
