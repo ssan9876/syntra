@@ -15,13 +15,12 @@ Run the Compose stack instead, with the **Compose Manager** plugin.
 1. In **Apps**, install **Docker Compose Manager**. It provides the
    `docker compose` command used below.
 2. Open a terminal (**>_** in the Unraid header) and fetch the repository
-   into appdata. Unraid has no `git`; the archive is enough. Release 1.19.1
-   and earlier do not contain `scripts/quickstart.sh`, so take `main` until a
-   later release does:
+   into appdata. Unraid has no `git`; the archive is enough. Use the current
+   release archive (1.20.0 or later includes `scripts/quickstart.sh`):
 
    ```bash
    mkdir -p /mnt/user/appdata/syntra && cd /mnt/user/appdata/syntra
-   wget -qO- https://github.com/ssan9876/syntra/archive/refs/heads/main.tar.gz \
+   wget -qO- https://github.com/ssan9876/syntra/archive/refs/tags/v1.28.0.tar.gz \
      | tar -xz --strip-components=1
    ```
 
@@ -30,7 +29,7 @@ Run the Compose stack instead, with the **Compose Manager** plugin.
 
    ```bash
    scripts/quickstart.sh --domain idm.example.com --email you@example.com \
-     --smtp-url smtp://mail.example.com:25 --version 1.19.1 --own-proxy --no-start
+     --smtp-url smtp://mail.example.com:25 --version 1.28.0 --own-proxy --no-start
    ```
 
    Back up `MASTER_KEY` from `/mnt/user/appdata/syntra/.env` now.
