@@ -12,10 +12,8 @@ import {
 } from '@syntra/contracts';
 import {
   ClaimMappingSetProtocolMismatchError,
-  EntityIdTakenError,
   PERMISSIONS,
-  SlugTakenError,
-  createApplicationFromDefinition,
+  isChangeClassHeld,
   standardClaims,
   REQUIRE_SIGNED_AUTHN_REQUESTS_BY_DEFAULT,
   applyClaimMappingSet,
@@ -34,12 +32,27 @@ import {
   listLogoutDeliveries,
   type MasterKeyProvider,
   recordEvent,
-  upsertOidcClient,
-  upsertSamlConfig,
   type SamlConfigInput,
 } from '@syntra/core';
 import { invalidateProvider, parseSpMetadata } from '@syntra/protocols';
+import {
+  APPLICATION_SETUP_OPERATION,
+  OIDC_CONFIGURE_OPERATION,
+  SAML_CONFIGURE_OPERATION,
+  applicationSetupProblem,
+  applicationSetupRevision,
+  applyApplicationSetup,
+  applyOidcConfigure,
+  applySamlConfigure,
+  checkApplicationSetup,
+  oidcConfigureRevision,
+  samlConfigureRevision,
+  type ApplicationSetupProposal,
+  type ChangeActor,
+  type SamlConfigureProposal,
+} from '../../federation-changes.js';
 import { ProblemError } from '../../plugins/problem-json.js';
+import { heldReply, holdPrivilegedChange } from '../../privileged-changes.js';
 import { requirePermission } from '../../plugins/require-permission.js';
 import { requireSession } from '../../plugins/require-session.js';
 import { tenantProtocolIdentity } from '../protocol-identity.js';
@@ -67,6 +80,33 @@ export async function registerAdminProtocolRoutes(
   const read = { preHandler: requirePermission(PERMISSIONS.ACCESS_READ) };
 
   const provider = options.keyProvider;
+
+  const actorOf = (request: FastifyRequest): ChangeActor => ({
+    userId: request.session.userId,
+    sourceIp: request.ip,
+  });
+
+  /**
+   * SEPARATION OF DUTIES: where SSO and federation configuration is held, a
+   * SAML write is validated and its signing key established now, and the
+   * configuration is written when a second administrator approves.
+   */
+  const holdSamlConfigure = (request: FastifyRequest, applicationName: string, proposal: SamlConfigureProposal) =>
+    request.db(async (tx) => {
+      if (!(await isChangeClassHeld(tx, 'federation_config'))) return null;
+      const { config } = proposal;
+      return holdPrivilegedChange(request, tx, {
+        changeClass: 'federation_config',
+        operation: SAML_CONFIGURE_OPERATION,
+        targetType: 'Application',
+        targetId: proposal.applicationId,
+        summary:
+          `${proposal.importedFrom === undefined ? 'Change SAML settings of' : 'Import SAML metadata for'} "${applicationName}": ` +
+          `entity ID ${config.spEntityId}, ACS ${config.acsUrls.join(', ') || 'none'}`,
+        proposed: proposal as unknown as Record<string, unknown>,
+        baseRevision: await samlConfigureRevision(tx, proposal),
+      });
+    });
 
   /**
    * Makes sure this tenant has a SAML signing key, before the transaction.
@@ -138,11 +178,11 @@ export async function registerAdminProtocolRoutes(
     );
   };
 
-  app.put('/applications/:id/saml', manage, async (request) => {
+  app.put('/applications/:id/saml', manage, async (request, reply) => {
     const { id } = idParam.parse(request.params);
     const body = samlConfigRequest.parse(request.body);
 
-    await requireApplication(request, id, 'saml');
+    const application = await requireApplication(request, id, 'saml');
     await refuseTakenEntityId(request, id, body.spEntityId);
 
     const tenant = await request.db((tx) =>
@@ -150,31 +190,11 @@ export async function registerAdminProtocolRoutes(
     );
     await ensureSamlKey(request.tenantId, tenant.primaryDomain);
 
-    return request.db(async (tx) => {
-      const saved = await upsertSamlConfig(tx, id, body);
-      await recordEvent(tx, {
-        actorUserId: request.session.userId,
-        action: 'access.saml_configured',
-        targetType: 'Application',
-        targetId: id,
-        outcome: 'success',
-        sourceIp: request.ip,
-        // The allowlist is the security-relevant field, so it goes in the
-        // log: a widened ACS list is the change a reviewer needs to see, and
-        // so is a service provider that stopped having to sign its requests.
-        payload: {
-          spEntityId: body.spEntityId,
-          acsUrls: body.acsUrls,
-          wantAuthnRequestsSigned: body.wantAuthnRequestsSigned,
-          allowIdpInitiated: body.allowIdpInitiated,
-          wsFedEnabled: body.wsFedEnabled,
-          sloUrl: body.sloUrl,
-          sloSoapUrl: saved.sloSoapUrl,
-          sloPropagate: saved.sloPropagate,
-        },
-      });
-      return saved;
-    });
+    const proposal: SamlConfigureProposal = { applicationId: id, config: body };
+    const held = await holdSamlConfigure(request, application.name, proposal);
+    if (held) return heldReply(reply, held);
+
+    return request.db((tx) => applySamlConfigure(tx, actorOf(request), proposal));
   });
 
   app.get('/applications/:id/saml', read, async (request) => {
@@ -270,60 +290,46 @@ export async function registerAdminProtocolRoutes(
       await ensureSamlKey(request.tenantId, tenant.primaryDomain);
     }
 
-    const created = await request
-      .db(async (tx) => {
-        if (body.claims.kind === 'set' && body.protocol !== 'bookmark') {
-          // Looked up first, under RLS: another tenant's set id resolves to
-          // nothing here and is refused before anything is written.
-          const set = await tx.claimMappingSet.findUnique({ where: { id: body.claims.setId } });
-          if (!set) {
-            throw new ProblemError(404, 'not-found', 'No such claim set', undefined, {
-              errors: [{ path: 'claims', message: 'That claim set does not exist.' }],
-            });
-          }
-        }
-        const result = await createApplicationFromDefinition(tx, {
-          name: body.name,
-          slug: body.slug,
-          description: body.description,
-          category: body.category,
-          launchUrl: body.launchUrl,
-          saml,
-          oidc,
-        });
-        if (body.claims.kind === 'set' && body.protocol !== 'bookmark') {
-          await applyClaimMappingSet(tx, result.applicationId, body.claims.setId);
-        }
-        await recordEvent(tx, {
-          actorUserId: request.session.userId,
-          action: 'access.application_created',
+    const proposal: ApplicationSetupProposal = {
+      definition: {
+        name: body.name,
+        slug: body.slug,
+        description: body.description,
+        category: body.category,
+        launchUrl: body.launchUrl,
+        saml,
+        oidc,
+      },
+      protocol: body.protocol,
+      claims: body.claims,
+      source: parsed ? 'metadata' : 'manual',
+    };
+
+    // SEPARATION OF DUTIES: a new SAML or OpenID Connect application is
+    // created on approval, and an OIDC client secret is handed to the
+    // approver. A bookmark signs nobody in and is never held.
+    if (saml || oidc) {
+      const held = await request.db(async (tx) => {
+        if (!(await isChangeClassHeld(tx, 'federation_config'))) return null;
+        await checkApplicationSetup(tx, proposal);
+        return holdPrivilegedChange(request, tx, {
+          changeClass: 'federation_config',
+          operation: APPLICATION_SETUP_OPERATION,
           targetType: 'Application',
-          targetId: result.applicationId,
-          outcome: 'success',
-          sourceIp: request.ip,
-          payload: {
-            slug: result.slug,
-            protocol: result.protocol,
-            source: parsed ? 'metadata' : 'manual',
-            claims: body.claims.kind,
-          },
+          targetId: null,
+          summary: saml
+            ? `Create SAML application "${body.name}": entity ID ${saml.spEntityId}, ACS ${saml.acsUrls.join(', ') || 'none'}`
+            : `Create OpenID Connect application "${body.name}": redirect URIs ${oidc!.redirectUris.join(', ') || 'none'}`,
+          proposed: proposal as unknown as Record<string, unknown>,
+          baseRevision: await applicationSetupRevision(tx, proposal),
         });
-        return result;
-      })
-      .catch((cause: unknown) => {
-        if (cause instanceof SlugTakenError) {
-          throw new ProblemError(409, 'slug-taken', 'Slug already in use', undefined, {
-            errors: [{ path: 'slug', message: cause.message }],
-          });
-        }
-        if (cause instanceof EntityIdTakenError) {
-          throw new ProblemError(409, 'entity-id-taken', 'Already registered', cause.message);
-        }
-        if (cause instanceof ClaimMappingSetProtocolMismatchError) {
-          throw new ProblemError(409, 'claim-set-protocol-mismatch', 'Claim set is for another protocol', cause.message);
-        }
-        throw cause;
       });
+      if (held) return heldReply(reply, held);
+    }
+
+    const created = await request
+      .db((tx) => applyApplicationSetup(tx, actorOf(request), proposal))
+      .catch(applicationSetupProblem);
 
     if (oidc) invalidateProvider(request.tenantId);
 
@@ -331,11 +337,11 @@ export async function registerAdminProtocolRoutes(
     return reply.status(201).send(setupApplicationResponse.parse(created));
   });
 
-  app.post('/applications/:id/saml/import', manage, async (request) => {
+  app.post('/applications/:id/saml/import', manage, async (request, reply) => {
     const { id } = idParam.parse(request.params);
     const body = spMetadataImportRequest.parse(request.body);
 
-    await requireApplication(request, id, 'saml');
+    const application = await requireApplication(request, id, 'saml');
 
     // A fetch, so it happens before any transaction opens, and it goes
     // through the outbound guard: the URL came from whoever is holding an
@@ -445,54 +451,43 @@ export async function registerAdminProtocolRoutes(
     );
     await ensureSamlKey(request.tenantId, tenant.primaryDomain);
 
-    return request.db(async (tx) => {
-      const saved = await upsertSamlConfig(tx, id, input);
-      await recordEvent(tx, {
-        actorUserId: request.session.userId,
-        action: 'access.saml_metadata_imported',
-        targetType: 'Application',
-        targetId: id,
-        outcome: 'success',
-        sourceIp: request.ip,
-        payload: {
-          spEntityId: parsed.entityId,
-          acsUrls: parsed.acsUrls,
-          source: 'xml' in body ? 'upload' : body.url,
-          wantAuthnRequestsSigned: wantSigned,
-        },
-      });
-      return saved;
-    });
+    const proposal: SamlConfigureProposal = {
+      applicationId: id,
+      config: input,
+      importedFrom: 'xml' in body ? 'upload' : body.url,
+    };
+    const held = await holdSamlConfigure(request, application.name, proposal);
+    if (held) return heldReply(reply, held);
+
+    return request.db((tx) => applySamlConfigure(tx, actorOf(request), proposal));
   });
 
-  app.put('/applications/:id/oidc', manage, async (request) => {
+  app.put('/applications/:id/oidc', manage, async (request, reply) => {
     const { id } = idParam.parse(request.params);
     const body = oidcClientRequest.parse(request.body);
 
-    await requireApplication(request, id, 'oidc');
+    const application = await requireApplication(request, id, 'oidc');
+    const proposal = { applicationId: id, config: body };
 
-    const result = await request.db(async (tx) => {
-      const saved = await upsertOidcClient(tx, id, body);
-      await recordEvent(tx, {
-        actorUserId: request.session.userId,
-        action: 'access.oidc_configured',
+    // SEPARATION OF DUTIES: the client is written on approval, and a new or
+    // rotated client secret is handed to the approver.
+    const held = await request.db(async (tx) => {
+      if (!(await isChangeClassHeld(tx, 'federation_config'))) return null;
+      return holdPrivilegedChange(request, tx, {
+        changeClass: 'federation_config',
+        operation: OIDC_CONFIGURE_OPERATION,
         targetType: 'Application',
         targetId: id,
-        outcome: 'success',
-        sourceIp: request.ip,
-        payload: {
-          clientId: body.clientId,
-          redirectUris: body.redirectUris,
-          secretRotated: saved.clientSecret !== null,
-          // The one grant with no `authorize()` decision behind it. Turning
-          // it on is the line in this log a reviewer is looking for.
-          clientCredentialsEnabled: body.clientCredentialsEnabled,
-          deviceGrantEnabled: body.deviceGrantEnabled,
-          scopes: body.scopes,
-        },
+        summary:
+          `Change OpenID Connect settings of "${application.name}": client ${body.clientId}, ` +
+          `redirect URIs ${body.redirectUris.join(', ') || 'none'}${body.rotateSecret ? ', with a new client secret' : ''}`,
+        proposed: proposal,
+        baseRevision: await oidcConfigureRevision(tx, proposal),
       });
-      return saved;
     });
+    if (held) return heldReply(reply, held);
+
+    const result = await request.db((tx) => applyOidcConfigure(tx, actorOf(request), proposal));
 
     // The Provider loaded this tenant's clients once, at construction. The
     // write above already bumped `oidcConfigGeneration` (a trigger on

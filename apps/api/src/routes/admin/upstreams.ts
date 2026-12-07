@@ -9,7 +9,6 @@ import {
 import {
   PERMISSIONS,
   UpstreamDeleteError,
-  UpstreamGroupMappingError,
   certificateFacts,
   deleteUpstream,
   getUpstreamDetail,
@@ -17,15 +16,25 @@ import {
   listUpstreams,
   type MasterKeyProvider,
   recordEvent,
-  recordConnectorCredentialChanged,
-  replaceUpstreamGroupMappings,
-  upsertUpstream,
+  heldSecretName,
+  isChangeClassHeld,
+  putSecret,
   upstreamClientSecret,
   verifiedEmailDomains,
   type UpstreamIdpDetail,
 } from '@syntra/core';
 import { upstreamDiscoveryFacts, upstreamOidcConfig } from '@syntra/protocols';
+import {
+  UPSTREAM_CONFIGURE_OPERATION,
+  UPSTREAM_GROUP_MAPPINGS_OPERATION,
+  applyUpstreamConfigure,
+  applyUpstreamGroupMappings,
+  checkGroupMappings,
+  upstreamConfigureRevision,
+  upstreamGroupMappingsRevision,
+} from '../../federation-changes.js';
 import { ProblemError } from '../../plugins/problem-json.js';
+import { heldReply, holdPrivilegedChange } from '../../privileged-changes.js';
 import { requirePermission } from '../../plugins/require-permission.js';
 import { requireSession } from '../../plugins/require-session.js';
 import { tenantProtocolIdentity } from '../protocol-identity.js';
@@ -291,30 +300,31 @@ export async function registerAdminUpstreamRoutes(
   app.put(
     '/upstreams/:id/group-mappings',
     { preHandler: requirePermission(PERMISSIONS.ACCESS_MANAGE) },
-    async (request) => {
+    async (request, reply) => {
       const { id } = idParam.parse(request.params);
       const body = upstreamGroupMappingsRequest.parse(request.body);
-      try {
-        return await request.db(async (tx) => {
-          const detail = await getUpstreamDetail(tx, id);
-          if (!detail) throw new ProblemError(404, 'not-found', 'Identity provider not found');
-          return replaceUpstreamGroupMappings(tx, detail, body.mappings, {
-            userId: request.session.userId,
-            sourceIp: request.ip,
-          });
+      const proposal = { upstreamId: id, mappings: body.mappings };
+
+      const held = await request.db(async (tx) => {
+        const detail = await getUpstreamDetail(tx, id);
+        if (!detail) throw new ProblemError(404, 'not-found', 'Identity provider not found');
+        if (!(await isChangeClassHeld(tx, 'federation_config'))) return null;
+        await checkGroupMappings(tx, body.mappings);
+        return holdPrivilegedChange(request, tx, {
+          changeClass: 'federation_config',
+          operation: UPSTREAM_GROUP_MAPPINGS_OPERATION,
+          targetType: 'UpstreamIdp',
+          targetId: id,
+          summary: `Change group mappings of identity provider "${detail.name}": ${body.mappings.length} mapped`,
+          proposed: proposal,
+          baseRevision: await upstreamGroupMappingsRevision(tx, proposal),
         });
-      } catch (cause) {
-        if (cause instanceof UpstreamGroupMappingError) {
-          throw new ProblemError(
-            cause.code === 'unknown-group' ? 404 : 409,
-            cause.code === 'unknown-group' ? 'not-found' : 'group-source-owned',
-            cause.code === 'unknown-group' ? 'Group not found' : 'Group is synced from a source',
-            cause.message,
-            { errors: [{ path: `mappings.${cause.index}.groupId`, message: cause.message }] },
-          );
-        }
-        throw cause;
-      }
+      });
+      if (held) return heldReply(reply, held);
+
+      return request.db((tx) =>
+        applyUpstreamGroupMappings(tx, { userId: request.session.userId, sourceIp: request.ip }, proposal),
+      );
     },
   );
 
@@ -324,40 +334,32 @@ export async function registerAdminUpstreamRoutes(
     async (request, reply) => {
       const body = upstreamIdpRequest.parse(request.body);
 
-      const record = await request.db(async (tx) => {
-        const saved = await upsertUpstream(tx, provider, body);
-        await recordEvent(tx, {
-          actorUserId: request.session.userId,
-          action: 'access.upstream_configured',
+      // SEPARATION OF DUTIES: where SSO and federation configuration is held,
+      // the provider is written on approval. Its client secret never goes on
+      // the request: it is sealed in the vault under the request's own name,
+      // read by the handler, and deleted when the request closes.
+      const held = await request.db(async (tx) => {
+        if (!(await isChangeClassHeld(tx, 'federation_config'))) return null;
+        const { clientSecret, ...upstream } = body;
+        const proposal = { upstream, secretHeld: clientSecret !== undefined };
+        const existing = await tx.upstreamIdp.findFirst({ where: { slug: body.slug }, select: { id: true } });
+        const row = await holdPrivilegedChange(request, tx, {
+          changeClass: 'federation_config',
+          operation: UPSTREAM_CONFIGURE_OPERATION,
           targetType: 'UpstreamIdp',
-          targetId: saved.id,
-          outcome: 'success',
-          sourceIp: request.ip,
-          // Never the secret, and never its vault name. What a reviewer needs
-          // is which provider this tenant now trusts to authenticate people,
-          // and whether it is on.
-          payload: {
-            slug: saved.slug,
-            protocol: saved.protocol,
-            enabled: saved.enabled,
-            issuerUrl: saved.issuerUrl,
-            idpEntityId: saved.idpEntityId,
-            ssoUrl: saved.ssoUrl,
-            createUsers: saved.createUsers,
-            // On the audit event, always, and not only when it is on. "Who
-            // let this upstream take over existing accounts, and when" is the
-            // question a reviewer asks after the fact, and an event that
-            // records the setting only in its dangerous state cannot answer
-            // when it was turned back off.
-            allowLoginAdoption: saved.allowLoginAdoption,
-            secretWritten: body.clientSecret !== undefined,
-          },
+          targetId: existing?.id ?? null,
+          summary: `${existing ? 'Change' : 'Create'} identity provider "${body.name}" (${body.protocol === 'saml' ? 'SAML' : 'OIDC'})${clientSecret !== undefined ? ', with a new client secret' : ''}`,
+          proposed: proposal,
+          baseRevision: await upstreamConfigureRevision(tx, proposal),
         });
-        if (body.clientSecret !== undefined) {
-          await recordConnectorCredentialChanged(tx, request.session.userId, 'UpstreamIdp', saved.id, request.ip);
-        }
-        return saved;
+        if (clientSecret !== undefined) await putSecret(tx, provider, heldSecretName(row.id), clientSecret);
+        return row;
       });
+      if (held) return heldReply(reply, held);
+
+      const record = await request.db((tx) =>
+        applyUpstreamConfigure(tx, provider, { userId: request.session.userId, sourceIp: request.ip }, body),
+      );
 
       return reply.status(201).send(record);
     },
