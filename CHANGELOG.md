@@ -8,6 +8,11 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Added
+- Reports: six built-in reports under **Access → Reports**: **Who has access**, **Leavers with enabled accounts**, **Accounts with no person**, **Access review completion by reviewer**, **Privileged access holders** and **Sign-in failures and lockouts**. **Run** shows up to 5,000 rows, paged, and says when a result was truncated; **Download CSV** queues a `report` export, sealed, watermarked and expiring like any export, with cells starting `=`, `+`, `-`, `@`, a tab or a carriage return neutralised. The Governance reports need `govern.read` and follow its org-unit scope (a copy also needs `govern.export`); the sign-in report needs `audit.read`.
+- Report schedules: the **Schedules** tab mails a report daily, weekly or monthly at a time in the tenant's time zone (new tenant setting, default UTC, set there by `tenant.manage`). Each recipient is a Syntra account and gets a sign-in link to a result generated under their own access and kept 72 hours; the mail carries no rows and no attachment. A recipient who is deactivated or loses the permission is stopped, and an owner who does suspends the schedule; either raises the incident **Report schedules stopped delivering**. At most 25 schedules per tenant. Audited as `report.run`, `report.open`, `report.schedule.create`, `report.schedule.update`, `report.schedule.delete`, `report.schedule.suspend`, `report.delivery.stop`, `report.deliver` and `report.time_zone.update`.
+- API: `/api/admin/reports` (catalogue, options, `run`, `download`, `results/{id}`, `schedules`, `settings`). Contract version 1.4.0. Migration `20261209130000_scheduled_reports`.
+
 ## [1.28.0] - 2026-12-06
 
 ### Added
