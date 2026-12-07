@@ -242,6 +242,8 @@ model Tenant {
   ldapConfigs               LdapConfig[]
   appPasswords              AppPassword[]
   ldapBindThrottles         LdapBindThrottle[]
+  kerberosConfig            KerberosConfig?
+  kerberosReplays           KerberosReplay[]
   accountEntitlements       AccountEntitlement[]
   provisionRuns             ProvisionRun[]
   personProvisionReceipts   PersonProvisionReceipt[]
@@ -931,6 +933,11 @@ model DirectorySource {
   /// only of the schema.
   pairedTargets TargetSystem[]
 
+  /// Windows sign-in settings that map Kerberos principals to this source's
+  /// accounts. `SetNull`: deleting the source stops the mapping, and a
+  /// config with no source signs nobody in.
+  kerberosConfigs KerberosConfig[]
+
   @@unique([tenantId, name])
   @@index([tenantId])
 }
@@ -1506,6 +1513,52 @@ model AppPassword {
 /// trip (`level`), up to an hour. LDAP binds only: portal sign-in neither
 /// reads nor writes it. `key` is a SHA-256 of what it counts, so the table
 /// holds no login or address in the clear.
+/// Windows sign-in (Kerberos through SPNEGO, `Authorization: Negotiate`) for
+/// one tenant. Off until an administrator turns it on, and then tried only
+/// where a sign-in policy rule with outcome 'kerberos' matches.
+model KerberosConfig {
+  id                String           @id @default(uuid()) @db.Uuid
+  tenantId          String           @unique @db.Uuid
+  tenant            Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  enabled           Boolean          @default(false)
+  /// Upper case, e.g. CORP.EXAMPLE.COM.
+  realm             String
+  /// Without the realm, e.g. HTTP/sso.corp.example.com.
+  servicePrincipal  String
+  /// The directory source whose accounts a ticket may sign in as.
+  directorySourceId String?          @db.Uuid
+  directorySource   DirectorySource? @relation(fields: [directorySourceId], references: [id], onDelete: SetNull)
+  /// 'samAccountName' | 'userPrincipalName': which directory attribute the
+  /// source maps to the login, and so how a ticket's client name is matched.
+  matchBy           String           @default("samAccountName")
+  /// Vault secret holding the AES keys from the keytab. Never returned.
+  keytabSecretName  String?
+  /// What the stored keytab holds: principal, kvno and enctype per key.
+  /// Never the keys themselves.
+  keytabKeys        Json             @default("[]")
+  keytabUploadedAt  DateTime?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@index([directorySourceId])
+}
+
+/// Kerberos authenticators already accepted, so a captured Negotiate header
+/// cannot be presented twice. Rows expire a few minutes after the
+/// authenticator's own time, once the clock-skew check would refuse it anyway.
+model KerberosReplay {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// SHA-256 over the client, the authenticator time and its ciphertext.
+  digest    String
+  expiresAt DateTime
+
+  @@unique([tenantId, digest])
+  @@index([tenantId])
+  @@index([expiresAt])
+}
+
 model LdapBindThrottle {
   id             String    @id @default(uuid()) @db.Uuid
   tenantId       String    @db.Uuid
