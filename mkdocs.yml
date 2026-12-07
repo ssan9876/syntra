@@ -89,6 +89,7 @@ nav:
       - Back up and copy backups off the host: guides/backups-off-host.md
       - Hand lifecycle steps to Jira: guides/jira-lifecycle-steps.md
       - Hand lifecycle steps to ServiceNow: guides/servicenow-lifecycle-steps.md
+      - Approve in Slack, and alerts in Slack and Teams: guides/slack-and-teams.md
   - Reference:
       - Configure: configure.md
       - Connector SDK: connector-sdk.md
