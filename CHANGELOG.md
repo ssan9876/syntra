@@ -15,6 +15,7 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ### Added
 - Inbound SCIM: filters take the RFC 7644 grammar (`eq` `ne` `co` `sw` `ew` `pr` `gt` `ge` `lt` `le`, `and`, `or`, `not`, parentheses and value paths such as `emails[type eq "work"].value`) on the attributes Syntra stores; any other attribute is `400 invalidFilter`. `sortBy` and `sortOrder`, `attributes` and `excludedAttributes`. Weak ETags in `meta.version`: `If-Match` on `PUT`, `PATCH` and `DELETE` answers `412` when the resource has changed, `If-None-Match` on a read answers `304`. `PUT /Groups/{id}`. `POST /Bulk` with up to 100 operations and 1 MiB, `bulkId` references and `failOnErrors`; each operation runs as its own request, with the same permission, ownership rule, rate limit and audit event. PATCH accepts the payloads Entra ID and Okta send: path-less values keyed by attribute paths, `"True"` and `"False"` for `active`, and members removed by value or by filter. `/Me` answers `501`. No migration.
+- Breached passwords: a tenant can refuse a new password that is in the Have I Been Pwned list, under **Settings → Sign-in → Passwords**. Off by default. **Online** asks the range API and sends only the first 5 characters of the password's SHA-1; **Offline** searches a copy of the list on the server, named by `BREACHED_PASSWORDS_FILE`. Checked on password change, reset, setup links (including the welcome email), renewal at sign-in and an administrator's **Set password**. When the list cannot be reached, the tenant chooses to accept the password and record it (default) or refuse it. An optional check at sign-in requires a leaked password to be changed at the next sign-in; it never refuses or delays the sign-in. Audited as `auth.password_refused_breached`, `auth.password_breach_check_unavailable` and `auth.password_breached_at_sign_in`, without the password or any part of its hash. API contract 1.4.0.
 
 ### Fixed
 - A login, group name, correlation key, business email or container DN containing `_` or `%` was reported as taken by another one, such as `a_a` while `ada` existed. One containing a backslash, such as `dom\ada` or `OU=Sales\,West`, was not found. Affected account creation, SCIM create and rename, account adoption and **Switch to mirrored**. Each now matches the value exactly, ignoring case.
@@ -28,6 +29,7 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ### Upgrade notes
 - With account creation from an upstream identity provider on, accounts are created only for an email in a verified email domain. Verify the domains under **Settings, Domains** before upgrading, or that provider creates no accounts. With no verified domain, `refreshOnLogin` also keeps every stored email.
+- Migration `20261209040000_breached_passwords` adds `Tenant.breachedPasswordCheck` (`off`), `Tenant.breachedPasswordUnavailable` (`allow`) and `Tenant.breachedPasswordSignInCheck` (false). It does not rewrite existing data.
 
 ## [1.28.0] - 2026-12-06
 

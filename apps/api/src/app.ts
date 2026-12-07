@@ -10,6 +10,7 @@ import {
   masterKeyProviderFor,
   onSigningKeysChanged,
   readiness,
+  setBreachedPasswordsFile,
   redactReport,
   insecureDefaults,
   keyFingerprint,
@@ -205,6 +206,9 @@ export async function buildApp(
   // SYNTRA_DEMO: refuses break-glass, console updates, backups, credential
   // changes and new API tokens before a body is read or a session looked up.
   if (config.demo) registerDemoMode(app);
+
+  // The offline breach list, for tenants whose password policy uses it.
+  setBreachedPasswordsFile(config.breachedPasswordsFile);
 
   // Read once, from configuration, and available wherever a cookie is written.
   app.decorate('cookieSecure', config.cookieSecure);

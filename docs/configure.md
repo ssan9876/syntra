@@ -94,6 +94,7 @@ supported, working configuration.
 | `GOVERN_CHECKPOINT_KEY_ID` | `govern-checkpoint-1` | The id the checkpoint key above is known by. |
 | `GOVERN_ANCHOR_DIR` | unset | A directory on a write-once volume where the weekly Govern anchor receipt is written. Neither this nor `GOVERN_ANCHOR_EMAIL` configured means the anchor job reports `not_configured` and the integrity screen states, in words, that nothing protects against the operator. |
 | `GOVERN_ANCHOR_EMAIL` | unset | An address the weekly anchor receipt is mailed to, instead of or alongside `GOVERN_ANCHOR_DIR`. |
+| `BREACHED_PASSWORDS_FILE` | unset | The Have I Been Pwned SHA-1 list, as one file ordered by hash, for tenants whose breached-password check uses the offline list. Unset, the console refuses that choice. See [Refusing breached passwords](#refusing-breached-passwords). |
 
 ### Outgoing mail
 
@@ -1842,6 +1843,93 @@ off refuses every administrator who does not already hold one, so the screen
 refuses to save that pair until the administrator making the change holds a
 factor themselves.
 
+### Refusing breached passwords
+
+**Settings → Sign-in → Passwords → Check new passwords against leaked
+passwords** refuses a new password that appears in the
+[Have I Been Pwned](https://haveibeenpwned.com/Passwords) list of passwords
+found in breaches. It is off by default, and set per tenant.
+
+| Setting | Values | Default |
+|---|---|---|
+| Check new passwords against leaked passwords (`breachedPasswordCheck`) | `off`, `online`, `offline` | `off` |
+| When the list cannot be reached (`breachedPasswordUnavailable`) | `allow`: accept the password and record it. `refuse`: refuse the password | `allow` |
+| Also check at sign-in and require a change when leaked (`breachedPasswordSignInCheck`) | on, off | off |
+
+The check runs wherever a person types a new password: the portal's password
+change, a forgot-password reset, a password setup link (including the one in
+the welcome email), renewal of an expired password at sign-in, and an
+administrator's **Set password**. It does not run for first-run setup, `BOOTSTRAP_ADMIN_PASSWORD`, the seed, generated
+initial passwords, break-glass credentials or LDAP app passwords.
+
+A refused password gets `This password is in a list of leaked passwords. Choose
+a different one.` in the portal, the console and the API (`weak-password`, with
+`errors[].message` = `breached`), and an `auth.password_refused_breached` audit
+event naming the account and how the password was being set.
+
+**Online** asks `https://api.pwnedpasswords.com/range/<prefix>`. Only the first
+five hexadecimal characters of the password's SHA-1 are sent (k-anonymity),
+with the `Add-Padding` header so every answer is the same size. The request
+goes through the outbound guard with a 3-second idle timeout and a 5-second
+deadline. The server needs outbound HTTPS to `api.pwnedpasswords.com`. In
+[demo mode](operate.md#demo-mode) the request is refused, so the list counts as
+unreachable.
+
+**Offline** reads a file on the server, for an install with no internet
+access. Syntra never loads the file into memory: it does a binary search, about
+35 small reads per password.
+
+1. On a machine with internet access and the .NET SDK, download the SHA-1 list
+   as one file ordered by hash, with the
+   [official downloader](https://github.com/HaveIBeenPwned/PwnedPasswordsDownloader):
+
+   ```sh
+   dotnet tool install --global haveibeenpwned-downloader
+   haveibeenpwned-downloader pwnedpasswords
+   ```
+
+   This writes `pwnedpasswords.txt`, tens of gigabytes, one
+   `<40 hex characters>:<count>` line per password, sorted by hash. Do not pass
+   `-n` (NTLM hashes) or `-s false` (one file per range): Syntra reads the
+   single SHA-1 file only.
+2. Copy the file to the server, readable by the user Syntra runs as.
+3. Set `BREACHED_PASSWORDS_FILE` to its path and restart Syntra.
+4. Choose **Offline list on this server** and save. The console refuses the
+   choice with `No offline list is installed` while the variable is unset.
+
+To update the list, download it again and replace the file. Write the new file
+beside the old one and rename it into place; no restart is needed.
+
+**When the list cannot be reached** (network down, timeout, an error from the
+service, demo mode, the file missing or not in the expected format): with
+`allow`, the password is accepted and `auth.password_breach_check_unavailable`
+is recorded with the cause. With `refuse`, the person is told `The password
+could not be checked against leaked passwords. Try again later.` and no
+password can be set until the list is reachable again. Sign-in is never
+refused or delayed by this setting, but a person who must choose a new password
+at sign-in (expired, or flagged by the sign-in check below) cannot finish
+signing in until the list is reachable.
+
+**The sign-in check** runs after a successful password sign-in, in the
+background. A leaked password sets the same must-change flag an administrator's
+**Set password** sets, so the person chooses a new password at their next
+sign-in; `auth.password_breached_at_sign_in` records it. Service accounts,
+accounts whose password is held upstream or written back to a directory, and
+LDAP binds are not checked. If the list cannot be reached, the sign-in check is
+skipped and a `breached-password check failed` line is logged.
+
+Syntra never logs or stores the password, its SHA-1 or the five-character
+prefix, and the audit events carry none of them. The three events are in the
+**Credentials** webhook group.
+
+Switching the check off, switching the sign-in check off, or changing `refuse`
+to `allow` counts as relaxing the authentication policy for
+[separation of duties](#separation-of-duties-for-privileged-changes).
+
+Both lists are tested against stand-ins: the online check against a fake range
+API, the offline check against generated files in the published format.
+**Untested** against the live service and the full download.
+
 ### Session lifetimes
 
 **Each tenant sets its own idle and absolute session lifetimes**, per scope,
@@ -2477,6 +2565,9 @@ list. This slice adds:
 | `auth.break_glass_refused` | An emergency account tried to reach the console outside an activation, or a token acting as one was presented |
 | `session.revoked` | One person's sessions ended, with the trigger (`admin`, `self`, `logout`, `password_reset`, `password_change`, `deactivation`, `mass_revoke`) |
 | `session.mass_revoked` | Sessions ended across the tenant, with scope, reason and counts; outcome `failure` means a partial run |
+| `auth.password_refused_breached` | A new password was refused because it is in the breach list, with how it was being set (`via`: `change`, `admin_set`, `renewal`, `reset`) and the list used (`mode`). Never the password, its hash or a part of the hash |
+| `auth.password_breach_check_unavailable` | The breach list could not be read while a password was being set, with the `cause` and whether the password was accepted (`passwordAccepted`). **Repeated events mean the check is not running** |
+| `auth.password_breached_at_sign_in` | A password in the breach list was used to sign in, and the account must choose a new one at its next sign-in |
 | `auth.password_reset_requested` / `auth.password_reset_factor_failed` / `auth.password_reset_completed` | A self-service reset was asked for, refused at the factor, or applied |
 
 The forced-enrolment trade above is defensible *because* the enrolment is
