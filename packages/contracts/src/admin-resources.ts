@@ -323,3 +323,42 @@ export const changeRequestStatusResponse = z.object({
   objectId: z.string().nullable(),
 });
 export type ChangeRequestStatusResponse = z.infer<typeof changeRequestStatusResponse>;
+
+/** `GET /change-requests`: the caller's own held changes, newest first. */
+export const changeRequestListQuery = z
+  .object({ status: changeRequestStatusResponse.shape.status.optional() })
+  .strict();
+export const changeRequestListResponse = z.object({
+  requests: z.array(changeRequestStatusResponse),
+});
+export type ChangeRequestListResponse = z.infer<typeof changeRequestListResponse>;
+
+// ---- The caller ------------------------------------------------------------
+
+/**
+ * `GET /whoami`: the account, tenant and credential a request authenticated
+ * as, and what it may do. `permissions` is the tenant-wide intersection the
+ * server enforces: the account's roles, narrowed to the token's scopes.
+ */
+export const whoamiResponse = z.object({
+  account: z.object({
+    id: uuid,
+    login: z.string(),
+    displayName: z.string(),
+    email: z.string(),
+    /** `person` or `service`. */
+    kind: z.string(),
+  }),
+  tenant: z.object({ id: uuid, name: z.string(), slug: z.string() }),
+  credential: z.object({
+    kind: z.enum(['token', 'session']),
+    /** The API token's id and name; null for a console session. */
+    tokenId: uuid.nullable(),
+    tokenName: z.string().nullable(),
+    /** The token's own scopes. Empty: the account's full authority. */
+    scopes: z.array(z.string()),
+    expiresAt: nullableTimestamp,
+  }),
+  permissions: z.array(z.string()),
+});
+export type WhoamiResponse = z.infer<typeof whoamiResponse>;

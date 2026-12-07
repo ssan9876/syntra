@@ -45,6 +45,7 @@ import { registerAdminSessionRoutes } from './routes/admin/sessions.js';
 import { registerMetricsRoutes } from './routes/metrics.js';
 import { registerAdminTokenRoutes } from './routes/admin/tokens.js';
 import { registerAdminChangeControlRoutes } from './routes/admin/change-control.js';
+import { registerAdminWhoamiRoutes } from './routes/admin/whoami.js';
 import { registerAdminBreakGlassRoutes } from './routes/admin/break-glass.js';
 import { registerScimRoutes } from './routes/scim/index.js';
 import { registerAdminGroupRoutes } from './routes/admin/groups.js';
@@ -497,6 +498,8 @@ export async function buildApp(
   });
   await app.register(registerAdminSessionRoutes, { prefix: '/api/admin' });
   await app.register(registerAdminTokenRoutes, { prefix: '/api/admin' });
+  // Who a token or session is: the CLI's `syntra whoami`.
+  await app.register(registerAdminWhoamiRoutes, { prefix: '/api/admin' });
   // Separation of duties for privileged changes: the policy and the queue.
   // The key provider and outbound policy are what a held webhook change is
   // applied with on approval.

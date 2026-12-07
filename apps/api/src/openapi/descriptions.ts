@@ -43,6 +43,7 @@ import { updateOpenApi } from '../routes/admin/update.openapi.js';
 import { upstreamsOpenApi } from '../routes/admin/upstreams.openapi.js';
 import { usersOpenApi } from '../routes/admin/users.openapi.js';
 import { webhooksOpenApi } from '../routes/admin/webhooks.openapi.js';
+import { whoamiOpenApi } from '../routes/admin/whoami.openapi.js';
 
 /**
  * Every route description, gathered.
@@ -96,6 +97,7 @@ export const ADMIN_ROUTE_DESCRIPTIONS: readonly DescribedRoute[] = [
   ...upstreamsOpenApi,
   ...usersOpenApi,
   ...webhooksOpenApi,
+  ...whoamiOpenApi,
 ];
 
 /**

@@ -93,6 +93,7 @@ nav:
       - Configure: configure.md
       - Connector SDK: connector-sdk.md
       - "API: Terraform readiness": api-terraform-readiness.md
+      - "API: syntra CLI": cli.md
       - Operate: operate.md
       - Compatibility: compatibility.md
       - Releases and support: releases.md
