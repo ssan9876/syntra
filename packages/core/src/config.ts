@@ -107,6 +107,12 @@ const schema = z.object({
    */
   GOVERN_ANCHOR_DIR: z.string().min(1).optional(),
   /**
+   * The Have I Been Pwned "ordered by hash" SHA-1 file, for tenants whose
+   * breached-password check is set to the offline list. Unset: those
+   * tenants' checks report the list as unavailable.
+   */
+  BREACHED_PASSWORDS_FILE: blankIsUnset(z.string().min(1)),
+  /**
    * The backup agent (apps/api/src/backup-agent), e.g. `http://backup:3100`.
    * Unset: the console's Backups page says no backup service is configured.
    * BACKUP_AGENT_TOKEN is optional; see `backupAgentToken`.
@@ -432,6 +438,8 @@ export interface Config {
   governCheckpointKey: Buffer | null;
   governCheckpointKeyId: string;
   governAnchorDir: string | null;
+  /** Null when BREACHED_PASSWORDS_FILE is unset. */
+  breachedPasswordsFile: string | null;
   /** Null when BACKUP_AGENT_URL is unset. */
   backupAgent: { url: string; token: string } | null;
   governAnchorEmail: string | null;
@@ -520,6 +528,7 @@ export function loadConfig(
         : Buffer.from(v.GOVERN_CHECKPOINT_KEY, 'base64'),
     governCheckpointKeyId: v.GOVERN_CHECKPOINT_KEY_ID,
     governAnchorDir: v.GOVERN_ANCHOR_DIR ?? null,
+    breachedPasswordsFile: v.BREACHED_PASSWORDS_FILE ?? null,
     backupAgent: v.BACKUP_AGENT_URL
       ? { url: v.BACKUP_AGENT_URL.replace(/\/+$/, ''), token: backupAgentToken(v)! }
       : null,

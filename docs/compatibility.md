@@ -50,18 +50,19 @@ Where people and accounts come from. Every run is previewed before it applies.
 | LDAP directory (OpenLDAP) | Supported | `osixia/openldap:1.5.0` in the test suite, over plain LDAP, StartTLS and LDAPS. | Reads users, groups and org units. A server on loopback or a link-local address needs `OUTBOUND_ALLOW_PRIVATE=true` ([Directory addresses](configure.md#directory-addresses)). |
 | Active Directory | Supported | Write-back tested against Samba AD; a Windows domain (see above). | Write-back (disable, password, delete) is off until turned on per source. |
 | HR feed over SFTP | Supported | Delimited-file parsing unit-tested; host-key pinning checked against `atmoz/sftp`. | Delimited (CSV-style) exports. |
-| Inbound SCIM 2.0 (Syntra as the SCIM server) | Untested | Built to the filters Entra ID and Okta send. Not yet verified against either. | `DELETE` deactivates. Passwords are ignored. Filters: `userName`, `externalId`, `displayName` with `eq` only. No `/Me`, bulk or ETags. |
+| Inbound SCIM 2.0 (Syntra as the SCIM server) | Untested | Built to the filters and PATCH payloads Entra ID and Okta send; those payloads are in the test suite. Not yet verified against either. | `DELETE` deactivates. Passwords and the enterprise extension are not stored. Filters cover stored attributes only, with no `gt`/`lt` on text. Bulk up to 100 operations, not atomic. No `/Me`. |
 
 ## Single sign-on protocols
 
 | Protocol | Status | Known limits |
 |---|---|---|
 | SAML 2.0 identity provider | Supported | Single logout ends the session at Syntra only; it is not propagated to other service providers. LogoutResponse is not signed. Metadata is unsigned (served over TLS). No SOAP binding. |
-| OpenID Connect provider | Supported | Back-channel logout supported. Client credentials grant off unless turned on per client. |
+| OpenID Connect provider | Supported | Back-channel logout supported. Client credentials grant off unless turned on per client. Device authorization grant (RFC 8628) off unless turned on per client; **Untested** against a real device client. |
 | WS-Federation (passive) | Supported | Turned on per SAML application (**Also accept WS-Federation**). Not yet verified against a real relying party. |
 | LDAP (read-only, Syntra as the directory) | Untested | Built to RFC 4511, tested with the `ldapts` client and, in CI, with OpenLDAP's `ldapwhoami` and `ldapsearch`; not yet verified against Jenkins, Proxmox VE, Nextcloud or a NAS. Simple bind with an app password (primary password only when allowed per application). No SASL, no writes, no compare. Extensible filters match nothing. Search results are cached for up to 10 seconds. See [Sign in to LDAP-only applications](guides/ldap.md). |
 | Forward-auth (Proxy applications) | Untested | Built for nginx `auth_request`, Traefik `forwardAuth` and Caddy `forward_auth`, and tested against Syntra's own HTTP routes; not yet run behind any of the three. Identity in request headers only. A sign-out, revoked session or removed assignment at Syntra ends the proxy session within 30 seconds. One external URL (an origin, no path) per application. See [Put Syntra sign-in in front of an application with a reverse proxy](guides/forward-auth.md). |
-| Upstream SAML or OIDC identity provider | Preview | API only, no console form. Groups asserted upstream grant nothing. HS256 `id_token`s are refused. |
+| Upstream SAML or OIDC identity provider | Preview | Console page under **Access → Identity providers**. Group mapping and just-in-time accounts (verified email domains only) are Untested against a real provider. Sign-in routing rules are API only. HS256 `id_token`s are refused. |
+| Windows sign-in (Kerberos through SPNEGO) | Untested | Checked against the Samba AD domain controller of the integration suite: a real AES256 service ticket (with PAC), MIT `curl --negotiate`, and Samba's SPNEGO client verifying Syntra's mutual-authentication reply. Not yet verified with Edge, Chrome or Firefox on a domain-joined Windows PC. AES keys only (RC4 and DES refused). NTLM refused. No constrained delegation, no PAC use, no channel bindings behind a TLS-terminating proxy. See [Windows sign-in](guides/kerberos.md). |
 
 ## Application catalog
 

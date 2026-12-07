@@ -1,20 +1,35 @@
-import { ScimError } from './resource.js';
+import { parseScimPath, type ScimFilterNode, type ScimPath } from './filter.js';
+import { SCIM_GROUP_SCHEMA, SCIM_USER_SCHEMA, ScimError, pickScimEmail } from './resource.js';
 
 export type ScimPatchOperation =
   | { kind: 'setActive'; value: boolean }
   | { kind: 'setUserName'; value: string }
   | { kind: 'setDisplayName'; value: string }
+  | { kind: 'setExternalId'; value: string }
   | { kind: 'setEmail'; value: string }
+  /** `remove` of the address: the account keeps none. */
+  | { kind: 'clearEmail' }
   | { kind: 'addMembers'; ids: string[] }
   | { kind: 'removeMembers'; ids: string[] }
+  /** `replace` of members: exactly these, and nobody else. */
+  | { kind: 'replaceMembers'; ids: string[] }
   /** `remove` with no ids: every member goes. */
-  | { kind: 'clearMembers' };
+  | { kind: 'clearMembers' }
+  /**
+   * An attribute that is accepted and not stored: `password`, `name.*` after
+   * the account exists, and the read-only `id`, `schemas` and `meta` an IdP
+   * echoes back inside a path-less value. The list is short and published in
+   * `/Schemas`; anything outside it is still refused.
+   */
+  | { kind: 'ignored'; attribute: string };
 
 interface RawOperation {
   op?: unknown;
   path?: unknown;
   value?: unknown;
 }
+
+type Op = 'add' | 'replace' | 'remove';
 
 const asString = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
@@ -46,9 +61,11 @@ function memberIds(value: unknown): string[] {
  *
  *     { op: "replace", path: "active", value: false }
  *
- * Entra sends the pathless form, with an object value:
+ * Entra and Okta also send the pathless form, with an object value whose keys
+ * are attribute names or whole paths:
  *
  *     { op: "replace", value: { active: false } }
+ *     { op: "Replace", value: { "name.givenName": "Ada", "emails[type eq \"work\"].value": "ada@acme.test" } }
  *
  * A server that implements only the first accepts the second, finds no path it
  * recognises, and — if it is careless — answers 200 having changed nothing.
@@ -68,6 +85,10 @@ export function interpretPatch(body: unknown): ScimPatchOperation[] {
 
   const result: ScimPatchOperation[] = [];
   for (const raw of operations as RawOperation[]) {
+    if (typeof raw !== 'object' || raw === null) {
+      throw new ScimError(400, 'invalidSyntax', 'Each operation must be an object');
+    }
+    // Lower-cased: Entra writes `Add`, `Replace` and `Remove`.
     const op = (asString(raw.op) ?? '').toLowerCase();
     if (op !== 'add' && op !== 'replace' && op !== 'remove') {
       throw new ScimError(400, 'invalidSyntax', `Unsupported op: ${String(raw.op)}`);
@@ -76,27 +97,31 @@ export function interpretPatch(body: unknown): ScimPatchOperation[] {
     const path = asString(raw.path);
 
     if (path === null) {
+      // RFC 7644 §3.5.2.2: a remove names what it removes.
+      if (op === 'remove') {
+        throw new ScimError(400, 'noTarget', 'A remove operation needs a path');
+      }
       // The pathless form. The value is an object naming the attributes.
       if (typeof raw.value !== 'object' || raw.value === null || Array.isArray(raw.value)) {
         throw new ScimError(400, 'invalidSyntax', 'A patch without a path needs an object value');
       }
       for (const [attribute, value] of Object.entries(raw.value as Record<string, unknown>)) {
-        result.push(operationFor(attribute, value, op));
+        result.push(operationFor(parseScimPath(attribute), value, op, true));
       }
       continue;
     }
 
-    result.push(operationFor(path, raw.value, op));
+    result.push(operationFor(parseScimPath(path), raw.value, op, false));
   }
 
   return result;
 }
 
 /**
- * A boolean, or the strings `"true"` and `"false"` in any case, which is what
- * some clients send. Nothing else: reading `0` or `null` or `{}` as either
- * side of the switch deactivates somebody by accident or leaves somebody live
- * by accident, and the client that sent it should hear about it instead.
+ * A boolean, or the strings `"true"` and `"false"` in any case -- Entra sends
+ * `"False"`. Nothing else: reading `0` or `null` or `{}` as either side of the
+ * switch deactivates somebody by accident or leaves somebody live by accident,
+ * and the client that sent it should hear about it instead.
  */
 function activeValue(value: unknown): boolean {
   if (typeof value === 'boolean') return value;
@@ -108,38 +133,133 @@ function activeValue(value: unknown): boolean {
   throw new ScimError(400, 'invalidValue', 'active must be true or false');
 }
 
-/** `members[value eq "<JSON string>"]`, case-insensitive, spaces allowed. */
-const MEMBER_VALUE_FILTER = /^members\s*\[\s*value\s+eq\s+("(?:[^"\\]|\\.)*")\s*\]$/i;
-
-function operationFor(
-  path: string,
-  value: unknown,
-  op: 'add' | 'replace' | 'remove',
-): ScimPatchOperation {
-  // `members[value eq "id"]`: the RFC 7644 3.5.2.2 form for removing one
-  // member, which Entra and Okta send. Any other filter on members is refused.
-  if (/^members\s*\[/i.test(path)) {
-    const quoted = MEMBER_VALUE_FILTER.exec(path)?.[1];
-    if (quoted === undefined) {
-      throw new ScimError(400, 'invalidFilter', `Unsupported members filter: ${path}`);
-    }
-    if (op !== 'remove') {
-      throw new ScimError(400, 'invalidPath', `A members filter can only be removed: ${path}`);
-    }
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(quoted);
-    } catch {
-      throw new ScimError(400, 'invalidFilter', `Unsupported members filter: ${path}`);
-    }
-    const id = asString(parsed);
+/**
+ * The ids a members filter names: `value eq "a"`, or several joined by `or`.
+ * Any other filter is refused, because "remove the members matching X" for an
+ * X this server cannot evaluate must not remove somebody else.
+ */
+function idsOfMemberFilter(node: ScimFilterNode, path: string): string[] {
+  if (node.kind === 'or') {
+    return [...idsOfMemberFilter(node.left, path), ...idsOfMemberFilter(node.right, path)];
+  }
+  if (
+    node.kind === 'compare' &&
+    node.op === 'eq' &&
+    node.path.attribute.toLowerCase() === 'value' &&
+    node.path.sub === null &&
+    node.path.filter === null
+  ) {
+    const id = asString(node.value);
     if (id === null) throw new ScimError(400, 'invalidValue', 'The members filter names no member');
-    return { kind: 'removeMembers', ids: [id] };
+    return [id];
+  }
+  throw new ScimError(400, 'invalidFilter', `Unsupported members filter: ${path}`);
+}
+
+/**
+ * Whether an emails filter selects the one address Syntra keeps, which it
+ * reports as `type: "work", primary: true`.
+ */
+function selectsStoredEmail(node: ScimFilterNode): boolean {
+  if (node.kind === 'and') return selectsStoredEmail(node.left) && selectsStoredEmail(node.right);
+  if (node.kind !== 'compare' || node.op !== 'eq') return false;
+  if (node.path.sub !== null || node.path.filter !== null) return false;
+  const name = node.path.attribute.toLowerCase();
+  if (name === 'type') return typeof node.value === 'string' && node.value.toLowerCase() === 'work';
+  if (name === 'primary') {
+    return node.value === true || (typeof node.value === 'string' && node.value.toLowerCase() === 'true');
+  }
+  return false;
+}
+
+/** An address from a string, an `{ value }` object, or an `emails` array. */
+function emailValue(value: unknown): string | null {
+  if (typeof value === 'string') return asString(value);
+  if (Array.isArray(value)) return asString(pickScimEmail(value));
+  if (typeof value === 'object' && value !== null) {
+    return asString((value as Record<string, unknown>).value);
+  }
+  return null;
+}
+
+const CORE_SCHEMAS = [SCIM_USER_SCHEMA.toLowerCase(), SCIM_GROUP_SCHEMA.toLowerCase()];
+
+function show(path: ScimPath): string {
+  return `${path.attribute}${path.filter === null ? '' : '[...]'}${path.sub === null ? '' : `.${path.sub}`}`;
+}
+
+function operationFor(path: ScimPath, value: unknown, op: Op, pathless: boolean): ScimPatchOperation {
+  const shown = show(path);
+
+  // `urn:ietf:params:scim:schemas:core:2.0:User:userName` is `userName`. Any
+  // other schema -- the enterprise extension above all -- is not stored.
+  if (path.schema !== null && !CORE_SCHEMAS.includes(path.schema.toLowerCase())) {
+    throw new ScimError(400, 'invalidPath', `Cannot patch '${path.schema}:${shown}'`);
   }
 
   // Case-insensitive: SCIM attribute names are, and a client sending
   // `Active` is not making a mistake.
-  switch (path.toLowerCase()) {
+  const attribute = path.attribute.toLowerCase();
+  const sub = path.sub === null ? null : path.sub.toLowerCase();
+
+  if (attribute === 'members') {
+    if (path.filter !== null) {
+      // `members[value eq "id"]`: the RFC 7644 §3.5.2.2 form for removing one
+      // member, which Entra and Okta send.
+      const ids = idsOfMemberFilter(path.filter, shown);
+      if (op !== 'remove' || sub !== null) {
+        throw new ScimError(400, 'invalidPath', `A members filter can only be removed: ${shown}`);
+      }
+      return { kind: 'removeMembers', ids };
+    }
+    if (sub !== null) throw new ScimError(400, 'invalidPath', `Cannot patch '${shown}'`);
+    if (op === 'remove') {
+      // Entra's own form: a `remove` of `members` carrying the ids as a value.
+      const ids = memberIds(value);
+      // `remove` with no value at all means every member, per the RFC.
+      return ids.length === 0 ? { kind: 'clearMembers' } : { kind: 'removeMembers', ids };
+    }
+    const ids = memberIds(value ?? []);
+    // `replace` is a whole-set assignment (Okta pushes memberships this way);
+    // `add` leaves the members already there.
+    return op === 'replace' ? { kind: 'replaceMembers', ids } : { kind: 'addMembers', ids };
+  }
+
+  if (attribute === 'emails') {
+    if (path.filter !== null && !selectsStoredEmail(path.filter)) {
+      throw new ScimError(
+        400,
+        'invalidPath',
+        `Cannot patch '${shown}'. One address is stored, as emails[type eq "work"].`,
+      );
+    }
+    if (sub !== null && sub !== 'value') {
+      throw new ScimError(400, 'invalidPath', `Cannot patch '${shown}'`);
+    }
+    if (op === 'remove') return { kind: 'clearEmail' };
+    const next = emailValue(value);
+    if (next === null) throw new ScimError(400, 'invalidValue', 'No email address in the patch');
+    return { kind: 'setEmail', value: next };
+  }
+
+  if (path.filter !== null) throw new ScimError(400, 'invalidPath', `Cannot patch '${shown}'`);
+
+  // Accepted and not stored. Names are read once, when the account is
+  // created; a password never is.
+  if (attribute === 'name' || attribute === 'password') {
+    return { kind: 'ignored', attribute: shown };
+  }
+  if (attribute === 'id' || attribute === 'schemas' || attribute === 'meta') {
+    // Okta renames a group with `{ op: "replace", value: { id, displayName } }`.
+    // Inside a path-less value these are an echo; named as the target of an
+    // operation they are an attempt to write a read-only attribute.
+    if (pathless) return { kind: 'ignored', attribute: shown };
+    throw new ScimError(400, 'mutability', `'${shown}' is read-only`);
+  }
+
+  if (sub !== null) throw new ScimError(400, 'invalidPath', `Cannot patch '${shown}'`);
+
+  switch (attribute) {
     case 'active':
       // `remove` carries no value. Read through the same comparison as a
       // replace, "no value" is "not false" is active, and a client that meant
@@ -156,48 +276,31 @@ function operationFor(
       return { kind: 'setActive', value: activeValue(value) };
     case 'username': {
       const next = asString(value);
-      if (next === null) throw new ScimError(400, 'invalidValue', 'userName cannot be empty');
+      if (op === 'remove' || next === null) {
+        throw new ScimError(400, 'invalidValue', 'userName cannot be empty');
+      }
       return { kind: 'setUserName', value: next };
     }
     case 'displayname': {
       const next = asString(value);
-      if (next === null) throw new ScimError(400, 'invalidValue', 'displayName cannot be empty');
+      if (op === 'remove' || next === null) {
+        throw new ScimError(400, 'invalidValue', 'displayName cannot be empty');
+      }
       return { kind: 'setDisplayName', value: next };
     }
-    case 'emails':
-    case 'emails[type eq "work"].value': {
-      const next =
-        asString(value) ??
-        asString(
-          Array.isArray(value) && typeof value[0] === 'object' && value[0] !== null
-            ? (value[0] as Record<string, unknown>).value
-            : null,
-        );
-      if (next === null) throw new ScimError(400, 'invalidValue', 'No email address in the patch');
-      return { kind: 'setEmail', value: next };
-    }
-    case 'members': {
-      if (op === 'remove') {
-        const ids = memberIds(value);
-        // `remove` with no value at all means every member, per the RFC.
-        return ids.length === 0 ? { kind: 'clearMembers' } : { kind: 'removeMembers', ids };
+    case 'externalid': {
+      // The anchor the IdP finds this resource by. It can be set and changed;
+      // removing it would orphan the resource from the client removing it.
+      const next = asString(value);
+      if (op === 'remove' || next === null) {
+        throw new ScimError(400, 'invalidValue', 'externalId cannot be empty');
       }
-      // `replace` on members is a whole-set assignment. Treated as an add of
-      // the named members would leave the ones being taken away in place, so
-      // it is refused rather than half-performed.
-      if (op === 'replace') {
-        throw new ScimError(
-          400,
-          'invalidSyntax',
-          "replace of 'members' is not supported; use add and remove",
-        );
-      }
-      return { kind: 'addMembers', ids: memberIds(value) };
+      return { kind: 'setExternalId', value: next };
     }
     default:
       // NOT a silent success. A patch that reports 200 and changes nothing is
       // the failure that takes days to find, because the IdP believes it
       // landed and stops retrying.
-      throw new ScimError(400, 'invalidPath', `Cannot patch '${path}'`);
+      throw new ScimError(400, 'invalidPath', `Cannot patch '${shown}'`);
   }
 }

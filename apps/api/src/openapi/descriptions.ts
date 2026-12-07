@@ -42,6 +42,7 @@ import { ldapOpenApi } from '../routes/ldap.openapi.js';
 import { forwardAuthOpenApi } from '../routes/forward-auth.openapi.js';
 import { updateOpenApi } from '../routes/admin/update.openapi.js';
 import { upstreamsOpenApi } from '../routes/admin/upstreams.openapi.js';
+import { kerberosOpenApi } from '../routes/admin/kerberos.openapi.js';
 import { usersOpenApi } from '../routes/admin/users.openapi.js';
 import { webhooksOpenApi } from '../routes/admin/webhooks.openapi.js';
 
@@ -96,6 +97,7 @@ export const ADMIN_ROUTE_DESCRIPTIONS: readonly DescribedRoute[] = [
   ...auditStreamsOpenApi,
   ...backupsOpenApi,
   ...upstreamsOpenApi,
+  ...kerberosOpenApi,
   ...usersOpenApi,
   ...webhooksOpenApi,
 ];

@@ -10,6 +10,7 @@ import {
   masterKeyProviderFor,
   onSigningKeysChanged,
   readiness,
+  setBreachedPasswordsFile,
   redactReport,
   insecureDefaults,
   keyFingerprint,
@@ -94,9 +95,12 @@ import {
 import { registerSamlIdpRoutes } from './routes/saml-idp.js';
 import { registerOidcRoutes } from './routes/oidc-op.js';
 import { registerOidcInteractionRoutes } from './routes/oidc-interaction.js';
+import { registerDeviceVerificationRoutes } from './routes/oidc-device.js';
 import { registerOidcTokenRoutes } from './routes/oidc-token.js';
 import { registerOidcLogoutRoutes } from './routes/oidc-logout.js';
 import { registerFederationRoutes } from './routes/federation.js';
+import { registerKerberosRoutes } from './routes/kerberos.js';
+import { registerAdminKerberosRoutes } from './routes/admin/kerberos.js';
 import { invalidateProvider } from '@syntra/protocols';
 import { captureRouteCatalog, type CatalogRoute } from './openapi/route-catalog.js';
 import { registerDemoMode } from './demo-mode.js';
@@ -210,6 +214,9 @@ export async function buildApp(
   // SYNTRA_DEMO: refuses break-glass, console updates, backups, credential
   // changes and new API tokens before a body is read or a session looked up.
   if (config.demo) registerDemoMode(app);
+
+  // The offline breach list, for tenants whose password policy uses it.
+  setBreachedPasswordsFile(config.breachedPasswordsFile);
 
   // Read once, from configuration, and available wherever a cookie is written.
   app.decorate('cookieSecure', config.cookieSecure);
@@ -390,6 +397,16 @@ export async function buildApp(
     keyProvider,
     // Break-glass activation mails every tenant.manage holder at once.
     transport,
+  });
+
+  // Windows sign-in (Kerberos through SPNEGO). Off per tenant until turned
+  // on, and asked for only where a sign-in policy rule says so.
+  await app.register(registerKerberosRoutes, {
+    prefix: '/api/auth/kerberos',
+    publicUrl: config.publicUrl,
+    keyProvider,
+    authRateLimitMax: config.authRateLimitMax,
+    authRateLimitTenantMax: config.authRateLimitTenantMax,
   });
 
   // Factor verifiers are installed once per process, before any route can ask
@@ -641,6 +658,12 @@ export async function buildApp(
   await app.register(registerAdminUpstreamRoutes, {
     prefix: '/api/admin',
     keyProvider,
+    outboundAllowPrivate: config.outboundAllowPrivate,
+    publicUrl: config.publicUrl,
+  });
+  await app.register(registerAdminKerberosRoutes, {
+    prefix: '/api/admin',
+    keyProvider,
   });
 
   // Provisioning. Registered AFTER `registerAdminPersonRoutes` so
@@ -774,6 +797,9 @@ export async function buildApp(
   };
   await app.register(registerOidcInteractionRoutes, { prefix: '/oidc', ...oidcOptions });
   await app.register(registerOidcLogoutRoutes, { prefix: '/oidc', ...oidcOptions });
+  // The device grant's verification page talks to these. Under /api/portal,
+  // not /oidc: a signed-in person calls them from the web application.
+  await app.register(registerDeviceVerificationRoutes, { prefix: '/api/portal', ...oidcOptions });
   // Its own encapsulated scope, so the body parser it registers to authenticate
   // the client cannot escape into the catch-all's.
   await app.register(registerOidcTokenRoutes, { prefix: '/oidc', ...oidcOptions });

@@ -12,6 +12,7 @@ background are in [Configure](../configure.md) and [Operate](../operate.md).
 | [Provision accounts into Active Directory](provision-active-directory.md) | 45 min | A service account with rights on one OU, LDAPS |
 | [Sign in to LDAP-only applications](ldap.md) | 30 min | A TLS certificate for the listener, `access.manage` |
 | [Put Syntra sign-in in front of an application with a reverse proxy](forward-auth.md) | 30 min | nginx, Traefik or Caddy in front of the application, `access.manage` |
+| [Windows sign-in (Kerberos)](kerberos.md) | 30 min | A Domain Admin, an AD directory source, `access.manage` |
 | [Switch existing Mattermost users to SAML sign-in](mattermost-saml.md) | 30 min | A Mattermost target, Mattermost Enterprise |
 | [Leave one person out of a target](leave-person-out.md) | 5 min | `provision.manage` |
 | [Grant access for hours](access-for-hours.md) | 10 min | `automate.manage` |

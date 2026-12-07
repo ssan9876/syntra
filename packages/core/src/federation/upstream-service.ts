@@ -1,6 +1,8 @@
 import { withTenant, type TenantClient } from '@syntra/db';
 import { currentTenant } from '../tenant-context.js';
-import { getSecret, putSecret } from '../vault/vault-service.js';
+import { deleteSecret, getSecret, putSecret } from '../vault/vault-service.js';
+import { recordEvent } from '../audit/audit-service.js';
+import { removeUpstreamMemberships, type GroupMappingActor } from './group-mapping.js';
 import type { MasterKeyProvider } from '../vault/master-key.js';
 
 export type UpstreamProtocol = 'saml' | 'oidc';
@@ -132,4 +134,115 @@ export async function upstreamClientSecret(
     if (!row?.clientSecretName) return null;
     return getSecret(tx, provider, row.clientSecretName);
   });
+}
+
+/** One provider for the console, enabled or not, with what hangs off it. */
+export interface UpstreamIdpDetail extends UpstreamIdpRecord {
+  /** Whether a client secret is stored. Never the secret, nor its name. */
+  hasClientSecret: boolean;
+  /** Accounts linked to a subject of this provider. */
+  linkCount: number;
+  /** Group memberships this provider's mappings gave. */
+  membershipCount: number;
+  /** Sign-in routing rules that send sign-ins here. */
+  routingRules: Array<{ id: string; name: string; enabled: boolean }>;
+}
+
+/** Any provider of the tenant by id, enabled or not. For administration. */
+export async function getUpstreamDetail(
+  tx: TenantClient,
+  id: string,
+): Promise<UpstreamIdpDetail | null> {
+  const row = await tx.upstreamIdp.findUnique({ where: { id } });
+  if (!row) return null;
+  const [linkCount, membershipCount, routingRules] = await Promise.all([
+    tx.upstreamLink.count({ where: { upstreamIdpId: id } }),
+    tx.groupMembership.count({ where: { origin: 'upstream', upstreamIdpId: id } }),
+    tx.authPolicyRule.findMany({
+      where: { outcome: 'federate', upstreamIdpId: id },
+      select: { id: true, name: true, enabled: true },
+      orderBy: { position: 'asc' },
+    }),
+  ]);
+  return {
+    ...toRecord(row as unknown as Record<string, unknown>),
+    hasClientSecret: row.clientSecretName !== null,
+    linkCount,
+    membershipCount,
+    routingRules,
+  };
+}
+
+export class UpstreamDeleteError extends Error {
+  constructor(
+    readonly code: 'routing-rules' | 'counts-changed',
+    message: string,
+  ) {
+    super(message);
+    this.name = 'UpstreamDeleteError';
+  }
+}
+
+/**
+ * Removes a provider, its links, its group mappings, the memberships those
+ * mappings gave, and its client secret.
+ *
+ * Refused while a routing rule still sends sign-ins to it, and when the
+ * counts the administrator was shown have moved since. The accounts stay:
+ * an account is a record, and one whose password lived at this provider
+ * needs a password reset or another provider before it can sign in again.
+ */
+export async function deleteUpstream(
+  tx: TenantClient,
+  id: string,
+  acknowledged: { links: number; memberships: number },
+  actor: GroupMappingActor,
+): Promise<UpstreamIdpDetail | null> {
+  const detail = await getUpstreamDetail(tx, id);
+  if (!detail) return null;
+
+  if (detail.routingRules.length > 0) {
+    const names = detail.routingRules.map((rule) => `"${rule.name}"`).join(', ');
+    throw new UpstreamDeleteError(
+      'routing-rules',
+      `Sign-in rule ${names} sends sign-ins to "${detail.name}". Delete the rule first.`,
+    );
+  }
+  if (
+    detail.linkCount !== acknowledged.links ||
+    detail.membershipCount !== acknowledged.memberships
+  ) {
+    throw new UpstreamDeleteError(
+      'counts-changed',
+      `"${detail.name}" now has ${detail.linkCount} linked accounts and ${detail.membershipCount} group memberships. Check them and confirm again.`,
+    );
+  }
+
+  // Audited per group before the rows go; the foreign key would take them
+  // silently otherwise.
+  await removeUpstreamMemberships(tx, detail, null, actor, 'upstream_deleted');
+
+  const row = await tx.upstreamIdp.findUnique({
+    where: { id },
+    select: { clientSecretName: true },
+  });
+  await tx.upstreamIdp.delete({ where: { id } });
+  if (row?.clientSecretName) await deleteSecret(tx, row.clientSecretName);
+
+  await recordEvent(tx, {
+    actorUserId: actor.userId,
+    action: 'access.upstream_deleted',
+    targetType: 'UpstreamIdp',
+    targetId: id,
+    outcome: 'success',
+    sourceIp: actor.sourceIp,
+    payload: {
+      slug: detail.slug,
+      name: detail.name,
+      protocol: detail.protocol,
+      linksRemoved: detail.linkCount,
+      membershipsRemoved: detail.membershipCount,
+    },
+  });
+  return detail;
 }

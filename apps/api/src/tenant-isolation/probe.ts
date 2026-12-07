@@ -79,6 +79,14 @@ export const PARAM_KINDS: ReadonlyMap<string, Kind | StaticParam | DerivedParam>
   ['groups/:id', 'group'],
   ['Groups/:id', 'group'],
   ['members/:userId', 'user'],
+  ['ResourceTypes/:id', {
+    static: 'User',
+    why: 'A SCIM resource type name (User, Group), compiled into the product and the same in every tenant.',
+  }],
+  ['Schemas/:id', {
+    static: 'urn:ietf:params:scim:schemas:core:2.0:User',
+    why: 'A SCIM schema URN, compiled into the product and the same in every tenant.',
+  }],
   ['org-units/:id', 'orgUnit'],
   ['containers/:targetSystemId', 'target'],
   ['persons/:id', 'person'],
@@ -128,6 +136,7 @@ export const PARAM_KINDS: ReadonlyMap<string, Kind | StaticParam | DerivedParam>
   ['webhooks/:id', 'webhook'],
   ['audit-streams/:id', 'auditStream'],
   ['email-domains/:id', 'emailDomain'],
+  ['upstreams/:id', 'upstream'],
   ['deliveries/:deliveryId', 'webhookDelivery'],
   ['views/:id', 'auditView'],
   ['exports/:id', 'export'],
@@ -324,6 +333,8 @@ export const NO_ID_INPUT: ReadonlyMap<string, string> = new Map<string, string>(
   ['PUT /api/admin/automate/settings', 'The tenant\'s own Automate settings.'],
   ['POST /api/admin/claim-sets', 'Creates a reusable claim set from names and source kinds.'],
   ['POST /api/admin/upstreams', 'Creates an upstream identity provider from its protocol configuration.'],
+  ['PUT /api/admin/kerberos/keytab', 'The calling tenant\'s own service keytab; the body is the file.'],
+  ['DELETE /api/admin/kerberos/keytab', 'Removes the calling tenant\'s own service keytab.'],
   ['POST /api/admin/persons/import', 'A CSV body of new people; it names no existing object.'],
   ['POST /api/admin/automate/workflows', 'Creates an approval workflow; stage selectors are words, not ids.'],
   ['POST /api/admin/automate/tasks', 'Creates a delegated task from an action key.'],
@@ -349,6 +360,9 @@ export const NO_ID_INPUT: ReadonlyMap<string, string> = new Map<string, string>(
   ['POST /api/portal/automate/requests', 'Probed by BODY_OVERRIDES.'],
   ['POST /api/portal/govern/reviews/bulk-certify', 'Probed by BODY_OVERRIDES.'],
   ['POST /api/portal/app-passwords', 'Probed by BODY_OVERRIDES.'],
+  ['POST /api/portal/device/lookup', "Takes a device user code, looked up in the calling tenant's own OIDC artifacts; no object id."],
+  ['POST /api/portal/device/approve', "Takes a device user code, looked up in the calling tenant's own OIDC artifacts; no object id."],
+  ['POST /api/portal/device/deny', "Takes a device user code, looked up in the calling tenant's own OIDC artifacts; no object id."],
 ]);
 
 /**
@@ -378,6 +392,45 @@ export const BODY_OVERRIDES: ReadonlyMap<string, (b: IdOf, a: IdOf) => unknown> 
   [
     'PUT /scim/v2/Users/:id',
     () => ({ schemas: ['urn:ietf:params:scim:schemas:core:2.0:User'], userName: 'probe-put' }),
+  ],
+  [
+    'PUT /scim/v2/Groups/:id',
+    (b) => ({
+      schemas: ['urn:ietf:params:scim:schemas:core:2.0:Group'],
+      displayName: 'probe-put',
+      members: [{ value: b('user') }],
+    }),
+  ],
+  // Every operation aimed at B: each runs as its own single request, so each
+  // must be refused exactly as that request is.
+  [
+    'POST /scim/v2/Bulk',
+    (b) => ({
+      schemas: ['urn:ietf:params:scim:api:messages:2.0:BulkRequest'],
+      Operations: [
+        {
+          method: 'PATCH',
+          path: `/Groups/${b('group')}`,
+          data: {
+            schemas: ['urn:ietf:params:scim:api:messages:2.0:PatchOp'],
+            Operations: [{ op: 'replace', path: 'displayName', value: 'probe' }],
+          },
+        },
+        {
+          method: 'PUT',
+          path: `/Users/${b('user')}`,
+          data: { schemas: ['urn:ietf:params:scim:schemas:core:2.0:User'], userName: 'probe-bulk' },
+        },
+        { method: 'DELETE', path: `/Users/${b('user')}` },
+        { method: 'DELETE', path: `/Groups/${b('group')}` },
+        {
+          method: 'POST',
+          path: '/Groups',
+          bulkId: 'probe',
+          data: { displayName: 'probe-bulk', members: [{ value: b('user') }] },
+        },
+      ],
+    }),
   ],
   ['POST /api/portal/app-passwords', (b) => ({ applicationId: b('application'), name: 'probe' })],
   [

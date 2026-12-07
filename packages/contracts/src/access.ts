@@ -144,6 +144,39 @@ export const applicationTile = z.object({
 export type ApplicationTile = z.infer<typeof applicationTile>;
 
 /**
+ * The device verification page (RFC 8628): the code a person read off a
+ * device's screen, as they typed it. Folded to upper case and stripped of
+ * separators by the server, so `bcdf ghjk` and `BCDF-GHJK` are one code.
+ */
+export const deviceUserCodeRequest = z.object({
+  userCode: z.string().min(1).max(64),
+});
+export type DeviceUserCodeRequest = z.infer<typeof deviceUserCodeRequest>;
+
+/** A step the person must complete before the code can be approved. */
+type DeviceStep =
+  | { status: 'challenge'; attemptToken: string; expiresAt: string; acceptableFactors: string[] }
+  | { status: 'enrol'; attemptToken: string; expiresAt: string; enrollableFactors: string[] }
+  | { status: 'renew'; attemptToken: string; expiresAt: string };
+
+/** `POST /api/portal/device/lookup`. */
+export type DeviceLookupResponse =
+  | {
+      status: 'confirm';
+      /** The code as the device shows it: `BCDF-GHJK`. */
+      userCode: string;
+      application: { id: string; name: string };
+      /** When the code stops being answerable. */
+      expiresAt: string;
+    }
+  | DeviceStep;
+
+/** `POST /api/portal/device/approve` and `/deny`, once decided. */
+export type DeviceApprovalResponse =
+  | { status: 'approved'; application: { id: string; name: string } }
+  | { status: 'denied'; application: { id: string; name: string } };
+
+/**
  * The application catalog: known service providers, with their SSO settings
  * already filled in.
  *

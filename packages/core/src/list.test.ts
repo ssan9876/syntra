@@ -1,5 +1,14 @@
-import { describe, expect, it } from 'vitest';
-import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, escapeLike, normalisePaging } from './list.js';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { prisma, withTenant, type Prisma } from '@syntra/db';
+import { resetDatabase } from '@syntra/db/src/test-support.js';
+import {
+  DEFAULT_PAGE_SIZE,
+  MAX_PAGE_SIZE,
+  caseInsensitiveEquals,
+  escapeLike,
+  likeLiteral,
+  normalisePaging,
+} from './list.js';
 
 describe('normalisePaging', () => {
   it('defaults to the first page of the default size', () => {
@@ -44,12 +53,50 @@ describe('normalisePaging', () => {
   });
 });
 
-describe('escapeLike', () => {
+describe('likeLiteral', () => {
   it('escapes the wildcard characters and the escape itself', () => {
-    expect(escapeLike('100%_done\\')).toBe('100\\%\\_done\\\\');
+    expect(likeLiteral('100%_done\\')).toBe('100\\%\\_done\\\\');
   });
 
   it('leaves ordinary text alone', () => {
-    expect(escapeLike('Marchetti')).toBe('Marchetti');
+    expect(likeLiteral('Marchetti')).toBe('Marchetti');
+  });
+
+  it('is what escapeLike always was', () => {
+    expect(escapeLike).toBe(likeLiteral);
+  });
+});
+
+describe('caseInsensitiveEquals and likeLiteral, against PostgreSQL', () => {
+  let tenantId: string;
+
+  beforeEach(async () => {
+    await resetDatabase();
+    tenantId = (await prisma.tenant.create({ data: { name: 'Acme', slug: 'acme' } })).id;
+    await withTenant(tenantId, async (tx) => {
+      for (const [n, login] of ['ada', 'a_a', 'dom\\ada', 'domada'].entries()) {
+        await tx.user.create({ data: { tenantId, login, email: `u${n}@acme.test`, displayName: login } });
+      }
+    });
+  });
+
+  const logins = (where: Prisma.UserWhereInput) =>
+    withTenant(tenantId, async (tx) =>
+      (await tx.user.findMany({ where, select: { login: true }, orderBy: { login: 'asc' } })).map((u) => u.login),
+    );
+
+  it('finds the value in any case, and nothing a wildcard would add', async () => {
+    expect(await logins({ login: caseInsensitiveEquals('A_A') })).toEqual(['a_a']);
+    expect(await logins({ login: caseInsensitiveEquals('ADA') })).toEqual(['ada']);
+    expect(await logins({ login: caseInsensitiveEquals('a%') })).toEqual([]);
+    expect(await logins({ login: caseInsensitiveEquals('DOM\\ADA') })).toEqual(['dom\\ada']);
+    expect(await logins({ login: caseInsensitiveEquals('dom\\') })).toEqual([]);
+  });
+
+  it('keeps contains, startsWith and endsWith literal', async () => {
+    expect(await logins({ login: { contains: likeLiteral('_'), mode: 'insensitive' } })).toEqual(['a_a']);
+    expect(await logins({ login: { startsWith: likeLiteral('A_'), mode: 'insensitive' } })).toEqual(['a_a']);
+    expect(await logins({ login: { endsWith: likeLiteral('%A'), mode: 'insensitive' } })).toEqual([]);
+    expect(await logins({ login: { contains: likeLiteral('M\\A'), mode: 'insensitive' } })).toEqual(['dom\\ada']);
   });
 });
