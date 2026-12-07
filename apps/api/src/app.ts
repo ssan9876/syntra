@@ -87,6 +87,11 @@ import { registerPortalRoutes } from './routes/portal.js';
 import { registerAutomatePortalRoutes } from './routes/automate-portal.js';
 import { registerGovernPortalRoutes } from './routes/govern-portal.js';
 import { registerAdminLdapRoutes, registerPortalAppPasswordRoutes } from './routes/ldap.js';
+import {
+  createForwardAuthCache,
+  registerAdminForwardAuthRoutes,
+  registerForwardAuthRoutes,
+} from './routes/forward-auth.js';
 import { registerSamlIdpRoutes } from './routes/saml-idp.js';
 import { registerOidcRoutes } from './routes/oidc-op.js';
 import { registerOidcInteractionRoutes } from './routes/oidc-interaction.js';
@@ -745,6 +750,23 @@ export async function buildApp(
   // same reason as the two above: each needs its own session hook.
   await app.register(registerAdminLdapRoutes, { prefix: '/api/admin' });
   await app.register(registerPortalAppPasswordRoutes, { prefix: '/api/portal' });
+
+  // Forward-auth for Proxy applications. Every route answers 404 until an
+  // active application of that type exists.
+  const forwardAuthCache = createForwardAuthCache();
+  await app.register(registerAdminForwardAuthRoutes, {
+    prefix: '/api/admin',
+    publicUrl: config.publicUrl,
+    cache: forwardAuthCache,
+  });
+  await app.register(registerForwardAuthRoutes, {
+    prefix: '/api/forward-auth',
+    publicUrl: config.publicUrl,
+    sessionSecret: config.sessionSecret,
+    authRateLimitMax: config.authRateLimitMax,
+    authRateLimitTenantMax: config.authRateLimitTenantMax,
+    cache: forwardAuthCache,
+  });
 
   await app.register(registerSamlIdpRoutes, {
     prefix: '/saml',

@@ -123,6 +123,9 @@
       "name": "Provisioning runs"
     },
     {
+      "name": "Proxy applications"
+    },
+    {
       "name": "Roles"
     },
     {
@@ -246,7 +249,8 @@
                       "bookmark",
                       "saml",
                       "oidc",
-                      "ldap"
+                      "ldap",
+                      "proxy"
                     ]
                   },
                   "launchUrl": {
@@ -331,7 +335,8 @@
                         "bookmark",
                         "saml",
                         "oidc",
-                        "ldap"
+                        "ldap",
+                        "proxy"
                       ]
                     },
                     "category": {
@@ -580,7 +585,8 @@
                         "bookmark",
                         "saml",
                         "oidc",
-                        "ldap"
+                        "ldap",
+                        "proxy"
                       ]
                     },
                     "category": {
@@ -806,7 +812,8 @@
                       "bookmark",
                       "saml",
                       "oidc",
-                      "ldap"
+                      "ldap",
+                      "proxy"
                     ]
                   },
                   "launchUrl": {
@@ -893,7 +900,8 @@
                         "bookmark",
                         "saml",
                         "oidc",
-                        "ldap"
+                        "ldap",
+                        "proxy"
                       ]
                     },
                     "category": {
@@ -3620,6 +3628,309 @@
                     "accessTokenTtlSeconds",
                     "refreshTokenTtlSeconds",
                     "clientSecret"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/admin/applications/{id}/proxy": {
+      "get": {
+        "operationId": "getApplicationsByIdProxy",
+        "tags": [
+          "Proxy applications"
+        ],
+        "summary": "Read a Proxy application's forward-auth settings",
+        "description": "The proxy secret is never in this answer.\n\nRequires `access.read`.",
+        "x-syntra-permission": [
+          "access.read"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "applicationId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "externalUrl": {
+                      "type": "string"
+                    },
+                    "userHeader": {
+                      "type": "string"
+                    },
+                    "emailHeader": {
+                      "type": "string"
+                    },
+                    "nameHeader": {
+                      "type": "string"
+                    },
+                    "groupsHeader": {
+                      "type": "string"
+                    },
+                    "sessionMinutes": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "syntraUrl": {
+                      "type": "string"
+                    },
+                    "pathPrefix": {
+                      "type": "string"
+                    },
+                    "verifyUrl": {
+                      "type": "string"
+                    },
+                    "verifyRedirectUrl": {
+                      "type": "string"
+                    },
+                    "signOutUrl": {
+                      "type": "string"
+                    },
+                    "secretHeader": {
+                      "type": "string"
+                    },
+                    "secret": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "applicationId",
+                    "externalUrl",
+                    "userHeader",
+                    "emailHeader",
+                    "nameHeader",
+                    "groupsHeader",
+                    "sessionMinutes",
+                    "syntraUrl",
+                    "pathPrefix",
+                    "verifyUrl",
+                    "verifyRedirectUrl",
+                    "signOutUrl",
+                    "secretHeader"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "putApplicationsByIdProxy",
+        "tags": [
+          "Proxy applications"
+        ],
+        "summary": "Set a Proxy application's external URL, identity headers and session length",
+        "description": "The first save makes the proxy secret and returns it in `secret`, once. `rotateSecret: true` replaces it and returns the new one; the proxy must then be given the new secret. A header name left out keeps its value.\n\nRequires `access.manage`.",
+        "x-syntra-permission": [
+          "access.manage"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "externalUrl": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300
+                  },
+                  "userHeader": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "emailHeader": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "nameHeader": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "groupsHeader": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "sessionMinutes": {
+                    "type": "integer",
+                    "minimum": 5,
+                    "maximum": 1440
+                  },
+                  "rotateSecret": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "externalUrl"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "applicationId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "externalUrl": {
+                      "type": "string"
+                    },
+                    "userHeader": {
+                      "type": "string"
+                    },
+                    "emailHeader": {
+                      "type": "string"
+                    },
+                    "nameHeader": {
+                      "type": "string"
+                    },
+                    "groupsHeader": {
+                      "type": "string"
+                    },
+                    "sessionMinutes": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "syntraUrl": {
+                      "type": "string"
+                    },
+                    "pathPrefix": {
+                      "type": "string"
+                    },
+                    "verifyUrl": {
+                      "type": "string"
+                    },
+                    "verifyRedirectUrl": {
+                      "type": "string"
+                    },
+                    "signOutUrl": {
+                      "type": "string"
+                    },
+                    "secretHeader": {
+                      "type": "string"
+                    },
+                    "secret": {
+                      "type": "string",
+                      "readOnly": true,
+                      "x-syntra-returned-once": true
+                    }
+                  },
+                  "required": [
+                    "applicationId",
+                    "externalUrl",
+                    "userHeader",
+                    "emailHeader",
+                    "nameHeader",
+                    "groupsHeader",
+                    "sessionMinutes",
+                    "syntraUrl",
+                    "pathPrefix",
+                    "verifyUrl",
+                    "verifyRedirectUrl",
+                    "signOutUrl",
+                    "secretHeader"
                   ]
                 }
               }
