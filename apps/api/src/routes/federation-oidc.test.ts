@@ -5,6 +5,7 @@ import { SignJWT, exportJWK, generateKeyPair, type KeyObject } from 'jose';
 import { prisma, withTenant } from '@syntra/db';
 import {
   addRule,
+  createUser,
   deactivateUser,
   localMasterKeyProvider,
   upsertUpstream,
@@ -45,6 +46,8 @@ interface Lie {
   onlyInUserInfo?: Record<string, unknown>;
   /** Answer UserInfo 404, the way a provider that has none does. */
   noUserInfo?: boolean;
+  /** Claims added to the id_token, over the ordinary ones. */
+  claims?: Record<string, unknown>;
 }
 let lie: Lie = {};
 
@@ -158,6 +161,7 @@ beforeEach(async () => {
                 email: 'jdoe@acme.test',
                 name: 'J Doe',
               }),
+          ...(lie.claims ?? {}),
         })
           .setProtectedHeader({ alg: 'RS256', kid: 'up-1' })
           .setIssuer(lie.issuer ?? issuer)
@@ -572,6 +576,80 @@ describe('upstream OIDC federation', () => {
     // Still inactive. Signing in is not a way to come back.
     const after = (await usersOf(ctx.tenantId))[0]!;
     expect(after.status).toBe('inactive');
+  });
+
+  describe('refreshing the email', () => {
+    const jdoe = async () =>
+      (await usersOf(ctx.tenantId)).find((u) => u.login === 'jdoe@acme.test')!;
+
+    it('signs in with the stored email when an active account already has the new one', async () => {
+      await federate();
+      await withTenant(ctx.tenantId, (tx) =>
+        createUser(tx, { login: 'boss', email: 'boss@acme.test', displayName: 'Boss' }),
+      );
+
+      lie = { claims: { email: 'boss@acme.test' } };
+      const { callback } = await federate();
+      expect(callback!.statusCode).toBe(302);
+      expect(hasSession(callback!.cookies)).toBe(true);
+      expect((await jdoe()).email).toBe('jdoe@acme.test');
+
+      const refused = await eventsOf(ctx.tenantId, 'federation.email_refresh_refused');
+      expect(refused).toHaveLength(1);
+      expect(refused[0]!.payload).toMatchObject({ reason: 'email_in_use' });
+    });
+
+    it('signs in with the stored email when the provider has not verified the new one', async () => {
+      await federate();
+      lie = { claims: { email: 'jane@acme.test', email_verified: false } };
+      const { callback } = await federate();
+      expect(callback!.statusCode).toBe(302);
+      expect((await jdoe()).email).toBe('jdoe@acme.test');
+      expect(
+        (await eventsOf(ctx.tenantId, 'federation.email_refresh_refused'))[0]!.payload,
+      ).toMatchObject({ reason: 'email_unverified' });
+    });
+
+    it('takes a new address in a verified domain that nobody has', async () => {
+      await federate();
+      lie = { claims: { email: 'jane.doe@acme.test', email_verified: true } };
+      const { callback } = await federate();
+      expect(callback!.statusCode).toBe(302);
+      expect((await jdoe()).email).toBe('jane.doe@acme.test');
+      expect(await eventsOf(ctx.tenantId, 'federation.email_refresh_refused')).toHaveLength(0);
+    });
+  });
+
+  describe('just-in-time accounts', () => {
+    it('refuses an address outside the verified domains, names the domain, and creates nothing', async () => {
+      lie = { claims: { email: 'jdoe@evil.test' } };
+      const { callback } = await federate();
+      expect(callback!.statusCode).toBe(403);
+      expect(hasSession(callback!.cookies)).toBe(false);
+      expect(callback!.json().detail).toBe(
+        'Account not created: email domain evil.test is not verified for this organization. Ask an administrator.',
+      );
+      expect(await usersOf(ctx.tenantId)).toHaveLength(0);
+      expect(
+        (await eventsOf(ctx.tenantId, 'federation.provision_refused'))[0]!.payload,
+      ).toMatchObject({ reason: 'jit_domain_not_verified', emailDomain: 'evil.test' });
+    });
+
+    it('does not tell an address somebody already has from no account at all', async () => {
+      const leaver = await withTenant(ctx.tenantId, (tx) =>
+        createUser(tx, { login: 'leaver', email: 'jdoe@acme.test', displayName: 'Leaver' }),
+      );
+      await withTenant(ctx.tenantId, (tx) => deactivateUser(tx, leaver.id, 'left'));
+      const { callback } = await federate();
+      expect(callback!.statusCode).toBe(403);
+      expect(callback!.json().detail).toBe(
+        'You have no account in this organization. Ask an administrator to create one.',
+      );
+      expect(await usersOf(ctx.tenantId)).toHaveLength(1);
+      expect(
+        (await eventsOf(ctx.tenantId, 'federation.provision_refused'))[0]!.payload,
+      ).toMatchObject({ reason: 'jit_identity_in_use' });
+    });
   });
 
   it('keeps the verifier out of the row and out of the vault once spent', async () => {
