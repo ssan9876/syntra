@@ -56,6 +56,9 @@ An erasure finds rows through each table's *subject links* and then, per table, 
 | `CampaignItem` | person: `personId` | retain | Access-review evidence. |
 | `CampaignItemReviewer` | person: `personId` | retain | Access-review evidence. |
 | `CatalogTemplate` | user: `createdById` | retain | A tenant's own application template and who saved it. Configuration, not data about a person; the administrator reference is kept as evidence, like the audit event it mirrors. |
+| `ChatAccountLink` | user: `userId` | delete | Which chat account a person connected. Deleted, so nothing more is sent to it. |
+| `ChatDelivery` | user: `userId` | delete | A chat message to the person, with the names it showed. Deleted, sent or not. |
+| `ChatLinkCode` | user: `userId` | delete | A short-lived code for connecting a chat account. |
 | `Contract` | person: `personId` | pseudonymize | Employment details are cleared. Dates, sequence and the HR employment id are kept: lifecycle decisions (departure, grace periods) are computed from the dates, and the id stops a feed from re-creating the contract. |
 | `CoverageGap` | person: `personId` | retain | Snapshot evidence; removed with the snapshot. |
 | `CredentialPickup` | account: `targetAccountId` | delete | Credential material: the right to read an account's initial password once. No recipient address is stored -- only which kind of recipient (the person's personal email, their manager, or an administrator) the one-time link was sent to. |
@@ -376,6 +379,21 @@ Linked to a data subject by user: `userId`. Erasure: **retain** -- The record of
 | `reviewNotes` | operational | retained |  |
 
 Not personal data: `id`, `tenantId`.
+
+#### `ChatLinkCode`
+
+Linked to a data subject by user: `userId`. Erasure: **delete** -- A short-lived code for connecting a chat account.
+
+| Column | Category | Erasure | Notes |
+| --- | --- | --- | --- |
+| `id` | identity | row deleted |  |
+| `userId` | identity | row deleted |  |
+| `codeHash` | authentication | row deleted | secret |
+| `expiresAt` | authentication | row deleted |  |
+| `usedAt` | authentication | row deleted |  |
+| `createdAt` | operational | row deleted |  |
+
+Not personal data: `tenantId`.
 
 #### `EmailOtpCredential`
 
@@ -1588,6 +1606,47 @@ Not personal data: `tenantId`.
 - **Legal basis.** PLACEHOLDER -- to be confirmed by the controller. Typically legitimate interests (6(1)(f)).
 - **Access.** No administrative screen reads message bodies.
 
+#### `ChatAccountLink`
+
+Linked to a data subject by user: `userId`. Erasure: **delete** -- Which chat account a person connected. Deleted, so nothing more is sent to it.
+
+| Column | Category | Erasure | Notes |
+| --- | --- | --- | --- |
+| `id` | identity | row deleted |  |
+| `userId` | identity | row deleted |  |
+| `provider` | operational | row deleted |  |
+| `teamId` | operational | row deleted |  |
+| `externalUserId` | identity | row deleted |  |
+| `createdAt` | operational | row deleted |  |
+
+Not personal data: `tenantId`.
+
+#### `ChatDelivery`
+
+Linked to a data subject by user: `userId`. Erasure: **delete** -- A chat message to the person, with the names it showed. Deleted, sent or not.
+
+| Column | Category | Erasure | Notes |
+| --- | --- | --- | --- |
+| `id` | identity | row deleted |  |
+| `provider` | operational | row deleted |  |
+| `kind` | operational | row deleted |  |
+| `userId` | identity | row deleted |  |
+| `destination` | operational | row deleted |  |
+| `template` | operational | row deleted |  |
+| `vars` | operational | row deleted |  |
+| `requestId` | operational | row deleted |  |
+| `attempts` | operational | row deleted |  |
+| `nextAttemptAt` | operational | row deleted |  |
+| `sentAt` | operational | row deleted |  |
+| `lastError` | operational | row deleted |  |
+| `createdAt` | operational | row deleted |  |
+
+Not personal data: `tenantId`, `claimedUntil`.
+
+#### `ChatEventKey`
+
+No personal data. Columns: `id`, `tenantId`, `kind`, `key`, `createdAt`.
+
 #### `NotificationOutbox`
 
 Linked to a data subject by user: `userId`; identifier: `to`. Erasure: **pseudonymize** -- The recipient address and the template variables are replaced, and an unsent message is stopped.
@@ -1617,6 +1676,7 @@ Linked to a data subject by user: `userId`. Erasure: **retain** -- A delivery mo
 | `id` | identity | retained |  |
 | `userId` | identity | retained |  |
 | `mode` | operational | retained |  |
+| `chat` | operational | retained |  |
 | `updatedAt` | operational | retained |  |
 
 Not personal data: `tenantId`.
@@ -2496,6 +2556,10 @@ Linked to a data subject by user: `createdById`. Erasure: **retain** -- A tenant
 | `updatedAt` | operational | retained |  |
 
 Not personal data: `id`, `tenantId`, `name`, `category`, `description`, `docsUrl`, `entry`.
+
+#### `ChatConnection`
+
+No personal data. Columns: `id`, `tenantId`, `slackEnabled`, `slackTeamId`, `slackAlertsChannel`, `teamsEnabled`, `alertsSince`, `createdAt`, `updatedAt`.
 
 #### `ClaimMapping`
 

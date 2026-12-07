@@ -53,6 +53,9 @@ export const DEMO_REFUSED_ROUTES: Readonly<Record<string, DemoRefusedAction>> = 
   'POST /api/admin/credentials/rotations/:id/rollback': 'credential',
   'POST /api/admin/credentials/rotations/:id/cancel': 'credential',
   'POST /api/admin/webhooks/:id/secret': 'credential',
+  // Slack and Teams credentials: a bot token, a signing secret, a Workflows URL.
+  'PUT /api/admin/chat/slack': 'credential',
+  'PUT /api/admin/chat/teams': 'credential',
 
   // API tokens. Revoking one stays allowed.
   'POST /api/admin/users/:id/tokens': 'api_token',

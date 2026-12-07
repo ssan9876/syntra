@@ -124,6 +124,13 @@ requirements:
 - **FMX** (SCIM target and SSO): map `oidc_subject` to
   `%person.syntraUserId%`. See [SCIM 2.0 targets](configure.md#scim-20-targets).
 
+## Notifications
+
+| Service | Status | Tested against | Known limits |
+|---|---|---|---|
+| Slack (Web API, interactivity, slash command) | Untested | A fake Slack Web API and signed requests in the test suite. Not yet verified against a real workspace. | One workspace per organization. Approve only; refusing opens Syntra. Privileged changes and lifecycle approvals get a link. A message is not updated when the request is decided in the portal. See [Approve in Slack, get alerts in Teams](guides/slack-and-teams.md). |
+| Microsoft Teams (Workflows webhook) | Untested | A recorded poster in the test suite. Not yet verified against a real channel. | Channel alerts only, with a link. No approvals and no direct messages. |
+
 ## Platform
 
 | Component | Version |

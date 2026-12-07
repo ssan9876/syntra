@@ -54,6 +54,9 @@
       "name": "Change control"
     },
     {
+      "name": "Chat"
+    },
+    {
       "name": "Credential pickup"
     },
     {
@@ -11937,6 +11940,629 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/admin/chat": {
+      "get": {
+        "operationId": "getChat",
+        "tags": [
+          "Chat"
+        ],
+        "summary": "Read the Slack and Teams settings",
+        "description": "Whether Slack and Teams are on, the Slack workspace and alerts channel, whether each credential is set (never its value), how many people connected Slack, the two URLs to paste into the Slack app, and the chat delivery queue: `pending`, `failing` (given up) and the last error.\n\nRequires `tenant.manage`.",
+        "x-syntra-permission": [
+          "tenant.manage"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "slack": {
+                      "type": "object",
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "teamId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "alertsChannel": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "botTokenSet": {
+                          "type": "boolean"
+                        },
+                        "signingSecretSet": {
+                          "type": "boolean"
+                        },
+                        "linkedAccounts": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "interactivityUrl": {
+                          "type": "string"
+                        },
+                        "slashCommandUrl": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "enabled",
+                        "teamId",
+                        "alertsChannel",
+                        "botTokenSet",
+                        "signingSecretSet",
+                        "linkedAccounts",
+                        "interactivityUrl",
+                        "slashCommandUrl"
+                      ]
+                    },
+                    "teams": {
+                      "type": "object",
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "workflowUrlSet": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "enabled",
+                        "workflowUrlSet"
+                      ]
+                    },
+                    "deliveries": {
+                      "type": "object",
+                      "properties": {
+                        "pending": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "failing": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "lastError": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "lastErrorAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "pending",
+                        "failing",
+                        "lastError",
+                        "lastErrorAt"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "slack",
+                    "teams",
+                    "deliveries"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/admin/chat/slack": {
+      "put": {
+        "operationId": "putChatSlack",
+        "tags": [
+          "Chat"
+        ],
+        "summary": "Change the Slack settings",
+        "description": "A credential left out is kept. Turning Slack on needs `teamId`, `botToken` and `signingSecret` all set (`422 invalid-chat-settings` naming the field otherwise). Audited as `chat.slack_configured`, with which credentials changed and never their values.\n\nRequires `tenant.manage`.",
+        "x-syntra-permission": [
+          "tenant.manage"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "teamId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 64
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "alertsChannel": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 64
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "botToken": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256,
+                    "writeOnly": true
+                  },
+                  "signingSecret": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "writeOnly": true
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "slack": {
+                      "type": "object",
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "teamId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "alertsChannel": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "botTokenSet": {
+                          "type": "boolean"
+                        },
+                        "signingSecretSet": {
+                          "type": "boolean"
+                        },
+                        "linkedAccounts": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "interactivityUrl": {
+                          "type": "string"
+                        },
+                        "slashCommandUrl": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "enabled",
+                        "teamId",
+                        "alertsChannel",
+                        "botTokenSet",
+                        "signingSecretSet",
+                        "linkedAccounts",
+                        "interactivityUrl",
+                        "slashCommandUrl"
+                      ]
+                    },
+                    "teams": {
+                      "type": "object",
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "workflowUrlSet": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "enabled",
+                        "workflowUrlSet"
+                      ]
+                    },
+                    "deliveries": {
+                      "type": "object",
+                      "properties": {
+                        "pending": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "failing": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "lastError": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "lastErrorAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "pending",
+                        "failing",
+                        "lastError",
+                        "lastErrorAt"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "slack",
+                    "teams",
+                    "deliveries"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/admin/chat/teams": {
+      "put": {
+        "operationId": "putChatTeams",
+        "tags": [
+          "Chat"
+        ],
+        "summary": "Change the Teams settings",
+        "description": "The Workflows URL is a credential: it is sealed and never returned. It must be https. `null` removes it. Audited as `chat.teams_configured`.\n\nRequires `tenant.manage`.",
+        "x-syntra-permission": [
+          "tenant.manage"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "workflowUrl": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2048
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "writeOnly": true
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "slack": {
+                      "type": "object",
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "teamId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "alertsChannel": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "botTokenSet": {
+                          "type": "boolean"
+                        },
+                        "signingSecretSet": {
+                          "type": "boolean"
+                        },
+                        "linkedAccounts": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "interactivityUrl": {
+                          "type": "string"
+                        },
+                        "slashCommandUrl": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "enabled",
+                        "teamId",
+                        "alertsChannel",
+                        "botTokenSet",
+                        "signingSecretSet",
+                        "linkedAccounts",
+                        "interactivityUrl",
+                        "slashCommandUrl"
+                      ]
+                    },
+                    "teams": {
+                      "type": "object",
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "workflowUrlSet": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "enabled",
+                        "workflowUrlSet"
+                      ]
+                    },
+                    "deliveries": {
+                      "type": "object",
+                      "properties": {
+                        "pending": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "failing": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "lastError": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "lastErrorAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "pending",
+                        "failing",
+                        "lastError",
+                        "lastErrorAt"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "slack",
+                    "teams",
+                    "deliveries"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/admin/chat/test": {
+      "post": {
+        "operationId": "postChatTest",
+        "tags": [
+          "Chat"
+        ],
+        "summary": "Send a test message to Slack or Teams",
+        "description": "Slack: to the alerts channel, else to the caller's own connected Slack account, else only checks the bot token. Teams: to the configured channel. Answers `ok` and one line. Audited as `chat.test_message`.\n\nRequires `tenant.manage`.",
+        "x-syntra-permission": [
+          "tenant.manage"
+        ],
+        "x-syntra-token-allowed": true,
+        "x-syntra-rate-limit": {
+          "max": 5,
+          "window": "1 minute"
+        },
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "provider": {
+                    "type": "string",
+                    "enum": [
+                      "slack",
+                      "teams"
+                    ]
+                  }
+                },
+                "required": [
+                  "provider"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"

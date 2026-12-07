@@ -16,6 +16,7 @@ background are in [Configure](../configure.md) and [Operate](../operate.md).
 | [Switch existing Mattermost users to SAML sign-in](mattermost-saml.md) | 30 min | A Mattermost target, Mattermost Enterprise |
 | [Leave one person out of a target](leave-person-out.md) | 5 min | `provision.manage` |
 | [Grant access for hours](access-for-hours.md) | 10 min | `automate.manage` |
+| [Approve in Slack, get alerts in Teams](slack-and-teams.md) | 20 min | `tenant.manage`, a Slack app or a Teams workflow |
 | [Run your first access review](first-access-review.md) | 20 min, plus the review period | People with managers or owners recorded |
 | [Back up Syntra and copy backups off the host](backups-off-host.md) | 20 min | The release layout, root on the host |
 | [Hand lifecycle steps to Jira](jira-lifecycle-steps.md) | 45 min | Jira Cloud Automation, a host for a small relay |

@@ -190,6 +190,7 @@ export const KNOWN_MIGRATIONS: readonly string[] = [
   '20261209100000_dormant_accounts',
   '20261209120000_role_mining',
   '20261209130000_scheduled_reports',
+  '20261209140000_chat_approvals',
   '20261209170000_kerberos_sign_in',
 ];
 

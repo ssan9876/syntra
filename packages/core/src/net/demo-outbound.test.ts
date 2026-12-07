@@ -4,6 +4,7 @@ import { setOutboundDemoMode } from './outbound.js';
 import { httpPoster } from '../notify/webhook-jobs.js';
 import { httpsPoster } from '../siem/stream-jobs.js';
 import { syslogSender } from '../siem/syslog-sender.js';
+import { slackApi } from '../chat/slack-api.js';
 
 /**
  * Demo mode (`SYNTRA_DEMO=1`) against the senders core owns: webhook
@@ -47,6 +48,14 @@ const PATHS: { name: string; run: () => Promise<unknown> }[] = [
   {
     name: 'audit stream over HTTPS (httpsPoster)',
     run: () => httpsPoster(true)(`http://127.0.0.1:${port}/siem`, '[]', { 'content-type': 'application/json' }),
+  },
+  {
+    name: 'Slack Web API (slackApi)',
+    run: async () => {
+      const result = await slackApi({ baseUrl: `http://127.0.0.1:${port}/api`, allowPrivateAddresses: true })('chat.postMessage', 'xoxb-test', {});
+      if (!result.ok) throw new Error(result.error);
+      return result;
+    },
   },
   {
     name: 'audit stream over syslog (syslogSender)',
