@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import {
   Alert,
   Button,
@@ -66,6 +66,7 @@ interface MemberRow {
  */
 export function GroupDetailPage() {
   const { id } = useParams();
+  const location = useLocation();
   const { data, error, reload } = useApiResource<GroupDetail>(
     `/api/admin/groups/${id}`,
   );
@@ -242,6 +243,7 @@ export function GroupDetailPage() {
               reload();
               reloadMembers();
             }}
+            suggested={(location.state as { membershipRulePrefill?: unknown } | null)?.membershipRulePrefill}
           />
         )}
 

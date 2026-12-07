@@ -472,6 +472,37 @@ describe('BusinessRulesPage', () => {
     expect(screen.getByLabelText(/^Enabled/)).not.toBeChecked();
   });
 
+  it('opens a suggested rule from Governance as an unsaved draft', async () => {
+    const fetchMock = mockFetch({});
+    render(
+      <MemoryRouter
+        initialEntries={[
+          {
+            pathname: '/admin/targets/t1/rules',
+            state: {
+              rulePrefill: {
+                name: 'Finance',
+                condition: { all: [{ field: 'contract.department', op: 'equals', value: 'Finance' }] },
+                entitlementIds: ['e1'],
+                grantsAccount: true,
+              },
+            },
+          },
+        ]}
+      >
+        <Routes>
+          <Route path="/admin/targets/:id/rules" element={<BusinessRulesPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByLabelText('Name')).toHaveValue('Finance');
+    expect(screen.getByLabelText('Value')).toHaveValue('Finance');
+    expect(await screen.findByLabelText(/Finance/, { selector: 'input[type=checkbox]' })).toBeChecked();
+    // Nothing is saved by opening it.
+    expect(fetchMock.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'POST')).toBe(false);
+  });
+
   it('says the impact is out of date after an edit, beside the Save it gates', async () => {
     mockFetch({ rules: [RULE] });
     renderPage();

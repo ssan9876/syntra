@@ -1884,6 +1884,77 @@ passed; move a few targets to canary, preview, and watch their runs; promote it
 to `stable`, rolling back any target that misbehaves; then give the old release
 a deprecation date.
 
+## Suggested rules (role mining)
+
+**Governance → Suggested rules** reads the newest complete snapshot and lists
+access that many people with the same contract attributes already hold but no
+rule grants. Each suggestion is a rule you could write; nothing is created
+until you press **Create rule** and save it in the ordinary editor.
+
+**Running it.** **Run analysis** queues one run (`govern.manage`). To run it
+after every scheduled snapshot as well, tick **Run after every scheduled
+snapshot**. A run needs a complete snapshot; without one it fails with
+`No complete snapshot`. One run per tenant at a time.
+
+**What it looks at.** People with an active contract in force today, grouped by:
+
+| Group | Suggests |
+|---|---|
+| Department, job title, location, employer or cost centre (one, or a pair when **Also look at pairs of attributes** is on) | a business rule on the target that holds the entitlement, or a membership rule on a local group |
+| Org unit, including the units below it | an application assignment to that org unit |
+
+A pair is only listed when neither of its single attributes already qualifies
+for the same access, and an org unit only when no unit above it does.
+Employment type and org unit are not fields in the business-rule condition
+grammar, so org units only produce application assignments.
+
+**Thresholds** (Governance → Suggested rules → Thresholds):
+
+| Setting | Default | Meaning |
+|---|---|---|
+| Smallest group | 10 | Groups with fewer people are skipped. 3 to 10,000. |
+| Share that already holds it (%) | 80 | Holders in the group, divided by the group's size. 50 to 100. |
+| Holders without a rule, at least | 5 | Holders whose access a rule does not already explain. |
+
+Access that a rule already grants to everyone in the group is not suggested.
+Holdings whose state is `unknown` in the snapshot do not count as held.
+
+**Each suggestion shows** the condition; the entitlements, group or
+application; how many people match; how many already hold each resource,
+split by how they got it (rule, request, direct grant, source, unexplained);
+and who would gain access. **Who would gain access** lists the people in the
+group who lack it, read against today's contracts and the run's snapshot.
+
+**Not offered.** A suggestion has no **Create rule** when:
+
+- giving the access to the people who lack it would put someone on both
+  sides of an enabled segregation-of-duties rule (the rule and the number of
+  people are shown), or
+- a resource is privileged: marked so with
+  `POST /api/admin/govern/classifications`, or held as privileged in the
+  snapshot.
+
+Write such a rule by hand if it is still wanted.
+
+**Dismiss** asks for a reason. The same condition and resource are left out
+of later runs until the dismissal is restored under **Dismissed**.
+
+**Permissions.** Reading needs tenant-wide `govern.read` (an org-unit-scoped
+holder is refused). Running, thresholds, dismissing and restoring need
+`govern.manage`. **Create rule** also needs the editor's own permission:
+`provision.manage` for a business rule, `directory.write` for a group
+membership rule, `access.manage` for an application assignment.
+
+**Audit events.** `govern.role_mining.run_start`,
+`govern.role_mining.settings_update`, `govern.role_mining.suggestion_open`,
+`govern.role_mining.suggestion_dismiss` (with the reason) and
+`govern.role_mining.dismissal_restore`. Saving the rule writes the editor's
+usual event.
+
+**Limits.** A run keeps the top 200 suggestions, ranked by holders without a
+rule, then by share. It runs in one transaction with a 10-minute statement
+timeout and is sized for 50,000 people.
+
 ## Access: signing in, second factors and policy
 
 **Every sign-in, every elevation and every application launch goes through one

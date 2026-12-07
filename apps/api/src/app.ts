@@ -82,6 +82,7 @@ import { registerAdminRuleRoutes } from './routes/admin/rules.js';
 import { registerAdminProvisionRunRoutes } from './routes/admin/provision-runs.js';
 import { registerAdminCredentialPickupRoutes } from './routes/admin/credential-pickups.js';
 import { registerAdminGovernRoutes } from './routes/admin/govern.js';
+import { registerAdminRoleMiningRoutes } from './routes/admin/role-mining.js';
 import { configuredCheckpointSigner } from './govern-signer.js';
 import { registerPortalRoutes } from './routes/portal.js';
 import { registerAutomatePortalRoutes } from './routes/automate-portal.js';
@@ -693,6 +694,10 @@ export async function buildApp(
     // The SAME signer the scheduler uses. See govern-signer.ts for what
     // happened when these two were constructed separately.
     checkpointSigner: () => configuredCheckpointSigner(config),
+    ...(options.scheduler ? { scheduler: options.scheduler } : {}),
+  });
+  await app.register(registerAdminRoleMiningRoutes, {
+    prefix: '/api/admin',
     ...(options.scheduler ? { scheduler: options.scheduler } : {}),
   });
   await app.register(registerAdminRuleRoutes, { prefix: '/api/admin' });

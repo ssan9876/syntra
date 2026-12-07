@@ -86,6 +86,9 @@ export const KINDS = [
   'otherBusinessFunction',
   'sodViolation',
   'sodException',
+  'roleMiningRun',
+  'roleMiningSuggestion',
+  'roleMiningDismissal',
   'task',
   'workflow',
   'product',
@@ -552,6 +555,54 @@ async function seed(tx: TenantClient, tenantId: string, tag: string): Promise<Re
     },
   });
 
+  const miningRun = await tx.roleMiningRun.create({
+    data: { tenantId, trigger: 'manual', status: 'complete', snapshotId: snapshot.id, snapshotAsOf: now },
+  });
+  const miningKey = `businessRule|${target.id}|contract.department=${tag}|targetEntitlement:${tag}-ent`;
+  const miningSuggestion = await tx.roleMiningSuggestion.create({
+    data: {
+      tenantId,
+      runId: miningRun.id,
+      rank: 1,
+      kind: 'businessRule',
+      systemId: target.id,
+      systemName: `${tag} directory target`,
+      conditionKey: `contract.department=${tag}`,
+      condition: { all: [{ field: 'contract.department', op: 'equals', value: tag }] },
+      matchCount: 10,
+      resources: [
+        {
+          resourceKind: 'targetEntitlement',
+          resourceId: `${tag}-ent`,
+          resourceName: `${tag} entitlement`,
+          key: miningKey,
+          holders: 9,
+          via: { rule: 0, request: 0, direct: 9, source: 0, unexplained: 0 },
+          unknown: 0,
+          lacking: 1,
+          confidence: 0.9,
+          privileged: false,
+        },
+      ],
+      gainCount: 1,
+      confidence: 0.9,
+    },
+  });
+  const miningDismissal = await tx.roleMiningDismissal.create({
+    data: {
+      tenantId,
+      key: `${miningKey}-dismissed`,
+      kind: 'businessRule',
+      systemId: target.id,
+      conditionKey: `contract.department=${tag}`,
+      condition: { all: [{ field: 'contract.department', op: 'equals', value: tag }] },
+      resourceKind: 'targetEntitlement',
+      resourceId: `${tag}-other`,
+      resourceName: `${tag} other entitlement`,
+      reason: `${tag} reason`,
+    },
+  });
+
   // ---- automate ------------------------------------------------------------------------
   const task = await tx.delegatedTask.create({
     data: { tenantId, name: `${tag} task`, actionKey: 'unlock_account' },
@@ -734,6 +785,9 @@ async function seed(tx: TenantClient, tenantId: string, tag: string): Promise<Re
     otherBusinessFunction: functionB.id,
     sodViolation: violation.id,
     sodException: exception.id,
+    roleMiningRun: miningRun.id,
+    roleMiningSuggestion: miningSuggestion.id,
+    roleMiningDismissal: miningDismissal.id,
     task: task.id,
     workflow: workflow.id,
     product: product.id,

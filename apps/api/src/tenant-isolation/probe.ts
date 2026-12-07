@@ -197,6 +197,8 @@ export const PARAM_KINDS: ReadonlyMap<string, Kind | StaticParam | DerivedParam>
   ['violations/:id', 'sodViolation'],
   ['exceptions/:id', 'sodException'],
   ['reviews/:id', 'campaignItem'],
+  ['suggestions/:id', 'roleMiningSuggestion'],
+  ['dismissals/:id', 'roleMiningDismissal'],
   // ---- automate ------------------------------------------------------------------
   ['tasks/:id', 'task'],
   ['products/:id', 'product'],
@@ -331,6 +333,8 @@ export const NO_ID_INPUT: ReadonlyMap<string, string> = new Map<string, string>(
   ['POST /api/admin/govern/integrity/verify', 'Verifies the calling tenant\'s audit chain.'],
   ['POST /api/admin/govern/integrity/verify-full', 'Verifies the calling tenant\'s audit chain.'],
   ['PATCH /api/admin/govern/settings', 'The tenant\'s own Govern settings.'],
+  ['PUT /api/admin/govern/role-mining/settings', 'The tenant\'s own role-mining thresholds.'],
+  ['POST /api/admin/govern/role-mining/runs', 'Starts an analysis of the calling tenant; takes no body.'],
   ['PUT /api/admin/automate/settings', 'The tenant\'s own Automate settings.'],
   ['POST /api/admin/claim-sets', 'Creates a reusable claim set from names and source kinds.'],
   ['POST /api/admin/upstreams', 'Creates an upstream identity provider from its protocol configuration.'],
