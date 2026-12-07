@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import {
   Alert,
   Button,
@@ -291,6 +291,24 @@ export function describeCondition(raw: unknown): string {
 
 const describe = (rule: StoredRule) => describeCondition(rule.condition);
 
+/**
+ * A rule handed over by Governance's suggested rules, as a new, unsaved draft.
+ * The ordinary preview and save apply to it; nothing was created yet.
+ */
+function prefilledDraft(state: unknown): Draft | null {
+  const prefill = (state as { rulePrefill?: Partial<Draft> & { condition?: unknown } } | null)?.rulePrefill;
+  if (!prefill) return null;
+  return {
+    name: typeof prefill.name === 'string' ? prefill.name : '',
+    condition: draftConditionFrom(prefill.condition),
+    grantsAccount: prefill.grantsAccount !== false,
+    enabled: true,
+    entitlementIds: Array.isArray(prefill.entitlementIds)
+      ? prefill.entitlementIds.filter((id): id is string => typeof id === 'string')
+      : [],
+  };
+}
+
 /** On-screen names for the fields the API refuses by name. */
 const LABELS: Record<string, string> = {
   name: 'Name',
@@ -310,7 +328,8 @@ function BusinessRulesEditor() {
   const [searching, setSearching] = useState(false);
   const searchSeq = useRef(0);
   const toast = useToast();
-  const [draft, updateDraft] = useState<Draft>(BLANK);
+  const location = useLocation();
+  const [draft, updateDraft] = useState<Draft>(() => prefilledDraft(location.state) ?? BLANK);
   // The rule as it was when editing began, so "Unsaved changes" is a
   // comparison with it rather than a flag.
   const [editingFrom, setEditingFrom] = useState<Draft>(BLANK);

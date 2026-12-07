@@ -302,7 +302,8 @@ export async function executeRoleMiningRun(
     const result = await withTenant(
       tenantId,
       async (tx) => {
-        await tx.$executeRawUnsafe(`SET LOCAL statement_timeout = '${STATEMENT_TIMEOUT}'`);
+        // `set_config(..., true)` is SET LOCAL with the value bound.
+        await tx.$queryRaw`SELECT set_config('statement_timeout', ${STATEMENT_TIMEOUT}, true)`;
         return analyse(tx, tenantId, snapshot.id, settings, now);
       },
       { timeoutMs: TRANSACTION_TIMEOUT_MS },
@@ -449,6 +450,7 @@ const AGG_COLUMNS = Prisma.sql`
 /** Every single field and, when asked, every pair of fields in a fixed order. */
 function cohortShapes(includePairs: boolean): Prisma.Sql {
   const column = (field: MiningContractField) =>
+    // eslint-disable-next-line no-restricted-syntax -- a column alias from the fixed CONTRACT_FIELDS map, never input
     Prisma.raw(`c.${CONTRACT_FIELDS[field].replace(/([A-Z])/g, '_$1').toLowerCase()}`);
   const rows: Prisma.Sql[] = FIELD_NAMES.map(
     (f) => Prisma.sql`(${f}::text, ${column(f)}, ''::text, ''::text)`,
@@ -630,6 +632,7 @@ function cohortMembersSql(tenantId: string, cohort: Cohort, today: string): Pris
   }
   const terms = cohort.terms.map(
     (t) =>
+      // eslint-disable-next-line no-restricted-syntax -- a column name from the fixed CONTRACT_FIELDS map, never input
       Prisma.sql`lower(btrim(ct.${Prisma.raw(`"${CONTRACT_FIELDS[t.field]}"`)}, ${TRIM})) = ${t.normalized}`,
   );
   return Prisma.sql`

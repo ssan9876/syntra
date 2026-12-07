@@ -60,6 +60,8 @@ export const CONVERTED = [
   'src/pages/admin/ApplicationLdap.tsx',
   'src/pages/admin/ApplicationLdapActivity.tsx',
   'src/pages/admin/AccountAppPasswords.tsx',
+  // Governance: suggested rules.
+  'src/pages/admin/GovernRoleMiningTab.tsx',
 ];
 
 /** The offending literals in a TSX source, comments removed first. */

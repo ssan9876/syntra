@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useLocation, useParams } from 'react-router-dom';
 import { Alert, Button, Empty, Panel, Select, SkeletonRows, type ComboOption } from '@syntra/ui';
 import { ApiError, api } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
@@ -69,10 +69,14 @@ export function ApplicationDetailPage() {
   const assignments = assignmentsData?.assignments ?? null;
 
   const [problem, setProblem] = useState<string | null>(null);
+  // An org unit handed over by Governance's suggested rules: chosen, not yet
+  // assigned. Assign is still the administrator's click.
+  const location = useLocation();
+  const suggestedUnit = (location.state as { assignOrgUnit?: { id: string; name: string } } | null)?.assignOrgUnit;
   const [chosen, setChosen] = useState<Record<SubjectType, ComboOption | null>>({
     user: null,
     group: null,
-    orgUnit: null,
+    orgUnit: suggestedUnit ? { value: suggestedUnit.id, label: suggestedUnit.name } : null,
   });
   const choose = (type: SubjectType) => (option: ComboOption | null) =>
     setChosen((current) => ({ ...current, [type]: option }));
