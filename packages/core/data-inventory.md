@@ -636,6 +636,14 @@ Not personal data: `tenantId`.
 
 Not personal data: `tenantId`.
 
+#### `KerberosReplay`
+
+| Column | Category | Erasure | Notes |
+| --- | --- | --- | --- |
+| `digest` | authentication |  |  |
+
+Not personal data: `id`, `tenantId`, `expiresAt`.
+
 #### `LdapBindThrottle`
 
 | Column | Category | Erasure | Notes |
@@ -2418,6 +2426,10 @@ Linked to a data subject by user: `acknowledgedById`, `resolvedById`. Erasure: *
 | `updatedAt` | operational | retained |  |
 
 Not personal data: `tenantId`, `kind`.
+
+#### `KerberosConfig`
+
+No personal data. Columns: `id`, `tenantId`, `enabled`, `realm`, `servicePrincipal`, `directorySourceId`, `matchBy`, `keytabSecretName`, `keytabKeys`, `keytabUploadedAt`, `createdAt`, `updatedAt`.
 
 #### `LdapConfig`
 

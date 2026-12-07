@@ -94,6 +94,8 @@ import { registerDeviceVerificationRoutes } from './routes/oidc-device.js';
 import { registerOidcTokenRoutes } from './routes/oidc-token.js';
 import { registerOidcLogoutRoutes } from './routes/oidc-logout.js';
 import { registerFederationRoutes } from './routes/federation.js';
+import { registerKerberosRoutes } from './routes/kerberos.js';
+import { registerAdminKerberosRoutes } from './routes/admin/kerberos.js';
 import { invalidateProvider } from '@syntra/protocols';
 import { captureRouteCatalog, type CatalogRoute } from './openapi/route-catalog.js';
 import { registerDemoMode } from './demo-mode.js';
@@ -392,6 +394,16 @@ export async function buildApp(
     transport,
   });
 
+  // Windows sign-in (Kerberos through SPNEGO). Off per tenant until turned
+  // on, and asked for only where a sign-in policy rule says so.
+  await app.register(registerKerberosRoutes, {
+    prefix: '/api/auth/kerberos',
+    publicUrl: config.publicUrl,
+    keyProvider,
+    authRateLimitMax: config.authRateLimitMax,
+    authRateLimitTenantMax: config.authRateLimitTenantMax,
+  });
+
   // Factor verifiers are installed once per process, before any route can ask
   // the chokepoint what is enrolled or what could be enrolled. A verifier that
   // is not installed is not a factor: authorize() would report the user as
@@ -639,6 +651,10 @@ export async function buildApp(
     publicUrl: config.publicUrl,
   });
   await app.register(registerAdminUpstreamRoutes, {
+    prefix: '/api/admin',
+    keyProvider,
+  });
+  await app.register(registerAdminKerberosRoutes, {
     prefix: '/api/admin',
     keyProvider,
   });

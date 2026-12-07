@@ -17,6 +17,7 @@ describe('loadPolicy', () => {
     expect(policy).toEqual({
       rules: [],
       routes: [],
+      negotiate: [],
       fallback: { outcome: 'allow', factorType: null },
     });
   });

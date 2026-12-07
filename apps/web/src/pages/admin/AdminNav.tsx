@@ -79,6 +79,7 @@ export const GROUPS: NavGroup[] = [
     items: [
       { to: '/admin/applications', label: 'console.nav.applications', permission: 'access.read', icon: 'applications' },
       { to: '/admin/policy', label: 'console.nav.policy', permission: 'policy.read', icon: 'policy' },
+      { to: '/admin/windows-sign-in', label: 'console.nav.windows_sign_in', permission: 'access.read', icon: 'roles' },
       // The five stages of one request pipeline, and the seven objects of one
       // governance module. Both sit under Access because that is what they are
       // about: asking for it, and checking who has it.

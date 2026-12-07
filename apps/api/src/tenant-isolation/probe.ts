@@ -325,6 +325,8 @@ export const NO_ID_INPUT: ReadonlyMap<string, string> = new Map<string, string>(
   ['PUT /api/admin/automate/settings', 'The tenant\'s own Automate settings.'],
   ['POST /api/admin/claim-sets', 'Creates a reusable claim set from names and source kinds.'],
   ['POST /api/admin/upstreams', 'Creates an upstream identity provider from its protocol configuration.'],
+  ['PUT /api/admin/kerberos/keytab', 'The calling tenant\'s own service keytab; the body is the file.'],
+  ['DELETE /api/admin/kerberos/keytab', 'Removes the calling tenant\'s own service keytab.'],
   ['POST /api/admin/persons/import', 'A CSV body of new people; it names no existing object.'],
   ['POST /api/admin/automate/workflows', 'Creates an approval workflow; stage selectors are words, not ids.'],
   ['POST /api/admin/automate/tasks', 'Creates a delegated task from an action key.'],

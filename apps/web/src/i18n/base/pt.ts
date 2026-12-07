@@ -241,6 +241,7 @@ export const pt: Catalog = {
   'app_passwords.not_created': 'Senha de aplicação não criada. Tente novamente.',
   'app_passwords.not_revoked': 'Senha de aplicação "{name}" não revogada. Tente novamente.',
   'login.step_up': 'Inicie sessão com o seu segundo fator para continuar.',
+  'login.windows': 'A iniciar sessão com a sua conta Windows…',
   'app_passwords.step_up': 'Inicie sessão de novo com um segundo fator para criar uma senha de aplicação.',
   'app_passwords.sign_in_again': 'Iniciar sessão de novo',
   'app_passwords.created_on': 'Criada em {date}',

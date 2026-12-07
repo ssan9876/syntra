@@ -2592,7 +2592,7 @@ list. This slice adds:
 
 | Event | What it means |
 | --- | --- |
-| `auth.login` | Primary authentication, success or failure, with the reason on a failure |
+| `auth.login` | Primary authentication, success or failure, with the reason on a failure. A Windows sign-in carries `method: kerberos` and the ticket's principal, never ticket bytes |
 | `auth.policy_denied` | A rule refused the sign-in, naming the rule |
 | `auth.mfa_challenged` | A factor was demanded, naming what and why |
 | `auth.mfa_verified` / `auth.mfa_failed` | The factor was presented, and taken or not |
@@ -2628,6 +2628,7 @@ list. This slice adds:
 | `application.deleted` | An application was deleted, or a delete was refused (`outcome: failure`, with the reason). Carries its name, protocol, entity ID / client ID, assignment count and what was revoked — never a secret. See [Retiring and deleting an application](#retiring-and-deleting-an-application) |
 | `access.claim_mapping_changed` | A claim or attribute released to an application was added or removed |
 | `access.upstream_configured` | An upstream identity provider was registered or changed. **Never the client secret, and never its vault name** |
+| `kerberos.settings_changed` / `kerberos.keytab_uploaded` / `kerberos.keytab_removed` | [Windows sign-in](guides/kerberos.md) settings or its service keytab changed. The upload carries each key's principal, version and enctype, **never the key** |
 | `policy.rule_added` / `policy.rule_updated` / `policy.rule_deleted` / `policy.rules_reordered` / `policy.default_set` | The policy changed, and who changed it |
 | `tenant.created` | The tenant was made, by [first-run setup](#first-run-setup) (`via: setup`, with the address it came from) or the bootstrap script (`via: bootstrap`). The first event in every tenant's chain |
 | `tenant.settings_updated` | Admin MFA, self-enrolment, the password floor or the session lifetimes changed |

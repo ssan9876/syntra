@@ -58,6 +58,8 @@ export const CONVERTED = [
   // LDAP.
   'src/pages/security/AppPasswordsPanel.tsx',
   'src/pages/admin/ApplicationLdap.tsx',
+  // Windows sign-in.
+  'src/pages/admin/WindowsSignInPage.tsx',
   'src/pages/admin/ApplicationLdapActivity.tsx',
   'src/pages/admin/AccountAppPasswords.tsx',
   // The device sign-in page.

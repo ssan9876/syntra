@@ -1,6 +1,6 @@
 import type { TenantClient } from '@syntra/db';
 import { ruleMatches } from './evaluate.js';
-import type { RuleInput } from './policy-service.js';
+import { PolicyRuleInvalidError, type RuleInput } from './policy-service.js';
 import type { AuthContext, ContractFacts, PolicyRule } from './types.js';
 
 export interface RuleImpact {
@@ -153,6 +153,12 @@ export async function previewRuleImpact(
     throw new Error(
       'Federate rules have no impact preview. They only choose the identity provider.',
     );
+  }
+
+  // A Windows sign-in rule only decides whether the browser is asked for a
+  // ticket. Like a federate rule it lets nobody in, so there is no count to give.
+  if (rule.outcome === 'kerberos') {
+    throw new PolicyRuleInvalidError('Windows sign-in rules have no impact preview. They only decide whether a ticket is asked for.');
   }
 
   const userCap = caps.userCap ?? IMPACT_USER_CAP;
