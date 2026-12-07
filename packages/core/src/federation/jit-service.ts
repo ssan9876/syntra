@@ -1,7 +1,8 @@
-import { withTenant } from '@syntra/db';
+import { withTenant, type TenantClient } from '@syntra/db';
 import { recordEvent } from '../audit/audit-service.js';
 import { createUser } from '../directory/user-service.js';
 import { personOwnedEmail } from '../identity/person-email.js';
+import { domainIsCovered, emailDomainOf, verifiedEmailDomains } from '../tenant/email-domains.js';
 import type { UpstreamIdpRecord } from './upstream-service.js';
 
 export interface UpstreamProfile {
@@ -9,6 +10,13 @@ export interface UpstreamProfile {
   subject: string;
   login: string | null;
   email: string | null;
+  /**
+   * What the upstream said about the email address: `false` only when it sent
+   * `email_verified: false`. Null when it said nothing, which is what SAML
+   * and several OIDC providers do. Optional so a caller that has no such
+   * claim need not invent one.
+   */
+  emailVerified?: boolean | null;
   displayName: string | null;
   /**
    * Group names the upstream asserted.
@@ -41,11 +49,108 @@ export type ProvisionRefusal =
    * A local account carries this login and holds a password credential or a
    * role assignment. Refused whatever the upstream is permitted to do.
    */
-  | 'adoption_refused_privileged';
+  | 'adoption_refused_privileged'
+  /** Just-in-time: the upstream sent no email address to check a domain on. */
+  | 'jit_email_missing'
+  /** Just-in-time: the upstream said the address is not verified. */
+  | 'jit_email_unverified'
+  /** Just-in-time: the address is outside every verified domain of the tenant. */
+  | 'jit_domain_not_verified'
+  /**
+   * Just-in-time: another account or a person already has the address, or an
+   * account has the login in another letter case. Creating one would put two
+   * accounts on one identity.
+   */
+  | 'jit_identity_in_use';
 
 export type ProvisionResult =
   | { userId: string; created: boolean }
-  | { userId: null; reason: ProvisionRefusal };
+  | {
+      userId: null;
+      reason: ProvisionRefusal;
+      /** The email domain a just-in-time refusal was about, when it had one. */
+      emailDomain?: string;
+    };
+
+/**
+ * Why `refreshOnLogin` kept the stored email instead of the asserted one.
+ * Recorded on `federation.email_refresh_refused`; the sign-in goes on.
+ */
+export type EmailRefreshRefusal =
+  /** Not one plain address: two of them, a display-name form, a bad domain. */
+  | 'email_not_plain'
+  /** The upstream sent `email_verified: false`. */
+  | 'email_unverified'
+  /** The tenant has no verified email domain to accept the address in. */
+  | 'no_verified_domains'
+  /** Outside every verified domain of the tenant. */
+  | 'email_domain_not_verified'
+  /** Another account (any status, any source) or a person already has it. */
+  | 'email_in_use';
+
+/**
+ * One `@`, no whitespace or control characters, and none of the characters a
+ * database pattern or an address list reads as more than itself. An address
+ * an upstream asserts is written to an account only in this shape; anything
+ * else is treated as no address.
+ */
+const PLAIN_ADDRESS = /^[^\s@%\\"<>(),;:[\]\p{Cc}]{1,64}@[^\s@%\\"<>(),;:[\]\p{Cc}]{1,253}$/u;
+
+/**
+ * Who else already answers to `value`, compared exactly and without regard
+ * to letter case: another account's login or email, of any status and any
+ * source, or a person's business email.
+ *
+ * Raw SQL on `lower()` rather than Prisma's insensitive `equals`, which is
+ * ILIKE underneath: there `_` and `%` are wildcards, and a capped read of a
+ * wildcard match can leave the exact twin out.
+ */
+async function identityHolder(
+  tx: TenantClient,
+  value: string,
+  exceptUserId: string | null,
+): Promise<'user' | 'person' | null> {
+  // Folded by Postgres on both sides, the way the unique indexes fold.
+  const wanted = value.trim();
+  const rows = await tx.$queryRaw<{ kind: 'user' | 'person' }[]>`
+    SELECT 'user' AS kind FROM "User"
+     WHERE (lower(btrim("email")) = lower(${wanted}) OR lower(btrim("login")) = lower(${wanted}))
+       AND (${exceptUserId}::uuid IS NULL OR "id" <> ${exceptUserId}::uuid)
+    UNION ALL
+    SELECT 'person' AS kind FROM "Person"
+     WHERE lower(btrim("businessEmail")) = lower(${wanted})
+    LIMIT 1`;
+  return rows[0]?.kind ?? null;
+}
+
+/**
+ * The fence an asserted email passes before `refreshOnLogin` writes it.
+ *
+ * The address identifies the account (the default SAML NameID, the `email`
+ * claim), so it is accepted only when it is one plain address, the upstream
+ * has not disowned it, it is in a domain the tenant has verified, and nobody
+ * else here has it. A tenant with no verified domain accepts no new address:
+ * the stored one stays.
+ */
+async function emailRefreshRefusal(
+  tx: TenantClient,
+  userId: string,
+  email: string,
+  emailVerified: boolean | null | undefined,
+): Promise<{ reason: EmailRefreshRefusal; emailDomain?: string } | null> {
+  const domain = PLAIN_ADDRESS.test(email) ? emailDomainOf(email) : null;
+  if (domain === null) return { reason: 'email_not_plain' };
+  if (emailVerified === false) return { reason: 'email_unverified', emailDomain: domain };
+  const verified = await verifiedEmailDomains(tx);
+  if (verified.length === 0) return { reason: 'no_verified_domains', emailDomain: domain };
+  if (!domainIsCovered(domain, verified)) {
+    return { reason: 'email_domain_not_verified', emailDomain: domain };
+  }
+  if (await identityHolder(tx, email, userId)) {
+    return { reason: 'email_in_use', emailDomain: domain };
+  }
+  return null;
+}
 
 /**
  * Turns an upstream identity into a local `User`, creating one on first login
@@ -73,6 +178,13 @@ export type ProvisionResult =
  * **A refusal is never silent.** Each one returns a reason its caller renders
  * and audits; Directory Sync learned what a dropped record costs when the next
  * run reads its absence as a departure.
+ *
+ * **An address is fenced, on creation and on refresh.** It identifies the
+ * account, so it is written only when it is one plain
+ * address, not disowned by the upstream, inside a verified `EmailDomain` of
+ * the tenant, and nobody else's. A refused refresh keeps the stored address,
+ * records `federation.email_refresh_refused` and lets the sign-in go on; a
+ * refused creation returns one of the `jit_*` reasons.
  *
  * **It grants nothing.** It returns a user id. Whether that user may have a
  * session is `authorize()`'s decision, made afterwards with
@@ -105,13 +217,43 @@ export async function linkOrProvision(
         // email is its address.
         const linked = await tx.user.findUnique({
           where: { id: link.userId },
-          select: { personId: true },
+          select: { personId: true, email: true },
         });
         const personEmail = await personOwnedEmail(tx, linked?.personId);
+        // A changed address goes through the fence; a refused one leaves the
+        // stored address in place, is recorded, and the sign-in goes on.
+        let email: string | null = null;
+        if (profile.email && personEmail === null && linked && profile.email !== linked.email) {
+          const refused = await emailRefreshRefusal(
+            tx,
+            link.userId,
+            profile.email,
+            profile.emailVerified,
+          );
+          if (refused) {
+            await recordEvent(tx, {
+              actorUserId: link.userId,
+              action: 'federation.email_refresh_refused',
+              targetType: 'User',
+              targetId: link.userId,
+              outcome: 'failure',
+              sourceIp: null,
+              payload: {
+                reason: refused.reason,
+                upstreamIdpId: upstream.id,
+                upstream: upstream.name,
+                subject: profile.subject,
+                ...(refused.emailDomain ? { emailDomain: refused.emailDomain } : {}),
+              },
+            });
+          } else {
+            email = profile.email;
+          }
+        }
         await tx.user.update({
           where: { id: link.userId },
           data: {
-            ...(profile.email && personEmail === null ? { email: profile.email } : {}),
+            ...(email !== null ? { email } : {}),
             ...(profile.displayName ? { displayName: profile.displayName } : {}),
           },
         });
@@ -178,9 +320,45 @@ export async function linkOrProvision(
       userId = existing.id;
     } else {
       if (!upstream.createUsers) return { userId: null, reason: 'no_local_user' };
+
+      // JUST-IN-TIME, fenced the way a refreshed address is. The address and
+      // a login that reads as one identify the account (the NameID, `email`,
+      // `preferred_username`), so both must be in a verified domain,
+      // the address must not be disowned by the upstream itself, and neither
+      // may be anybody else's: any account, active or not, whatever its
+      // source, and any person's business email.
+      const domain =
+        profile.email && PLAIN_ADDRESS.test(profile.email) ? emailDomainOf(profile.email) : null;
+      if (!profile.email || domain === null) return { userId: null, reason: 'jit_email_missing' };
+      if (profile.emailVerified === false) {
+        return { userId: null, reason: 'jit_email_unverified' };
+      }
+      const verified = await verifiedEmailDomains(tx);
+      if (!domainIsCovered(domain, verified)) {
+        return { userId: null, reason: 'jit_domain_not_verified', emailDomain: domain };
+      }
+      if (login.includes('@')) {
+        const loginDomain = emailDomainOf(login);
+        if (loginDomain === null || !domainIsCovered(loginDomain, verified)) {
+          return {
+            userId: null,
+            reason: 'jit_domain_not_verified',
+            ...(loginDomain ? { emailDomain: loginDomain } : {}),
+          };
+        }
+      }
+      // The exact-case login match above found nobody, so this is not an
+      // adoption and no flag reaches it.
+      if (
+        (await identityHolder(tx, login, null)) ||
+        (login !== profile.email && (await identityHolder(tx, profile.email, null)))
+      ) {
+        return { userId: null, reason: 'jit_identity_in_use' };
+      }
+
       const user = await createUser(tx, {
         login,
-        email: profile.email ?? login,
+        email: profile.email,
         displayName: profile.displayName ?? login,
         ...(upstream.defaultOrgUnitId ? { orgUnitId: upstream.defaultOrgUnitId } : {}),
       });
@@ -250,10 +428,17 @@ export function mapClaims(
     subject: typeof claims.sub === 'string' ? claims.sub : '',
     login: text(claims[upstream.loginAttribute]),
     email: text(claims[upstream.emailAttribute]),
+    // `email_verified` is a statement about the `email` claim and no other.
+    emailVerified:
+      upstream.emailAttribute === 'email' && disowned(claims.email_verified) ? false : null,
     displayName: text(claims[upstream.displayNameAttribute]),
     groups: upstream.groupsAttribute ? list(claims[upstream.groupsAttribute]) : [],
   };
 }
+
+/** `email_verified: false`, as a boolean or as the string some providers send. */
+const disowned = (value: unknown): boolean =>
+  value === false || (typeof value === 'string' && value.toLowerCase() === 'false');
 
 const text = (value: unknown): string | null =>
   typeof value === 'string' && value !== '' ? value : null;

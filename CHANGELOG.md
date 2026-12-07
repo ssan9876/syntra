@@ -9,11 +9,19 @@ message, shown on the GitHub release and in Administration → Updates.
 ## [Unreleased]
 
 ### Security
+- Return paths after sign-in, MFA and federation are validated more strictly. A path that resolves to another host is refused, and the browser goes to `/`.
+- Upstream identity providers: an email address from the provider is written to an account only when it is one plain address, not sent with `email_verified: false`, in one of the tenant's verified email domains, and held by no other account (any status, as email or login) and no person, compared without regard to letter case. With `refreshOnLogin`, a refused address leaves the stored one unchanged, the sign-in goes on, and `federation.email_refresh_refused` records the reason; an address another account holds no longer fails the sign-in with a 500. A login containing `@` that the provider creates an account with is held to the verified domains, and to no other account having it in any letter case. No migration.
 - Case-insensitive lookups of logins, group names, addresses and DNs now match the value exactly. SCIM `userName eq` and `displayName eq` filters, LDAP bind names and the break-glass activation login each name one account exactly; `_`, `%` and `\` in them are ordinary characters.
 
 ### Fixed
 - A login, group name, correlation key, business email or container DN containing `_` or `%` was reported as taken by another one, such as `a_a` while `ada` existed. One containing a backslash, such as `dom\ada` or `OU=Sales\,West`, was not found. Affected account creation, SCIM create and rename, account adoption and **Switch to mirrored**. Each now matches the value exactly, ignoring case.
 - Creating a person warned about a namesake whose name only matched through `_` or `%`. Searches on lifecycle operations, the target catalog and the employee work queue treated `_` and `%` as wildcards. Both now match the text as typed.
+
+### Changed
+- Upstream identity providers with **Create users** on (`createUsers`) create an account only for an email in a verified email domain. With no usable email, an unverified domain or an address already in use, the sign-in is refused and `federation.provision_refused` records `jit_email_missing`, `jit_email_unverified`, `jit_domain_not_verified` or `jit_identity_in_use`. A new account no longer takes its login as its email.
+
+### Upgrade notes
+- With account creation from an upstream identity provider on, accounts are created only for an email in a verified email domain. Verify the domains under **Settings, Domains** before upgrading, or that provider creates no accounts. With no verified domain, `refreshOnLogin` also keeps every stored email.
 
 ## [1.28.0] - 2026-12-06
 

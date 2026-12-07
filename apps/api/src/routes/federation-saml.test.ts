@@ -536,7 +536,13 @@ describe('upstream SAML federation', () => {
   });
 
   it('never redirects off-origin after federation', async () => {
-    for (const bad of ['https://attacker.test/', '//attacker.test/', '/\\attacker.test']) {
+    for (const bad of [
+      'https://attacker.test/',
+      '//attacker.test/',
+      '/\\attacker.test',
+      '/.//attacker.test',
+      '/a/..//attacker.test',
+    ]) {
       const { relayState, requestId } = await start('jdoe@acme.test', bad);
       const res = await post({
         SAMLResponse: upstreamResponse(requestId!),

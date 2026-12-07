@@ -146,6 +146,7 @@ describe('toApplicationIconView and the portal tile', () => {
   it('treats protocol-relative paths as the other origin they are', () => {
     expect(isSameOriginIconPath('//cdn.example.com/x.png')).toBe(false);
     expect(isSameOriginIconPath('/\\cdn.example.com/x.png')).toBe(false);
+    expect(isSameOriginIconPath('/.//cdn.example.com/x.png')).toBe(false);
     expect(isSameOriginIconPath('/x.png')).toBe(true);
   });
 });

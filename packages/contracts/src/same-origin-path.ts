@@ -23,5 +23,9 @@ export function sameOriginPath(value: unknown): string | null {
     return null;
   }
   if (parsed.origin !== BASE || parsed.username !== '' || parsed.password !== '') return null;
+  // Dot segments are resolved after the origin check: `/.//evil.example` and
+  // `/a/..//evil.example` parse on this origin with the pathname
+  // `//evil.example`, which a browser reads as another host.
+  if (parsed.pathname.startsWith('//')) return null;
   return `${parsed.pathname}${parsed.search}${parsed.hash}`;
 }
