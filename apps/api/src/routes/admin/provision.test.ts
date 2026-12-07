@@ -364,7 +364,7 @@ describe('GET /api/admin/targets/:id/capabilities and entitlements/search', () =
     });
     expect(body.matrix.version).toBe(1);
     expect(body.matrix.entries.deleteAccount).toMatchObject({ status: 'available', validation: 'automated' });
-    expect(body.matrix.entries.dynamicGroups.status).toBe('unsupported');
+    expect(body.matrix.entries.dynamicGroups.status).toBe('available');
     expect(body.capabilities.available).toBe(true);
   });
 

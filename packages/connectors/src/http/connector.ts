@@ -35,6 +35,7 @@ import {
   type WriteSpec,
 } from './document.js';
 import { MISSING, renderBody, renderParams, renderPath, type TemplateVars } from './template.js';
+import { thrownWriteResult } from '../safe-write.js';
 
 // Every target connector is handed its vault value as `bindPassword` by core.
 // HTTP targets do not bind to a directory, but keeping the shared input name
@@ -420,8 +421,8 @@ async function runFollowUps(
  * A target connector driven entirely by a JSON document.
  *
  * See `document.ts` for why this exists instead of a script host, and for the
- * two structural rules it enforces: no `DELETE` on an account operation, and
- * no expression language anywhere.
+ * two structural rules it enforces: no `DELETE` on an account operation other
+ * than `account.delete`, and no expression language anywhere.
  */
 export const httpTargetConnector: TargetConnector<Config> & {
   readBack(config: Config, anchor: string): Promise<TargetReadBack>;
@@ -813,12 +814,7 @@ async function writeOperation(config: Resolved, op: WriteOperation): Promise<Wri
     }
 
     case 'delete_account':
-      // A document declares no delete, so there is nothing to run.
-      return {
-        ok: false,
-        message: 'Not deleted: document-driven HTTP targets do not delete accounts.',
-        failure: 'rejected',
-      };
+      return deleteAccount(config, op.anchor);
 
     case 'rename_account':
       return runWrite(
@@ -843,5 +839,166 @@ async function writeOperation(config: Resolved, op: WriteOperation): Promise<Wri
         { actionId: op.actionId, anchor: op.anchor, entitlementId: op.entitlementId },
         'revoke an entitlement',
       );
+  }
+}
+
+const anchorOf = (document: ResolvedHttpConnectorDocument, item: unknown): string | undefined =>
+  asValues(readPath(item, document.account.anchorAt))?.[0];
+
+/** The account's item from the account list, or null when the list does not return it. */
+async function listedItem(config: Resolved, anchor: string): Promise<unknown | null> {
+  const { document, credential } = config;
+  for await (const item of paginate(document, credential, document.account.list)) {
+    if (anchorOf(document, item) === anchor) return item;
+  }
+  return null;
+}
+
+/**
+ * The account's item as the target holds it now, or null when it is gone.
+ *
+ * `account.read` first, where declared, because it is one request. Its
+ * not-found is NOT taken as absence: a read path that answers 404 for every
+ * anchor would turn every delete into "already gone" without a request being
+ * sent. Absence is decided by the account list, the same read the run planned
+ * the delete from.
+ */
+async function currentItem(config: Resolved, anchor: string): Promise<unknown | null> {
+  const { document, credential } = config;
+  const spec = document.account.read;
+  if (spec !== undefined) {
+    const response = await readRequest(document, credential, {
+      path: renderPath(spec.path, { anchor }),
+      query: renderParams(spec.query, { anchor }),
+    });
+    if (response.status >= 400) {
+      const failed = errorFailure(document, response, [credential]);
+      if (failed.failure !== 'not_found') throw new Error(`Reading account ${anchor} failed: ${failed.message}`);
+    } else {
+      const refused = bodyFailure(document, response.body, [credential]);
+      if (refused !== undefined && refused.failure !== 'not_found') {
+        throw new Error(`Reading account ${anchor} failed: ${refused.message}`);
+      }
+      if (refused === undefined) {
+        const item = spec.itemAt ? readPath(response.body, spec.itemAt) : response.body;
+        if (anchorOf(document, item) === anchor) return item;
+      }
+    }
+  }
+  return listedItem(config, anchor);
+}
+
+/**
+ * `delete_account` through `account.delete`.
+ *
+ * Read first, like the native Entra ID connector: the run proposed this for an
+ * account it saw disabled, and one somebody has since re-enabled, or whose
+ * enabled state this document cannot read, is refused. An account already
+ * gone is the state asked for, which is what makes a retry after a lost
+ * answer safe.
+ *
+ * Recorded as deleted only on a status in `successStatuses` with no failure
+ * in the body, or on a not-found the account list confirms. Every other
+ * answer, a timeout and a 5xx included, is a failure and the account stays
+ * recorded as it was.
+ */
+async function deleteAccount(config: Resolved, anchor: string): Promise<WriteResult> {
+  const { document, credential } = config;
+  const spec = document.account.delete;
+  if (spec === undefined) {
+    return {
+      ok: false,
+      message: `Not deleted: connector document "${document.name}" declares no delete.`,
+      failure: 'rejected',
+    };
+  }
+
+  try {
+    const item = await currentItem(config, anchor);
+    if (item === null) return { ok: true, message: 'account already deleted' };
+    if (excluded(document.account.exclude, item)) {
+      return {
+        ok: false,
+        message: `Not deleted: account ${anchor} is excluded by the connector document.`,
+        failure: 'rejected',
+      };
+    }
+    const record = toRecord(document, item);
+    const enabled = record === null ? null : observedEnabled(record);
+    if (enabled !== false) {
+      return {
+        ok: false,
+        message:
+          enabled === true
+            ? `Not deleted: account ${anchor} is enabled in ${document.name}. Disable it first.`
+            : `Not deleted: ${document.name} does not report whether account ${anchor} is enabled.`,
+        failure: 'rejected',
+      };
+    }
+
+    let path: string;
+    try {
+      path = renderPath(spec.path, { anchor });
+    } catch (cause) {
+      return {
+        ok: false,
+        message: `Not deleted: ${cause instanceof Error ? cause.message : String(cause)}`,
+        failure: 'rejected',
+      };
+    }
+    const response = await httpRequest(document, credential, {
+      method: spec.method,
+      path,
+      query: renderParams(spec.query, { anchor }),
+      headers: renderParams(spec.headers, { anchor }),
+    });
+
+    // A not-found is "already gone" only when the document says so AND the
+    // account list no longer returns the account. A delete path that answers
+    // 404 for everything would otherwise record every account deleted.
+    const confirmGone = async (answer: string): Promise<WriteResult> => {
+      if ((await listedItem(config, anchor)) === null) {
+        return { ok: true, message: 'account already deleted' };
+      }
+      return {
+        ok: false,
+        message: `Not deleted: ${spec.method} ${spec.path} answered ${answer}, and account ${anchor} is still listed. Check the delete path.`,
+        failure: 'rejected',
+      };
+    };
+
+    if (spec.successStatuses.includes(response.status)) {
+      const refused = bodyFailure(document, response.body, [credential]);
+      if (refused === undefined) return { ok: true, message: 'account deleted' };
+      if (refused.failure === 'not_found' && spec.notFoundMeansDeleted) return confirmGone('not found');
+      return { ok: false, message: `Not deleted: ${refused.message}`, failure: refused.failure };
+    }
+
+    if (response.status >= 400) {
+      const failed = errorFailure(document, response, [credential]);
+      if (failed.failure === 'not_found' && spec.notFoundMeansDeleted) {
+        return confirmGone(`HTTP ${response.status}`);
+      }
+      const after = retryAfterMs(response.headers);
+      return {
+        ok: false,
+        message: `Not deleted: ${failed.message}`,
+        failure: failed.failure,
+        ...(failed.failure === 'throttled' && after !== undefined ? { retryAfterMs: after } : {}),
+      };
+    }
+
+    // A 2xx the document does not list, or a redirect. The delete may or may
+    // not have happened: retried, and the retry's read decides.
+    return {
+      ok: false,
+      message: `Not deleted: ${spec.method} ${spec.path} answered HTTP ${response.status}, which is not in the delete's success statuses.`,
+      failure: 'transient',
+    };
+  } catch (cause) {
+    // `write` classifies a refused or failing token endpoint.
+    if (cause instanceof TokenRequestError) throw cause;
+    const thrown = thrownWriteResult(cause);
+    return { ...thrown, message: `Not deleted: ${thrown.message}` };
   }
 }

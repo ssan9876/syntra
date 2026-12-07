@@ -1316,3 +1316,40 @@ describe('reconcile — a person left out of the target', () => {
     expect(result.findings).toEqual([]);
   });
 });
+
+describe('reconcile — groups the target fills, and nested holdings', () => {
+  it('reports a membership in a group the target fills as held, never as drift or within remit', () => {
+    const result = run({
+      enforcementMode: 'authoritative',
+      known: [known({ holdings: [] })],
+      objects: [object({ entitlementIds: ['ent-dynamic'] })],
+      remit: new Set(['ent-dynamic']),
+      desired: [desired({ entitlements: new Set() })],
+      unwritableMembership: new Set(['ent-dynamic']),
+    });
+    const actual = result.actual.get('person-1')!;
+    expect([...actual.heldEntitlements]).toEqual(['ent-dynamic']);
+    expect(actual.heldWithinRemit.has('ent-dynamic')).toBe(false);
+    expect(result.findings.filter((f) => f.entitlementId === 'ent-dynamic')).toEqual([]);
+  });
+
+  it('does not report a recorded holding as missing when it is held through a nested group', () => {
+    const result = run({
+      objects: [
+        object({
+          entitlementIds: [],
+          inheritedEntitlements: new Map([['ent-finance', ['Finance Team']]]),
+        }),
+      ],
+    });
+    expect(result.findings.filter((f) => f.kind === 'missing_grant')).toEqual([]);
+    const actual = result.actual.get('person-1')!;
+    expect(actual.heldEntitlements.has('ent-finance')).toBe(false);
+    expect(actual.inheritedEntitlements?.get('ent-finance')).toEqual(['Finance Team']);
+  });
+
+  it('still reports a recorded holding as missing when it is held nowhere', () => {
+    const result = run({ objects: [object({ entitlementIds: [] })] });
+    expect(result.findings.filter((f) => f.kind === 'missing_grant')).toHaveLength(1);
+  });
+});

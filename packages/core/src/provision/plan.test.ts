@@ -2629,3 +2629,90 @@ describe('planActions — a person left out of the target', () => {
     expect(types(actions)).toEqual(['grant_entitlement']);
   });
 });
+
+describe('planActions — nested groups and groups the target fills', () => {
+  it('does not grant a group held through a nested group', () => {
+    const actions = plan({
+      actual: new Map([
+        [
+          'person-1',
+          actual({
+            heldEntitlements: new Set(),
+            heldWithinRemit: new Set(),
+            inheritedEntitlements: new Map([['ent-finance', ['Finance Team']]]),
+          }),
+        ],
+      ]),
+    });
+    expect(actions).toEqual([]);
+  });
+
+  it('grants it directly when the target requires direct membership', () => {
+    const actions = plan({
+      requireDirectMembership: true,
+      actual: new Map([
+        [
+          'person-1',
+          actual({
+            heldEntitlements: new Set(),
+            heldWithinRemit: new Set(),
+            inheritedEntitlements: new Map([['ent-finance', ['Finance Team']]]),
+          }),
+        ],
+      ]),
+    });
+    expect(types(actions)).toEqual(['grant_entitlement']);
+  });
+
+  it('says why access remains when it revokes a direct membership also held through nesting', () => {
+    const actions = plan({
+      desired: [desired({ entitlements: new Set() })],
+      actual: new Map([
+        [
+          'person-1',
+          actual({ inheritedEntitlements: new Map([['ent-finance', ['Finance Team', 'Staff']]]) }),
+        ],
+      ]),
+    });
+    expect(types(actions)).toEqual(['revoke_entitlement']);
+    expect(actions[0]!.message).toMatch(
+      /Direct membership removed\. Access remains through groups "Finance Team", "Staff"\./,
+    );
+    expect(actions[0]!.after).toMatchObject({ held: false, inheritedThrough: ['Finance Team', 'Staff'] });
+  });
+
+  it('never revokes a holding that exists only through nesting', () => {
+    const actions = plan({
+      desired: [desired({ entitlements: new Set() })],
+      actual: new Map([
+        [
+          'person-1',
+          actual({
+            heldEntitlements: new Set(),
+            heldWithinRemit: new Set(),
+            inheritedEntitlements: new Map([['ent-finance', ['Finance Team']]]),
+          }),
+        ],
+      ]),
+    });
+    expect(actions).toEqual([]);
+  });
+
+  it('does not grant a group the target fills when the person already holds it', () => {
+    const actions = plan({
+      unwritableMembership: new Set(['ent-finance']),
+      actual: new Map([
+        ['person-1', actual({ heldEntitlements: new Set(['ent-finance']), heldWithinRemit: new Set() })],
+      ]),
+    });
+    expect(actions).toEqual([]);
+  });
+
+  it('still plans the grant for somebody who lacks it, for the run to record as not grantable', () => {
+    const actions = plan({
+      unwritableMembership: new Set(['ent-finance']),
+      actual: new Map([['person-1', actual({ heldEntitlements: new Set(), heldWithinRemit: new Set() })]]),
+    });
+    expect(types(actions)).toEqual(['grant_entitlement']);
+  });
+});

@@ -249,7 +249,7 @@ export async function buildCredentialInventory(tx: TenantClient, now: Date = new
 
   // --- Federation: upstream identity providers ---------------------------
   for (const u of await tx.upstreamIdp.findMany({ select: { id: true, name: true, clientSecretName: true, idpCertificates: true }, orderBy: { name: 'asc' } })) {
-    const subject = { type: 'UpstreamIdp', id: u.id, name: u.name, href: null };
+    const subject = { type: 'UpstreamIdp', id: u.id, name: u.name, href: `/admin/identity-providers/${u.id}` };
     if (u.clientSecretName) {
       connector('upstream_client_secret', u.id, 'Upstream identity provider client secret', subject, u.clientSecretName, null);
     }

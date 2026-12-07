@@ -63,12 +63,36 @@ export function normalisePaging(opts: ListOptions): Paging {
 }
 
 /**
- * Prisma's `contains` becomes `LIKE '%' || term || '%'` with the term passed
- * through as written, so a search for `%` matches everybody and `_` matches
- * any one character. Postgres's default escape character is the backslash,
- * and the backslash itself has to be escaped first or `\%` would read as a
- * literal backslash followed by a wildcard.
+ * `value` as literal text inside a LIKE pattern.
+ *
+ * Prisma 7 builds `contains`, `startsWith` and `endsWith` as
+ * `LIKE '%' || value || '%'` (`ILIKE` with `mode: 'insensitive'`) and escapes
+ * nothing, so a search for `%` matches everybody and `_` matches any one
+ * character. Postgres's default escape character is the backslash, and the
+ * backslash itself has to be escaped first or `\%` would read as a literal
+ * backslash followed by a wildcard.
  */
-export function escapeLike(term: string): string {
-  return term.replace(/[\\%_]/g, (c) => `\\${c}`);
+export function likeLiteral(value: string): string {
+  return value.replace(/[\\%_]/g, (c) => `\\${c}`);
+}
+
+/** The earlier name of `likeLiteral`. */
+export const escapeLike = likeLiteral;
+
+/**
+ * A case-insensitive `equals` that matches `value` and nothing else.
+ *
+ * Prisma 7 builds `{ equals, mode: 'insensitive' }` as `column ILIKE $1` on
+ * PostgreSQL, with the value as the pattern, so a bare
+ * `{ equals: 'a_a', mode: 'insensitive' }` also finds `ada`, `a%` finds every
+ * login starting with `a`, and `dom\ada` does not find itself. Escaped, ILIKE
+ * compares `lower()` of both sides, which is the comparison the `lower(login)`
+ * and `lower(email)` unique indexes make.
+ *
+ * Use this for every lookup that decides who somebody is or whether a name is
+ * taken. ESLint refuses `equals` or `not` beside `mode: 'insensitive'` anywhere
+ * else.
+ */
+export function caseInsensitiveEquals(value: string) {
+  return { equals: likeLiteral(value), mode: 'insensitive' as const };
 }

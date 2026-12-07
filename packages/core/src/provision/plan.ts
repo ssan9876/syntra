@@ -143,7 +143,25 @@ export interface PlanInput {
    * target. Absent means nobody.
    */
   leftOut?: ReadonlySet<string>;
+  /**
+   * Grant a group directly even when the person holds it through a nested
+   * group. Absent or false: a holding through nesting satisfies the rule.
+   */
+  requireDirectMembership?: boolean;
+  /**
+   * Entitlements whose membership the target decides by itself. A person who
+   * already holds one is not granted it; anybody else still gets a grant
+   * here, which the run records as "cannot be granted here". Absent means none.
+   */
+  unwritableMembership?: ReadonlySet<string>;
   now: Date;
+}
+
+/** `group "Staff"` or `groups "Staff", "Nurses"`; a nested group when unnamed. */
+export function viaGroups(via: readonly string[]): string {
+  if (via.length === 0) return 'a nested group';
+  const quoted = via.map((name) => `"${name}"`).join(', ');
+  return via.length === 1 ? `group ${quoted}` : `groups ${quoted}`;
 }
 
 /** The only actions planned for a person left out of the target. */
@@ -582,6 +600,22 @@ export function planActions(input: PlanInput): PlannedAction[] {
       if (!grantsFrozen) {
         for (const entitlementId of state.entitlements) {
           if (current.heldWithinRemit.has(entitlementId)) continue;
+          // Held already in a group the target fills by itself: nothing to do.
+          if (
+            input.unwritableMembership?.has(entitlementId) &&
+            current.heldEntitlements.has(entitlementId)
+          ) {
+            continue;
+          }
+          // Held through a nested group, which satisfies the rule unless the
+          // target asks for a direct membership as well.
+          if (
+            input.requireDirectMembership !== true &&
+            !current.heldEntitlements.has(entitlementId) &&
+            current.inheritedEntitlements?.has(entitlementId)
+          ) {
+            continue;
+          }
           push('grant_entitlement', {
             entitlementId,
             after: { held: true },
@@ -608,16 +642,24 @@ export function planActions(input: PlanInput): PlannedAction[] {
     if (revocationDue) {
       for (const entitlementId of current.heldWithinRemit) {
         if (state.entitlements.has(entitlementId)) continue;
+        // A revoke removes the direct membership and nothing else: the parent
+        // group a nested holding comes through is never touched, so the plan
+        // says the access stays.
+        const via = current.inheritedEntitlements?.get(entitlementId);
+        const remains =
+          via === undefined
+            ? null
+            : `Direct membership removed. Access remains through ${viaGroups(via)}.`;
+        const message = departed
+          ? remains
+          : remains === null
+            ? 'revoked now: the person is still employed'
+            : `revoked now: the person is still employed. ${remains}`;
         push('revoke_entitlement', {
           entitlementId,
           before: { held: true },
-          after: { held: false },
-          ...(departed
-            ? {}
-            : {
-                message:
-                  'revoked now: the person is still employed',
-              }),
+          after: { held: false, ...(via === undefined ? {} : { inheritedThrough: [...via] }) },
+          ...(message === null ? {} : { message }),
         });
       }
     }

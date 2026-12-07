@@ -82,6 +82,8 @@ nav:
       - Provision into Active Directory: guides/provision-active-directory.md
       - "Walkthrough: a working AD target": guides/active-directory-walkthrough.md
       - Sign in to LDAP-only applications: guides/ldap.md
+      - Sign in through a reverse proxy: guides/forward-auth.md
+      - Windows sign-in (Kerberos): guides/kerberos.md
       - Switch Mattermost users to SAML: guides/mattermost-saml.md
       - Leave one person out of a target: guides/leave-person-out.md
       - Grant access for hours: guides/access-for-hours.md

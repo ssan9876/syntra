@@ -5,7 +5,11 @@ export interface ConnectorCapabilities {
   updateAccount: boolean;
   disableAccount: boolean;
   manageEntitlements: boolean;
-  /** `delete_account`. Only Active Directory and Entra ID. */
+  /**
+   * `delete_account`. Active Directory and Entra ID always; a connector
+   * document that declares `account.delete`; a connector service whose
+   * target sets `deleteAccounts`.
+   */
   deleteAccount: boolean;
 }
 
@@ -53,7 +57,7 @@ const capabilities: Record<string, ConnectorCapabilities> = {
     updateAccount: true,
     disableAccount: true,
     manageEntitlements: true,
-    deleteAccount: false,
+    deleteAccount: true,
   },
   /** The native Graph connector: `entra/capabilities.ts` has the full matrix. */
   entraId: {
@@ -67,8 +71,8 @@ const capabilities: Record<string, ConnectorCapabilities> = {
   },
   /**
    * A connector service. The ceiling, like `httpJson`'s: a service answers a
-   * write it has no handler for with `rejected`. Delete is not certified for
-   * the protocol's first release.
+   * write it has no handler for with `rejected`. Delete is the target's own
+   * `deleteAccounts` setting; see `capabilitiesForTarget`.
    */
   remote: {
     available: true,
@@ -77,7 +81,7 @@ const capabilities: Record<string, ConnectorCapabilities> = {
     updateAccount: true,
     disableAccount: true,
     manageEntitlements: true,
-    deleteAccount: false,
+    deleteAccount: true,
   },
   microsoft365: unavailable,
 };
@@ -146,6 +150,12 @@ function isObject(value: unknown): value is Record<string, unknown> {
  */
 export function capabilitiesForTarget(type: string, config: unknown): ConnectorCapabilities {
   const base = targetConnectorCapabilities(type);
+  // A service declares its writes in `describe`, which is I/O. The target
+  // declares delete in its own config, with no I/O, and the connection test
+  // and every delete check the service agrees.
+  if (type === 'remote') {
+    return { ...base, deleteAccount: isObject(config) && config.deleteAccounts === true };
+  }
   if (type !== 'httpJson') return base;
   const document = isObject(config) ? config.document : undefined;
   if (!isObject(document)) return { ...unavailable, available: base.available };
@@ -172,7 +182,9 @@ export function capabilitiesForTarget(type: string, config: unknown): ConnectorC
     updateAccount: isObject(account.update),
     disableAccount: isObject(account.disable) || isObject(account.enable),
     manageEntitlements: isObject(entitlement.grant) || isObject(entitlement.revoke),
-    // A document has no delete to declare.
-    deleteAccount: false,
+    // A delete needs the enabled state too. A run reads an account whose
+    // state it cannot see as not enabled, and only a disabled account may be
+    // deleted, so without it every account would look deletable.
+    deleteAccount: isObject(account.delete) && enabledObservable,
   };
 }

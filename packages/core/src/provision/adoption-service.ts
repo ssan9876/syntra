@@ -1,6 +1,7 @@
 import { withTenant } from '@syntra/db';
 import { targetConnectorFor, type TargetConnector } from '@syntra/connectors';
 import { recordEvent } from '../audit/audit-service.js';
+import { caseInsensitiveEquals } from '../list.js';
 import type { MasterKeyProvider } from '../vault/master-key.js';
 import { targetWithCredential } from './target-service.js';
 import { observedCorrelationKey } from './observed-key.js';
@@ -380,7 +381,7 @@ async function bindCandidate(
       const taken = await tx.targetAccount.findFirst({
         where: {
           targetSystemId: input.targetSystemId,
-          correlationKey: { equals: candidate.correlationKey, mode: 'insensitive' },
+          correlationKey: caseInsensitiveEquals(candidate.correlationKey),
           id: { not: account.id },
         },
         select: { id: true },

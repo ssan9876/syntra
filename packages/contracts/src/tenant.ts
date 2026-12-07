@@ -79,6 +79,11 @@ const bounded = (key: keyof typeof SESSION_POLICY_BOUNDS) =>
     .min(SESSION_POLICY_BOUNDS[key].min)
     .max(SESSION_POLICY_BOUNDS[key].max);
 
+export const BREACHED_PASSWORD_CHECK_MODES = ['off', 'online', 'offline'] as const;
+export type BreachedPasswordCheckMode = (typeof BREACHED_PASSWORD_CHECK_MODES)[number];
+export const BREACHED_PASSWORD_UNAVAILABLE = ['allow', 'refuse'] as const;
+export type BreachedPasswordUnavailable = (typeof BREACHED_PASSWORD_UNAVAILABLE)[number];
+
 /**
  * `.strict()`. `adminMfaRequired` decides whether the console demands a second
  * factor and `primaryDomain` is the WebAuthn relying party; a misspelling that
@@ -123,6 +128,17 @@ export const tenantSettingsRequest = z
       .optional(),
     /** How many retired passwords may not be chosen again. Zero disables it. */
     passwordHistoryDepth: z.number().int().min(0).max(24).optional(),
+    /**
+     * Refuse a new password that is in a known breach list. `online` asks the
+     * Have I Been Pwned range API (only the first five hex characters of the
+     * SHA-1 are sent); `offline` reads the file named by
+     * `BREACHED_PASSWORDS_FILE`. Off is the default.
+     */
+    breachedPasswordCheck: z.enum(BREACHED_PASSWORD_CHECK_MODES).optional(),
+    /** What happens to a new password when the list cannot be read. */
+    breachedPasswordUnavailable: z.enum(BREACHED_PASSWORD_UNAVAILABLE).optional(),
+    /** Also check at a successful sign-in; a breached password must then be changed. */
+    breachedPasswordSignInCheck: z.boolean().optional(),
     emailOtpEnabled: z.boolean().optional(),
     /**
      * A bare hostname: no scheme, no port, no path. Lower-cased on the way in,
