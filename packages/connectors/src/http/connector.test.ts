@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   BUILTIN_CONNECTOR_DOCUMENTS,
   entraIdDocument,
+  gitlabDocument,
   googleWorkspaceDocument,
   snipeItDocument,
 } from './documents/index.js';
@@ -279,6 +280,7 @@ describe('the documents that ship with the product', () => {
     expect(entraIdDocument.account.archive).toBeUndefined();
     expect(googleWorkspaceDocument.account.archive).toBeUndefined();
     expect(snipeItDocument.account.archive).toBeUndefined();
+    expect(gitlabDocument.account.archive).toBeUndefined();
   });
 });
 
