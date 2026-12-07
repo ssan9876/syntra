@@ -17,14 +17,37 @@ import {
 import { isLaunchableUrl } from '@syntra/contracts/src/launchable-url.js';
 import { ApiError, api } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
+import { ProxySnippets } from './ApplicationProxy.js';
+import type { ProxyConfigResponse } from '@syntra/contracts';
 import { formFieldErrors, summaryErrors } from './RecordPanel.js';
 
-type Protocol = 'bookmark' | 'saml' | 'oidc' | 'ldap';
+type Protocol = 'bookmark' | 'saml' | 'oidc' | 'ldap' | 'proxy';
 type SamlSource = 'metadataUrl' | 'metadataXml' | 'manual';
 
 /** The server's slug rule: lower-case letters, digits and hyphens. */
-function slugFromName(name: string): string {
-  return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64) || 'ldap';
+function slugFromName(name: string, fallback: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64) || fallback;
+}
+
+/**
+ * The server's rule for a Proxy application's external URL: an http(s)
+ * origin, no path, query or user name. Checked here too, so the application
+ * is not created when its proxy settings would then be refused.
+ */
+function isExternalOrigin(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return (
+      (url.protocol === 'https:' || url.protocol === 'http:') &&
+      url.username === '' &&
+      url.password === '' &&
+      (url.pathname === '/' || url.pathname === '') &&
+      url.search === '' &&
+      url.hash === ''
+    );
+  } catch {
+    return false;
+  }
 }
 
 const NAME_ID_FORMATS = [
@@ -40,6 +63,7 @@ const LABELS: Record<string, string> = {
   description: 'Description',
   category: 'Category',
   launchUrl: 'Launch URL',
+  externalUrl: 'External URL',
   'saml.metadataUrl': 'Metadata URL',
   'saml.metadataXml': 'Metadata',
   'saml.spEntityId': 'Entity ID',
@@ -97,8 +121,10 @@ export function AddApplicationByHand({ onCancel, onCreated }: { onCancel(): void
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<string | null>(null);
   const [secret, setSecret] = useState<{ id: string; clientId: string; clientSecret: string } | null>(null);
+  const [externalUrl, setExternalUrl] = useState('');
+  const [proxy, setProxy] = useState<{ id: string; slug: string; config: ProxyConfigResponse } | null>(null);
 
-  const dirty = [name, slug, description, launchUrl, category, metadataUrl, metadataXml, entityId, acsUrls, redirectUris].some(
+  const dirty = [name, slug, description, launchUrl, externalUrl, category, metadataUrl, metadataXml, entityId, acsUrls, redirectUris].some(
     (v) => v !== '',
   );
   const setsForProtocol = (claimSets?.sets ?? []).filter((set) => set.protocol === protocol);
@@ -142,8 +168,12 @@ export function AddApplicationByHand({ onCancel, onCreated }: { onCancel(): void
   async function save() {
     setErrors({});
     setProblem(null);
-    if (launchUrl.trim() && !isLaunchableUrl(launchUrl.trim())) {
+    if (protocol !== 'proxy' && launchUrl.trim() && !isLaunchableUrl(launchUrl.trim())) {
       setErrors({ launchUrl: 'Must be an http or https URL' });
+      return;
+    }
+    if (protocol === 'proxy' && !isExternalOrigin(externalUrl.trim())) {
+      setErrors({ externalUrl: 'Must be an address without a path, such as https://wiki.example.com' });
       return;
     }
     setBusy(true);
@@ -155,7 +185,7 @@ export function AddApplicationByHand({ onCancel, onCreated }: { onCancel(): void
           method: 'POST',
           body: JSON.stringify({
             name,
-            slug: slug.trim() || slugFromName(name),
+            slug: slug.trim() || slugFromName(name, 'ldap'),
             type: 'ldap',
             ...(description ? { description } : {}),
             ...(category.trim() ? { category: category.trim() } : {}),
@@ -165,6 +195,36 @@ export function AddApplicationByHand({ onCancel, onCreated }: { onCancel(): void
         await api(`/api/admin/applications/${app.id}/ldap`, { method: 'PUT', body: '{}' });
         toast({ tone: 'success', title: `${name} added` });
         onCreated();
+        return;
+      }
+      if (protocol === 'proxy') {
+        // Like LDAP: the tile, then its proxy settings. The tile's launch
+        // address is set from the external URL by the second call.
+        const appSlug = slug.trim() || slugFromName(name, 'proxy');
+        const app = await api<{ id: string }>('/api/admin/applications', {
+          method: 'POST',
+          body: JSON.stringify({
+            name,
+            slug: appSlug,
+            type: 'proxy',
+            ...(description ? { description } : {}),
+            ...(category.trim() ? { category: category.trim() } : {}),
+          }),
+        });
+        try {
+          const config = await api<ProxyConfigResponse>(`/api/admin/applications/${app.id}/proxy`, {
+            method: 'PUT',
+            body: JSON.stringify({ externalUrl: externalUrl.trim() }),
+          });
+          setProxy({ id: app.id, slug: appSlug, config });
+        } catch (cause) {
+          toast({
+            tone: 'warning',
+            title: 'Proxy settings not saved',
+            body: `${name} was added without them. ${cause instanceof ApiError ? (cause.problem.detail ?? cause.problem.title) : ''} Open ${name} to finish.`.replace(/\s+/g, ' '),
+          });
+          onCreated();
+        }
         return;
       }
       const created = await api<{ applicationId: string; clientId?: string; clientSecret?: string }>(
@@ -184,6 +244,36 @@ export function AddApplicationByHand({ onCancel, onCreated }: { onCancel(): void
     } finally {
       setBusy(false);
     }
+  }
+
+  if (proxy) {
+    return (
+      <Panel title={`${name} is registered`}>
+        <div className="space-y-4 p-4">
+          {proxy.config.secret && (
+            <>
+              <Alert tone="warning">Shown once — copy it now.</Alert>
+              <Field label="Proxy secret" value={proxy.config.secret} onChange={() => undefined} readOnly className="max-w-xl" />
+            </>
+          )}
+          <ProxySnippets config={proxy.config} slug={proxy.slug} secret={proxy.config.secret ?? null} />
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="primary"
+              onClick={() => {
+                toast({ tone: 'success', title: `${name} added` });
+                onCreated();
+              }}
+            >
+              Done
+            </Button>
+            <Link to={`/admin/applications/${proxy.id}`} className="self-center text-sm underline-offset-2 hover:underline">
+              Open {name}
+            </Link>
+          </div>
+        </div>
+      </Panel>
+    );
   }
 
   if (secret) {
@@ -253,17 +343,30 @@ export function AddApplicationByHand({ onCancel, onCreated }: { onCancel(): void
               { value: 'saml', label: 'SAML' },
               { value: 'oidc', label: 'OpenID Connect' },
               { value: 'ldap', label: 'LDAP' },
+              { value: 'proxy', label: 'Proxy (forward-auth)' },
             ]}
           />
-          <Field
-            name="launchUrl"
-            label="Launch URL"
-            value={launchUrl}
-            onChange={setLaunchUrl}
-            required={protocol !== 'saml' && protocol !== 'ldap'}
-            placeholder={protocol === 'saml' ? 'The SSO start page, if it has one' : 'https://'}
-            error={errors.launchUrl}
-          />
+          {protocol === 'proxy' ? (
+            <Field
+              name="externalUrl"
+              label="External URL"
+              value={externalUrl}
+              onChange={setExternalUrl}
+              required
+              placeholder="https://wiki.example.com"
+              error={errors.externalUrl}
+            />
+          ) : (
+            <Field
+              name="launchUrl"
+              label="Launch URL"
+              value={launchUrl}
+              onChange={setLaunchUrl}
+              required={protocol !== 'saml' && protocol !== 'ldap'}
+              placeholder={protocol === 'saml' ? 'The SSO start page, if it has one' : 'https://'}
+              error={errors.launchUrl}
+            />
+          )}
           <Field name="category" label="Category" value={category} onChange={setCategory} error={errors.category} />
           <Field
             name="description"
@@ -377,7 +480,7 @@ export function AddApplicationByHand({ onCancel, onCreated }: { onCancel(): void
           </fieldset>
         )}
 
-        {protocol !== 'bookmark' && protocol !== 'ldap' && (
+        {protocol !== 'bookmark' && protocol !== 'ldap' && protocol !== 'proxy' && (
           <div className="max-w-md">
             <Select
               name="claims"

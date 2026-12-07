@@ -7,6 +7,8 @@ import { assignRole, createRole } from '../rbac/rbac-service.js';
 import { OWNER_PERMISSIONS } from '../rbac/permissions.js';
 import { upsertUpstream } from './upstream-service.js';
 import { linkOrProvision, mapClaims } from './jit-service.js';
+import { sendWelcomeEmail } from '../directory/welcome.js';
+import { memoryTransport } from '../notify/notification-service.js';
 import { localMasterKeyProvider } from '../vault/master-key.js';
 import type { UpstreamIdpRecord } from './upstream-service.js';
 
@@ -61,11 +63,26 @@ const users = (id: string = tenantId) => withTenant(id, (tx) => tx.user.findMany
 const links = (id: string = tenantId) =>
   withTenant(id, (tx) => tx.upstreamLink.findMany());
 
+/** A domain the tenant has proved it controls, or only claimed. */
+const addDomain = (domain: string, verified = true, id: string = tenantId) =>
+  withTenant(id, (tx) =>
+    tx.emailDomain.create({
+      data: {
+        tenantId: id,
+        domain,
+        verificationToken: `token-${domain}`,
+        verifiedAt: verified ? new Date() : null,
+      },
+    }),
+  );
+
 beforeEach(async () => {
   await resetDatabase();
   const t = await prisma.tenant.create({ data: { name: 'Acme', slug: 'acme' } });
   tenantId = t.id;
   upstream = await withTenant(tenantId, (tx) => upsertUpstream(tx, keyProvider, base));
+  // Addresses are written in a verified domain only.
+  await addDomain('acme.test');
 });
 
 describe('linkOrProvision', () => {
@@ -297,6 +314,7 @@ describe('linkOrProvision', () => {
     const otherUpstream = await withTenant(other.id, (tx) =>
       upsertUpstream(tx, keyProvider, base),
     );
+    await addDomain('acme.test', true, other.id);
     const a = await linkOrProvision(tenantId, upstream, profile());
     const b = await linkOrProvision(other.id, otherUpstream, profile());
     expect((a as { userId: string }).userId).not.toBe((b as { userId: string }).userId);
@@ -318,6 +336,363 @@ describe('linkOrProvision', () => {
   });
 });
 
+describe('refreshOnLogin: the asserted email', () => {
+  /** First sign-in as jdoe@acme.test; returns the account it made. */
+  const signedIn = async () => {
+    const first = await linkOrProvision(tenantId, upstream, profile());
+    return (first as { userId: string }).userId;
+  };
+  const emailOf = async (userId: string) =>
+    (
+      await withTenant(tenantId, (tx) =>
+        tx.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true } }),
+      )
+    ).email;
+  const refusals = () =>
+    withTenant(tenantId, (tx) =>
+      tx.auditEvent.findMany({ where: { action: 'federation.email_refresh_refused' } }),
+    );
+
+  it("does not take a deactivated account's address", async () => {
+    const userId = await signedIn();
+    const leaver = await withTenant(tenantId, (tx) =>
+      createUser(tx, { login: 'leaver', email: 'leaver@acme.test', displayName: 'Leaver' }),
+    );
+    await withTenant(tenantId, (tx) => deactivateUser(tx, leaver.id, 'left'));
+
+    const again = await linkOrProvision(tenantId, upstream, profile({ email: 'leaver@acme.test' }));
+    expect(again).toMatchObject({ userId, created: false });
+    expect(await emailOf(userId)).toBe('jdoe@acme.test');
+    expect((await refusals())[0]?.payload).toMatchObject({ reason: 'email_in_use' });
+  });
+
+  it("does not take a directory-synced account's address", async () => {
+    const userId = await signedIn();
+    await withTenant(tenantId, async (tx) => {
+      const source = await tx.directorySource.create({
+        data: { tenantId, name: 'AD', type: 'ldap', config: {}, secretName: 'ad' },
+      });
+      await tx.user.create({
+        data: {
+          tenantId,
+          login: 'synced',
+          email: 'synced@acme.test',
+          displayName: 'Synced',
+          sourceId: source.id,
+          sourceAnchor: 's-1',
+        },
+      });
+    });
+
+    await linkOrProvision(tenantId, upstream, profile({ email: 'synced@acme.test' }));
+    expect(await emailOf(userId)).toBe('jdoe@acme.test');
+    expect((await refusals())[0]?.payload).toMatchObject({ reason: 'email_in_use' });
+  });
+
+  it("does not fail the sign-in on an active account's address", async () => {
+    const userId = await signedIn();
+    await withTenant(tenantId, (tx) =>
+      createUser(tx, { login: 'boss', email: 'boss@acme.test', displayName: 'Boss' }),
+    );
+    const again = await linkOrProvision(tenantId, upstream, profile({ email: 'boss@acme.test' }));
+    expect(again).toMatchObject({ userId, created: false });
+    expect(await emailOf(userId)).toBe('jdoe@acme.test');
+    expect((await refusals())[0]?.payload).toMatchObject({ reason: 'email_in_use' });
+  });
+
+  it('refuses an address that differs from a taken one only in letter case', async () => {
+    const userId = await signedIn();
+    await withTenant(tenantId, (tx) =>
+      createUser(tx, { login: 'boss', email: 'Boss@Acme.test', displayName: 'Boss' }),
+    );
+    await linkOrProvision(tenantId, upstream, profile({ email: 'bOSS@acme.TEST' }));
+    expect(await emailOf(userId)).toBe('jdoe@acme.test');
+    expect((await refusals())[0]?.payload).toMatchObject({ reason: 'email_in_use' });
+  });
+
+  it("refuses another account's login when it reads as the address", async () => {
+    const userId = await signedIn();
+    await withTenant(tenantId, (tx) =>
+      createUser(tx, { login: 'ceo@acme.test', email: 'c.e.o@acme.test', displayName: 'CEO' }),
+    );
+    await linkOrProvision(tenantId, upstream, profile({ email: 'ceo@acme.test' }));
+    expect(await emailOf(userId)).toBe('jdoe@acme.test');
+    expect((await refusals())[0]?.payload).toMatchObject({ reason: 'email_in_use' });
+  });
+
+  it("refuses a person's business email", async () => {
+    const userId = await signedIn();
+    await withTenant(tenantId, (tx) =>
+      tx.person.create({
+        data: { tenantId, givenName: 'Ada', familyName: 'Lovelace', businessEmail: 'ada@acme.test' },
+      }),
+    );
+    await linkOrProvision(tenantId, upstream, profile({ email: 'ADA@acme.test' }));
+    expect(await emailOf(userId)).toBe('jdoe@acme.test');
+    expect((await refusals())[0]?.payload).toMatchObject({ reason: 'email_in_use' });
+  });
+
+  it('does not read `_` as a wildcard', async () => {
+    // `j_doe` would match `jxdoe` under ILIKE. Nobody has `j_doe`, so it is taken.
+    const userId = await signedIn();
+    await withTenant(tenantId, (tx) =>
+      createUser(tx, { login: 'jxdoe', email: 'jxdoe@acme.test', displayName: 'Jx' }),
+    );
+    await linkOrProvision(tenantId, upstream, profile({ email: 'j_doe@acme.test' }));
+    expect(await emailOf(userId)).toBe('j_doe@acme.test');
+    expect(await refusals()).toHaveLength(0);
+  });
+
+  it('refuses an address outside every verified domain, and names the domain', async () => {
+    const userId = await signedIn();
+    await addDomain('pending.test', false);
+    for (const email of ['jdoe@evil.test', 'jdoe@pending.test', 'jdoe@notacme.test']) {
+      await linkOrProvision(tenantId, upstream, profile({ email }));
+    }
+    expect(await emailOf(userId)).toBe('jdoe@acme.test');
+    const payloads = (await refusals()).map((e) => e.payload);
+    expect(payloads).toHaveLength(3);
+    expect(payloads).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ reason: 'email_domain_not_verified', emailDomain: 'evil.test' }),
+        expect.objectContaining({ reason: 'email_domain_not_verified', emailDomain: 'pending.test' }),
+        expect.objectContaining({ reason: 'email_domain_not_verified', emailDomain: 'notacme.test' }),
+      ]),
+    );
+  });
+
+  it('takes an address in a subdomain of a verified domain', async () => {
+    const userId = await signedIn();
+    await linkOrProvision(tenantId, upstream, profile({ email: 'jdoe@eu.acme.test' }));
+    expect(await emailOf(userId)).toBe('jdoe@eu.acme.test');
+  });
+
+  it('keeps the stored address when the tenant has no verified domain at all', async () => {
+    const userId = await signedIn();
+    await withTenant(tenantId, (tx) => tx.emailDomain.deleteMany());
+    await linkOrProvision(tenantId, upstream, profile({ email: 'jane@acme.test' }));
+    expect(await emailOf(userId)).toBe('jdoe@acme.test');
+    expect((await refusals())[0]?.payload).toMatchObject({
+      reason: 'no_verified_domains',
+      emailDomain: 'acme.test',
+    });
+  });
+
+  it('refuses an address the upstream says is not verified', async () => {
+    const userId = await signedIn();
+    await linkOrProvision(
+      tenantId,
+      upstream,
+      profile({ email: 'jane@acme.test', emailVerified: false }),
+    );
+    expect(await emailOf(userId)).toBe('jdoe@acme.test');
+    expect((await refusals())[0]?.payload).toMatchObject({ reason: 'email_unverified' });
+  });
+
+  it('refuses a value that is not one plain address', async () => {
+    const userId = await signedIn();
+    const bad = [
+      'a@evil.test@acme.test',
+      '"a@evil.test"@acme.test',
+      'a b@acme.test',
+      'a@evil.test, b@acme.test',
+      'Jane <jane@acme.test>',
+      '%@acme.test',
+      'a\\@acme.test',
+      'a\n@acme.test',
+      'acme.test',
+      'jane@10.0.0.1',
+    ];
+    for (const email of bad) await linkOrProvision(tenantId, upstream, profile({ email }));
+    expect(await emailOf(userId)).toBe('jdoe@acme.test');
+    const reasons = (await refusals()).map((e) => (e.payload as { reason: string }).reason);
+    expect(reasons).toEqual(bad.map(() => 'email_not_plain'));
+  });
+
+  it('records a refusal with the upstream and subject, and still refreshes the name', async () => {
+    const userId = await signedIn();
+    await linkOrProvision(
+      tenantId,
+      upstream,
+      profile({ email: 'jdoe@evil.test', displayName: 'Jane Doe' }),
+    );
+    const user = await withTenant(tenantId, (tx) =>
+      tx.user.findUniqueOrThrow({ where: { id: userId } }),
+    );
+    expect(user).toMatchObject({ email: 'jdoe@acme.test', displayName: 'Jane Doe' });
+    const [event] = await refusals();
+    expect(event).toMatchObject({ targetType: 'User', targetId: userId, outcome: 'failure' });
+    expect(event!.payload).toEqual({
+      reason: 'email_domain_not_verified',
+      upstreamIdpId: upstream.id,
+      upstream: 'Entra ID',
+      subject: 'upstream-sub-1',
+      emailDomain: 'evil.test',
+    });
+  });
+
+  it('records nothing when the address has not changed', async () => {
+    const userId = await signedIn();
+    await withTenant(tenantId, (tx) => tx.emailDomain.deleteMany());
+    await linkOrProvision(tenantId, upstream, profile());
+    expect(await emailOf(userId)).toBe('jdoe@acme.test');
+    expect(await refusals()).toHaveLength(0);
+  });
+});
+
+describe('just-in-time accounts', () => {
+  const refusal = (reason: string, extra: Record<string, unknown> = {}) => ({
+    userId: null,
+    reason,
+    ...extra,
+  });
+
+  it('refuses an address outside every verified domain, and names the domain', async () => {
+    expect(
+      await linkOrProvision(
+        tenantId,
+        upstream,
+        profile({ login: 'mallory', email: 'mallory@evil.test' }),
+      ),
+    ).toEqual(refusal('jit_domain_not_verified', { emailDomain: 'evil.test' }));
+    expect(await users()).toHaveLength(0);
+    expect(await links()).toHaveLength(0);
+  });
+
+  it('refuses every address when the tenant has no verified domain', async () => {
+    await withTenant(tenantId, (tx) => tx.emailDomain.deleteMany());
+    expect(await linkOrProvision(tenantId, upstream, profile())).toEqual(
+      refusal('jit_domain_not_verified', { emailDomain: 'acme.test' }),
+    );
+    expect(await users()).toHaveLength(0);
+  });
+
+  it('holds a login that reads as an address to the verified domains too', async () => {
+    expect(
+      await linkOrProvision(
+        tenantId,
+        upstream,
+        profile({ login: 'ceo@partner.test', email: 'mallory@acme.test' }),
+      ),
+    ).toEqual(refusal('jit_domain_not_verified', { emailDomain: 'partner.test' }));
+    expect(await users()).toHaveLength(0);
+  });
+
+  it('sends an account it created no welcome email: its password is at the provider', async () => {
+    const result = await linkOrProvision(tenantId, upstream, profile());
+    if (result.userId === null) throw new Error('not created');
+    const transport = memoryTransport();
+    const outcome = await sendWelcomeEmail(tenantId, transport, 'https://syntra.example.test', {
+      userId: result.userId,
+      actorUserId: null,
+      sourceIp: null,
+      trigger: 'manual',
+    });
+    expect(outcome).toEqual({ sent: false, reason: 'not_local' });
+    expect(transport.sent).toHaveLength(0);
+  });
+
+  it('treats a value that is not one plain address as no address', async () => {
+    for (const email of ['a@evil.test@acme.test', 'Jane <jane@acme.test>', '%@acme.test']) {
+      expect(await linkOrProvision(tenantId, upstream, profile({ login: 'x', email }))).toEqual(
+        refusal('jit_email_missing'),
+      );
+    }
+    expect(await users()).toHaveLength(0);
+  });
+
+  it('refuses when the upstream sent no email address, whatever the login says', async () => {
+    expect(
+      await linkOrProvision(tenantId, upstream, profile({ login: 'jdoe@acme.test', email: null })),
+    ).toEqual(refusal('jit_email_missing'));
+    expect(await users()).toHaveLength(0);
+  });
+
+  it('refuses an address the upstream says is not verified', async () => {
+    expect(
+      await linkOrProvision(tenantId, upstream, profile({ emailVerified: false })),
+    ).toEqual(refusal('jit_email_unverified'));
+    expect(await users()).toHaveLength(0);
+  });
+
+  it('refuses an address a deactivated account has', async () => {
+    const leaver = await withTenant(tenantId, (tx) =>
+      createUser(tx, { login: 'leaver', email: 'leaver@acme.test', displayName: 'Leaver' }),
+    );
+    await withTenant(tenantId, (tx) => deactivateUser(tx, leaver.id, 'left'));
+    expect(
+      await linkOrProvision(tenantId, upstream, profile({ login: 'new', email: 'Leaver@acme.test' })),
+    ).toEqual(refusal('jit_identity_in_use'));
+    expect(await users()).toHaveLength(1);
+  });
+
+  it("refuses an address that is a person's business email", async () => {
+    await withTenant(tenantId, (tx) =>
+      tx.person.create({
+        data: { tenantId, givenName: 'Ada', familyName: 'Lovelace', businessEmail: 'ada@acme.test' },
+      }),
+    );
+    expect(
+      await linkOrProvision(tenantId, upstream, profile({ login: 'ada2', email: 'Ada@acme.test' })),
+    ).toEqual(refusal('jit_identity_in_use'));
+    expect(await users()).toHaveLength(0);
+  });
+
+  it("refuses a login that is another account's address", async () => {
+    await withTenant(tenantId, (tx) =>
+      createUser(tx, { login: 'ceo', email: 'ceo@acme.test', displayName: 'CEO' }),
+    );
+    expect(
+      await linkOrProvision(
+        tenantId,
+        upstream,
+        profile({ login: 'ceo@acme.test', email: 'mallory@acme.test' }),
+      ),
+    ).toEqual(refusal('jit_identity_in_use'));
+    expect(await users()).toHaveLength(1);
+  });
+
+  it('refuses a login that differs from an existing one only in letter case, with no 500', async () => {
+    await withTenant(tenantId, (tx) =>
+      createUser(tx, { login: 'admin', email: 'admin@acme.test', displayName: 'Admin' }),
+    );
+    const adopting = await withTenant(tenantId, (tx) =>
+      upsertUpstream(tx, keyProvider, { ...base, allowLoginAdoption: true }),
+    );
+    expect(
+      await linkOrProvision(tenantId, adopting, profile({ login: 'Admin', email: 'other@acme.test' })),
+    ).toEqual(refusal('jit_identity_in_use'));
+    expect(await users()).toHaveLength(1);
+    expect(await links()).toHaveLength(0);
+  });
+
+  it('stores the address the upstream sent, not the login, as the email', async () => {
+    const result = await linkOrProvision(
+      tenantId,
+      upstream,
+      profile({ login: 'jdoe', email: 'jdoe@acme.test' }),
+    );
+    const user = await withTenant(tenantId, (tx) =>
+      tx.user.findUniqueOrThrow({ where: { id: (result as { userId: string }).userId } }),
+    );
+    expect(user).toMatchObject({ login: 'jdoe', email: 'jdoe@acme.test' });
+  });
+
+  it('still adopts by exact login without checking the address', async () => {
+    // The adoption rules are unchanged: an exact login match with
+    // allowLoginAdoption on links the account and writes no address.
+    const adopting = await withTenant(tenantId, (tx) =>
+      upsertUpstream(tx, keyProvider, { ...base, allowLoginAdoption: true }),
+    );
+    const existing = await withTenant(tenantId, (tx) =>
+      createUser(tx, { login: 'jdoe@acme.test', email: 'old@acme.test', displayName: 'Old' }),
+    );
+    expect(
+      await linkOrProvision(tenantId, adopting, profile({ email: 'old@acme.test' })),
+    ).toMatchObject({ userId: existing.id, created: false });
+  });
+});
+
 describe('mapClaims', () => {
   it('reads only the attributes the upstream is configured to send', async () => {
     expect(
@@ -333,6 +708,7 @@ describe('mapClaims', () => {
       login: 'jdoe@acme.test',
       email: 'jdoe@acme.test',
       displayName: 'J Doe',
+      emailVerified: null,
       // groupsAttribute is null on this upstream, so nothing is read even
       // though the token carries a `groups` claim.
       groups: [],
@@ -345,7 +721,25 @@ describe('mapClaims', () => {
     // login identifier gets invented for somebody who has none.
     expect(
       mapClaims(upstream, { sub: 's-1', preferred_username: 42, email: null, name: '' }),
-    ).toEqual({ subject: 's-1', login: null, email: null, displayName: null, groups: [] });
+    ).toEqual({
+      subject: 's-1',
+      login: null,
+      email: null,
+      displayName: null,
+      emailVerified: null,
+      groups: [],
+    });
+  });
+
+  it('reads email_verified: false, and only as a statement about the email claim', async () => {
+    const read = (over: Partial<UpstreamIdpRecord>, claims: Record<string, unknown>) =>
+      mapClaims({ ...upstream, ...over }, { sub: 's', ...claims }).emailVerified;
+    expect(read({}, { email: 'a@acme.test', email_verified: false })).toBe(false);
+    expect(read({}, { email: 'a@acme.test', email_verified: 'false' })).toBe(false);
+    expect(read({}, { email: 'a@acme.test', email_verified: true })).toBeNull();
+    expect(read({}, { email: 'a@acme.test' })).toBeNull();
+    // Mapped to another claim, `email_verified` says nothing about it.
+    expect(read({ emailAttribute: 'upn' }, { upn: 'a@acme.test', email_verified: false })).toBeNull();
   });
 
   it('drops the entries of a groups claim that are not names', async () => {

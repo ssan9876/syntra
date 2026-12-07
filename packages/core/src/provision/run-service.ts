@@ -1,4 +1,4 @@
-import { withTenant } from '@syntra/db';
+import { Prisma, withTenant } from '@syntra/db';
 import {
   correlationKeyPolicyFor,
   observedEnabled,
@@ -468,6 +468,55 @@ async function writeHolderCounts(
   }
 }
 
+/** One account's holdings through nested groups, as stored on `TargetAccount`. */
+export interface InheritedHolding {
+  entitlementId: string;
+  /** Names of the account's own groups that confer it. Empty when unknown. */
+  via: string[];
+  /** Also held as a direct membership. */
+  direct: boolean;
+}
+
+/**
+ * The nested holdings each account was read with, written onto its row for
+ * the console. An observation of the target, like the holder counts: only
+ * rows whose value changed are written, in short transactions of their own.
+ * A connector that does not read nesting leaves every row untouched.
+ */
+async function writeInheritedHoldings(
+  tenantId: string,
+  accounts: { id: string; anchor: string | null; inheritedEntitlements: unknown }[],
+  objects: readonly TargetObject[],
+): Promise<void> {
+  const objectByAnchor = new Map(objects.map((o) => [o.anchor, o]));
+  const changed: { id: string; value: InheritedHolding[] | null }[] = [];
+  for (const account of accounts) {
+    if (account.anchor === null) continue;
+    const object = objectByAnchor.get(account.anchor);
+    if (object === undefined || object.inheritedEntitlements === undefined || !object.readComplete) {
+      continue;
+    }
+    const direct = new Set(object.entitlementIds);
+    const value: InheritedHolding[] = [...object.inheritedEntitlements]
+      .map(([entitlementId, via]) => ({ entitlementId, via: [...via], direct: direct.has(entitlementId) }))
+      .sort((a, b) => a.entitlementId.localeCompare(b.entitlementId));
+    const next = value.length === 0 ? null : value;
+    if (JSON.stringify(next) === JSON.stringify(account.inheritedEntitlements ?? null)) continue;
+    changed.push({ id: account.id, value: next });
+  }
+  for (let from = 0; from < changed.length; from += WRITE_BATCH) {
+    const batch = changed.slice(from, from + WRITE_BATCH);
+    await withTenant(tenantId, async (tx) => {
+      for (const row of batch) {
+        await tx.targetAccount.update({
+          where: { id: row.id },
+          data: { inheritedEntitlements: row.value === null ? Prisma.DbNull : (row.value as never) },
+        });
+      }
+    });
+  }
+}
+
 export interface PreviewProvisionRunOptions {
   /** Internal durable person request; correlation is committed with run creation. */
   receiptId?: string;
@@ -579,7 +628,15 @@ export async function previewProvisionRun(
       const grantedEntitlements = await grantedEntitlementsFor(tx, targetSystemId);
       const entitlementRows = await tx.entitlement.findMany({
         where: { targetSystemId },
-        select: { id: true, externalId: true, dn: true },
+        select: {
+          id: true,
+          externalId: true,
+          dn: true,
+          displayName: true,
+          manageable: true,
+          unmanageableReason: true,
+          writeRefusal: true,
+        },
       });
       return { target, config, profile, remit, grantedEntitlements, entitlementRows };
     });
@@ -642,6 +699,45 @@ export async function previewProvisionRun(
       const id = externalIdToEntitlementId.get(entitlement.externalId);
       if (id !== undefined) dnToEntitlementId.set(entitlement.dn.toLowerCase(), id);
     }
+
+    /**
+     * What may be written, per entitlement: the live catalog's word, or the
+     * stored row's for a group this read did not return.
+     *
+     * `unwritable` is membership the target decides (a dynamic rule, an
+     * on-premises sync, Exchange): a grant or revoke is recorded `skipped`,
+     * "cannot be granted here", and never fails the run. `writeRefused` is
+     * a write the connection lacks a permission for (an Entra role-assignable
+     * group without RoleManagement.ReadWrite.Directory): recorded `refused`,
+     * because granting the permission fixes it.
+     */
+    const writeFacts = new Map(
+      prepared.entitlementRows.map((row) => [
+        row.id,
+        {
+          manageable: row.manageable,
+          reason: row.unmanageableReason,
+          writeRefusal: row.writeRefusal,
+        },
+      ]),
+    );
+    const groupNameByDn = new Map<string, string>();
+    for (const row of prepared.entitlementRows) {
+      if (row.dn !== null) groupNameByDn.set(row.dn.toLowerCase(), row.displayName);
+    }
+    for (const entitlement of catalog) {
+      groupNameByDn.set(entitlement.dn.toLowerCase(), entitlement.displayName);
+      const id = externalIdToEntitlementId.get(entitlement.externalId);
+      if (id === undefined) continue;
+      writeFacts.set(id, {
+        manageable: entitlement.manageable ?? true,
+        reason: entitlement.unmanageableReason ?? null,
+        writeRefusal: entitlement.writeRefusal ?? null,
+      });
+    }
+    const unwritableMembership = new Set(
+      [...writeFacts].filter(([, facts]) => !facts.manageable).map(([id]) => id),
+    );
 
     /**
      * Containers, read from the target and never inferred from account DNs.
@@ -766,6 +862,20 @@ export async function previewProvisionRun(
         entitlementIds: valuesOf(record, 'memberOf')
           .map((dn) => dnToEntitlementId.get(dn.toLowerCase()))
           .filter((id): id is string => id !== undefined),
+        // Groups held through nesting, by entitlement id, with the names of
+        // the account's own groups that confer them.
+        ...(record.inheritedMemberships === undefined
+          ? {}
+          : {
+              inheritedEntitlements: new Map(
+                record.inheritedMemberships.flatMap((held) => {
+                  const id = dnToEntitlementId.get(held.dn.toLowerCase());
+                  if (id === undefined) return [];
+                  const via = held.via.map((dn) => groupNameByDn.get(dn.toLowerCase()) ?? dn);
+                  return [[id, via] as const];
+                }),
+              ),
+            }),
         readComplete: record.readFailure === undefined,
       });
       if (objects.length % READ_CHECKPOINT_EVERY === 0) await checkpoint();
@@ -1264,6 +1374,7 @@ export async function previewProvisionRun(
       containerBaseDn: baseDnOf(config),
       enforcementMode: prepared.target.enforcementMode as 'additive' | 'authoritative',
       leftOut: snapshot.leftOut,
+      unwritableMembership,
     });
 
     /**
@@ -1298,6 +1409,9 @@ export async function previewProvisionRun(
       pairedDirectorySource: prepared.target.pairedDirectorySourceId !== null,
       revocationOrders,
       leftOut: snapshot.leftOut,
+      unwritableMembership,
+      requireDirectMembership:
+        (config as { requireDirectMembership?: unknown }).requireDirectMembership === true,
       ladder: {
         entitlementRevocationDelayDays: prepared.target.entitlementRevocationDelayDays,
         disableGraceDays: prepared.target.disableGraceDays,
@@ -1358,8 +1472,34 @@ export async function previewProvisionRun(
         );
       });
     }
+    /**
+     * Membership writes the target cannot take. Kept on the plan, where the
+     * administrator reads why, and out of everything that acts on it -- the
+     * same treatment as a capability refusal, with a different status:
+     * `skipped` for a group whose members the target decides (the run is
+     * not failed for it), `refused` for a permission the connection lacks.
+     */
+    const membershipByIndex = new Map<number, { status: 'skipped' | 'refused'; message: string }>();
+    plannedActions.forEach((action, index) => {
+      if (refusalByIndex.has(index) || withheldByIndex.has(index)) return;
+      if (action.entitlementId === null) return;
+      if (action.actionType !== 'grant_entitlement' && action.actionType !== 'revoke_entitlement') return;
+      const facts = writeFacts.get(action.entitlementId);
+      if (facts === undefined) return;
+      const verb = action.actionType === 'grant_entitlement' ? 'granted' : 'revoked';
+      if (!facts.manageable) {
+        membershipByIndex.set(index, {
+          status: 'skipped',
+          message: `Cannot be ${verb} here: ${facts.reason ?? 'the target sets this membership itself'}.`,
+        });
+      } else if (facts.writeRefusal !== null) {
+        membershipByIndex.set(index, { status: 'refused', message: facts.writeRefusal });
+      }
+    });
+
     const actions = plannedActions.filter(
-      (_, index) => !refusalByIndex.has(index) && !withheldByIndex.has(index),
+      (_, index) =>
+        !refusalByIndex.has(index) && !withheldByIndex.has(index) && !membershipByIndex.has(index),
     );
 
     /**
@@ -1586,6 +1726,7 @@ export async function previewProvisionRun(
     await checkpoint();
     await writeDriftFindings(tenantId, targetSystemId, run.id, reconciled.findings);
     await writeHolderCounts(tenantId, targetSystemId, snapshot.entitlements, holdersAtTarget);
+    await writeInheritedHoldings(tenantId, snapshot.accounts, objects);
 
     // Phase 7. The PLAN, together.
     return await withTenant(tenantId, async (tx) => {
@@ -1745,7 +1886,9 @@ export async function previewProvisionRun(
             ? { status: 'refused', message: refusalByIndex.get(index)! }
             : withheldByIndex.has(index)
               ? { status: 'refused', message: withheldByIndex.get(index)! }
-              : { message: a.message }),
+              : membershipByIndex.has(index)
+                ? membershipByIndex.get(index)!
+                : { message: a.message }),
           // `planActions` already returned these sorted by ACTION_ORDER, and
           // this is what preserves that through the write. `createdAt` cannot:
           // PostgreSQL's `now()` is transaction start time, so every row this

@@ -94,6 +94,7 @@ supported, working configuration.
 | `GOVERN_CHECKPOINT_KEY_ID` | `govern-checkpoint-1` | The id the checkpoint key above is known by. |
 | `GOVERN_ANCHOR_DIR` | unset | A directory on a write-once volume where the weekly Govern anchor receipt is written. Neither this nor `GOVERN_ANCHOR_EMAIL` configured means the anchor job reports `not_configured` and the integrity screen states, in words, that nothing protects against the operator. |
 | `GOVERN_ANCHOR_EMAIL` | unset | An address the weekly anchor receipt is mailed to, instead of or alongside `GOVERN_ANCHOR_DIR`. |
+| `BREACHED_PASSWORDS_FILE` | unset | The Have I Been Pwned SHA-1 list, as one file ordered by hash, for tenants whose breached-password check uses the offline list. Unset, the console refuses that choice. See [Refusing breached passwords](#refusing-breached-passwords). |
 
 ### Outgoing mail
 
@@ -692,10 +693,13 @@ What happens to an address outside every verified domain:
 | An account profile template with a literal domain, e.g. `%person.givenName%@contoso.com` | The profile save is refused |
 | An Entra ID target's `userPrincipalDomain` (or a domain `tenantId`) | The target save is refused when the domain changes, and every run fails with the reason until the domain is verified |
 | An address a person source brings in (LDAP, the HR feed, inbound SCIM) | Stored as the source says, but provisioning makes that person unprocessable (`email_domain_unverified`) on any target that would write it |
+| An upstream identity provider creating an account (`createUsers`) | No account is created; the sign-in is refused with `jit_domain_not_verified` |
+| An upstream identity provider changing an address (`refreshOnLogin`) | The stored address is kept, the sign-in goes on, and `federation.email_refresh_refused` is recorded |
 
 **Before upgrading an instance that already provisions**, add and verify the
 domains its targets and profiles use. Until then its runs fail or mark people
-unprocessable, which raises incidents.
+unprocessable, which raises incidents. The same goes for an upstream identity
+provider that creates accounts: with no verified domain, it creates none.
 
 ## Connecting a directory source
 
@@ -951,6 +955,89 @@ SSH keepalives go every 15 seconds, so a dead connection fails in about a
 minute. An import past `timeoutMs` fails with `SFTP read from <host> did not
 finish within <n> seconds.` and changes nothing.
 
+### HR source over an HTTP API
+
+An HR source of type `httpJson` reads people and contracts from an HR
+system's JSON API instead of a file. Its rows go through the same column
+mappings, import run, preview and apply as an SFTP feed: nothing is applied
+before the run is reviewed, and the deactivation guard is the same.
+
+Choose **Sources → New HR feed → Source type: HTTP API**. **Start from**
+offers the shipped documents (`GET /api/admin/person-sources/source-documents`):
+
+| Document | Credential | Replace before saving |
+|---|---|---|
+| BambooHR | An API key of a user who can see every employee | `{companyDomain}` in the base URL |
+| Personio | The client secret of a Personio API credential with read access to employees and each attribute you map | `{clientId}`, in the **Client ID** field |
+
+Both are **Untested**: written from the vendors' public API references and
+tested against in-memory copies of those APIs, not against BambooHR or
+Personio. The document's `notes` say what to check first; read the first
+import run's preview before applying it.
+
+The form edits the base URL and the client ID or user name; the rest of the
+**source document** is JSON in the text box below them. A document looks like
+this:
+
+```json
+{
+  "name": "Example HR",
+  "version": 1,
+  "baseUrl": "https://hr.example.com/api",
+  "auth": { "type": "bearer" },
+  "people": {
+    "list": {
+      "path": "/employees",
+      "itemsAt": "data",
+      "paging": { "style": "cursor", "nextAt": "next", "kind": "url" }
+    },
+    "columns": {
+      "employeeId": "id",
+      "email": "work.email",
+      "startDate": { "at": "employment.start", "as": "date" }
+    },
+    "emptyValues": ["0000-00-00"]
+  }
+}
+```
+
+- **`baseUrl`** must start with `https://`; a source with an `http://` address
+  is not saved. `allowPrivateAddresses: true` lets it reach a private or
+  loopback address, as for a [REST target](#rest-api-connector-documents).
+- **`auth`**, **`headers`**, **`timeoutMs`** and **`failures`** are the same
+  as in a REST target's connector document: `bearer`, `basic`, `header`,
+  `query`, `oauth2` client credentials or `google_service_account`. `basic`
+  also takes `"credentialAs": "username"` for an API that takes its key as the
+  user name (BambooHR); the password sent is then `x`.
+- **`people.list`** is one list request with the target documents' `paging`
+  (`none`, `cursor`, `offset`, `page` or `link`), `itemsAt` and retries.
+  `"method": "POST"` with a `body` is for an API that reads a report with its
+  fields in the body; the same body goes with every page.
+- **`people.columns`** names each value and where it is in one item, as a
+  dotted path (`attributes.department.value.attributes.name`; a number is a
+  list position). Those names are what **Map the columns** offers. `"as":
+  "date"` keeps the `YYYY-MM-DD` at the start of a value, so
+  `2024-03-01T00:00:00+01:00` reads as `2024-03-01`.
+- **`people.emptyValues`** are values read as empty.
+- **`maxRecords`** (next to `document` in the config, default `200000`): a
+  source with more records fails the run. A run never reads part of a source.
+
+One item is one person with one contract, as one row of a file is. An item
+whose column holds an object or a list instead of a single value is reported
+as a read failure for that person and left out of the diff; it is never read
+as absent.
+
+**Test connection** reads up to 25 records from the saved source and reports
+the columns and which of them held no value. Save before testing: the test uses
+the saved document and credential.
+
+**The credential** is typed into its own field and sealed in the vault; it is
+never part of the document and never returned by the API. Changing the base
+URL's scheme, host or port, or the authentication (type, token URL, client ID,
+user name, header or parameter name, Google subject and scopes), needs the
+credential typed again (`400 credential-required`). The credential is removed from every error a run
+or a test shows, including when it is sent in a query string or a header.
+
 ## Connectors: provisioning into target systems
 
 A **target system** is somewhere Provision creates, updates, disables and
@@ -995,8 +1082,10 @@ What every target has in common:
   [Held actions and renames](operate.md#held-actions-and-renames).
 - **A leaver ladder** — revoke entitlements, disable, archive, delete — timed by
   `entitlementRevocationDelayDays`, `disableGraceDays`, `archiveAfterDays` and
-  `deleteAfterDays` (*Delete accounts after N days inactive*). Only the Active
-  Directory and Entra ID connectors delete; see
+  `deleteAfterDays` (*Delete accounts after N days inactive*). Active
+  Directory and Entra ID delete, and so do a REST API target whose document
+  declares `account.delete` and a connector service target with
+  `deleteAccounts` on; see
   [Deleting leavers' accounts](operate.md#deleting-leavers-accounts).
 - **Failures surface as incidents** under **Activity → Attention** and on the
   Overview's *Needs you*, where they can be acknowledged or resolved: see
@@ -1133,10 +1222,14 @@ touch dynamic groups, and a read-back after every write. Code:
 
 Optionally `Application.Read.All`, only so the
 [credential inventory](#the-credential-inventory) can discover the client
-secret's expiry; provisioning never needs it. Graph does not publish an
+secret's expiry; provisioning never needs it. Add
+`RoleManagement.ReadWrite.Directory` only if rules name
+[role-assignable groups](#entra-group-kinds). Graph does not publish an
 application's effective permissions, so the connection test reports each right
-as unverified. It does tell a refused credential (401) from missing consent
-(403). Record consent in the readiness check rather than assuming it.
+as unverified, except *Change role-assignable group membership*, which it
+reads from the access token's `roles` claim. It does tell a refused credential
+(401) from missing consent (403). Record consent in the readiness check rather
+than assuming it.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -1149,7 +1242,8 @@ as unverified. It does tell a refused credential (401) from missing consent
 | `correlationField` | `employeeId` | Where the create marker is written; or `extensionAttribute1`–`15`. |
 | `managedAttributes` | all ten | A subset of `displayName`, `givenName`, `familyName` (`surname`), `mail`, `title` (`jobTitle`), `department`, `officeLocation`, `companyName`, `employeeType`, `usageLocation`. |
 | `groupScope.securityEnabledOnly` | `true` | Microsoft 365 groups are not entitlements. |
-| `groupScope.includeMailEnabled` | `false` | Mail-enabled security groups are left out unless set. |
+| `groupScope.includeMailEnabled` | `false` | Mail-enabled security and distribution groups are left out unless set. Listed, they are not manageable. |
+| `requireDirectMembership` | `false` | Grant a group directly even when the person holds it through a nested group. Console: *Require direct membership*. |
 | `timeoutMs` | `30000` | |
 
 **Capabilities.** `GET /api/admin/targets/:id/capabilities` serves the matrix
@@ -1157,17 +1251,19 @@ and the target page renders it:
 
 | Capability | Status | Graph permission | What it does |
 | --- | --- | --- | --- |
-| readAccounts | available | `User.Read.All`, `GroupMember.Read.All` | Pages `/users`; reads direct memberships in `$batch`es of 20. A user whose membership read fails is returned marked as such, never dropped. |
+| readAccounts | available | `User.Read.All`, `GroupMember.Read.All` | Pages `/users`; reads direct and transitive memberships in `$batch`es of 20. A user whose membership read fails is returned marked as such, never dropped. |
 | createAccount | available | `User.ReadWrite.All` | `POST /users` carrying the correlation marker; a retry finds the user by it instead of creating a second. |
 | updateAccount | available | `User.ReadWrite.All` | `PATCH` of the requested attributes that are in `managedAttributes`. Never the UPN, `accountEnabled` or the marker. |
 | enable / disable | available | `User.ReadWrite.All` | `PATCH accountEnabled`. |
 | renameAccount | available | `User.ReadWrite.All` | `userPrincipalName` and `mailNickname`. |
 | archiveAccount | available | `User.ReadWrite.All`, `GroupMember.ReadWrite.All` | Revokes each managed membership, then disables. No container, no delete. |
-| grant / revoke entitlement | available | `GroupMember.ReadWrite.All` | Adds or removes a direct member. "Already a member" and "not a member" are success. Refused before any request for a dynamic group. |
+| grant / revoke entitlement | available | `GroupMember.ReadWrite.All` | Adds or removes a direct member. "Already a member" and "not a member" are success. A grant is refused before any request for a dynamic, on-premises synced, mail-enabled security or distribution group. |
 | readBack | available | `User.Read.All`, `GroupMember.Read.All` | The user and its direct `memberOf`; incomplete when the membership read fails. |
 | searchEntitlements | available | `Group.Read.All` | `$search` on `displayName`, falling back to `startswith`. |
 | readCredentialExpiry | optional | `Application.Read.All` | The app registration's own `passwordCredentials`, for the credential inventory. |
-| nestedGroups, dynamicGroups | unsupported | — | Direct memberships only; dynamic groups are listed as not manageable. |
+| nestedGroups | available (fake Graph only) | `GroupMember.Read.All` | Read only: `transitiveMemberOf` per user, `transitiveMembers` per group. Groups are never nested or un-nested. |
+| dynamicGroups | available (fake Graph only) | `Group.Read.All` | Read only: listed as not manageable; a membership in one is reported as held. |
+| roleAssignableGroups | available (fake Graph only) | `GroupMember.ReadWrite.All`, `RoleManagement.ReadWrite.Directory` | Grants and revokes are refused in the plan when the token lacks the role permission. |
 | deleteAccount | available (fake Graph only) | `User.ReadWrite.All` | `DELETE /users/{id}` for a disabled leaver `deleteAfterDays` after departure; Entra keeps the user 30 days. |
 
 **The correlation marker.** Every create writes a marker derived from the id
@@ -1205,12 +1301,36 @@ conventional value); moving an account or mapping an org unit to a container
 is refused with `409 no-containers`; mirroring is refused with
 `422 mirror-unsupported`.
 
-**Nested and dynamic groups are not managed**, and no setting makes them so.
-A membership held through another group is not one Provision can revoke, so it
-is not reported as held; a rule naming such a group proposes a direct grant. A
-dynamic group's membership is computed by Entra, so a grant would be refused
-and a revoke undone: the catalog lists it as not manageable and a grant is
-refused before any request.
+<a id="entra-group-kinds"></a>**Group kinds.** Catalog refresh records each group's kind
+(security, Microsoft 365, mail-enabled security, distribution), whether it is
+dynamic, synced from on-premises Active Directory or role-assignable, and
+whether it has groups as members. The rule editor and the person's access page
+show it.
+
+| Kind | Grant and revoke | In a run |
+| --- | --- | --- |
+| Assigned security, Microsoft 365 | Direct membership | Planned and applied. |
+| Dynamic | Never | A grant a rule asks for is recorded `skipped`: *Cannot be granted here: dynamic membership group, whose members Entra sets from a rule.* The run does not fail. A membership is reported as held, never as drift, and never revoked. |
+| On-premises synced | Never | As dynamic; change the members in Active Directory. |
+| Mail-enabled security, distribution | Never | As dynamic; members are managed in Exchange Online. |
+| Role-assignable | Needs `RoleManagement.ReadWrite.Directory` | Without it, the catalog row and the rule editor show the refusal, and each grant or revoke is recorded `refused` with that reason. The run ends `partially_applied`. |
+
+**Nested groups.** Each run reads every user's transitive memberships and,
+once per group, which groups sit inside it. A person who holds group G through
+a nested group is not granted G directly, unless `requireDirectMembership` is
+set. Holdings through nesting are never drift, never revoked and never
+counted as missing. A revoke of G removes only the direct membership; when the
+person still holds G through a nested group, the plan says *Direct membership
+removed. Access remains through group "&lt;name&gt;".* Syntra never adds,
+removes or changes the nesting itself. A user whose transitive read fails is
+skipped for that run as an incomplete read. The person's access page lists
+*Held through nested groups* per account, with the groups they come through,
+as the last run read them.
+
+Each run makes two extra `$batch` reads per 20 users (transitive memberships)
+and one per 20 distinct groups held (nesting); catalog refresh makes one per
+20 groups. The group kinds, nesting and role permission check are verified
+against the fake Graph only, not against a real tenant.
 
 **Errors.** Messages carry the HTTP status and Graph's `error.code`, never
 Graph's message or a request body. 401 and 403 are `unauthorized` (credential
@@ -1404,7 +1524,37 @@ shows the same document as text; keys the form has no control for are kept.
   names a target sends HTML-escaped (`R&amp;D`). An attribute with no value
   sends no field. Lookups run when an action is applied, never for a preview.
 - **Only what the document declares is possible.** A document with no create
-  cannot create, and no document can express `DELETE` on an account.
+  cannot create. `DELETE` is refused on every account operation except
+  `account.delete`, below.
+- **Deleting accounts**: `account.delete` declares how one account is deleted.
+
+  ```json
+  "delete": {
+    "method": "DELETE",
+    "path": "/users/{{anchor}}",
+    "successStatuses": [204],
+    "notFoundMeansDeleted": true
+  }
+  ```
+
+  | Key | Default | Meaning |
+  |---|---|---|
+  | `method` | `DELETE` | `DELETE` or `POST` (for `POST /users/{{anchor}}/delete`). |
+  | `path` | required | Must contain `{{anchor}}`. |
+  | `query`, `headers` | none | As for other requests. No body. |
+  | `successStatuses` | `[200, 204]` | 2xx statuses that mean deleted. |
+  | `notFoundMeansDeleted` | `true` | A `failures.notFound` status counts as already deleted, once the account list confirms the account is gone. |
+
+  The document also needs an enabled state (`enabledWhen`, or a field mapped
+  to `active`, `enabled` or `accountEnabled`); without one the target does not
+  advertise delete. Before the request Syntra reads the account and sends
+  nothing when it is enabled, unreadable, excluded or already gone. Any other
+  status, a timeout or a network error is a failure, never a delete. Runs
+  delete only after *Delete accounts after N days inactive* is set on the
+  target: it starts empty (never) for a REST API target, and it must be
+  emptied before `account.delete` is taken out of the document. In the
+  console: **Connector document → Account changes → Delete accounts**.
+  Of the shipped documents only Microsoft Entra ID declares a delete.
 - **Refusals**: HTTP status lists for unauthorized, not-found, conflict and
   throttled; optionally `failures.body` for an API that answers `200` and puts
   the refusal in the body (Snipe-IT does), and `failures.error` for one that
@@ -1679,11 +1829,15 @@ with; it is never sent.
 | `timeoutMs` | `30000` | Per request, 1000 to 120000. A write that times out is retried. |
 | `allowPrivateAddresses` | `false` | |
 | `naming` | `sam` | `{ "allow": "email" }` for logins that are email addresses, as for a REST document. |
+| `deleteAccounts` | `false` | Runs may send `delete_account`. Console label: Delete accounts through this service. |
 
-The console sets `baseUrl` and the secret; set the other keys with
-`PATCH /api/admin/targets/{id}`. **Test connection** checks the protocol
-version and the container setting before it asks the service to test itself.
-Deleting accounts is not certified for connector services in this release.
+The console sets `baseUrl`, the secret and `deleteAccounts`; set the other
+keys with `PATCH /api/admin/targets/{id}`. **Test connection** checks the
+protocol version, the container setting and, with `deleteAccounts` on, that
+the service declares `delete_account`, before it asks the service to test
+itself. A delete is sent only when `deleteAccounts` is on, *Delete accounts
+after N days inactive* is set (it starts empty), and the service's `describe`
+lists `delete_account` at the time of the delete.
 
 ### Connector certification, capabilities and rollout
 
@@ -1698,8 +1852,8 @@ with a version, a channel (`stable` or `canary`), a support state, a
 deprecation date, and a certification — `passed`, `partial`, `failed` or
 `not-run` — naming the writes it covers: `create_container`,
 `move_container`, `create_account`, `update_account`, `rename_account`,
-`enable_account`, `disable_account`, `archive_account`, `grant_entitlement`,
-`revoke_entitlement`. A certification speaks only for its own version; a
+`enable_account`, `disable_account`, `archive_account`, `delete_account`,
+`grant_entitlement`, `revoke_entitlement`. A certification speaks only for its own version; a
 `failed` or `not-run` one certifies nothing. Shipped releases, all 1.0.0 on
 the stable channel:
 
@@ -1707,9 +1861,9 @@ the stable channel:
 | --- | --- | --- |
 | `activeDirectory` | passed | everything, including creating and moving OUs |
 | `scim2` | passed | every account and entitlement write; no containers |
-| `httpJson` | passed | every account and entitlement write; no containers |
+| `httpJson` | passed | every account and entitlement write, and `delete_account` where the document declares it; no containers |
 | `entraId` | partial | every account and entitlement write; no containers |
-| `remote` | passed | every account and entitlement write; no containers. Certifies Syntra's side of the protocol; certify your service with `certifyConnectorService` |
+| `remote` | passed | every account and entitlement write, and `delete_account` with `deleteAccounts` on; no containers. Certifies Syntra's side of the protocol; certify your service with `certifyConnectorService` |
 
 **Enforcement.** Every action a run plans is checked twice — is the target's
 release certified for this write, and does its configuration advertise it (for
@@ -1760,6 +1914,77 @@ adapter's fixtures, and publish it on the `canary` channel naming only what
 passed; move a few targets to canary, preview, and watch their runs; promote it
 to `stable`, rolling back any target that misbehaves; then give the old release
 a deprecation date.
+
+## Suggested rules (role mining)
+
+**Governance → Suggested rules** reads the newest complete snapshot and lists
+access that many people with the same contract attributes already hold but no
+rule grants. Each suggestion is a rule you could write; nothing is created
+until you press **Create rule** and save it in the ordinary editor.
+
+**Running it.** **Run analysis** queues one run (`govern.manage`). To run it
+after every scheduled snapshot as well, tick **Run after every scheduled
+snapshot**. A run needs a complete snapshot; without one it fails with
+`No complete snapshot`. One run per tenant at a time.
+
+**What it looks at.** People with an active contract in force today, grouped by:
+
+| Group | Suggests |
+|---|---|
+| Department, job title, location, employer or cost centre (one, or a pair when **Also look at pairs of attributes** is on) | a business rule on the target that holds the entitlement, or a membership rule on a local group |
+| Org unit, including the units below it | an application assignment to that org unit |
+
+A pair is only listed when neither of its single attributes already qualifies
+for the same access, and an org unit only when no unit above it does.
+Employment type and org unit are not fields in the business-rule condition
+grammar, so org units only produce application assignments.
+
+**Thresholds** (Governance → Suggested rules → Thresholds):
+
+| Setting | Default | Meaning |
+|---|---|---|
+| Smallest group | 10 | Groups with fewer people are skipped. 3 to 10,000. |
+| Share that already holds it (%) | 80 | Holders in the group, divided by the group's size. 50 to 100. |
+| Holders without a rule, at least | 5 | Holders whose access a rule does not already explain. |
+
+Access that a rule already grants to everyone in the group is not suggested.
+Holdings whose state is `unknown` in the snapshot do not count as held.
+
+**Each suggestion shows** the condition; the entitlements, group or
+application; how many people match; how many already hold each resource,
+split by how they got it (rule, request, direct grant, source, unexplained);
+and who would gain access. **Who would gain access** lists the people in the
+group who lack it, read against today's contracts and the run's snapshot.
+
+**Not offered.** A suggestion has no **Create rule** when:
+
+- giving the access to the people who lack it would put someone on both
+  sides of an enabled segregation-of-duties rule (the rule and the number of
+  people are shown), or
+- a resource is privileged: marked so with
+  `POST /api/admin/govern/classifications`, or held as privileged in the
+  snapshot.
+
+Write such a rule by hand if it is still wanted.
+
+**Dismiss** asks for a reason. The same condition and resource are left out
+of later runs until the dismissal is restored under **Dismissed**.
+
+**Permissions.** Reading needs tenant-wide `govern.read` (an org-unit-scoped
+holder is refused). Running, thresholds, dismissing and restoring need
+`govern.manage`. **Create rule** also needs the editor's own permission:
+`provision.manage` for a business rule, `directory.write` for a group
+membership rule, `access.manage` for an application assignment.
+
+**Audit events.** `govern.role_mining.run_start`,
+`govern.role_mining.settings_update`, `govern.role_mining.suggestion_open`,
+`govern.role_mining.suggestion_dismiss` (with the reason) and
+`govern.role_mining.dismissal_restore`. Saving the rule writes the editor's
+usual event.
+
+**Limits.** A run keeps the top 200 suggestions, ranked by holders without a
+rule, then by share. It runs in one transaction with a 10-minute statement
+timeout and is sized for 50,000 people.
 
 ## Access: signing in, second factors and policy
 
@@ -1838,6 +2063,93 @@ that denies is still a denial. Requiring a factor *and* turning self-enrolment
 off refuses every administrator who does not already hold one, so the screen
 refuses to save that pair until the administrator making the change holds a
 factor themselves.
+
+### Refusing breached passwords
+
+**Settings → Sign-in → Passwords → Check new passwords against leaked
+passwords** refuses a new password that appears in the
+[Have I Been Pwned](https://haveibeenpwned.com/Passwords) list of passwords
+found in breaches. It is off by default, and set per tenant.
+
+| Setting | Values | Default |
+|---|---|---|
+| Check new passwords against leaked passwords (`breachedPasswordCheck`) | `off`, `online`, `offline` | `off` |
+| When the list cannot be reached (`breachedPasswordUnavailable`) | `allow`: accept the password and record it. `refuse`: refuse the password | `allow` |
+| Also check at sign-in and require a change when leaked (`breachedPasswordSignInCheck`) | on, off | off |
+
+The check runs wherever a person types a new password: the portal's password
+change, a forgot-password reset, a password setup link (including the one in
+the welcome email), renewal of an expired password at sign-in, and an
+administrator's **Set password**. It does not run for first-run setup, `BOOTSTRAP_ADMIN_PASSWORD`, the seed, generated
+initial passwords, break-glass credentials or LDAP app passwords.
+
+A refused password gets `This password is in a list of leaked passwords. Choose
+a different one.` in the portal, the console and the API (`weak-password`, with
+`errors[].message` = `breached`), and an `auth.password_refused_breached` audit
+event naming the account and how the password was being set.
+
+**Online** asks `https://api.pwnedpasswords.com/range/<prefix>`. Only the first
+five hexadecimal characters of the password's SHA-1 are sent (k-anonymity),
+with the `Add-Padding` header so every answer is the same size. The request
+goes through the outbound guard with a 3-second idle timeout and a 5-second
+deadline. The server needs outbound HTTPS to `api.pwnedpasswords.com`. In
+[demo mode](operate.md#demo-mode) the request is refused, so the list counts as
+unreachable.
+
+**Offline** reads a file on the server, for an install with no internet
+access. Syntra never loads the file into memory: it does a binary search, about
+35 small reads per password.
+
+1. On a machine with internet access and the .NET SDK, download the SHA-1 list
+   as one file ordered by hash, with the
+   [official downloader](https://github.com/HaveIBeenPwned/PwnedPasswordsDownloader):
+
+   ```sh
+   dotnet tool install --global haveibeenpwned-downloader
+   haveibeenpwned-downloader pwnedpasswords
+   ```
+
+   This writes `pwnedpasswords.txt`, tens of gigabytes, one
+   `<40 hex characters>:<count>` line per password, sorted by hash. Do not pass
+   `-n` (NTLM hashes) or `-s false` (one file per range): Syntra reads the
+   single SHA-1 file only.
+2. Copy the file to the server, readable by the user Syntra runs as.
+3. Set `BREACHED_PASSWORDS_FILE` to its path and restart Syntra.
+4. Choose **Offline list on this server** and save. The console refuses the
+   choice with `No offline list is installed` while the variable is unset.
+
+To update the list, download it again and replace the file. Write the new file
+beside the old one and rename it into place; no restart is needed.
+
+**When the list cannot be reached** (network down, timeout, an error from the
+service, demo mode, the file missing or not in the expected format): with
+`allow`, the password is accepted and `auth.password_breach_check_unavailable`
+is recorded with the cause. With `refuse`, the person is told `The password
+could not be checked against leaked passwords. Try again later.` and no
+password can be set until the list is reachable again. Sign-in is never
+refused or delayed by this setting, but a person who must choose a new password
+at sign-in (expired, or flagged by the sign-in check below) cannot finish
+signing in until the list is reachable.
+
+**The sign-in check** runs after a successful password sign-in, in the
+background. A leaked password sets the same must-change flag an administrator's
+**Set password** sets, so the person chooses a new password at their next
+sign-in; `auth.password_breached_at_sign_in` records it. Service accounts,
+accounts whose password is held upstream or written back to a directory, and
+LDAP binds are not checked. If the list cannot be reached, the sign-in check is
+skipped and a `breached-password check failed` line is logged.
+
+Syntra never logs or stores the password, its SHA-1 or the five-character
+prefix, and the audit events carry none of them. The three events are in the
+**Credentials** webhook group.
+
+Switching the check off, switching the sign-in check off, or changing `refuse`
+to `allow` counts as relaxing the authentication policy for
+[separation of duties](#separation-of-duties-for-privileged-changes).
+
+Both lists are tested against stand-ins: the online check against a fake range
+API, the offline check against generated files in the published format.
+**Untested** against the live service and the full download.
 
 ### Session lifetimes
 
@@ -2005,8 +2317,13 @@ credential changes.
 attempt `409 change-approval-required` (carrying `changeClass` and `summary`)
 and writes nothing. The same request sent again with a reason of at least ten
 characters in the `X-Syntra-Change-Reason` header (URI-encoded) answers `202`
-with `{ status: "pending_approval", changeRequest }`. The console does this for
-every form: it asks for the reason in a dialog and resends.
+with `{ status: "pending_approval", changeRequestId, links: { self }, changeRequest }`
+and a `Location` header naming the change request. The console does this for
+every form: it asks for the reason in a dialog and resends. The requester
+follows the request at `GET /api/admin/change-requests/{id}` and lists its own
+(the last 100, optionally `?status=`) at `GET /api/admin/change-requests`; both
+take a token. The [`syntra` CLI](cli.md#held-changes) does this with `--reason`
+and `--wait`.
 
 Every step is audited and is a security event in the **Privileged access**
 webhook group: `change_request.created`, `.approved`, `.rejected`,
@@ -2164,8 +2481,10 @@ certificate is refused rather than quietly writing the weaker setting.
 provider publishes.** The first `SingleLogoutService` in a binding Syntra can
 answer in (HTTP-Redirect or HTTP-POST) is stored with its binding, and the
 LogoutResponse goes back in that binding — Snipe-IT, for one, serves
-`/saml/sls` as HTTP-Redirect only and ignores a POST. A service provider that
-publishes only SOAP gets no SLO URL. Catalog entries carry the binding too.
+`/saml/sls` as HTTP-Redirect only and ignores a POST. A SOAP
+`SingleLogoutService` is stored as the SOAP single logout URL, used to send
+logouts from the delivery queue ([SAML single logout](#saml-single-logout)).
+Catalog entries carry the binding too.
 
 **Redirect URIs and assertion consumer service URLs are matched byte for
 byte.** There is no wildcard, no prefix and no normalization anywhere in the
@@ -2201,22 +2520,135 @@ pasted into its own configuration rather than re-reading metadata, so an
 automatic SAML rotation would silently break every integration that pinned
 it, one week later.
 
-**The console has screens for protocol configuration and claims, not for
-upstreams or routing.** `ApplicationSso.tsx` covers SAML and OIDC
-configuration and metadata import, against `/api/admin/applications/:id/saml`
-and `/applications/:id/oidc`; `ApplicationClaims.tsx` covers claim mappings,
-against `/applications/:id/claims`. Upstream identity providers and routing
-(`federate`) rules are still API-only, at `/api/admin/upstreams` and
-`/api/admin/policy/rules`. The policy screen writes tenant-wide rules and
-does not offer the application scope, the upstream, or the login domains.
-Both are reachable and tested; neither has a form yet.
+**The console has screens for protocol configuration, claims and upstream
+identity providers, not for routing.** `ApplicationSso.tsx` covers SAML and
+OIDC configuration and metadata import, against
+`/api/admin/applications/:id/saml` and `/applications/:id/oidc`;
+`ApplicationClaims.tsx` covers claim mappings, against
+`/applications/:id/claims`. Routing (`federate`) rules are still API-only, at
+`/api/admin/policy/rules`. The policy screen writes tenant-wide rules and does
+not offer the application scope, the upstream, or the login domains.
 
-**Groups asserted by an upstream grant nothing.** `groupsAttribute` is read,
-carried through provisioning and recorded on `federation.user_provisioned`,
-and that is all it does: it does not create groups, does not add anybody to
-one, and does not feed the policy engine's group conditions. It is there so
-the mapping can be verified against real traffic before anything acts on it.
-**Do not size a policy on it.**
+#### Upstream identity providers
+
+**Access → Identity providers** lists the upstream SAML and OIDC providers of
+the tenant (`access.read`) and adds, changes, tests and deletes them
+(`access.manage`), against `/api/admin/upstreams`. A provider's page has:
+
+- **Provider**: name, slug (set once, at creation), protocol, **Enabled for
+  sign-in**, the OIDC issuer URL, client ID, client secret and scopes, or the
+  SAML entity ID, sign-in and sign-out URLs, binding, signing certificates and
+  **Require signed assertions**, then the attribute names and the account
+  settings below. The client secret is write-only: the box is always empty,
+  says when one is stored, and leaving it empty keeps it. Saving replaces the
+  whole record (`POST /api/admin/upstreams`, keyed on the slug).
+- **At the provider**: the addresses to register there, derived from the
+  tenant's protocol identity: the OIDC redirect URI
+  (`<base>/federation/oidc/callback`), or the SAML entity ID, ACS URL and
+  metadata URL (`<base>/federation/saml/metadata?upstream=<slug>`).
+- **Test** (`POST /api/admin/upstreams/:id/test`): for OIDC, reads the
+  discovery document through the outbound guard (refused in demo mode;
+  private addresses only with `OUTBOUND_ALLOW_PRIVATE`) and checks the endpoints, the signing keys,
+  the token signing algorithms (HS256 alone fails) and whether a client secret
+  is stored. For SAML, reads the certificates on file and their expiry;
+  nothing is fetched. It tests the saved settings and signs nobody in.
+  Audited as `access.upstream_tested`.
+- **Group mapping**, below.
+- **Delete**, typed confirmation. Removes the provider, its account links, its
+  group mappings, the memberships they gave and its client secret; the
+  accounts stay, and one whose password lived at the provider needs a
+  password or another provider to sign in again. Refused
+  (`409 upstream-in-use`) while a sign-in rule sends sign-ins to it, and
+  (`409 upstream-counts-changed`) when the number of linked accounts or
+  memberships has moved since the page was read.
+
+**How an upstream sign-in finds its account.** The subject (`sub`, or the
+SAML NameID) is the identity; the email and login are attributes. In order:
+
+1. A link (`UpstreamLink`) from this provider's subject: that account.
+2. No link, and an account has exactly the login the provider asserted:
+   linked only when **Link an existing account with the same login**
+   (`allowLoginAdoption`) is on, never for an account with a password or a
+   role, and never for an account this provider already linked to another
+   subject. Off by default.
+3. No link and no such account: created only when **Create an account at
+   first sign-in** (`createUsers`, just-in-time accounts) is on. Off by
+   default. Even then the account is created only when the provider sent an
+   email address that is in a **verified** email domain of the tenant
+   (**Settings → Domains**) or a subdomain of one, did not mark it
+   `email_verified: false`, the login (when it contains `@`) is in a verified
+   domain too, and no account (active or not), no person
+   (`businessEmail`) and no login differing only in letter case already has
+   it. Otherwise the sign-in is refused with `403 federation-no-account`, and
+   `federation.provision_refused` records the reason: `jit_email_missing`,
+   `jit_email_unverified`, `jit_domain_not_verified` (with `emailDomain`) or
+   `jit_identity_in_use`. The page in front of the person names an unverified
+   domain; an address somebody already has reads the same as no account at
+   all.
+
+A provider registered while `createUsers` defaulted to on keeps that value,
+and creates accounts only in verified domains.
+
+An account created at first sign-in has its password at the provider, so it
+gets no [welcome email](#a-new-syntra-login) (`not_local`).
+
+None of this grants a session. The account then goes through `authorize()`
+like every other sign-in, and a deactivated account is refused there.
+
+**Group mapping.** A group the provider asserts grants nothing by its name.
+On the provider's page an administrator maps a value of the **Groups
+attribute** (a group name or id, compared whole and case-sensitively) to a
+Syntra group (`PUT /api/admin/upstreams/:id/group-mappings`, the whole set).
+At each sign-in through that provider, before `authorize()`:
+
+- the person is added to each mapped group the provider asserts, as a
+  membership marked as given by that provider (`origin: upstream`);
+- a membership that provider gave is removed when it no longer asserts any
+  value mapped to that group, including when it sends no groups at all;
+- every other membership is left alone: one an administrator added, one a
+  group rule added, one another provider gave. A person already in the group
+  stays in it on those terms.
+
+A deactivated group, and a deactivated account, gain nothing from a sign-in;
+withdrawals still apply. A group synced from a directory source cannot be
+mapped (`409 group-source-owned`). Removing a mapping removes the memberships
+it gave at once, unless the group is still mapped under another value. On the
+group's page such a member shows **Identity provider: <name>** and cannot be
+removed by hand (`409 upstream-member`); adding them by hand makes the
+membership direct, and the provider no longer removes it. Every change is
+audited: `access.upstream_group_mappings_changed` on the provider,
+`federation.group_member_added` and `federation.group_member_removed` per
+person and group at sign-in, and `federation.group_members_removed` per group
+when a mapping or the provider goes.
+
+**A mapping is a grant.** A provider that can be made to assert a mapped
+value gives that group, and whatever the group reaches, to whoever it signs
+in. Map only groups the provider's own administrators control.
+
+**An address from an upstream is checked before it is written.** The address
+of an account an upstream creates (`createUsers`), and an address
+`refreshOnLogin` would write over the stored one, must pass all of these:
+
+- one plain address (`jane@contoso.com`, not two, not `Jane <jane@contoso.com>`);
+- not sent with `email_verified: false` (OIDC, when `emailAttribute` is `email`);
+- in a verified [email domain](#email-domains) of the tenant, or a subdomain of one;
+- not already held by another account, of any status and from any source, as
+  its email or its login, nor by a person as their business email, compared
+  without regard to letter case.
+
+A login that contains `@` must be in a verified domain too, and no other
+account may have it in any letter case.
+
+When an account would be created, the sign-in is refused and
+`federation.provision_refused` records the reason (`jit_email_missing`,
+`jit_email_unverified`, `jit_domain_not_verified`, `jit_identity_in_use`).
+When a refreshed address fails, the sign-in goes on with the stored address
+and `federation.email_refresh_refused` records the reason
+(`email_not_plain`, `email_unverified`, `no_verified_domains`,
+`email_domain_not_verified`, `email_in_use`). A tenant with no verified domain
+accepts no new address from an upstream. The display name is still refreshed;
+the login never is, and neither is the email of an account linked to a person,
+which carries the person's business email.
 
 **An `id_token` signed with HS256 from an upstream is refused, and the reason
 is only in the log.** `openid-client` does not verify an `id_token`'s
@@ -2260,6 +2692,77 @@ is bounded by four things:
 If you are auditing this deployment, `oidc.client_credentials_authorized` is
 the event to read, and `clientCredentialsEnabled` is the column to list.
 
+#### Device sign-in (device authorization grant)
+
+The OAuth 2.0 device authorization grant (RFC 8628) signs in a command-line
+tool, a TV or another device with no browser of its own: the device shows a
+short code, and the person types it into Syntra in a browser on another
+device.
+
+**Off unless you turn it on for the client.** Tick **Device sign-in (device
+authorization grant)** on the application's **OpenID Connect** panel, or send
+`"deviceGrantEnabled": true` to `PUT /api/admin/applications/:id/oidc`.
+A client can have it and the authorization code flow both, or only it: a
+device-only client has no redirect URIs, and the console then saves it with
+`grantTypes: ["refresh_token"]`. A machine client (client credentials) cannot
+have it. The discovery document lists `device_authorization_endpoint` and the
+`urn:ietf:params:oauth:grant-type:device_code` grant only while at least one
+client of the tenant has it on.
+
+What the device does:
+
+1. `POST https://<primary domain>/oidc/device/auth` with its client
+   authentication and `scope` (`openid`, plus `offline_access` for a refresh
+   token). A public client (`token_endpoint_auth_method: none`) sends
+   `client_id`. The answer carries `device_code`, `user_code`
+   (`BCDF-GHJK`), `verification_uri`, `verification_uri_complete`,
+   `expires_in` (600) and `interval` (5).
+2. Shows `user_code` and `verification_uri`
+   (`https://<primary domain>/oidc/device`), or a QR code of
+   `verification_uri_complete`.
+3. Polls `POST /oidc/token` with
+   `grant_type=urn:ietf:params:oauth:grant-type:device_code` and the
+   `device_code`, authenticated the same way, every `interval` seconds. The
+   answer is `authorization_pending` until the person decides, then the
+   tokens, or `access_denied` or `expired_token`.
+
+What the person does: `/oidc/device` sends the browser to the portal's
+**Sign in a device** page (`/device`), behind normal sign-in. The code is
+looked up, and `authorize()` runs for the application it belongs to: the
+person must be assigned to it, and the sign-in policy applies, including a
+second factor or a password renewal it asks for. Then a confirm screen names
+the application and shows the code, and nothing is approved until the person
+presses **Approve** (or **Deny**). `verification_uri_complete` fills the code
+in and still stops at that screen. A person who is not assigned, or whom a
+rule denies, is refused and the device keeps waiting.
+
+Limits:
+
+- A user code is 8 letters from a 20-letter alphabet (no vowels, no digits;
+  about 34 bits), lives 10 minutes and is used once: approved or denied, it
+  is spent. The device code is a random 43-character value (about 256 bits).
+- Typing codes is rate-limited per address and per signed-in person
+  (`AUTH_RATE_LIMIT_MAX` a minute) and per tenant
+  (`AUTH_RATE_LIMIT_TENANT_MAX`).
+- A device that polls the same code faster than every 5 seconds is answered
+  `slow_down`. Polls are counted apart from other token requests, at six
+  times the per-address allowance, so a waiting device does not use up the
+  allowance of authorization code exchanges from the same address.
+- An approval writes an `authorize()` decision that the token endpoint spends,
+  exactly as for an authorization code (`oidc.decision_missing` if there is
+  none). It lives as long as the device code.
+
+The tokens are those of the authorization code flow: the client's access and
+refresh token lifetimes, rotation on every refresh, and the same revocation.
+Ending the person's sessions, a password reset or a deactivation revokes them
+and queues a back-channel logout for the client. Device codes are
+`OidcArtifact` rows and the retention job removes them after they expire.
+
+Audited as `oidc.device_approved` (with where the device asked from),
+`oidc.device_denied` and `oidc.device_refused` (not assigned or denied by a
+rule). Requesting a code is not audited: a public client authenticates with
+nothing, so anybody could write that event.
+
 ### Setting up a SAML application
 
 **Applications → Add from the catalog** registers a known application with
@@ -2288,9 +2791,14 @@ refused) and use the **SAML** panel on its page, or the same settings over
   "spCertificates": ["-----BEGIN CERTIFICATE-----\n…\n-----END CERTIFICATE-----"],
   "sloUrl": "https://app.example.com/saml/sls",
   "sloBinding": "HTTP-Redirect",
+  "sloSoapUrl": null,
+  "sloPropagate": true,
   "allowIdpInitiated": false
 }
 ```
+
+`sloSoapUrl` and `sloPropagate` are optional: left out, an update keeps what is
+stored. See [SAML single logout](#saml-single-logout).
 
 or import the provider's metadata (`POST /api/admin/applications/:id/saml/import`),
 which also takes the single logout binding, as above. `wantAuthnRequestsSigned`
@@ -2405,7 +2913,7 @@ list. This slice adds:
 
 | Event | What it means |
 | --- | --- |
-| `auth.login` | Primary authentication, success or failure, with the reason on a failure |
+| `auth.login` | Primary authentication, success or failure, with the reason on a failure. A Windows sign-in carries `method: kerberos` and the ticket's principal, never ticket bytes |
 | `auth.policy_denied` | A rule refused the sign-in, naming the rule |
 | `auth.mfa_challenged` | A factor was demanded, naming what and why |
 | `auth.mfa_verified` / `auth.mfa_failed` | The factor was presented, and taken or not |
@@ -2419,24 +2927,38 @@ list. This slice adds:
 | `mfa.recovery_codes_issued` | A fresh set was minted; the old set stopped working |
 | `notify.delivery_failed` | **A notification could not be sent.** The factor-added mail is one of only two things making "a stolen password can enrol a factor" an acceptable trade, so this is the event that says a control has stopped working. Alert on it |
 | `notify.test_email` | An administrator pressed **Send test email**. `success` or `failure`, with the server and, on failure, its error |
-| `application.launch` | Somebody entered an application through the portal, carrying whether it was a bookmark, a SAML application or an OIDC one, and for SAML whether the launch was SP- or IdP-initiated (`samlFlow`) |
+| `application.launch` | Somebody entered an application through the portal, carrying whether it was a bookmark, a SAML application or an OIDC one, and for SAML whether the launch was SP- or IdP-initiated (`samlFlow`). A Proxy application's sign-in through its reverse proxy is recorded too, with `type: proxy` and `flow: forward-auth` |
+| `access.proxy_configured` | A Proxy (forward-auth) application's settings were saved, carrying the external URL, the header names, the sign-in length and whether the proxy secret was replaced (`secretRotated`); never the secret |
 | `saml.assertion_issued` | An assertion was issued to a service provider, naming it, the ACS URL it went to and the factor behind the session |
 | `saml.acs_refused` | A request named an assertion consumer service URL that is not on the application's allowlist. **Somebody is probing, or a service provider changed its address without telling anyone** |
 | `saml.signature_refused` | An `AuthnRequest` or `LogoutRequest` failed signature verification, or arrived for an application that requires signatures and has no certificate registered. **A service provider whose signing has broken and somebody probing signatures look the same here; both are worth a look** |
 | `saml.logout` | A service provider ended a session through single logout |
+| `saml.logout_delivered` | Another SAML application confirmed a propagated logout (`channel`: `back` for SOAP, `front` for the browser) |
+| `saml.logout_failed` | A propagated logout was not confirmed: refused, no LogoutResponse, out of time or out of retries, with the `error` |
+| `saml.logout_skipped` | A browser-only application was not told because the sign-out had no browser (administrator revoke, deactivation, password reset). See [SAML single logout](#saml-single-logout) |
 | `oidc.interaction_resolved` | `authorize()` allowed an OIDC authorization request |
 | `oidc.decision_missing` | **A token was requested for an authorization code with no `authorize()` decision behind it.** The second chokepoint control fired. This should never happen in normal operation — alert on it |
 | `oidc.client_credentials_authorized` | A machine token was authorized. The one path with no policy decision behind it — see above |
+| `oidc.device_approved` | A person approved a device sign-in, carrying the client, the scope, the factor and the device's address and user agent |
+| `oidc.device_denied` | A person denied a device sign-in |
+| `oidc.device_refused` | `authorize()` refused a device sign-in (`reason: not-assigned` or `policy-deny`). The device was not signed in |
 | `oidc.logout` | An application ended a Syntra session through RP-initiated logout |
-| `federation.user_provisioned` | An upstream login created a local account, carrying the groups the upstream asserted (which grant nothing — see above) |
+| `federation.user_provisioned` | An upstream login created a local account (just-in-time), carrying the groups the upstream asserted |
 | `federation.user_linked` | An upstream login was matched to a local account that already existed, and refreshed it. **The first one for a given account is where a login was adopted by an upstream** |
-| `federation.provision_refused` | An upstream authenticated somebody Syntra has no account for, or sent too little to identify them |
+| `federation.group_member_added` / `federation.group_member_removed` | An upstream sign-in added a person to a mapped group, or removed a membership that provider had given, naming the person, the group and the provider |
+| `federation.group_members_removed` | Memberships a provider had given were removed because a group mapping or the provider was removed, one event per group with the people |
+| `federation.provision_refused` | An upstream authenticated somebody Syntra has no account for, or sent too little to identify them, or an address or login that failed the checks above (`reason`, and `emailDomain` when there is one) |
+| `federation.email_refresh_refused` | `refreshOnLogin` kept an account's stored email because the asserted one failed the checks above. The sign-in went on. `reason`, `emailDomain`, `upstream`, `subject` |
 | `federation.assertion_refused` | An upstream assertion failed verification |
 | `federation.exchange_refused` | An upstream token exchange failed, including an `id_token` whose signature could not be verified against the provider's published keys |
 | `access.saml_configured` / `access.saml_metadata_imported` / `access.oidc_configured` | An application's protocol configuration changed, carrying the allowlist that changed with it |
 | `application.deleted` | An application was deleted, or a delete was refused (`outcome: failure`, with the reason). Carries its name, protocol, entity ID / client ID, assignment count and what was revoked — never a secret. See [Retiring and deleting an application](#retiring-and-deleting-an-application) |
 | `access.claim_mapping_changed` | A claim or attribute released to an application was added or removed |
 | `access.upstream_configured` | An upstream identity provider was registered or changed. **Never the client secret, and never its vault name** |
+| `access.upstream_group_mappings_changed` | The group mapping of an upstream identity provider changed, with the mappings added and removed |
+| `access.upstream_tested` | An administrator tested an upstream identity provider, with the checks that failed |
+| `access.upstream_deleted` | An upstream identity provider was deleted, with how many account links and memberships went with it |
+| `kerberos.settings_changed` / `kerberos.keytab_uploaded` / `kerberos.keytab_removed` | [Windows sign-in](guides/kerberos.md) settings or its service keytab changed. The upload carries each key's principal, version and enctype, **never the key** |
 | `policy.rule_added` / `policy.rule_updated` / `policy.rule_deleted` / `policy.rules_reordered` / `policy.default_set` | The policy changed, and who changed it |
 | `tenant.created` | The tenant was made, by [first-run setup](#first-run-setup) (`via: setup`, with the address it came from) or the bootstrap script (`via: bootstrap`). The first event in every tenant's chain |
 | `tenant.settings_updated` | Admin MFA, self-enrolment, the password floor or the session lifetimes changed |
@@ -2448,6 +2970,9 @@ list. This slice adds:
 | `auth.break_glass_refused` | An emergency account tried to reach the console outside an activation, or a token acting as one was presented |
 | `session.revoked` | One person's sessions ended, with the trigger (`admin`, `self`, `logout`, `password_reset`, `password_change`, `deactivation`, `mass_revoke`) |
 | `session.mass_revoked` | Sessions ended across the tenant, with scope, reason and counts; outcome `failure` means a partial run |
+| `auth.password_refused_breached` | A new password was refused because it is in the breach list, with how it was being set (`via`: `change`, `admin_set`, `renewal`, `reset`) and the list used (`mode`). Never the password, its hash or a part of the hash |
+| `auth.password_breach_check_unavailable` | The breach list could not be read while a password was being set, with the `cause` and whether the password was accepted (`passwordAccepted`). **Repeated events mean the check is not running** |
+| `auth.password_breached_at_sign_in` | A password in the breach list was used to sign in, and the account must choose a new one at its next sign-in |
 | `auth.password_reset_requested` / `auth.password_reset_factor_failed` / `auth.password_reset_completed` | A self-service reset was asked for, refused at the factor, or applied |
 
 The forced-enrolment trade above is defensible *because* the enrolment is
@@ -2528,21 +3053,56 @@ can end their own from **Where you are signed in** on their security page.
 **Deactivation is the exception, and it is immediate** — see
 [Operate](operate.md#deactivate-never-delete).
 
+### SAML single logout
+
+When a Syntra session ends, every other SAML application that session signed
+into is sent a signed LogoutRequest, if it has a single logout endpoint and
+**Sign out of this application when the Syntra session ends** is on (the
+default). An application with no endpoint is sent nothing, as before.
+
+| The application has | How it is told |
+|---|---|
+| **SOAP single logout URL** (`sloSoapUrl`) | Back-channel: the delivery queue posts the LogoutRequest over SOAP, on the webhook retry ladder, through the same address guard as webhooks (`OUTBOUND_ALLOW_PRIVATE`, refused in demo mode). The answer must be a LogoutResponse to that request, from that entity ID, with status Success; a signed answer is checked against the application's certificates. |
+| Only a **Single logout URL** (`sloUrl`, HTTP-Redirect or HTTP-POST) | Front-channel: the browser that is signing out visits each application in turn at `/saml/logout/<id>`, at most 8 applications and 2 minutes per sign-out. The LogoutResponse must answer the request sent (InResponseTo), come from that entity ID, name `/saml/slo` as its Destination if it names one, say Success, and carry a valid signature when the application requires signed requests or sends one. |
+
+Which sign-outs propagate:
+
+| Sign-out | SOAP applications | Browser applications |
+|---|---|---|
+| A service provider's LogoutRequest to `/saml/slo` | Told | Told, then the asking service provider gets its LogoutResponse |
+| **Sign out** in the portal or console | Told | Told |
+| Administrator revoke, deactivation, password reset or change, mass revoke | Told | Skipped and recorded: no browser |
+| Session expiry | Not told | Not told |
+
+Session expiry does not send a logout for either protocol: nothing runs when a
+session lapses. OIDC back-channel logout has the same gap.
+
+Every LogoutResponse Syntra sends is signed with the tenant's SAML key, the
+one assertions are signed with: an enveloped signature on HTTP-POST, the
+query-string signature on HTTP-Redirect. When an application could not be
+signed out, the asking service provider gets top-level Success with the
+second-level code PartialLogout, and the browser stops on a page that names the
+applications, with a **Continue** button. A sign-out that started at Syntra
+ends on the same list, or on the sign-in page when there is nothing to list.
+
+Each outcome is an audit event (`saml.logout_delivered`, `saml.logout_failed`,
+`saml.logout_skipped`) and a row under **Logout deliveries** on the
+application's SSO settings (`GET /api/admin/applications/:id/logout-deliveries`),
+next to its OIDC back-channel deliveries.
+
+Limits:
+
+- A service provider that never sends the browser back keeps it there. The
+  remaining applications are recorded as failed when the 2 minutes run out.
+- An incoming LogoutRequest is checked against the application's certificates
+  whenever it carries a signature, not only when signed requests are required.
+- **An offboarding procedure must not rely on single logout.** Deactivate the
+  account: a user's status is re-read on every request.
+
 ### What the federation half does not do
 
 Each of these is a deliberate absence rather than an oversight, and each is
 worth reading before this is put in front of users.
-
-**SAML single logout does not propagate to other service providers.** Ending a
-session through `/saml/slo` ends it *at Syntra* and answers the service
-provider that asked. Every other SAML service provider the same person signed
-into still holds its own session until that session expires. Front-channel
-propagation needs the browser to visit each one in turn, and one dead service
-provider stalls the rest; back-channel needs the SOAP binding, whose support
-across service providers is patchy. Neither is here, so **SAML single logout is
-a local logout with a protocol answer attached, and an offboarding procedure
-must not rely on it.** Deactivating the account does work immediately, because
-a user's status is re-read on every request.
 
 **OIDC relying parties are told, if they asked to be.** Set a **Back-channel
 logout endpoint** on the application's SSO settings and Syntra POSTs a signed
@@ -2563,11 +3123,6 @@ back-channel rather than a chain of browser redirects.
 Syntra does not sign the person out of the upstream identity provider that
 authenticated them, so the next sign-in may complete without a prompt. That is
 the upstream's session, not Syntra's, and Syntra never had a handle on it.
-
-**A LogoutResponse is not signed on either binding.** It says only that a
-session Syntra had already ended is ended, and the request that asked for it
-was verified. A service provider that requires a signed LogoutResponse is not
-served today; `logoutRedirectUrl` and `logoutPostForm` are where that would go.
 
 **Token revocation and introspection are Syntra's own routes.** Both are
 registered in the plugin that owns client authentication rather than falling
@@ -2967,25 +3522,104 @@ register with half-records that no HR feed will ever reconcile against would be
 worse than leaving the account standing alone, which is what a service account
 does anyway.
 
-### Filters and paging
+### Filters
 
-`userName eq "…"` and `externalId eq "…"` on `/Users`; `displayName eq "…"` and
-`externalId eq "…"` on `/Groups`. Anything else is a `400 invalidFilter`
-naming what is supported.
+`filter` on `/Users` and `/Groups` takes the RFC 7644 grammar: `eq`, `ne`,
+`co`, `sw`, `ew`, `pr`, `gt`, `ge`, `lt`, `le`, `and`, `or`, `not ( … )`,
+parentheses, and value paths such as `emails[type eq "work"].value`. It works
+on the attributes Syntra stores:
 
-That is what Entra and Okta send to correlate before deciding whether to POST
-or PATCH. The rest of the filter grammar is a parser with its own surface, and
-a filter half-understood and applied wrongly returns the wrong users while the
-client believes the answer.
+| Resource | Attribute | Operators |
+|---|---|---|
+| User | `userName`, `displayName` | `eq` `ne` `co` `sw` `ew` `pr`, ignoring case |
+| User | `externalId` | `eq` `ne` `co` `sw` `ew` `pr`, case-sensitive |
+| User | `id` | `eq` `ne` `pr` |
+| User | `active` | `eq` `ne` with `true` or `false` |
+| User | `emails.value`, `emails[…]` | `eq` `ne` `co` `sw` `ew` `pr`; `type` is always `work` and `primary` always `true` |
+| User | `meta.created`, `meta.lastModified` | `eq` `ne` `gt` `ge` `lt` `le` with a date-time such as `"2026-01-31T09:00:00Z"` |
+| Group | `displayName` | `eq` `ne` `co` `sw` `ew` `pr`, ignoring case |
+| Group | `externalId` | `eq` `ne` `co` `sw` `ew` `pr`, case-sensitive |
+| Group | `id` | `eq` `ne` `pr` |
+| Group | `members.value`, `members.display`, `members[…]` | `value`: `eq` `ne`; `display`: as `displayName` |
 
-`startIndex` is **1-based**, as the RFC specifies. `startIndex=0` is refused
-rather than read as 1, because a client that is off by one is a client whose
-next page skips somebody.
+Any other attribute (`title`, `name.familyName`, the enterprise extension) and
+`gt` `ge` `lt` `le` on text answer `400 invalidFilter` with the supported list.
+`%` and `_` in a value are matched as themselves. A filter is at most 1,000
+characters, 8 levels of nesting and 32 comparisons.
 
-### What is deliberately absent
+### Sorting, paging and attributes
 
-`/Me`, bulk operations, and ETags. `ServiceProviderConfig` reports each as
-unsupported so a client learns it by reading rather than by failing.
+- `sortBy` and `sortOrder` (`ascending` or `descending`). Users sort by `id`,
+  `userName`, `externalId`, `displayName`, `emails.value`, `meta.created` and
+  `meta.lastModified`; groups by `id`, `displayName` and `externalId`. A
+  resource with no value sorts last ascending. With no `sortBy`, users come in
+  creation order and groups by name.
+- `startIndex` is **1-based**. A value below 1 is read as 1, as the RFC says.
+  `count` is capped at 200, which `ServiceProviderConfig` publishes.
+- `attributes` and `excludedAttributes` select top-level attributes.
+  `excludedAttributes=members` reads a group without its members.
+
+### PATCH
+
+`add`, `replace` and `remove`, with a `path` or with a path-less object value
+whose keys are paths, as Entra sends (`"name.givenName"`,
+`"emails[type eq \"work\"].value"`). Operation names are read in any case.
+
+- `active` takes `true`, `false`, or the strings `"True"` and `"False"`.
+  `remove` of `active` is refused: replace it with `false` to deactivate.
+- One email address is stored: set it with `emails` or
+  `emails[type eq "work"].value`, clear it with `remove`. On a login linked to
+  a Person the address is the Person's, and the change is ignored.
+- `members`: `add`; `remove` with the members as the value or as
+  `members[value eq "<id>"]`; `replace` sets exactly the members given. An id
+  that is not a user in this tenant is `400 invalidValue`.
+- `name.*` and `password` are accepted and not stored. `id`, `schemas` and
+  `meta` inside a path-less value are ignored; as a `path` they are
+  `400 mutability`.
+- Anything else, the enterprise extension included, is `400 invalidPath`. A
+  PATCH runs in one transaction: a refused operation changes nothing.
+
+### ETags
+
+Every user and group carries `meta.version`, a weak ETag, also sent as the
+`ETag` header. A group's version covers its members.
+
+- `If-Match` on `PUT`, `PATCH` and `DELETE`: `412` when the resource has
+  changed since that version. `*` matches any version.
+- `If-None-Match` on `GET /Users/<id>` and `GET /Groups/<id>`: `304` while the
+  version is unchanged.
+- A write without `If-Match` is unconditional.
+
+### Bulk
+
+`POST /scim/v2/Bulk` takes up to **100 operations** and **1 MiB**; over either
+is `413`. Each operation is a `POST`, `PUT`, `PATCH` or `DELETE` on `/Users` or
+`/Groups`.
+
+- A `POST` needs a `bulkId`. Other operations refer to what it created as
+  `bulkId:<id>`, in a path or in data, in any order. A reference to a `bulkId`
+  no `POST` in the request defines fails with `400`; one whose `POST` failed,
+  or a circular reference, fails with `409`.
+- `version` on an operation is sent as `If-Match`.
+- `failOnErrors: n` stops after `n` failed operations. Operations not run are
+  not listed in the response.
+- Each operation runs as its own request with the caller's token: the same
+  permission check, ownership rule, rate limit and audit event as when sent
+  alone. Operations are not atomic: each commits or fails on its own.
+- A malformed operation refuses the whole request with `400` before any
+  operation runs. The token needs `directory.write`.
+
+### Not supported
+
+- `/Me` answers `501`. A SCIM token belongs to a service account, not to a
+  person.
+- The enterprise extension, password changes, and `name` after the account
+  exists.
+- A welcome email. An account created over SCIM, alone or in a bulk request,
+  is not sent one; see [A new Syntra login](#a-new-syntra-login).
+
+`ServiceProviderConfig`, `ResourceTypes` and `Schemas` report what is listed
+here.
 
 ## The administration API
 
@@ -2995,6 +3629,11 @@ every `/api/admin/…` operation, [`apps/api/openapi.json`](../apps/api/openapi.
 — generated, committed and checked in CI — and a running deployment serves the
 same document at **`GET /api/openapi.json`**, with no session, on any hostname,
 and with nothing from any tenant in it.
+
+From a shell, the [`syntra` command-line client](cli.md) calls this API with a
+token: lists, provisioning and sync runs, Stop writes, and held changes.
+`GET /api/admin/whoami` answers the account, tenant, token and effective
+permissions of the credential that calls it.
 
 **Covered:** everything under `/api/admin` — directory, people, lifecycle,
 provisioning, governance, access, tenant settings and the rest — including the
@@ -3025,7 +3664,7 @@ error:
 
 ### Versioning and deprecation
 
-The contract's version is `info.version` (1.2.0 today), semantically versioned,
+The contract's version is `info.version` (1.4.0 today), semantically versioned,
 and it is the version of the **API**, not of the product. **Within major version
 1 only additive changes ship**: a new operation, a new optional request field or
 query parameter, a new response field, a new enum value in a response, a new
@@ -3138,6 +3777,44 @@ and are never written by hand. `apps/api/src/openapi/openapi.test.ts` fails on
 an undescribed `/api/admin` route or a description of one that no longer
 exists, and CI (and `pnpm openapi:check` locally) fails when the committed file
 is stale.
+
+## Dormant accounts
+
+Syntra records each account's last sign-in and, per application, the last
+launch. A record is written at most once an hour per account and application.
+Sign-ins through LDAP binds and OIDC token refreshes count.
+
+Set the policy under **Governance → Dormant accounts** (`govern.manage`). It is
+off by default.
+
+| Setting | Default | Effect |
+|---|---|---|
+| **Report dormant accounts** | off | Turns detection on. Turning it off closes the open findings. |
+| **Days without a sign-in** | 90 | An active account with no sign-in for this long is dormant. 1 to 3650. |
+| **Report unused application assignments** / **Days without opening an application** | on, 90 | An assigned application not opened for this long is unused. |
+| **Leave out accounts created in the last (days)** | 30 | 0 to 3650. |
+| **Leave out service accounts** | on | Accounts with no person. |
+| **Leave out break-glass accounts** | on | Accounts registered as break-glass. |
+| **Leave out members of** | none | Up to 100 groups. |
+
+The `govern.dormancy.detect` job runs daily at 02:30 UTC; **Run now** queues it.
+It raises `dormant_account` findings (high for an account with a privileged
+role, otherwise medium) and `unused_assignment` findings (low). A finding
+closes on the next run after the person signs in or opens the application.
+
+Counting starts when the upgrade that added tracking is installed. The first
+runs read earlier `auth.login` and `ldap.bind` events from the audit log, in
+pages, and move the start back to the oldest one. Launches are counted only
+from when the job first saw the assignment. An account or assignment is never
+reported before its threshold has passed since counting started. Target
+accounts' own last sign-in is not read; they show as unknown and are never
+reported.
+
+Nothing is disabled automatically. To remove access, start a review scoped to
+dormant accounts and unused assignments; see
+[Run your first access review](guides/first-access-review.md). Last-use records
+are listed in the data inventory, included in access bundles and deleted with
+the account.
 
 ## Personal data
 

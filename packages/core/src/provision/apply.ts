@@ -991,7 +991,8 @@ export async function closeEmptyPreviewedRun(
 ): Promise<boolean> {
   return withTenant(tenantId, async (tx) => {
     const [actions, exceptions] = await Promise.all([
-      tx.provisionAction.count({ where: { runId } }),
+      // A `skipped` action ("cannot be granted here") asks nothing of anybody.
+      tx.provisionAction.count({ where: { runId, status: { not: 'skipped' } } }),
       tx.provisionException.count({ where: { runId } }),
     ]);
     if (actions > 0 || exceptions > 0) return false;

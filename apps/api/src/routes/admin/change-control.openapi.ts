@@ -1,5 +1,9 @@
 import { changeControlPolicyBody, changeDecisionBody, changeRequestParams } from './change-control.js';
-import { changeRequestStatusResponse } from '@syntra/contracts';
+import {
+  changeRequestListQuery,
+  changeRequestListResponse,
+  changeRequestStatusResponse,
+} from '@syntra/contracts';
 import { describeAdminRoutes } from '../../openapi/describe.js';
 
 /**
@@ -9,10 +13,17 @@ import { describeAdminRoutes } from '../../openapi/describe.js';
  * session a token can never be. `GET /change-requests/:id` is open to tokens.
  */
 export const changeControlOpenApi = describeAdminRoutes('Change control', {
+  'GET /change-requests': {
+    summary: 'List the held changes you requested',
+    description:
+      'The calling account\'s own held changes, newest first, at most 100, with the same fields as `GET /change-requests/{id}`. Never another account\'s. A pending request past `expiresAt` reads as `expired`.',
+    query: changeRequestListQuery,
+    response: changeRequestListResponse,
+  },
   'GET /change-requests/:id': {
     summary: 'Read a held change you requested',
     description:
-      'What the `202` of a held write links to (`links.self`, `Location`). Only the account that requested the change may read it; any other id answers `404`. A pending request past `expiresAt` reads as `expired`. Once `status` is `applied`, `objectId` is the id of the object the change created or changed. Poll it; there is no list for tokens.',
+      'What the `202` of a held write links to (`links.self`, `Location`). Only the account that requested the change may read it; any other id answers `404`. A pending request past `expiresAt` reads as `expired`. Once `status` is `applied`, `objectId` is the id of the object the change created or changed. Poll it; `GET /change-requests` lists your own.',
     params: changeRequestParams,
     response: changeRequestStatusResponse,
     readOnly: Object.keys(changeRequestStatusResponse.shape),

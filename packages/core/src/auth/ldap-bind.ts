@@ -1,5 +1,6 @@
 import { withTenant, type TenantClient } from '@syntra/db';
 import { recordEvent } from '../audit/audit-service.js';
+import { caseInsensitiveEquals } from '../list.js';
 import { isApplicationAssigned } from '../access/resolve.js';
 import { appPasswordPublicId, findAppPasswordForBind, touchAppPassword } from '../access/ldap/app-password-service.js';
 import {
@@ -84,7 +85,7 @@ export async function identifyLdapBind(
     const throttled = (await ldapThrottleBlockedUntil(tx, keys, now)) !== null;
     if (throttled && !publicId) return { blocked: true as const };
     const user = await tx.user.findFirst({
-      where: { login: { equals: input.login, mode: 'insensitive' }, kind: input.accountKind },
+      where: { login: caseInsensitiveEquals(input.login), kind: input.accountKind },
       select: { id: true, login: true, status: true },
     });
     const app = await tx.application.findUnique({

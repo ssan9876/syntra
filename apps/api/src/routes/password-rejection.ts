@@ -19,6 +19,9 @@ export const PASSWORD_REJECTION: Record<string, string> = {
   too_short: 'Choose a longer password.',
   too_long: 'Choose a shorter password.',
   too_obvious: 'Choose something less predictable than your own name or login.',
+  breached: 'This password is in a list of leaked passwords. Choose a different one.',
+  breach_check_unavailable:
+    'The password could not be checked against leaked passwords. Try again later.',
 };
 
 /** Falls back rather than throwing: a new policy code must not become a 500. */

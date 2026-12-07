@@ -84,7 +84,11 @@ describe('endSessions', () => {
       endSessions(tx, userId, { trigger: 'admin', actorUserId: userId }),
     );
 
-    expect(result).toEqual({ sessionsRevoked: 2, logoutsEnqueued: 1 });
+    expect(result).toEqual({
+      sessionsRevoked: 2,
+      logoutsEnqueued: 1,
+      samlLogouts: { back: 0, front: 0, skipped: 0 },
+    });
     expect(await liveSessions()).toEqual([]);
     // The artifacts a relying party's tokens live in, gone with the sessions.
     expect(await withTenant(tenantId, (tx) => tx.oidcArtifact.count())).toBe(0);

@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Alert, Button, Check, Field, Metric, MetricRow, Panel, Select } from '@syntra/ui';
 import { ApiError, api } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
 import { PageHeader } from './PageHeader.js';
 import { formatNow } from '../../i18n/format-now.js';
+import { useConsoleT } from '../../i18n/console/index.js';
 
 const RESOURCE_KINDS = [
   'targetEntitlement',
@@ -59,15 +60,22 @@ const selectorOptions = SELECTORS.map((value) => ({ value, label: value }));
  */
 export function GovernCampaignNewPage() {
   const navigate = useNavigate();
+  const t = useConsoleT();
+  // `?dormant=1` comes from the Dormant accounts tab's "Start a review".
+  const [searchParams] = useSearchParams();
+  const fromDormancy = searchParams.get('dormant') === '1';
   const { data: snapshotList } = useApiResource<{
     snapshots: { id: string; asOf: string; status: string }[];
   }>('/api/admin/govern/snapshots?limit=25');
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [kinds, setKinds] = useState<Set<string>>(new Set());
+  const [kinds, setKinds] = useState<Set<string>>(
+    new Set(fromDormancy ? ['syntraUser', 'application'] : []),
+  );
   const [systemIds, setSystemIds] = useState('');
   const [privilegedOnly, setPrivilegedOnly] = useState(false);
+  const [dormantOnly, setDormantOnly] = useState(fromDormancy);
   const [reviewerSelector, setReviewerSelector] = useState('manager');
   const [fallbackSelector, setFallbackSelector] = useState('productOwner');
   const [ownerPersonId, setOwnerPersonId] = useState('');
@@ -106,6 +114,7 @@ export function GovernCampaignNewPage() {
             .filter(Boolean),
         }),
     ...(privilegedOnly ? { privilegedOnly: true } : {}),
+    ...(dormantOnly ? { dormantOnly: true } : {}),
   });
 
   const snapshotPart = () => (snapshotId === '' ? {} : { snapshotId });
@@ -231,6 +240,12 @@ export function GovernCampaignNewPage() {
             checked={privilegedOnly}
             onChange={setPrivilegedOnly}
             label="Privileged holdings only"
+          />
+          <Check
+            name="dormantOnly"
+            checked={dormantOnly}
+            onChange={setDormantOnly}
+            label={t('govern_campaign.dormant_only')}
           />
           <Select
             label="Point in time"

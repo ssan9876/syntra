@@ -189,6 +189,9 @@ describe('the document', () => {
       // A held change, read by the account that requested it and nobody
       // else: the handler scopes the read to the caller.
       'get /api/admin/change-requests/{id}',
+      'get /api/admin/change-requests',
+      // The caller's own account, tenant, credential and permissions.
+      'get /api/admin/whoami',
     ]);
     for (const [path, methods] of Object.entries(document.paths)) {
       for (const [method, operation] of Object.entries(methods)) {

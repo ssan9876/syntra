@@ -1,9 +1,11 @@
+import { z } from 'zod';
 import type { TenantClient } from '@syntra/db';
-import { personSourceConfigSchemaFor } from '@syntra/connectors';
+import { personSourceConfigSchemaFor, personSourceCredentialFields } from '@syntra/connectors';
 import { currentTenant } from '../tenant-context.js';
 import { deleteSecret, getSecret, putSecret } from '../vault/vault-service.js';
 import type { MasterKeyProvider } from '../vault/master-key.js';
 import { unassignablePersonFields, type PersonMappingRule } from './mapping.js';
+import { sameHttpCredentialDestination } from '../provision/target-service.js';
 
 export const FEED_MODES = ['snapshot', 'delta'] as const;
 export type FeedMode = (typeof FEED_MODES)[number];
@@ -25,6 +27,18 @@ export class PersonSourceOwnsPersonsError extends Error {
         `detaches them. Confirm to continue.`,
     );
     this.name = 'PersonSourceOwnsPersonsError';
+  }
+}
+
+/**
+ * An `httpJson` source's address or authentication changed and no credential
+ * came with the change. The stored credential would be sent to the new
+ * address, which whoever made the change could read it from.
+ */
+export class PersonSourceCredentialRequiredError extends Error {
+  constructor() {
+    super('Base URL or authentication changed. Enter the credential again.');
+    this.name = 'PersonSourceCredentialRequiredError';
   }
 }
 
@@ -63,6 +77,24 @@ function assertFeedMode(value: string): asserts value is FeedMode {
   }
 }
 
+/**
+ * The `person_source_encrypted_transport` CHECK, run before the write so an
+ * `http://` address is a 400 on `document.baseUrl` rather than a constraint
+ * violation. The document schema accepts `http://` because the connector is
+ * also run against local services in tests; a saved source may not use it,
+ * for the reason a saved REST target may not: the credential and every
+ * person's record would cross the network in the clear.
+ */
+const httpsSourceConfig = z.object({
+  document: z.object({
+    baseUrl: z.string().startsWith('https://', 'Use an https:// URL.'),
+  }),
+});
+
+function assertEncryptedTransport(type: string, config: unknown): void {
+  if (type === 'httpJson') httpsSourceConfig.parse(config);
+}
+
 export async function createPersonSource(
   tx: TenantClient,
   provider: MasterKeyProvider,
@@ -73,6 +105,7 @@ export async function createPersonSource(
   // Throws UnknownPersonSourceTypeError for a type no connector implements,
   // before a row exists to be orphaned by it.
   const config = personSourceConfigSchemaFor(input.type).parse(input.config);
+  assertEncryptedTransport(input.type, config);
 
   const source = await tx.personSource.create({
     data: {
@@ -125,6 +158,16 @@ export async function updatePersonSource(
     input.config === undefined
       ? undefined
       : personSourceConfigSchemaFor(existing.type).parse(input.config);
+  if (config !== undefined) assertEncryptedTransport(existing.type, config);
+
+  if (existing.type === 'httpJson' && config !== undefined && input.credential === undefined) {
+    // Compared after parsing both, so a default the schema fills in is not a
+    // difference. A stored config that no longer parses counts as changed.
+    const saved = personSourceConfigSchemaFor(existing.type).safeParse(existing.config);
+    if (!saved.success || !sameHttpCredentialDestination(saved.data, config)) {
+      throw new PersonSourceCredentialRequiredError();
+    }
+  }
 
   if (input.credential !== undefined) {
     await putSecret(tx, provider, existing.secretName, input.credential);
@@ -171,14 +214,8 @@ export async function personSourceWithCredential(
   if (credential === null) return null;
 
   const config = source.config as Record<string, unknown>;
-  // A key is multi-line and carries a PEM banner; anything else is a password.
-  // The two share one vault entry because a source has one credential, not one
-  // of each.
-  const isKey = credential.includes('BEGIN') && credential.includes('PRIVATE KEY');
-  return {
-    ...config,
-    ...(isKey ? { privateKey: credential } : { password: credential }),
-  };
+  // One vault entry per source; which fields it becomes depends on the type.
+  return { ...config, ...personSourceCredentialFields(source.type, credential) };
 }
 
 export async function personMappingsFor(

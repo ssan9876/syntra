@@ -14,6 +14,12 @@ export interface OidcClientRecord {
   requirePkce: boolean;
   /** See ruling A2-5. Off unless an administrator turned it on. */
   clientCredentialsEnabled: boolean;
+  /**
+   * The device authorization grant (RFC 8628). Off unless an administrator
+   * turned it on. Optional on input so a caller that does not mention it
+   * leaves the stored value alone; always present on a record read back.
+   */
+  deviceGrantEnabled?: boolean;
   tokenEndpointAuthMethod: string;
   idTokenSignedResponseAlg: string;
   accessTokenTtlSeconds: number;
@@ -53,6 +59,7 @@ const toRecord = (row: Record<string, unknown>): OidcClientRecord => ({
   scopes: row.scopes as string[],
   requirePkce: row.requirePkce as boolean,
   clientCredentialsEnabled: row.clientCredentialsEnabled as boolean,
+  deviceGrantEnabled: row.deviceGrantEnabled === true,
   tokenEndpointAuthMethod: row.tokenEndpointAuthMethod as string,
   idTokenSignedResponseAlg: row.idTokenSignedResponseAlg as string,
   accessTokenTtlSeconds: row.accessTokenTtlSeconds as number,

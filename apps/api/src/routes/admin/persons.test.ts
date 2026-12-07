@@ -606,6 +606,16 @@ describe('duplicate people', () => {
     expect(res.json().candidates[0]).toMatchObject({ givenName: 'Maya' });
   });
 
+  it('does not take M_ya O% for a namesake of Maya Okafor', async () => {
+    await seedAdmin(BOTH);
+    const cookie = await adminCookie();
+    await post('/api/admin/persons', cookie, { givenName: 'Maya', familyName: 'Okafor' });
+
+    const res = await post('/api/admin/persons', cookie, { givenName: 'M_ya', familyName: 'O%' });
+
+    expect(res.statusCode).toBe(201);
+  });
+
   it('refuses a shared work email under a different name, even when confirmed', async () => {
     await seedAdmin(BOTH);
     const cookie = await adminCookie();

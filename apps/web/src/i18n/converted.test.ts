@@ -38,6 +38,7 @@ export const CONVERTED = [
   // The console's chrome.
   'src/pages/admin/AdminApp.tsx',
   'src/pages/admin/AdminNav.tsx',
+  'src/pages/admin/GovernDormancyTab.tsx',
   'src/pages/admin/CommandPalette.tsx',
   'src/pages/admin/MaintenancePage.tsx',
   'src/pages/admin/LifecyclePage.tsx',
@@ -58,11 +59,23 @@ export const CONVERTED = [
   // LDAP.
   'src/pages/security/AppPasswordsPanel.tsx',
   'src/pages/admin/ApplicationLdap.tsx',
+  // Windows sign-in.
+  'src/pages/admin/WindowsSignInPage.tsx',
   'src/pages/admin/ApplicationLdapActivity.tsx',
   'src/pages/admin/AccountAppPasswords.tsx',
   // Reports.
   'src/pages/admin/ReportsPage.tsx',
   'src/pages/admin/ReportResultPage.tsx',
+  // Governance: suggested rules.
+  'src/pages/admin/GovernRoleMiningTab.tsx',
+  // Forward-auth.
+  'src/pages/admin/ApplicationProxy.tsx',
+  // Identity providers.
+  'src/pages/admin/UpstreamsPage.tsx',
+  'src/pages/admin/UpstreamDetailPage.tsx',
+  'src/pages/admin/UpstreamGroupMappings.tsx',
+  // The device sign-in page.
+  'src/pages/Device.tsx',
 ];
 
 /** The offending literals in a TSX source, comments removed first. */

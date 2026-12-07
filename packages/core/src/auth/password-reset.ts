@@ -8,7 +8,7 @@ import { renderMessage, type Transport } from '../notify/notification-service.js
 import { currentTenant } from '../tenant-context.js';
 import { hashPassword, setPasswordHash } from './password.js';
 import { passwordWasUsedBefore } from './password-ageing.js';
-import { validateNewPassword } from './password-policy.js';
+import { checkNewPassword } from './password-policy.js';
 import { endSessions } from './end-sessions.js';
 import {
   pushPasswordToTargets,
@@ -474,10 +474,14 @@ export async function completePasswordReset(
 
   // Checked before anything is spent: a weak password is a typo, and costing
   // the user their link for it would send them back to their inbox.
-  const check = validateNewPassword(input.newPassword, {
+  const check = await checkNewPassword(tenantId, input.newPassword, {
     minLength: context.minLength,
     login: context.user.login,
     email: context.user.email,
+    userId: context.user.id,
+    actorUserId: context.user.id,
+    sourceIp: input.sourceIp,
+    via: 'reset',
   });
   if (!check.ok) return { ok: false, reason: 'weak_password', detail: check.reason };
 

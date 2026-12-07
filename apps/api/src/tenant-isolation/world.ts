@@ -73,6 +73,7 @@ export const KINDS = [
   'webhookDelivery',
   'auditStream',
   'emailDomain',
+  'upstream',
   'snapshot',
   'evidencePack',
   'finding',
@@ -86,6 +87,9 @@ export const KINDS = [
   'otherBusinessFunction',
   'sodViolation',
   'sodException',
+  'roleMiningRun',
+  'roleMiningSuggestion',
+  'roleMiningDismissal',
   'task',
   'workflow',
   'product',
@@ -384,6 +388,21 @@ async function seed(tx: TenantClient, tenantId: string, tag: string): Promise<Re
   await tx.auditStreamDelivery.create({
     data: { tenantId, streamId: auditStream.id, kind: 'batch', firstSequence: 1, lastSequence: 1, count: 1, ok: false, error: `${tag} siem refused`, durationMs: 5 },
   });
+  // SAML, so probing its test route with A's own id reads the certificates on
+  // file and dials nothing.
+  const upstream = await tx.upstreamIdp.create({
+    data: {
+      tenantId,
+      slug: `${tag}-idp`,
+      name: `${tag} identity provider`,
+      protocol: 'saml',
+      ssoUrl: `https://${tag}.example.test/sso`,
+      wantAssertionsSigned: false,
+    },
+  });
+  await tx.upstreamGroupMapping.create({
+    data: { tenantId, upstreamIdpId: upstream.id, value: `${tag} asserted group`, groupId: group.id },
+  });
   const webhookDelivery = await tx.webhookDelivery.create({
     data: {
       tenantId,
@@ -547,6 +566,54 @@ async function seed(tx: TenantClient, tenantId: string, tag: string): Promise<Re
       compensatingControl: `${tag} control`,
       startsAt: now,
       endsAt: later,
+    },
+  });
+
+  const miningRun = await tx.roleMiningRun.create({
+    data: { tenantId, trigger: 'manual', status: 'complete', snapshotId: snapshot.id, snapshotAsOf: now },
+  });
+  const miningKey = `businessRule|${target.id}|contract.department=${tag}|targetEntitlement:${tag}-ent`;
+  const miningSuggestion = await tx.roleMiningSuggestion.create({
+    data: {
+      tenantId,
+      runId: miningRun.id,
+      rank: 1,
+      kind: 'businessRule',
+      systemId: target.id,
+      systemName: `${tag} directory target`,
+      conditionKey: `contract.department=${tag}`,
+      condition: { all: [{ field: 'contract.department', op: 'equals', value: tag }] },
+      matchCount: 10,
+      resources: [
+        {
+          resourceKind: 'targetEntitlement',
+          resourceId: `${tag}-ent`,
+          resourceName: `${tag} entitlement`,
+          key: miningKey,
+          holders: 9,
+          via: { rule: 0, request: 0, direct: 9, source: 0, unexplained: 0 },
+          unknown: 0,
+          lacking: 1,
+          confidence: 0.9,
+          privileged: false,
+        },
+      ],
+      gainCount: 1,
+      confidence: 0.9,
+    },
+  });
+  const miningDismissal = await tx.roleMiningDismissal.create({
+    data: {
+      tenantId,
+      key: `${miningKey}-dismissed`,
+      kind: 'businessRule',
+      systemId: target.id,
+      conditionKey: `contract.department=${tag}`,
+      condition: { all: [{ field: 'contract.department', op: 'equals', value: tag }] },
+      resourceKind: 'targetEntitlement',
+      resourceId: `${tag}-other`,
+      resourceName: `${tag} other entitlement`,
+      reason: `${tag} reason`,
     },
   });
 
@@ -719,6 +786,7 @@ async function seed(tx: TenantClient, tenantId: string, tag: string): Promise<Re
     webhook: webhook.id,
     webhookDelivery: webhookDelivery.id,
     auditStream: auditStream.id,
+    upstream: upstream.id,
     snapshot: snapshot.id,
     evidencePack: evidencePack.id,
     finding: finding.id,
@@ -732,6 +800,9 @@ async function seed(tx: TenantClient, tenantId: string, tag: string): Promise<Re
     otherBusinessFunction: functionB.id,
     sodViolation: violation.id,
     sodException: exception.id,
+    roleMiningRun: miningRun.id,
+    roleMiningSuggestion: miningSuggestion.id,
+    roleMiningDismissal: miningDismissal.id,
     task: task.id,
     workflow: workflow.id,
     product: product.id,

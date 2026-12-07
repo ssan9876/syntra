@@ -25,6 +25,8 @@ const baseConfig = (overrides: Partial<SamlConfigRecord> = {}): SamlConfigRecord
   encryptionCertificate: null,
   sloUrl: null,
   sloBinding: 'HTTP-POST',
+  sloSoapUrl: null,
+  sloPropagate: true,
   allowIdpInitiated: false,
   wsFedEnabled: false,
   assertionLifetimeMs: 300_000,

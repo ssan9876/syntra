@@ -123,12 +123,21 @@ everybody in the other half.
 | `rename_account` | `anchor`, `correlationKey` | |
 | `grant_entitlement` / `revoke_entitlement` | `anchor`, `entitlementId` | |
 | `create_container` / `move_container` | `dn` / `fromDn`, `toDn` | A missing parent is `not_found`. |
-| `delete_account` | `anchor` | Delete only a disabled account. |
+| `delete_account` | `anchor` | Optional. Delete only a disabled account (`rejected` otherwise). An anchor already gone answers `ok`. |
 
-Syntra's `remote` adapter 1.0.0 is certified for the account and entitlement
-writes only, so it does not send `create_container`, `move_container` or
-`delete_account` yet. They are in the protocol so a service can implement them
+Syntra's `remote` adapter 1.0.0 does not send `create_container` or
+`move_container` yet; they are in the protocol so a service can implement them
 now.
+
+**Deleting accounts.** `delete_account` is optional and off unless both sides
+say so. The service declares it: with the SDK, a `write.delete_account`
+handler puts it in `describe`'s `capabilities.operations`. The target turns it
+on: `deleteAccounts: true` and *Delete accounts after N days inactive* set
+([Connector service targets](configure.md#connector-service-targets)).
+Syntra's client asks `describe` before every delete and sends none to a
+service that does not list it, so a protocol 1 service written before deletes
+is never asked. A delete that times out is retried with the same `actionId`,
+so answer `ok` for an anchor that no longer exists.
 
 Every operation carries `actionId`.
 
@@ -260,7 +269,11 @@ revoke, disable twice, and `not_found` for a missing account. Then:
 - `entitlements.members` lists the account after a grant and not after a
   revoke;
 - `enable_account`, `rename_account` and `archive_account`, each only when
-  `describe` declares it: twice, then read back.
+  `describe` declares it: twice, then read back;
+- last, `delete_account` when `describe` declares it: the account is
+  disabled, deleted twice (the second answers `ok`), and is then neither read
+  back nor in `accounts.list`. A service that declares `delete_account`
+  without `disable_account` fails.
 
 ### From the command line
 

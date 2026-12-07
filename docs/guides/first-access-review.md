@@ -22,6 +22,10 @@ A review is based on a snapshot of who holds what.
     - **Resource kinds**: tick what to review. For a first run, one kind is
       enough, for example `targetEntitlement` (groups and roles on targets).
     - **Privileged holdings only**: tick to keep it small.
+    - **Only dormant accounts and unused assignments**: tick to review only
+      holdings with an open dormant-account or unused-assignment finding. See
+      [Dormant accounts](../configure.md#dormant-accounts). **Governance →
+      Dormant accounts → Start a review** opens this page with it ticked.
     - **Point in time**: **Latest complete snapshot**.
 3. **Preview scope**. Check **Holdings**, **Persons** and **Systems**.
 
@@ -52,7 +56,14 @@ Each reviewer opens **Reviews** in the portal. For each item:
 - **Keep**, or
 - **Remove**, which asks for a reason.
 
-**Group by person** and **Group by resource** change the order.
+**Group by person** and **Group by resource** change the order. **Sort by
+last use** puts the least recently used access first.
+
+Each item says when the access was last used: **Last used** with a date,
+**Not used since** the date Syntra started counting, or **Last use unknown**.
+Sign-ins count for a Syntra account and launches for an application. Target
+accounts read **Last use unknown**. Items flagged **Unused** cannot be bulk
+certified.
 
 ## 7. Follow progress
 

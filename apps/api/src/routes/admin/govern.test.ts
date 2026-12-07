@@ -537,6 +537,58 @@ describe('Refresh now enqueues somebody else’s job and says whose', () => {
   });
 });
 
+describe('dormant accounts', () => {
+  it('saves the policy with govern.manage and refuses it with govern.read', async () => {
+    await seedAdmin('manager', [PERMISSIONS.GOVERN_MANAGE, PERMISSIONS.GOVERN_READ]);
+    await seedAdmin('reader', [PERMISSIONS.GOVERN_READ]);
+    const body = { dormancyEnabled: true, dormantAfterDays: 120, unusedAssignmentAfterDays: null };
+    const refused = await ctx.app.inject({
+      method: 'PATCH',
+      url: '/api/admin/govern/settings',
+      headers: { host: ctx.host, cookie: await cookieFor('reader') },
+      payload: body,
+    });
+    expect(refused.statusCode).toBe(403);
+
+    const manager = await cookieFor('manager');
+    const saved = await ctx.app.inject({
+      method: 'PATCH',
+      url: '/api/admin/govern/settings',
+      headers: { host: ctx.host, cookie: manager },
+      payload: body,
+    });
+    expect(saved.statusCode).toBe(204);
+    expect((await get('/api/admin/govern/settings', manager)).json()).toMatchObject(body);
+  });
+
+  it('refuses a dormancy threshold of zero days', async () => {
+    await seedAdmin('manager', [PERMISSIONS.GOVERN_MANAGE]);
+    const res = await ctx.app.inject({
+      method: 'PATCH',
+      url: '/api/admin/govern/settings',
+      headers: { host: ctx.host, cookie: await cookieFor('manager') },
+      payload: { dormantAfterDays: 0 },
+    });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it('enqueues the dormancy job, and 503s with no scheduler', async () => {
+    await seedAdmin('manager', [PERMISSIONS.GOVERN_MANAGE]);
+    const none = await post('/api/admin/govern/dormancy/run', await cookieFor('manager'));
+    expect(none.statusCode).toBe(503);
+
+    await ctx.app.close();
+    const scheduler = createFakeScheduler();
+    ctx = await buildTestApp({ scheduler: () => scheduler });
+    await seedAdmin('manager', [PERMISSIONS.GOVERN_MANAGE]);
+    const queued = await post('/api/admin/govern/dormancy/run', await cookieFor('manager'));
+    expect(queued.statusCode).toBe(202);
+    expect(scheduler.enqueued).toEqual([
+      { name: 'govern.dormancy.detect', data: { tenantId: ctx.tenantId } },
+    ]);
+  });
+});
+
 /**
  * The chain §13 calls "revocation is a run", end to end over HTTP.
  *

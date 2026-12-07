@@ -47,6 +47,7 @@ import {
   type Scheduler,
   type Transport,
 } from '@syntra/core';
+import { soapLogoutSender } from '@syntra/protocols';
 import { configuredCheckpointSigner } from './govern-signer.js';
 
 /**
@@ -524,6 +525,9 @@ export async function startSyncScheduler(
     registerLogoutJobs(scheduler, provider, {
       allowPrivateAddresses: config.outboundAllowPrivate,
       publicUrl: config.publicUrl,
+      // SAML single logout over SOAP: a signed LogoutRequest to the service
+      // provider's SOAP endpoint, through the same outbound guard.
+      samlSender: soapLogoutSender({ allowPrivateAddresses: config.outboundAllowPrivate }),
     });
     registerKeyRotationJob(scheduler, provider);
     // `publicUrl` beside the transport: an autoApply create mails a one-time
