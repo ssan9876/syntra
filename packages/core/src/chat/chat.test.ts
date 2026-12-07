@@ -23,7 +23,7 @@ import type { PostAttempt, WebhookPoster } from '../notify/webhook-jobs.js';
 const provider = localMasterKeyProvider(Buffer.alloc(32, 5));
 const PUBLIC_URL = 'https://acme.syntra.test';
 const BOT_TOKEN = 'xoxb-test-token';
-const SIGNING_SECRET = 'test-signing-secret';
+const SIGNING_SECRET = 'c3'.repeat(16);
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
 const later = () => new Date(Date.now() + 5_000);
 

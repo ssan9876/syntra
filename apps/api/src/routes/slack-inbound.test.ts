@@ -25,8 +25,8 @@ import { buildTestApp } from '../test-support.js';
  * tenant. Every case also checks what was NOT decided.
  */
 
-const SECRET_A = 'test-signing-secret-acme';
-const SECRET_B = 'test-signing-secret-beta';
+const SECRET_A = 'a1'.repeat(16);
+const SECRET_B = 'b2'.repeat(16);
 const TOKEN_A = 'xoxb-test-token-acme';
 const TOKEN_B = 'xoxb-test-token-beta';
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`);

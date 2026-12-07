@@ -109,7 +109,7 @@ export async function saveSlackSettings(
     await putSecret(tx, provider, CHAT_SECRET.slackBotToken, patch.botToken);
   }
   if (patch.signingSecret !== undefined) {
-    if (!/^[A-Za-z0-9-]{16,128}$/.test(patch.signingSecret)) {
+    if (!/^[a-f0-9]{32}$/.test(patch.signingSecret)) {
       throw new ChatConnectionError('signingSecret', 'Signing secret must be the value from Basic Information in the Slack app.');
     }
     await putSecret(tx, provider, CHAT_SECRET.slackSigningSecret, patch.signingSecret);
