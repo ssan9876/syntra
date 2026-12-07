@@ -5,6 +5,17 @@ import { recordEvent } from '../audit/audit-service.js';
 import type { MasterKeyProvider } from '../vault/master-key.js';
 import { targetWithCredential } from './target-service.js';
 
+/** The group facts a connector reports beyond `manageable`, as stored columns. */
+function groupFactsOf(entitlement: DiscoveredEntitlement) {
+  return {
+    groupKind: entitlement.groupKind ?? null,
+    onPremisesSynced: entitlement.onPremisesSynced ?? false,
+    roleAssignable: entitlement.roleAssignable ?? false,
+    hasGroupMembers: entitlement.hasGroupMembers ?? null,
+    writeRefusal: entitlement.writeRefusal ?? null,
+  };
+}
+
 /**
  * Entitlements named by at least one business rule for this target.
  *
@@ -277,6 +288,11 @@ export async function refreshEntitlements(
         manageable: true,
         unmanageableReason: true,
         membershipKind: true,
+        groupKind: true,
+        onPremisesSynced: true,
+        roleAssignable: true,
+        hasGroupMembers: true,
+        writeRefusal: true,
       },
     });
     const knownByExternalId = new Map(knownRows.map((row) => [row.externalId, row]));
@@ -304,6 +320,7 @@ export async function refreshEntitlements(
           manageable: entitlement.manageable ?? true,
           unmanageableReason: entitlement.unmanageableReason ?? null,
           membershipKind: entitlement.membershipKind ?? null,
+          ...groupFactsOf(entitlement),
           status: 'present',
           lastSeenAt: now,
         })),
@@ -323,6 +340,7 @@ export async function refreshEntitlements(
       const manageable = entitlement.manageable ?? true;
       const unmanageableReason = entitlement.unmanageableReason ?? null;
       const membershipKind = entitlement.membershipKind ?? null;
+      const facts = groupFactsOf(entitlement);
       if (
         row.dn === entitlement.dn &&
         row.type === entitlement.type &&
@@ -330,7 +348,12 @@ export async function refreshEntitlements(
         row.description === description &&
         row.manageable === manageable &&
         row.unmanageableReason === unmanageableReason &&
-        row.membershipKind === membershipKind
+        row.membershipKind === membershipKind &&
+        row.groupKind === facts.groupKind &&
+        row.onPremisesSynced === facts.onPremisesSynced &&
+        row.roleAssignable === facts.roleAssignable &&
+        row.hasGroupMembers === facts.hasGroupMembers &&
+        row.writeRefusal === facts.writeRefusal
       ) {
         continue;
       }
@@ -344,6 +367,7 @@ export async function refreshEntitlements(
           manageable,
           unmanageableReason,
           membershipKind,
+          ...facts,
           // `status` is deliberately NOT written here. This function knows
           // whether a group is in the catalog; it knows nothing about whether
           // its membership could be read. Writing `present` unconditionally

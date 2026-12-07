@@ -132,6 +132,79 @@ describe('PoliciesPage', () => {
     });
   });
 
+  it('lists Windows sign-in rules apart, and keeps them in a reorder', async () => {
+    const withNegotiate = {
+      ...policy,
+      routes: [{ id: '44444444-4444-4444-8444-444444444444' }],
+      negotiate: [
+        {
+          id: '55555555-5555-4555-8555-555555555555',
+          name: 'Office',
+          enabled: true,
+          position: 3,
+          applicationIds: [],
+          ipRanges: ['10.0.0.0/8'],
+          devicePlatforms: [],
+          countries: [],
+          daysOfWeek: [],
+          startMinute: null,
+          endMinute: null,
+          timezone: null,
+        },
+      ],
+    };
+    const fetchSpy = vi.fn(async () => json(withNegotiate));
+    vi.stubGlobal('fetch', fetchSpy);
+    renderPage();
+
+    expect(await screen.findByText('Windows sign-in rules')).toBeInTheDocument();
+    expect(screen.getByText('from 10.0.0.0/8')).toBeInTheDocument();
+
+    await userEvent.click((await screen.findAllByRole('button', { name: /move up/i }))[0]!);
+    await waitFor(() => {
+      const call = (fetchSpy.mock.calls as unknown as Array<[unknown, RequestInit?]>).find(([u]) =>
+        String(u).includes('/rules/order'),
+      );
+      expect(JSON.parse(String(call![1]!.body))).toEqual({
+        ruleIds: [
+          '22222222-2222-4222-8222-222222222222',
+          '11111111-1111-4111-8111-111111111111',
+          '44444444-4444-4444-8444-444444444444',
+          '55555555-5555-4555-8555-555555555555',
+        ],
+      });
+    });
+  });
+
+  it('creates a Windows sign-in rule without contract conditions or an impact check', async () => {
+    const fetchSpy = vi.fn(async () => json(policy));
+    vi.stubGlobal('fetch', fetchSpy);
+    renderPage();
+
+    await userEvent.click(await screen.findByRole('button', { name: /add a rule/i }));
+    await userEvent.type(screen.getByLabelText('Name'), 'Office');
+    await userEvent.selectOptions(screen.getByLabelText('Outcome'), 'kerberos');
+    expect(screen.getByText('Browsers on every network are asked for a Windows ticket.')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Contract field')).toBeNull();
+    expect(screen.queryByRole('button', { name: /check who this affects/i })).toBeNull();
+    await userEvent.type(screen.getByLabelText('Source addresses'), '10.0.0.0/8');
+    await userEvent.click(screen.getByRole('button', { name: 'Save rule' }));
+
+    await waitFor(() => {
+      const call = (fetchSpy.mock.calls as unknown as Array<[unknown, RequestInit?]>).find(
+        ([u, init]) => String(u).endsWith('/policy/rules') && init?.method === 'POST',
+      );
+      expect(JSON.parse(String(call![1]!.body))).toMatchObject({
+        name: 'Office',
+        outcome: 'kerberos',
+        factorType: null,
+        ipRanges: ['10.0.0.0/8'],
+        contractField: null,
+        contractValues: [],
+      });
+    });
+  });
+
   it('reports how many users a rule would affect before it is saved', async () => {
     vi.stubGlobal(
       'fetch',

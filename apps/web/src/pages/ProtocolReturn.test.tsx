@@ -47,6 +47,10 @@ const SESSION = {
  * `leaveTo` rather than the global — one line in its own module, mocked here.
  */
 vi.mock('../mfa/leave.js', () => ({ leaveTo: vi.fn() }));
+// Windows sign-in is its own request; the tests below count fetch calls.
+vi.mock('../session/windows-sign-in.js', () => ({
+  windowsSignInTarget: vi.fn(() => Promise.resolve(null)),
+}));
 
 const assigned = () => vi.mocked(leaveTo).mock.calls.map(([url]) => url);
 

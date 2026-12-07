@@ -77,6 +77,17 @@ model Tenant {
   /// that survives current guidance: it costs the user nothing at all until
   /// they try to reuse a password they have already retired.
   passwordHistoryDepth   Int      @default(0)
+  /// Refuse a new password that appears in a known breach list. `off`,
+  /// `online` (the Have I Been Pwned range API; only the first five hex
+  /// characters of the SHA-1 are sent) or `offline` (the file named by
+  /// `BREACHED_PASSWORDS_FILE`). CHECK-constrained.
+  breachedPasswordCheck       String  @default("off")
+  /// What happens to a new password when the list cannot be read: `allow`
+  /// (and record it in the audit log) or `refuse`. Never applied to sign-in.
+  breachedPasswordUnavailable String  @default("allow")
+  /// Also check the password at a successful sign-in, and set
+  /// `PasswordCredential.mustChange` when it is in the list.
+  breachedPasswordSignInCheck Boolean @default(false)
   /// Whether a user may enrol a one-time code sent to their email address.
   ///
   /// **Off by default, and that default is a judgement rather than caution.**
@@ -225,6 +236,7 @@ model Tenant {
   claimMappings             ClaimMapping[]
   upstreamIdps              UpstreamIdp[]
   upstreamLinks             UpstreamLink[]
+  upstreamGroupMappings     UpstreamGroupMapping[]
   federationRequests        FederationRequest[]
   signingKeys               SigningKey[]
   oidcArtifacts             OidcArtifact[]
@@ -241,8 +253,13 @@ model Tenant {
   incidentStates            IncidentState[]
   emailDomains              EmailDomain[]
   ldapConfigs               LdapConfig[]
+  proxyConfigs              ProxyConfig[]
   appPasswords              AppPassword[]
   ldapBindThrottles         LdapBindThrottle[]
+  userLastSignIns           UserLastSignIn[]
+  applicationUsages         ApplicationUsage[]
+  kerberosConfig            KerberosConfig?
+  kerberosReplays           KerberosReplay[]
   accountEntitlements       AccountEntitlement[]
   provisionRuns             ProvisionRun[]
   personProvisionReceipts   PersonProvisionReceipt[]
@@ -324,6 +341,10 @@ model Tenant {
   sodExceptions             SodException[]
   auditStreams AuditStream[]
   auditStreamDeliveries AuditStreamDelivery[]
+  roleMiningSettings    RoleMiningSettings[]
+  roleMiningRuns        RoleMiningRun[]
+  roleMiningSuggestions RoleMiningSuggestion[]
+  roleMiningDismissals  RoleMiningDismissal[]
 }
 
 /// One row per user with a recent failed sign-in. Absent is the ordinary
@@ -442,6 +463,8 @@ model User {
   apiTokens   ApiToken[]
   appPasswords AppPassword[]
   factorLockout FactorLockout?
+  lastSignIn   UserLastSignIn?
+  applicationUsages ApplicationUsage[]
 
   /// Case-SENSITIVE. The case-insensitive login rule, and the local-only email
   /// rule, are functional indexes in migration
@@ -479,7 +502,8 @@ model Group {
   ruleHeldAt          DateTime?
   ruleHeldRemoveCount Int?
 
-  memberships GroupMembership[]
+  memberships      GroupMembership[]
+  upstreamMappings UpstreamGroupMapping[]
 
   /// `name` is unique among ACTIVE groups only: a partial unique index in
   /// migration `20261205020000_group_name_unique_active`, which Prisma has no
@@ -496,14 +520,22 @@ model GroupMembership {
   userId   String @db.Uuid
   group    Group  @relation(fields: [groupId], references: [id], onDelete: Cascade)
   user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  /// 'direct' or 'rule'. A group's membership rule adds and removes only
-  /// 'rule' rows; a direct member is never removed by it. CHECK-constrained in
-  /// migration `20261115000000_group_membership_rules`.
+  /// 'direct', 'rule' or 'upstream'. A group's membership rule adds and
+  /// removes only 'rule' rows; a direct member is never removed by it. An
+  /// 'upstream' row was added by a group mapping of `upstreamIdpId` at sign-in
+  /// and is the only kind that mapping removes. CHECK-constrained in
+  /// migrations `20261115000000_group_membership_rules` and
+  /// `20261209010000_upstream_group_mapping`.
   origin   String @default("direct")
+  /// The upstream identity provider whose group mapping added this row. Set
+  /// exactly when `origin` is 'upstream' (CHECK-constrained).
+  upstreamIdpId String?      @db.Uuid
+  upstream      UpstreamIdp? @relation(fields: [upstreamIdpId], references: [id], onDelete: Cascade)
 
   @@unique([groupId, userId])
   @@index([tenantId])
   @@index([userId])
+  @@index([upstreamIdpId])
 }
 
 /// Typed key/value storage so a tenant can carry attributes Syntra does not
@@ -932,6 +964,11 @@ model DirectorySource {
   /// only of the schema.
   pairedTargets TargetSystem[]
 
+  /// Windows sign-in settings that map Kerberos principals to this source's
+  /// accounts. `SetNull`: deleting the source stops the mapping, and a
+  /// config with no source signs nobody in.
+  kerberosConfigs KerberosConfig[]
+
   @@unique([tenantId, name])
   @@index([tenantId])
 }
@@ -1280,7 +1317,9 @@ model Application {
   samlConfig    SamlConfig?
   oidcClient    OidcClient?
   ldapConfig    LdapConfig?
+  proxyConfig   ProxyConfig?
   appPasswords  AppPassword[]
+  usages        ApplicationUsage[]
   claimMappings ClaimMapping[]
 
   @@unique([tenantId, slug])
@@ -1444,6 +1483,43 @@ model AppAssignment {
   @@index([applicationId])
 }
 
+/// When an account last signed in: any allowed `authorize()` for it (a
+/// sign-in, an application launch, an LDAP bind, an API token). Only the
+/// latest time is kept, written at most once an hour
+/// (`LAST_USE_TOUCH_INTERVAL_MS`). Dormant-account detection and access
+/// reviews read it. Migration `20261209100000_dormant_accounts`.
+model UserLastSignIn {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @db.Uuid
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId       String   @unique @db.Uuid
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lastSignInAt DateTime
+
+  @@index([tenantId])
+}
+
+/// One account's use of one application it is assigned: when the dormancy
+/// job first saw the assignment (`assignedSeenAt`) and when the account last
+/// opened the application (`lastLaunchedAt`, null when not since then). The
+/// row is deleted when the assignment ends. Launch times are written at most
+/// once an hour.
+model ApplicationUsage {
+  id             String      @id @default(uuid()) @db.Uuid
+  tenantId       String      @db.Uuid
+  tenant         Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId         String      @db.Uuid
+  user           User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  applicationId  String      @db.Uuid
+  application    Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  assignedSeenAt DateTime
+  lastLaunchedAt DateTime?
+
+  @@unique([tenantId, userId, applicationId])
+  @@index([tenantId])
+  @@index([applicationId])
+}
+
 /// An LDAP application's directory: where its tree is rooted, and which
 /// person fields its entries carry.
 ///
@@ -1464,6 +1540,33 @@ model LdapConfig {
   attributeMapping Json
   createdAt        DateTime    @default(now())
   updatedAt        DateTime    @updatedAt
+
+  @@index([tenantId])
+}
+
+/// A Proxy (forward-auth) application: the address a reverse proxy serves it
+/// at, the secret that proxy presents, and the request headers the
+/// application reads the signed-in person from.
+model ProxyConfig {
+  id             String      @id @default(uuid()) @db.Uuid
+  tenantId       String      @db.Uuid
+  tenant         Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  applicationId  String      @unique @db.Uuid
+  application    Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  /// Scheme, host and port the application is reached at, no path:
+  /// `https://wiki.example.com`.
+  externalUrl    String
+  /// SHA-256, hex, of the secret the proxy sends in `X-Syntra-Proxy-Secret`.
+  /// The secret is 32 random bytes, so a plain digest is enough.
+  secretHash     String
+  userHeader     String      @default("Remote-User")
+  emailHeader    String      @default("Remote-Email")
+  nameHeader     String      @default("Remote-Name")
+  groupsHeader   String      @default("Remote-Groups")
+  /// How long the cookie on the application's host is good for.
+  sessionMinutes Int         @default(60)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
 
   @@index([tenantId])
 }
@@ -1507,6 +1610,52 @@ model AppPassword {
 /// trip (`level`), up to an hour. LDAP binds only: portal sign-in neither
 /// reads nor writes it. `key` is a SHA-256 of what it counts, so the table
 /// holds no login or address in the clear.
+/// Windows sign-in (Kerberos through SPNEGO, `Authorization: Negotiate`) for
+/// one tenant. Off until an administrator turns it on, and then tried only
+/// where a sign-in policy rule with outcome 'kerberos' matches.
+model KerberosConfig {
+  id                String           @id @default(uuid()) @db.Uuid
+  tenantId          String           @unique @db.Uuid
+  tenant            Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  enabled           Boolean          @default(false)
+  /// Upper case, e.g. CORP.EXAMPLE.COM.
+  realm             String
+  /// Without the realm, e.g. HTTP/sso.corp.example.com.
+  servicePrincipal  String
+  /// The directory source whose accounts a ticket may sign in as.
+  directorySourceId String?          @db.Uuid
+  directorySource   DirectorySource? @relation(fields: [directorySourceId], references: [id], onDelete: SetNull)
+  /// 'samAccountName' | 'userPrincipalName': which directory attribute the
+  /// source maps to the login, and so how a ticket's client name is matched.
+  matchBy           String           @default("samAccountName")
+  /// Vault secret holding the AES keys from the keytab. Never returned.
+  keytabSecretName  String?
+  /// What the stored keytab holds: principal, kvno and enctype per key.
+  /// Never the keys themselves.
+  keytabKeys        Json             @default("[]")
+  keytabUploadedAt  DateTime?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@index([directorySourceId])
+}
+
+/// Kerberos authenticators already accepted, so a captured Negotiate header
+/// cannot be presented twice. Rows expire a few minutes after the
+/// authenticator's own time, once the clock-skew check would refuse it anyway.
+model KerberosReplay {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// SHA-256 over the client, the authenticator time and its ciphertext.
+  digest    String
+  expiresAt DateTime
+
+  @@unique([tenantId, digest])
+  @@index([tenantId])
+  @@index([expiresAt])
+}
+
 model LdapBindThrottle {
   id             String    @id @default(uuid()) @db.Uuid
   tenantId       String    @db.Uuid
@@ -1843,6 +1992,13 @@ model OidcClient {
   /// the protocol-level grant type from this flag; the admin API refuses
   /// `client_credentials` in `grantTypes` outright.
   clientCredentialsEnabled         Boolean     @default(false)
+  /// Whether this client may use the device authorization grant (RFC 8628).
+  ///
+  /// Its own column and default false, like `clientCredentialsEnabled`: a
+  /// device sign-in is approved in a browser the client never sees, so a
+  /// client gets it only when an administrator says so. `loadClients` derives
+  /// the protocol-level grant type from this flag.
+  deviceGrantEnabled               Boolean     @default(false)
   scopes                           String[]    @default(["openid", "profile", "email"])
   requirePkce                      Boolean     @default(true)
   tokenEndpointAuthMethod          String      @default("client_secret_basic")
@@ -2055,7 +2211,10 @@ model UpstreamIdp {
   emailAttribute       String   @default("email")
   displayNameAttribute String   @default("name")
   groupsAttribute      String?
-  createUsers          Boolean  @default(true)
+  /// Just-in-time accounts: whether a first sign-in with no link and no local
+  /// account creates one. Off unless an administrator turns it on, and then
+  /// only for an email address in a verified `EmailDomain` of the tenant.
+  createUsers          Boolean  @default(false)
   /// Whether a first federated login may take over an EXISTING local account
   /// whose login matches. False, and it stays false unless somebody says
   /// otherwise: an upstream that can choose the login it asserts can otherwise
@@ -2066,10 +2225,34 @@ model UpstreamIdp {
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
-  links UpstreamLink[]
+  links         UpstreamLink[]
+  groupMappings UpstreamGroupMapping[]
+  memberships   GroupMembership[]
 
   @@unique([tenantId, slug])
   @@index([tenantId])
+}
+
+/// One group an upstream asserts, mapped to a Syntra group by an
+/// administrator. At sign-in a person asserted `value` becomes a member of
+/// `groupId` (a `GroupMembership` with origin 'upstream'), and stops being one
+/// when the upstream no longer asserts it. Nothing is mapped by name alone:
+/// a group the upstream asserts that has no row here grants nothing.
+model UpstreamGroupMapping {
+  id            String      @id @default(uuid()) @db.Uuid
+  tenantId      String      @db.Uuid
+  tenant        Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  upstreamIdpId String      @db.Uuid
+  upstream      UpstreamIdp @relation(fields: [upstreamIdpId], references: [id], onDelete: Cascade)
+  /// The group name or id exactly as the upstream sends it. Case-sensitive.
+  value         String
+  groupId       String      @db.Uuid
+  group         Group       @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  createdAt     DateTime    @default(now())
+
+  @@unique([upstreamIdpId, value, groupId])
+  @@index([tenantId])
+  @@index([groupId])
 }
 
 /// Ties a local User to the subject an upstream asserts. This — not the email
@@ -2186,6 +2369,9 @@ model OidcArtifact {
   /// Revoking everything one account holds -- what a password reset does --
   /// is a scan of this table without it. See revokeArtifactsForUser.
   @@index([tenantId, accountId])
+  /// A user code is looked up on every entry attempt at the device
+  /// verification page, which is the one lookup here a person can repeat.
+  @@index([tenantId, userCode])
 }
 
 /// Which service providers a Syntra session has signed into, so single logout
@@ -2389,8 +2575,9 @@ model TargetSystem {
   /// managed entitlements, so it is opted into.
   archiveAfterDays                Int?
   /// Null means never. Deletes a leaver's disabled account this many days
-  /// after departure; Active Directory and Entra ID only. New targets of those
-  /// types start at 30. At or after `disableGraceDays` and `archiveAfterDays`.
+  /// after departure; Active Directory, Entra ID, and REST API or connector
+  /// service targets that declare a delete. New Active Directory and Entra ID
+  /// targets start at 30. At or after `disableGraceDays` and `archiveAfterDays`.
   deleteAfterDays                 Int?
   /// Re-enabling an account disabled for longer than this is confirmable.
   /// Deliberately not derived from disableGraceDays: with that at its default
@@ -2619,6 +2806,18 @@ model Entitlement {
   unmanageableReason String?
   /// 'assigned' | 'dynamic' where the target says; null where it does not.
   membershipKind     String?
+  /// Entra ID: 'security' | 'microsoft365' | 'mailEnabledSecurity' |
+  /// 'distribution'. Null for a target that does not say.
+  groupKind          String?
+  /// Synced from on-premises Active Directory: membership is written there.
+  onPremisesSynced   Boolean      @default(false)
+  /// Entra ID role-assignable group: writes need RoleManagement.ReadWrite.Directory.
+  roleAssignable     Boolean      @default(false)
+  /// Whether the group has groups as members. Null when not read.
+  hasGroupMembers    Boolean?
+  /// Why a membership write would be refused now although the group is
+  /// manageable: a permission the connection lacks. Null when none.
+  writeRefusal       String?
   /// Flagged by an administrator or matched by policy patterns: changes to
   /// membership of this entitlement are high-impact and may need approval.
   privileged         Boolean      @default(false)
@@ -2660,6 +2859,10 @@ model TargetAccount {
   /// What Provision last wrote, so update_account can carry the complete
   /// managed set and a no-op run stays a no-op.
   lastAppliedAttributes Json?
+  /// What the account holds through a nested group, as the last run read it:
+  /// `[{ entitlementId, via: [group names], direct }]`. An observation, not
+  /// a grant: Provision never writes these memberships.
+  inheritedEntitlements Json?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -4387,6 +4590,29 @@ model GovernSettings {
   lastAppliedBatchAt                   DateTime?
   personsWithActiveContractAtLastBatch Int?
 
+  /// Dormant-account detection. Off by default.
+  dormancyEnabled                Boolean  @default(false)
+  /// Days without a sign-in before an account is dormant.
+  dormantAfterDays               Int      @default(90)
+  /// Days without opening an application before its assignment is unused.
+  /// Null: unused assignments are not reported.
+  unusedAssignmentAfterDays      Int?     @default(90)
+  /// Accounts created in the last N days are never dormant.
+  dormancyNewAccountDays         Int      @default(30)
+  dormancyExcludeServiceAccounts Boolean  @default(true)
+  dormancyExcludeBreakGlass      Boolean  @default(true)
+  /// Members of these groups are never dormant.
+  dormancyExcludedGroupIds       String[] @default([]) @db.Uuid
+
+  /// NOT SETTINGS: the last-use tracking's own state. Every sign-in since
+  /// this time is recorded, so "no sign-in since" is known from here on.
+  /// Moved back to the oldest audit event once the backfill has read them.
+  lastUseTrackedSince     DateTime  @default(now())
+  /// The audit sequence the sign-in backfill has read up to, and when it
+  /// finished.
+  lastUseBackfillSequence Int       @default(0)
+  lastUseBackfillDoneAt   DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -5039,7 +5265,12 @@ model CampaignItem {
   /// the source goes stale mid-campaign.
   coverageStatus String
   /// privileged | unattributable | sod_violation | stale | needs_review | no_human_decision
+  /// | unused
   riskFlags      String[] @default([])
+  /// Last use as at generation: 'used' (at `lastUsedAt`), 'not_since' (no use
+  /// recorded since `lastUsedAt`) or 'unknown'. Null for kinds with no use.
+  lastUseStatus  String?
+  lastUsedAt     DateTime?
 
   /// pending | certified | revoke_decided | revocation_dispatched
   /// | revocation_confirmed | revocation_applied | revocation_requires_change
@@ -5379,6 +5610,120 @@ model SodRule {
   exceptions SodException[]
 
   @@unique([tenantId, name])
+  @@index([tenantId])
+}
+
+/// Role mining: the thresholds an analysis run uses. One row per tenant,
+/// created on first read. Separate from `GovernSettings`, whose editable keys
+/// are a closed list with its own audit trail.
+model RoleMiningSettings {
+  id       String @id @default(uuid()) @db.Uuid
+  tenantId String @unique @db.Uuid
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  /// The smallest set of people a suggestion may describe.
+  minGroupSize         Int     @default(10)
+  /// The share of the set that must already hold the resource.
+  minConfidencePercent Int     @default(80)
+  /// How many in the set must hold it without a rule explaining it.
+  minSupport           Int     @default(5)
+  /// Also look at pairs of contract attributes, not only single ones.
+  includePairs         Boolean @default(true)
+  /// Run an analysis after every scheduled snapshot build.
+  runAfterSnapshot     Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// One analysis over one snapshot. Suggestions belong to the run; the console
+/// shows the newest complete run, older runs stay as the record.
+model RoleMiningRun {
+  id                String    @id @default(uuid()) @db.Uuid
+  tenantId          String    @db.Uuid
+  tenant            Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// Bare column: pruning a snapshot must not take the run with it.
+  snapshotId        String?   @db.Uuid
+  snapshotAsOf      DateTime?
+  /// 'manual' | 'snapshot'
+  trigger           String
+  /// 'queued' | 'running' | 'complete' | 'failed'
+  status            String    @default("queued")
+  requestedByUserId String?   @db.Uuid
+
+  createdAt  DateTime  @default(now())
+  startedAt  DateTime?
+  finishedAt DateTime?
+
+  /// The settings the run used, copied.
+  thresholds      Json    @default("{}")
+  populationCount Int     @default(0)
+  suggestionCount Int     @default(0)
+  /// Candidates left out because somebody dismissed them earlier.
+  suppressedCount Int     @default(0)
+  error           String?
+
+  suggestions RoleMiningSuggestion[]
+
+  @@index([tenantId])
+  @@index([tenantId, createdAt])
+}
+
+/// A candidate rule. Nothing acts on it: "Create rule" opens the ordinary
+/// editor prefilled, where the preview, change control and approvals apply.
+model RoleMiningSuggestion {
+  id       String        @id @default(uuid()) @db.Uuid
+  tenantId String        @db.Uuid
+  tenant   Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  runId    String        @db.Uuid
+  run      RoleMiningRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  rank     Int
+
+  /// 'businessRule' | 'groupRule' | 'appAssignment'
+  kind          String
+  /// The target system's id, or 'syntra'.
+  systemId      String
+  systemName    String
+  /// Normalised, e.g. `contract.department=finance`. Part of the dismissal key.
+  conditionKey  String
+  /// The business-rule condition, or `{ orgUnitId, orgUnitName }`.
+  condition     Json
+  matchCount    Int
+  /// Per resource: name, holders by how they hold it, people lacking it.
+  resources     Json
+  /// People in the set who lack at least one of the resources.
+  gainCount     Int
+  /// The lowest confidence across the resources, 0..1.
+  confidence    Float
+  sodConflicts  Json    @default("[]")
+  privileged    Boolean @default(false)
+  /// Why "Create rule" is not offered, or null when it is.
+  /// 'sod_conflict' | 'privileged'
+  blockedReason String?
+
+  @@index([tenantId])
+  @@index([runId, rank])
+}
+
+/// "Do not suggest this again": one row per condition and resource.
+model RoleMiningDismissal {
+  id                String   @id @default(uuid()) @db.Uuid
+  tenantId          String   @db.Uuid
+  tenant            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// `<kind>|<systemId>|<conditionKey>|<resourceKind>:<resourceId>`
+  key               String
+  kind              String
+  systemId          String
+  conditionKey      String
+  condition         Json
+  resourceKind      String
+  resourceId        String
+  resourceName      String
+  reason            String
+  dismissedByUserId String?  @db.Uuid
+  dismissedAt       DateTime @default(now())
+
+  @@unique([tenantId, key])
   @@index([tenantId])
 }
 

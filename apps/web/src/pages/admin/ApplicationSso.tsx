@@ -21,6 +21,7 @@ import { formatNow } from '../../i18n/format-now.js';
 import { useApiResource } from './hooks.js';
 import { ApplicationClaims } from './ApplicationClaims.js';
 import { formFieldErrors, summaryErrors } from './RecordPanel.js';
+import { useConsoleT } from '../../i18n/console/index.js';
 
 /**
  * The single-sign-on configuration for one application.
@@ -86,6 +87,7 @@ interface OidcClient {
   backchannelLogoutSessionRequired: boolean;
   grantTypes: string[];
   clientCredentialsEnabled: boolean;
+  deviceGrantEnabled: boolean;
   scopes: string[];
   accessTokenTtlSeconds: number;
   refreshTokenTtlSeconds: number;
@@ -303,6 +305,7 @@ const OIDC_LABELS: Record<string, string> = {
   postLogoutRedirectUris: 'Redirect URIs',
   scopes: 'Scopes',
   backchannelLogoutUri: 'Back-channel logout endpoint',
+  deviceGrantEnabled: 'Device sign-in (device authorization grant)',
 };
 
 /** A list box's contents, compared as the list the server would store. */
@@ -745,12 +748,15 @@ function OidcPanel({
   onSaved(): void;
 }) {
   const toast = useToast();
+  const t = useConsoleT();
   const [form, setForm] = useState({
     redirectUris: linesOf(client.redirectUris),
     postLogoutRedirectUris: linesOf(client.postLogoutRedirectUris),
     backchannelLogoutUri: client.backchannelLogoutUri ?? '',
     scopes: client.scopes.join(' '),
     clientCredentialsEnabled: client.clientCredentialsEnabled,
+    // `=== true`: a client read from an older server has no such field.
+    deviceGrantEnabled: client.deviceGrantEnabled === true,
     rotateSecret: false,
   });
   const [busy, setBusy] = useState(false);
@@ -770,7 +776,16 @@ function OidcPanel({
     form.backchannelLogoutUri.trim() !== (client.backchannelLogoutUri ?? '') ||
     form.scopes.split(/\s+/).filter(Boolean).join(' ') !== client.scopes.join(' ') ||
     form.clientCredentialsEnabled !== client.clientCredentialsEnabled ||
+    form.deviceGrantEnabled !== (client.deviceGrantEnabled === true) ||
     form.rotateSecret;
+
+  // A device-only client (a CLI, a TV) has no redirect URI, and so no
+  // authorization code grant: the contract refuses one without a redirect URI.
+  const redirectUris = toLines(form.redirectUris);
+  const userGrants =
+    form.deviceGrantEnabled && redirectUris.length === 0
+      ? ['refresh_token']
+      : ['authorization_code', 'refresh_token'];
 
   async function save() {
     setBusy(true);
@@ -795,7 +810,7 @@ function OidcPanel({
             accessTokenTtlSeconds: client.accessTokenTtlSeconds,
             refreshTokenTtlSeconds: client.refreshTokenTtlSeconds,
             clientId: client.clientId,
-            redirectUris: toLines(form.redirectUris),
+            redirectUris,
             postLogoutRedirectUris: toLines(form.postLogoutRedirectUris),
             // Sent even when empty, for the reason named above: the contract
             // defaults an absent field, so omitting this would clear a
@@ -810,10 +825,11 @@ function OidcPanel({
             // Machine clients take no grants and no redirect URIs; the
             // contract refuses `authorization_code` without one, so a client
             // switched to machine-only sends an empty list.
-            grantTypes: form.clientCredentialsEnabled
-              ? []
-              : ['authorization_code', 'refresh_token'],
+            grantTypes: form.clientCredentialsEnabled ? [] : userGrants,
             clientCredentialsEnabled: form.clientCredentialsEnabled,
+            // A machine client cannot also sign people in on a device; the
+            // contract refuses the pair.
+            deviceGrantEnabled: !form.clientCredentialsEnabled && form.deviceGrantEnabled,
             scopes: form.scopes.split(/\s+/).filter((s) => s !== ''),
             rotateSecret: form.rotateSecret,
           }),
@@ -889,6 +905,16 @@ function OidcPanel({
             // enforced at the token endpoint and advertised by the provider, and
             // could be turned on only with SQL.
           />
+
+          {!form.clientCredentialsEnabled && (
+            <Check
+              className="sm:col-span-2"
+              name="deviceGrantEnabled"
+              checked={form.deviceGrantEnabled}
+              onChange={(v) => set('deviceGrantEnabled', v)}
+              label={t('oidc.device_grant')}
+            />
+          )}
 
           {!form.clientCredentialsEnabled && (
             <Textarea

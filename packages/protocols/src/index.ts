@@ -16,3 +16,4 @@ export * from './oidc/provider-factory.js';
 export * from './upstream/oidc-client.js';
 export * from './upstream/saml-sp.js';
 export * from './ldap/index.js';
+export * from './kerberos/index.js';

@@ -219,13 +219,15 @@ describe('the closed sets', () => {
     expect(raiseSeverity('critical')).toBe('critical');
   });
 
-  it('names all fifteen standing and derived finding kinds', () => {
-    expect(FINDING_KINDS).toHaveLength(15);
+  it('names all seventeen standing, derived and dormancy finding kinds', () => {
+    expect(FINDING_KINDS).toHaveLength(17);
     expect(FINDING_KINDS).toContain('unattributable_holding');
     expect(FINDING_KINDS).toContain('unexplained_gain');
     expect(FINDING_KINDS).toContain('access_without_contract');
     expect(FINDING_KINDS).toContain('dispatch_not_applied');
     expect(FINDING_KINDS).toContain('unmergeable_actor');
+    expect(FINDING_KINDS).toContain('dormant_account');
+    expect(FINDING_KINDS).toContain('unused_assignment');
   });
 
   it('carries the two deliberate departures from section 16 and says which way', () => {

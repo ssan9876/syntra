@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Field, Select, Textarea } from '@syntra/ui';
+import { Alert, Button, Check, Field, Select, Textarea } from '@syntra/ui';
+import { useConsoleT } from '../../i18n/console/index.js';
 import { api } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
 import { ConnectorBuilder } from './connector-builder/ConnectorBuilder.js';
@@ -28,6 +29,8 @@ export function EntraConnectorFields({
   onCredentialChange,
   onCorrelationFieldChange,
   onUserPrincipalDomainChange,
+  requireDirectMembership = false,
+  onRequireDirectMembershipChange = () => {},
   mark,
 }: {
   isNew: boolean;
@@ -41,8 +44,11 @@ export function EntraConnectorFields({
   onCredentialChange(value: string): void;
   onCorrelationFieldChange(value: string): void;
   onUserPrincipalDomainChange(value: string): void;
+  requireDirectMembership?: boolean;
+  onRequireDirectMembershipChange?(value: boolean): void;
   mark(field: string): { error?: string };
 }) {
+  const t = useConsoleT();
   return (
     <>
       <Field
@@ -107,10 +113,23 @@ export function EntraConnectorFields({
         <div>
           <dt className="text-muted">Group memberships managed</dt>
           <dd className="mt-0.5 text-ink">
-            Direct, in assigned security groups
+            Direct, in assigned security groups. Role-assignable groups also need{' '}
+            <code>RoleManagement.ReadWrite.Directory</code>.
           </dd>
         </div>
       </dl>
+      <Check
+        className="sm:col-span-2"
+        name="requireDirectMembership"
+        checked={requireDirectMembership}
+        onChange={onRequireDirectMembershipChange}
+        label={
+          <>
+            {t('entra.require_direct')}
+            <span className="block text-sm font-normal text-muted">{t('entra.require_direct_hint')}</span>
+          </>
+        }
+      />
     </>
   );
 }

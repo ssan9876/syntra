@@ -131,6 +131,44 @@ export async function graphAccessToken(connection: EntraConnection): Promise<str
 }
 
 /**
+ * The application permissions an access token carries, from its `roles`
+ * claim, or null when the token is not a JWT this can read.
+ *
+ * Read, never verified: the token is ours, fetched over the guarded client
+ * a moment ago, and this decides only what a test reports and which writes a
+ * plan refuses ahead of time. Graph still enforces every permission itself.
+ * A JWT with no `roles` claim carries no application permission at all.
+ */
+export function tokenRoles(token: string): string[] | null {
+  const parts = token.split('.');
+  if (parts.length !== 3 || parts[1] === undefined || parts[1] === '') return null;
+  let payload: unknown;
+  try {
+    payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+  } catch {
+    return null;
+  }
+  if (payload === null || typeof payload !== 'object') return null;
+  const roles = (payload as { roles?: unknown }).roles;
+  if (roles === undefined) return [];
+  return Array.isArray(roles) ? roles.filter((r): r is string => typeof r === 'string') : null;
+}
+
+/** The permission a write to a role-assignable group's membership needs. */
+export const ROLE_ASSIGNABLE_PERMISSION = 'RoleManagement.ReadWrite.Directory';
+
+/**
+ * Whether the connection's token carries `RoleManagement.ReadWrite.Directory`:
+ * true, false, or null when the token does not say.
+ */
+export async function canWriteRoleAssignableGroups(
+  connection: EntraConnection,
+): Promise<boolean | null> {
+  const roles = tokenRoles(await graphAccessToken(connection));
+  return roles === null ? null : roles.includes(ROLE_ASSIGNABLE_PERMISSION);
+}
+
+/**
  * One request against Graph.
  *
  * An absolute URL only ever comes from an `@odata.nextLink` Graph itself

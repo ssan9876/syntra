@@ -18,12 +18,16 @@ import { revisionOf } from './change-control.js';
  *    or a shorter lock (0 means "until an administrator lifts it", the
  *    strictest);
  *  - password expiry: off (0) from on, or a longer age;
+ *  - the breached-password check switched off, its sign-in check switched
+ *    off, or "refuse" changed to "allow" for when the list cannot be read
+ *    (moving between the online and offline lists is not a relaxation);
  *  - any session lifetime made longer.
  */
 export function authPolicyRelaxations(
   before: Pick<TenantView,
     'adminMfaRequired' | 'adminWebauthnRequired' | 'emailOtpEnabled' | 'passwordMinLength' | 'passwordHistoryDepth' |
     'lockoutThreshold' | 'lockoutWindowMinutes' | 'lockoutDurationMinutes' | 'passwordMaxAgeDays' |
+    'breachedPasswordCheck' | 'breachedPasswordUnavailable' | 'breachedPasswordSignInCheck' |
     'portalSessionIdleMinutes' | 'portalSessionAbsoluteMinutes' | 'adminSessionIdleMinutes' | 'adminSessionAbsoluteMinutes'>,
   patch: Partial<Record<string, unknown>>,
 ): string[] {
@@ -47,6 +51,10 @@ export function authPolicyRelaxations(
   }
   const maxAge = next('passwordMaxAgeDays');
   if (before.passwordMaxAgeDays > 0 && (maxAge === 0 || maxAge > before.passwordMaxAgeDays)) relaxed.push('passwordMaxAgeDays');
+
+  if (before.breachedPasswordCheck !== 'off' && next('breachedPasswordCheck') === 'off') relaxed.push('breachedPasswordCheck');
+  if (before.breachedPasswordUnavailable === 'refuse' && next('breachedPasswordUnavailable') === 'allow') relaxed.push('breachedPasswordUnavailable');
+  if (before.breachedPasswordSignInCheck && !next('breachedPasswordSignInCheck')) relaxed.push('breachedPasswordSignInCheck');
 
   for (const key of ['portalSessionIdleMinutes', 'portalSessionAbsoluteMinutes', 'adminSessionIdleMinutes', 'adminSessionAbsoluteMinutes'] as const) {
     if (next(key) > before[key]) relaxed.push(key);

@@ -339,6 +339,53 @@ describe('ApplicationSso', () => {
     });
   });
 
+  it('turns device sign-in on for one client, off by default', async () => {
+    const user = userEvent.setup();
+    const sent = mockApi({ oidc: oidcClient() });
+    renderPanel();
+
+    const box = await screen.findByLabelText(/device sign-in/i);
+    expect(box).not.toBeChecked();
+    await user.click(box);
+    await user.click(screen.getByRole('button', { name: /save openid connect/i }));
+
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toMatchObject({
+      deviceGrantEnabled: true,
+      grantTypes: ['authorization_code', 'refresh_token'],
+    });
+  });
+
+  it('saves a device-only client without a redirect URI or the code flow', async () => {
+    // A CLI has no redirect URI, and the contract refuses the authorization
+    // code grant without one.
+    const user = userEvent.setup();
+    const sent = mockApi({ oidc: oidcClient({ redirectUris: [], deviceGrantEnabled: true }) });
+    renderPanel();
+
+    expect(await screen.findByLabelText(/device sign-in/i)).toBeChecked();
+    await user.click(screen.getByRole('button', { name: /save openid connect/i }));
+
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toMatchObject({
+      deviceGrantEnabled: true,
+      redirectUris: [],
+      grantTypes: ['refresh_token'],
+    });
+  });
+
+  it('offers no device sign-in to a machine client', async () => {
+    const user = userEvent.setup();
+    const sent = mockApi({ oidc: oidcClient({ deviceGrantEnabled: true }) });
+    renderPanel();
+
+    await user.click(await screen.findByLabelText(/machine client/i));
+    expect(screen.queryByLabelText(/device sign-in/i)).toBeNull();
+    await user.click(screen.getByRole('button', { name: /save openid connect/i }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toMatchObject({ clientCredentialsEnabled: true, deviceGrantEnabled: false });
+  });
+
   it('hides redirect URIs once the client is a machine', async () => {
     const user = userEvent.setup();
     mockApi({ oidc: oidcClient() });

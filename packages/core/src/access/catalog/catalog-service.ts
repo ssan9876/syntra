@@ -353,6 +353,7 @@ export async function createApplicationFromDefinition(
         // Off, always. This is the one grant that issues a token without a
         // decision from `authorize()`, and creation does not turn it on.
         clientCredentialsEnabled: false,
+        deviceGrantEnabled: false,
         scopes: definition.oidc.scopes,
         requirePkce: true,
       },

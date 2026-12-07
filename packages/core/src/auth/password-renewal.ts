@@ -1,6 +1,6 @@
 import { withTenant } from '@syntra/db';
 import { recordEvent } from '../audit/audit-service.js';
-import { validateNewPassword } from './password-policy.js';
+import { checkNewPassword } from './password-policy.js';
 import { passwordWasUsedBefore } from './password-ageing.js';
 import { hashPassword, setPasswordHash, verifyPassword } from './password.js';
 import { findAttempt } from './attempt-service.js';
@@ -70,10 +70,14 @@ export async function renewExpiredPassword(
     return { ok: false, reason: 'user_inactive' };
   }
 
-  const check = validateNewPassword(input.newPassword, {
+  const check = await checkNewPassword(tenantId, input.newPassword, {
     minLength: context.tenant.passwordMinLength,
     login: context.user.login,
     email: context.user.email,
+    userId: context.user.id,
+    actorUserId: context.user.id,
+    sourceIp: input.sourceIp,
+    via: 'renewal',
   });
   if (!check.ok) return { ok: false, reason: 'weak_password', detail: check.reason };
 

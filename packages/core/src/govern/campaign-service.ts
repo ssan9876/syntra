@@ -13,6 +13,12 @@ import { displayNames, enqueueOutbox, recipientsForPersons } from '../automate/n
 import { checkSnapshotAge, checkSourceFreshness } from './freshness.js';
 import { REVIEWER_BATCH, resolveItemReviewers } from './reviewer-service.js';
 import { governSettings } from './settings-service.js';
+import {
+  holdingIsDormant,
+  lastUseForHolding,
+  loadDormancyMarks,
+  loadLastUseIndex,
+} from './dormancy-service.js';
 import { readableSnapshot, type ReadableSnapshot } from './readable.js';
 import {
   RESOURCE_KINDS,
@@ -71,6 +77,12 @@ export interface CampaignScope {
   privilegedOnly?: boolean | undefined;
   orgUnitIds?: string[] | undefined;
   subjectCondition?: Condition | undefined;
+  /**
+   * Only holdings an open dormancy finding is about: dormant Syntra accounts
+   * and application assignments not opened. Read at generation, from the
+   * findings as they stand then.
+   */
+  dormantOnly?: boolean | undefined;
 }
 
 const leafScopeSchema = z.object({
@@ -83,6 +95,7 @@ const leafScopeSchema = z.object({
   systemIds: z.array(z.string().min(1)).min(1).optional(),
   privilegedOnly: z.boolean().optional(),
   orgUnitIds: z.array(z.string().uuid()).min(1).optional(),
+  dormantOnly: z.boolean().optional(),
 });
 
 export const campaignScopeSchema = leafScopeSchema.extend({
@@ -183,6 +196,8 @@ interface ScopedHolding {
   needsReview: boolean;
   /** True when this (person, system, kind, resource) is on either side of an OPEN SodViolation. */
   inSodViolation: boolean;
+  /** True when an open dormancy finding is about this holding. */
+  dormant: boolean;
 }
 
 async function holdingsInScope(
@@ -259,7 +274,18 @@ async function holdingsInScope(
           ? 'entitlement'
           : null;
 
-  const rows: ScopedHolding[] = holdingRows.map((r) => {
+  // Dormancy, over the whole scope in two reads: the open findings and the
+  // accounts behind each person.
+  const marks = await loadDormancyMarks(tx);
+  const usersByPerson = new Map<string, string[]>();
+  for (const u of await tx.user.findMany({
+    where: { personId: { not: null } },
+    select: { id: true, personId: true },
+  })) {
+    usersByPerson.set(u.personId!, [...(usersByPerson.get(u.personId!) ?? []), u.id]);
+  }
+
+  const mapped: ScopedHolding[] = holdingRows.map((r) => {
     const type = resourceTypeOf(r.resourceKind);
     return {
       subjectKey: r.subjectKey,
@@ -280,8 +306,10 @@ async function holdingsInScope(
       inSodViolation:
         r.personId !== null &&
         sodKeys.has(`${r.personId}|${r.systemId}|${r.resourceKind}|${r.resourceId}`),
+      dormant: holdingIsDormant(r, marks, usersByPerson),
     };
   });
+  const rows = scope.dormantOnly === true ? mapped.filter((r) => r.dormant) : mapped;
 
   if (scope.subjectCondition === undefined && scope.orgUnitIds === undefined) {
     return rows;
@@ -544,8 +572,9 @@ export async function startCampaign(
       throw new CampaignRefusedError('stale_source', freshness.clock, freshness.message);
     }
 
+    const lastUse = await loadLastUseIndex(tx);
     await tx.campaign.update({ where: { id: campaignId }, data: { status: 'generating' } });
-    return { campaign, snapshot, rows };
+    return { campaign, snapshot, rows, lastUse };
   });
 
   let itemCount = 0;
@@ -603,7 +632,10 @@ export async function startCampaign(
                 : []),
               ...(row.needsReview ? ['needs_review'] : []),
               ...(row.inSodViolation ? ['sod_violation'] : []),
+              ...(row.dormant ? ['unused'] : []),
             ],
+            // Copied like the attributions: what the reviewer was shown.
+            ...lastUseForHolding(row, prepared.lastUse),
           };
         }),
       });
