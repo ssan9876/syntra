@@ -25,5 +25,6 @@ export const CONSOLE_ICONS = {
   backups: { outline: 'M4 5c0-1.7 3.6-3 8-3s8 1.3 8 3v14c0 1.7-3.6 3-8 3s-8-1.3-8-3V5ZM4 5c0 1.7 3.6 3 8 3s8-1.3 8-3', detail: 'M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3' },
   privacy: { outline: 'M5 10h14v12H5zM8 10V6a4 4 0 0 1 8 0v4', detail: 'M12 15v3' },
   operations: { outline: 'M3 19a10 10 0 1 1 18 0H3ZM6 14h.01M12 6h.01M18 14h.01', detail: 'M12 16l4-6' },
+  reports: { outline: 'M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2ZM15 2v5h5', detail: 'M8 18v-3M12 18v-6M16 18v-4' },
   overview: { outline: 'M3 3h7v8H3zM3 15h7v6H3zM14 11h7v10h-7z', detail: 'M14 3h7v4h-7z' },
 } satisfies Record<string, InterlockGlyph>;

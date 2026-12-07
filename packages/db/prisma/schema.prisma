@@ -178,6 +178,9 @@ model Tenant {
   /// advance alert (backlog #34). Bounded by a CHECK: one to eight values,
   /// each 1..365. The expiry itself is always alerted as well.
   credentialAlertDays     Int[]    @default([30, 14, 7, 1])
+  /// The IANA time zone the tenant's report schedules run in. Validated on
+  /// write; a CHECK bounds its length.
+  timeZone                String   @default("UTC")
   /// The tenant whose roles may carry `deployment.manage`: the installation's
   /// operator. At most one (partial unique index `Tenant_one_operator`). Set on
   /// the first tenant made; moved only by SQL.
@@ -279,6 +282,8 @@ model Tenant {
   credentialRecords         CredentialRecord[]
   credentialRotations       CredentialRotation[]
   auditSavedViews           AuditSavedView[]
+  reportSchedules           ReportSchedule[]
+  reportScheduleRecipients  ReportScheduleRecipient[]
   privacyCases              PrivacyCase[]
   lifecycleCaseEvents       LifecycleCaseEvent[]
   connectionReadinessChecks ConnectionReadinessCheck[]
@@ -5855,7 +5860,7 @@ model DataExport {
   id                   String    @id @default(uuid()) @db.Uuid
   tenantId             String    @db.Uuid
   tenant               Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  /// 'audit_log' | 'govern_access' | 'support_bundle' | 'dsar_bundle'
+  /// 'audit_log' | 'govern_access' | 'support_bundle' | 'dsar_bundle' | 'report'
   kind                 String
   /// 'queued' | 'running' | 'ready' | 'failed' | 'revoked' | 'expired'
   status               String    @default("queued")
@@ -5890,10 +5895,78 @@ model DataExport {
   purgedAt             DateTime?
   downloadCount        Int       @default(0)
   lastDownloadedAt     DateTime?
+  /// The report schedule that produced this export, for a scheduled report
+  /// delivered to `requestedByUserId`. A bare id: deleting the schedule keeps
+  /// the record of what it delivered.
+  reportScheduleId     String?   @db.Uuid
+  /// A `report` export stopped at the row limit and holds the first rows only.
+  truncated            Boolean   @default(false)
   updatedAt            DateTime  @updatedAt
 
   @@index([tenantId, requestedByUserId, requestedAt(sort: Desc)])
   @@index([tenantId, status, expiresAt])
+  @@index([tenantId, reportScheduleId])
+}
+
+/// A built-in report with fixed parameters, run on a schedule in the tenant's
+/// time zone and delivered to named accounts. Delivery is a `report` export
+/// per recipient, generated under that recipient's own authority, and a mail
+/// with a link to it in the console -- never the rows themselves.
+model ReportSchedule {
+  id              String    @id @default(uuid()) @db.Uuid
+  tenantId        String    @db.Uuid
+  tenant          Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name            String
+  /// A report id from `packages/core/src/reports/definitions.ts`.
+  report          String
+  params          Json
+  /// 'daily' | 'weekly' | 'monthly'
+  cadence         String
+  /// Minutes after local midnight, 0..1439.
+  minuteOfDay     Int
+  /// 1 (Monday) .. 7 (Sunday), for a weekly schedule.
+  weekday         Int?
+  /// 1..28, for a monthly schedule.
+  monthDay        Int?
+  enabled         Boolean   @default(true)
+  ownerUserId     String    @db.Uuid
+  nextRunAt       DateTime
+  lastRunAt       DateTime?
+  /// 'delivered' | 'partial' | 'failed' | 'no_recipients'
+  lastRunStatus   String?
+  lastRunError    String?
+  /// Set when the owner is deactivated or loses the report's permission. A
+  /// suspended schedule does not run until somebody saves it again.
+  suspendedAt     DateTime?
+  /// 'owner_inactive' | 'owner_forbidden'
+  suspendedReason String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  recipients ReportScheduleRecipient[]
+
+  @@index([tenantId])
+  @@index([tenantId, enabled, nextRunAt])
+}
+
+/// One named account a schedule delivers to. `stoppedAt` is set when the
+/// account is deactivated or loses the permission; delivery to it stops until
+/// the schedule is saved again.
+model ReportScheduleRecipient {
+  id            String         @id @default(uuid()) @db.Uuid
+  tenantId      String         @db.Uuid
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  scheduleId    String         @db.Uuid
+  schedule      ReportSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  userId        String         @db.Uuid
+  /// 'inactive' | 'forbidden'
+  stoppedReason String?
+  stoppedAt     DateTime?
+  createdAt     DateTime       @default(now())
+
+  @@unique([scheduleId, userId])
+  @@index([tenantId])
+  @@index([tenantId, userId])
 }
 
 /// A named set of audit-search filters, private to the administrator who

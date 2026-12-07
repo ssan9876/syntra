@@ -63,6 +63,9 @@ export const CONVERTED = [
   'src/pages/admin/WindowsSignInPage.tsx',
   'src/pages/admin/ApplicationLdapActivity.tsx',
   'src/pages/admin/AccountAppPasswords.tsx',
+  // Reports.
+  'src/pages/admin/ReportsPage.tsx',
+  'src/pages/admin/ReportResultPage.tsx',
   // Governance: suggested rules.
   'src/pages/admin/GovernRoleMiningTab.tsx',
   // Forward-auth.

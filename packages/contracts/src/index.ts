@@ -20,6 +20,7 @@ export * from './automate.js';
 export * from './govern.js';
 export * from './role-mining.js';
 export * from './exports.js';
+export * from './reports.js';
 export * from './operations.js';
 export * from './credentials.js';
 export * from './http.js';

@@ -59,6 +59,7 @@ import {
   previewSodRuleImpact,
   rebaseCampaign,
   requestSodException,
+  scopeSystemAccessRows,
   skipDispatch,
   startCampaign,
   upsertBusinessFunction,
@@ -415,21 +416,14 @@ export async function registerAdminGovernRoutes(
     const admitted = await request.db((tx) => personIdsInScope(tx, scope));
     if (admitted === 'all') return report;
 
-    // AN UNATTRIBUTED ACCOUNT IS KEPT. It belongs to nobody, so it sits in no
-    // org unit and no scope admits it — but §6 is explicit: "Nobody may read a
-    // per-person report as complete while accounts belonging to nobody are in
-    // the same systems." Dropping those rows while the header still carries the
-    // tenant's `unattributedAccountCount` gives a scoped reader a report whose
-    // header and body disagree, and the disagreement is invisible.
-    const rows = report.body.rows.filter(
-      (row) => row.personId === null || admitted.has(row.personId),
-    );
+    // An unattributed account is kept: see `scopeSystemAccessRows`.
+    const { rows, withheldForScope } = scopeSystemAccessRows(report.body.rows, admitted);
     return {
       ...report,
       body: {
         ...report.body,
         rows,
-        withheldForScope: report.body.rows.length - rows.length,
+        withheldForScope,
       },
     };
   });

@@ -21,7 +21,7 @@ something goes wrong — plus how the test suite and CI are put together.
    [Work held for review](#work-held-for-review),
    [Incidents](#what-is-broken-incidents),
    [Background work](#background-work-and-job-health),
-   [Exports](#exports), [Audit search](#audit-search)
+   [Exports](#exports), [Reports](#reports), [Audit search](#audit-search)
 5. **Building and testing** — [Continuous integration](#continuous-integration),
    [Tests](#tests), [Troubleshooting](#troubleshooting)
 6. **[Active Directory in practice](#active-directory-in-practice)** — the
@@ -2328,6 +2328,7 @@ audit search, **Export as CSV** on a Governance access report.
 | `audit_log` | The audit log, filtered exactly as the search is. | `audit.read` | JSON Lines |
 | `govern_access` | "Who has access to this system", limited to the requester's Govern org-unit scope. | `govern.read` (any scope) and `govern.export` | CSV |
 | `support_bundle` | A redacted operational support bundle for one tenant, covering at most seven days. See below. | `tenant.manage` | JSON Lines |
+| `report` | One of the [built-in reports](#reports), with its parameters (`params: { report, params }`), as the requester may read it. | The report's own permissions; see [Reports](#reports) | CSV |
 | `dsar_bundle` | One person's data, for a data-subject access request. Requested only from a privacy case (`POST /api/admin/privacy/cases/:id/access-bundle`); see [Data-subject requests](#data-subject-requests). | `privacy.manage` | JSON |
 
 The API is `POST /api/admin/exports` (`{ kind, params, ttlHours }`, answering
@@ -2425,6 +2426,67 @@ Two operational notes:
   holder who must keep it outside the system. Evidence bundles
   (`GET /govern/evidence/:id`) are rebuilt from their recorded range and are
   the signed artifact itself. `GET /audit` is bounded at 200 events a page.
+
+### Reports
+
+**Access → Reports** (`/admin/reports`) runs six built-in reports. Each is one
+query over data the console already shows, with typed columns; there is no
+report builder and no charts.
+
+| Report (`id`) | Rows | Parameters | Reads from | Read needs | Copy needs |
+| --- | --- | --- | --- | --- | --- |
+| Who has access (`access_holders`) | Every holder of a system, or of one application, group or entitlement in it, with how they got it and the last certification. The Governance "who has access" report. | `systemId` (required), `resourceId` | Latest complete snapshot | `govern.read` | `govern.read` and `govern.export` |
+| Leavers with enabled accounts (`leavers_with_accounts`) | Each enabled Syntra or target account of a person whose last contract has ended. | none | Current records | `govern.read` | `govern.read` and `govern.export` |
+| Accounts with no person (`orphan_accounts`) | Target accounts no person holds, with any proposed owners. | `systemId` | Latest complete snapshot | `govern.read`; a scoped reader sees every orphan, as on **Governance → Orphans** | `govern.read` and `govern.export` |
+| Access review completion by reviewer (`review_completion`) | Per open campaign (or one campaign) and reviewer: assigned, pending, decided, percent complete, last decision. | `campaignId` | Current records | `govern.read` | `govern.read` and `govern.export` |
+| Privileged access holders (`privileged_holders`) | Holdings marked privileged, with how they were granted and the last certification. | `systemId` | Latest complete snapshot | `govern.read` | `govern.read` and `govern.export` |
+| Sign-in failures and lockouts (`sign_in_failures`) | Failed `auth.login`, `auth.mfa_failed`, `ldap.bind`, and `auth.lockout` / `auth.factor_lockout` events. | `days` (1–90, default 7) | Audit log | `audit.read` | `audit.read` |
+
+A reader with an org-unit-scoped `govern.read` sees only the people in their
+units, exactly as on the Governance pages, and the result says how many rows
+were left out. A snapshot report answers `409` until a snapshot is complete.
+
+- **Run.** Returns at most **5,000 rows** (paged in the console); a larger
+  result is marked truncated, in the console and on every CSV row. Audited as
+  `report.run`. API: `POST /api/admin/reports/run` with `{ report, params }`.
+- **Download CSV.** Queues a `report` export (24 hours), generated, sealed,
+  watermarked and audited like any other export and downloaded from
+  **Activity → Exports** or the button on the page. A cell starting with `=`,
+  `+`, `-`, `@`, a tab or a carriage return is prefixed with `'`. API:
+  `POST /api/admin/reports/download`.
+
+#### Schedules
+
+The **Schedules** tab mails a report daily, weekly or monthly (day 1–28) at a
+time in the tenant's time zone. The zone is set on the same tab by a holder of
+`tenant.manage` (`PUT /api/admin/reports/settings`, default `UTC`); changing it
+moves every schedule's next run. A tenant has at most **25** schedules, each
+with up to 20 recipients, all of them Syntra accounts.
+
+- **Who.** Saving needs the copy permission of the report. Whoever saves a
+  schedule becomes its owner. Every recipient must be an active account that
+  holds the copy permission. Saving checks everybody again and clears any stop.
+- **Run.** The `reports.schedules` job runs every five minutes per tenant and
+  claims each due schedule once. For each recipient it creates a `report`
+  export under that recipient's own authority, kept **72 hours**, then mails a
+  link to `/admin/reports/results/<id>`. The mail holds the report's name, the
+  row count and the link: no rows and no attachment. The link needs a console
+  sign-in, checks the reader's access again when opened (`report.open`), and
+  the file downloads through the export center, which checks it once more.
+- **Stops.** A recipient who is deactivated or loses the permission is stopped
+  (`report.delivery.stop`) and gets nothing more. An owner who is deactivated
+  or loses the permission suspends the whole schedule
+  (`report.schedule.suspend`). Either raises one incident, **Report schedules
+  stopped delivering**, which clears when somebody edits and saves the
+  schedule.
+- **Mail.** A recipient whose address is outside the verified
+  [email domains](configure.md#email-domains) is not mailed; the run is recorded as failed for them
+  and shows on the schedule.
+
+Audit actions: `report.run`, `report.open`, `report.schedule.create`,
+`report.schedule.update`, `report.schedule.delete`, `report.schedule.suspend`,
+`report.delivery.stop`, `report.deliver` (one per recipient and run),
+`report.time_zone.update`, plus the `export.*` events of every stored result.
 
 ## Audit search
 

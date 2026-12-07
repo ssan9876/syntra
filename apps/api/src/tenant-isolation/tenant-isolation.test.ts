@@ -886,6 +886,7 @@ const JOB_PAYLOADS: ReadonlyMap<string, () => Record<string, unknown>> = new Map
   ['provision.write_stop_expiry', () => ({ tenantId: A.tenantId })],
   ['exports.generate', () => ({ tenantId: A.tenantId, exportId: B.ids.export })],
   ['exports.sweep', () => ({ tenantId: A.tenantId })],
+  ['reports.schedules', () => ({ tenantId: A.tenantId })],
   ['automate.outbox', () => ({ tenantId: A.tenantId })],
   ['automate.digest', () => ({ tenantId: A.tenantId })],
   ['automate.tick', () => ({ tenantId: A.tenantId })],

@@ -99,6 +99,8 @@ An erasure finds rows through each table's *subject links* and then, per table, 
 | `RecoveryCode` | user: `userId` | delete | Credential material. |
 | `RefreshToken` | user: `userId` | retain | Stored hashed; kept revoked as the evidence that access ended, like sessions. |
 | `RemediationItem` | person: `ownerPersonId` | retain | Identifiers only. |
+| `ReportSchedule` | user: `ownerUserId` | retain | The tenant's report schedule; its owner is who last saved it. Stored results are DataExport rows, sealed and expiring like any export. |
+| `ReportScheduleRecipient` | user: `userId` | delete | Which accounts a scheduled report is mailed to. |
 | `ResourceDelegation` | person: `delegatePersonId` | retain | Configuration naming the person as a delegate. |
 | `ResourceOwner` | person: `ownerPersonId` | retain | Configuration naming the person as an owner; reassign it before or after the erasure. |
 | `ReviewQualitySignal` | person: `personId` | retain | Aggregate numbers about a reviewer. |
@@ -2315,7 +2317,51 @@ Linked to a data subject by user: `requestedByUserId`. Erasure: **retain** -- Th
 | `purgedAt` | operational | retained |  |
 | `downloadCount` | operational | retained |  |
 | `lastDownloadedAt` | operational | retained |  |
+| `reportScheduleId` | operational | retained |  |
+| `truncated` | operational | retained |  |
 | `updatedAt` | operational | retained |  |
+
+Not personal data: `tenantId`.
+
+#### `ReportSchedule`
+
+Linked to a data subject by user: `ownerUserId`. Erasure: **retain** -- The tenant's report schedule; its owner is who last saved it. Stored results are DataExport rows, sealed and expiring like any export.
+
+| Column | Category | Erasure | Notes |
+| --- | --- | --- | --- |
+| `id` | identity | retained |  |
+| `name` | operational | retained |  |
+| `report` | operational | retained |  |
+| `params` | operational | retained |  |
+| `cadence` | operational | retained |  |
+| `minuteOfDay` | operational | retained |  |
+| `weekday` | operational | retained |  |
+| `monthDay` | operational | retained |  |
+| `enabled` | operational | retained |  |
+| `ownerUserId` | identity | retained |  |
+| `nextRunAt` | operational | retained |  |
+| `lastRunAt` | operational | retained |  |
+| `lastRunStatus` | operational | retained |  |
+| `lastRunError` | operational | retained |  |
+| `suspendedAt` | operational | retained |  |
+| `suspendedReason` | operational | retained |  |
+| `createdAt` | operational | retained |  |
+| `updatedAt` | operational | retained |  |
+
+Not personal data: `tenantId`.
+
+#### `ReportScheduleRecipient`
+
+Linked to a data subject by user: `userId`. Erasure: **delete** -- Which accounts a scheduled report is mailed to.
+
+| Column | Category | Erasure | Notes |
+| --- | --- | --- | --- |
+| `id` | identity | row deleted |  |
+| `scheduleId` | identity | row deleted |  |
+| `userId` | identity | row deleted |  |
+| `stoppedReason` | operational | row deleted |  |
+| `stoppedAt` | operational | row deleted |  |
+| `createdAt` | operational | row deleted |  |
 
 Not personal data: `tenantId`.
 
@@ -2689,7 +2735,7 @@ Not personal data: `id`, `tenantId`, `name`, `type`, `config`, `secretName`, `pa
 
 #### `Tenant`
 
-No personal data. Columns: `id`, `name`, `slug`, `primaryDomain`, `additionalDomains`, `status`, `adminMfaRequired`, `passwordMinLength`, `selfEnrolmentEnabled`, `welcomeEmailEnabled`, `lockoutThreshold`, `personPurgeAfterDays`, `lockoutWindowMinutes`, `lockoutDurationMinutes`, `passwordMaxAgeDays`, `passwordHistoryDepth`, `breachedPasswordCheck`, `breachedPasswordUnavailable`, `breachedPasswordSignInCheck`, `emailOtpEnabled`, `portalSessionIdleMinutes`, `portalSessionAbsoluteMinutes`, `adminSessionIdleMinutes`, `adminSessionAbsoluteMinutes`, `adminWebauthnRequired`, `brandName`, `brandLogo`, `brandPrimary`, `brandAccent`, `brandSupportUrl`, `brandSupportLabel`, `oidcConfigGeneration`, `privilegedChangeClasses`, `breakGlassActivationDelayMinutes`, `securityEmailCategories`, `credentialAlertDays`, `operator`, `createdAt`.
+No personal data. Columns: `id`, `name`, `slug`, `primaryDomain`, `additionalDomains`, `status`, `adminMfaRequired`, `passwordMinLength`, `selfEnrolmentEnabled`, `welcomeEmailEnabled`, `lockoutThreshold`, `personPurgeAfterDays`, `lockoutWindowMinutes`, `lockoutDurationMinutes`, `passwordMaxAgeDays`, `passwordHistoryDepth`, `breachedPasswordCheck`, `breachedPasswordUnavailable`, `breachedPasswordSignInCheck`, `emailOtpEnabled`, `portalSessionIdleMinutes`, `portalSessionAbsoluteMinutes`, `adminSessionIdleMinutes`, `adminSessionAbsoluteMinutes`, `adminWebauthnRequired`, `brandName`, `brandLogo`, `brandPrimary`, `brandAccent`, `brandSupportUrl`, `brandSupportLabel`, `oidcConfigGeneration`, `privilegedChangeClasses`, `breakGlassActivationDelayMinutes`, `securityEmailCategories`, `credentialAlertDays`, `timeZone`, `operator`, `createdAt`.
 
 #### `TenantDeletionRequest`
 

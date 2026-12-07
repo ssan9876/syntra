@@ -87,6 +87,9 @@ export const GROUPS: NavGroup[] = [
       // about: asking for it, and checking who has it.
       { to: '/admin/requests', label: 'console.nav.requests', permission: 'automate.read', icon: 'requests' },
       { to: '/admin/govern', label: 'console.nav.governance', permission: 'govern.read', icon: 'governance' },
+      // Most reports are Governance's; the sign-in report is the audit log's,
+      // and the page itself offers each reader only what they may run.
+      { to: '/admin/reports', label: 'console.nav.reports', permission: 'govern.read', icon: 'reports' },
     ],
   },
   {

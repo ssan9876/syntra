@@ -59,6 +59,7 @@ import { registerAdminLifecycleOperationRoutes } from './routes/admin/lifecycle-
 import { registerAdminAuditRoutes } from './routes/admin/audit.js';
 import { registerAdminOperationsRoutes } from './routes/admin/operations.js';
 import { registerAdminExportRoutes } from './routes/admin/exports.js';
+import { registerAdminReportRoutes } from './routes/admin/reports.js';
 import { registerAdminPrivacyRoutes } from './routes/admin/privacy.js';
 import { registerAdminIncidentRoutes } from './routes/admin/incidents.js';
 import { registerAdminMailRoutes } from './routes/admin/mail.js';
@@ -587,6 +588,12 @@ export async function buildApp(
   await app.register(registerAdminExportRoutes, {
     prefix: '/api/admin',
     keyProvider,
+    ...(options.scheduler ? { scheduler: options.scheduler } : {}),
+  });
+  // Built-in reports. Their CSV downloads and scheduled deliveries are
+  // `report` exports, so the scheduler is the export center's.
+  await app.register(registerAdminReportRoutes, {
+    prefix: '/api/admin',
     ...(options.scheduler ? { scheduler: options.scheduler } : {}),
   });
   // Queue recovery and status reporting (backlog #57, #63). The same key
