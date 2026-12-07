@@ -117,6 +117,12 @@ export const governOpenApi = describeAdminRoutes('Govern', {
       'For investigations: walks the entire chain inside the request, records the check, and writes no checkpoint. Slow on a large tenant.',
   },
   // ---- settings and classification ----
+  'POST /govern/dormancy/run': {
+    summary: 'Run dormant-account detection now',
+    description:
+      'Enqueues the dormancy job for this tenant: it reads last use, records assignment baselines and, when the dormancy policy is on, raises and closes `dormant_account` and `unused_assignment` findings. Answers 503 `scheduler-unavailable` when no job scheduler is running.',
+    status: 202,
+  },
   'GET /govern/settings': { summary: 'Get governance settings' },
   'PATCH /govern/settings': { summary: 'Update governance settings', body: governSettingsBody, status: 204 },
   'POST /govern/classifications': {

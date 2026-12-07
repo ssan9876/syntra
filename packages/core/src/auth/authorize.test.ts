@@ -191,6 +191,37 @@ describe('authorize — primary authentication', () => {
   });
 });
 
+describe('authorize — last use', () => {
+  it('records the sign-in, and the application on a launch', async () => {
+    await signIn();
+    const applicationId = await withTenant(tenantId, async (tx) =>
+      (await tx.application.create({ data: { tenantId, name: 'Stats', slug: 'stats' } })).id,
+    );
+    const launched = await authorize(tenantId, {
+      kind: 'primary',
+      principal: { kind: 'external', userId, issuer: 'entra:acme' },
+      applicationId,
+      sourceIp: null,
+      relyingParty: RP,
+      scope: 'portal',
+      now: new Date(NOW.getTime() + 2 * 3_600_000),
+    });
+    expect(launched.status).toBe('allow');
+    const [signInRow, usage] = await withTenant(tenantId, async (tx) => [
+      await tx.userLastSignIn.findUniqueOrThrow({ where: { userId } }),
+      await tx.applicationUsage.findFirstOrThrow({ where: { userId, applicationId } }),
+    ]);
+    expect(signInRow.lastSignInAt).toEqual(new Date(NOW.getTime() + 2 * 3_600_000));
+    expect(usage.lastLaunchedAt).toEqual(new Date(NOW.getTime() + 2 * 3_600_000));
+  });
+
+  it('records nothing for a refused sign-in', async () => {
+    await signIn('wrong');
+    const rows = await withTenant(tenantId, (tx) => tx.userLastSignIn.count());
+    expect(rows).toBe(0);
+  });
+});
+
 describe('authorize — policy', () => {
   it('denies when a rule says deny, and records the rule in the audit log', async () => {
     await withTenant(tenantId, (tx) =>

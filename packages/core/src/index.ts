@@ -43,6 +43,11 @@ export * from './audit/audit-search.js';
 export * from './audit/saved-views.js';
 export * from './exports/export-service.js';
 export * from './exports/support-bundle.js';
+// Built-in reports, run now and on a schedule.
+export * from './reports/definitions.js';
+export * from './reports/report-service.js';
+export * from './reports/schedule-service.js';
+export * from './reports/jobs.js';
 // Privacy: the data inventory (#69) and data-subject request cases (#70).
 // Grepped workspace-wide before adding: none of these names is exported
 // elsewhere in this package.
@@ -73,6 +78,7 @@ export * from './rbac/permissions.js';
 export * from './rbac/rbac-service.js';
 export * from './auth/password.js';
 export * from './auth/password-policy.js';
+export * from './auth/breached-passwords.js';
 export * from './auth/refresh-token.js';
 export * from './auth/password-change.js';
 export * from './auth/password-reset.js';
@@ -105,7 +111,9 @@ export * from './auth/end-sessions.js';
 export * from './auth/api-token-service.js';
 export * from './scim/resource.js';
 export * from './scim/filter.js';
+export * from './scim/filter-query.js';
 export * from './scim/patch.js';
+export * from './scim/bulk.js';
 // authenticate() is deliberately NOT exported. It is the password half of
 // authorize(), and a caller that reached it directly would skip policy
 // evaluation, second factors and the audit event. authorize() is the door.
@@ -123,6 +131,7 @@ export { renewExpiredPassword } from './auth/password-renewal.js';
 export type { RenewOutcome } from './auth/password-renewal.js';
 export type { LockoutPolicy, LockoutState } from './auth/login-lockout.js';
 export * from './auth/authorize.js';
+export * from './auth/last-use.js';
 export type { LdapBindInput, LdapCredential } from './auth/ldap-bind.js';
 // Only the read. `issueAttempt` plus `authorize({ kind: 'continue' })` is a
 // second door into an allow: an attempt issued by hand names its own userId,
@@ -148,6 +157,7 @@ export * from './policy/evaluate.js';
 export * from './policy/policy-service.js';
 export * from './policy/context.js';
 export * from './policy/impact.js';
+export * from './policy/negotiate.js';
 export * from './notify/notification-service.js';
 export * from './notify/mail-transport.js';
 export * from './notify/mail-check.js';
@@ -234,6 +244,7 @@ export * from './access/oidc-store.js';
 export * from './access/protocol-base.js';
 export * from './access/logout-token.js';
 export * from './access/logout-delivery.js';
+export * from './access/saml-logout.js';
 export * from './access/logout-jobs.js';
 export * from './access/oidc-client-service.js';
 export * from './access/authorization-decision-service.js';
@@ -242,12 +253,17 @@ export * from './access/ldap/ldap-config-service.js';
 export * from './access/ldap/ldap-directory.js';
 export * from './access/ldap/ldap-throttle.js';
 export * from './access/ldap/ldap-activity.js';
+export * from './access/proxy/proxy-config-service.js';
+export * from './access/proxy/proxy-token.js';
+export * from './access/proxy/proxy-session.js';
 export * from './federation/routing.js';
 // upstreamClientSecret is exported because the federation flow needs it to
 // complete a token exchange. No route returns its value.
 export * from './federation/upstream-service.js';
 export * from './federation/federation-request-service.js';
 export * from './federation/jit-service.js';
+export * from './federation/group-mapping.js';
+export * from './kerberos/kerberos-service.js';
 export * from './provision/condition.js';
 export * from './provision/templates.js';
 export * from './provision/names.js';
@@ -471,7 +487,9 @@ export * from './govern/snapshot-service.js';
 export * from './govern/finding-service.js';
 export * from './govern/drift-link.js';
 export * from './govern/orphan-service.js';
+export * from './govern/dormancy-service.js';
 export * from './govern/rule-mining.js';
+export * from './govern/role-mining-service.js';
 export * from './govern/audit-integrity.js';
 export * from './govern/settings-service.js';
 export * from './govern/report-service.js';

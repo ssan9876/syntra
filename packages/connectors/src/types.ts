@@ -25,6 +25,16 @@ export interface SourceRecord {
    * never treat it as absent.
    */
   readFailure?: string;
+  /**
+   * Groups this account holds through a nested group, each with the DNs of
+   * the account's own direct groups that confer it (`via`). A group can be
+   * held both directly and through nesting; it is listed here either way.
+   *
+   * Absent on every connector that does not read transitive membership.
+   * `memberOf` stays the DIRECT list: a grant or a revoke writes a direct
+   * membership and nothing else.
+   */
+  inheritedMemberships?: { dn: string; via: string[] }[];
 }
 
 export interface ConnectionResult {
@@ -408,7 +418,13 @@ export function isRetryable(failure: WriteFailure | undefined): boolean {
  * collapsing the two would turn "we could not tell" into "yes".
  */
 export interface ConnectorRight {
-  right: 'createUser' | 'modifyUser' | 'moveUser' | 'modifyMembership';
+  right:
+    | 'createUser'
+    | 'modifyUser'
+    | 'moveUser'
+    | 'modifyMembership'
+    /** Entra ID: membership of role-assignable groups (RoleManagement.ReadWrite.Directory). */
+    | 'modifyRoleAssignableMembership';
   status: 'granted' | 'denied' | 'unverified';
   detail: string;
 }
@@ -443,7 +459,28 @@ export interface DiscoveredEntitlement {
   unmanageableReason?: string;
   /** How the target decides who holds it. Absent when the target has one kind. */
   membershipKind?: 'assigned' | 'dynamic';
+  /**
+   * Entra ID's kind of group. Absent for every other target.
+   *
+   * `mailEnabledSecurity` and `distribution` have their membership managed in
+   * Exchange Online and are listed `manageable: false`.
+   */
+  groupKind?: EntraGroupKind;
+  /** Synced from on-premises Active Directory: listed `manageable: false`. */
+  onPremisesSynced?: boolean;
+  /** Entra ID role-assignable group. */
+  roleAssignable?: boolean;
+  /** Whether the group has groups as members. Absent when not read. */
+  hasGroupMembers?: boolean;
+  /**
+   * Why a membership write would be refused NOW, though the entitlement is
+   * manageable: a permission the connection lacks. A plan refuses the grant or
+   * revoke with this reason; granting the permission clears it.
+   */
+  writeRefusal?: string;
 }
+
+export type EntraGroupKind = 'security' | 'microsoft365' | 'mailEnabledSecurity' | 'distribution';
 
 export interface Connector<C> {
   test(config: C): Promise<ConnectionResult>;

@@ -114,6 +114,18 @@ describe('activation', () => {
     expect(refused.map((event) => (event.payload as { reason: string }).reason)).toEqual(['unknown_login', 'not_designated', 'wrong_credential']);
   });
 
+  it('takes the login as a name: gl_ss and g% are nobody, whatever credential comes with them', async () => {
+    const now = new Date();
+    const credential = await designate(now);
+    for (const login of ['gl_ss', 'g%']) {
+      await expect(
+        requestBreakGlassActivation(tenantId, { login, credential, reason: 'All security keys lost in the office fire', durationMinutes: 60, sourceIp: null }, now),
+      ).rejects.toMatchObject({ code: 'invalid-credentials' });
+    }
+    const refused = await withTenant(tenantId, (tx) => tx.auditEvent.findMany({ where: { action: 'break_glass.activation_refused' }, orderBy: { sequence: 'asc' } }));
+    expect(refused.map((event) => (event.payload as { reason: string }).reason)).toEqual(['unknown_login', 'unknown_login']);
+  });
+
   it('announces at once, waits out the delay, lifts the key requirement for that account only, and ends on its own', async () => {
     const start = new Date(Date.now() - 45 * MINUTE);
     const credential = await designate(start);

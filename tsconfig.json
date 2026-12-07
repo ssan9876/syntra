@@ -6,6 +6,7 @@
     { "path": "packages/protocols" },
     { "path": "packages/contracts" },
     { "path": "packages/connector-sdk" },
+    { "path": "packages/cli" },
     { "path": "packages/connectors" },
     { "path": "packages/ui" },
     { "path": "apps/api" },

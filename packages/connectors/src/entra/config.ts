@@ -81,15 +81,16 @@ const httpsUrl = z
  * whole on save, so a misspelled key would otherwise be dropped silently and
  * the field it meant to set would revert to its default with a 204.
  *
- * **Nested and dynamic groups are not managed, and there is no option to
- * enable them.** A dynamic group's membership is computed by Entra from a
- * rule; a grant against one is refused by Graph and a revoke would be undone
- * on the next evaluation, so Provision would propose the same action forever.
- * Transitive membership is not managed either: `read` reports DIRECT
- * memberships only, and a rule that names a group somebody holds through
- * another group would otherwise read as satisfied by a holding Provision
- * cannot revoke. Both are documented in `docs/configure.md` (Microsoft Entra ID); neither
- * is a knob here because neither is a thing this connector could honour.
+ * **Dynamic, on-premises synced and Exchange-managed groups are read, never
+ * written.** Their membership is decided outside Graph: a grant is refused by
+ * Graph and a revoke would be undone on the next evaluation or sync. They are
+ * listed `manageable: false` and a membership held in one is reported as held.
+ *
+ * **Nested groups are read, never created or changed.** `read` reports direct
+ * memberships in `memberOf` and the groups held through nesting separately;
+ * a grant or revoke only ever writes the account's own direct membership.
+ * `requireDirectMembership` decides whether a group held through nesting
+ * still gets a direct membership when a rule asks for it.
  */
 export const entraTargetConfigSchema = z
   .object({
@@ -139,6 +140,12 @@ export const entraTargetConfigSchema = z
       })
       .strict()
       .default({ securityEnabledOnly: true, includeMailEnabled: false }),
+    /**
+     * Grant a group directly even when the person already holds it through a
+     * nested group. Off by default: a holding through nesting satisfies a
+     * rule, and no second, direct membership is written.
+     */
+    requireDirectMembership: z.boolean().default(false),
   })
   .strict()
   .superRefine((config, ctx) => {

@@ -35,9 +35,11 @@ import {
   registerGroupRuleJobs,
   registerPrivilegedAccessJobs,
   registerExportJobs,
+  registerReportJobs,
   registerCredentialJobs,
   scheduleCredentialScan,
   scheduleExportSweep,
+  scheduleReportPass,
   scheduleKeyRotation,
   scheduleLifecycleMaintenance,
   scheduleWriteStopExpiry,
@@ -47,6 +49,7 @@ import {
   type Scheduler,
   type Transport,
 } from '@syntra/core';
+import { soapLogoutSender } from '@syntra/protocols';
 import { configuredCheckpointSigner } from './govern-signer.js';
 
 /**
@@ -379,6 +382,18 @@ export async function scheduleBackgroundWork(
     }
   }
 
+  // Report schedules. Appended with the fixed-cadence passes: it opens no
+  // transaction, and `scheduler.test.ts` counts them.
+  for (const tenant of tenants) {
+    try {
+      attempt('report schedules');
+      await scheduleReportPass(scheduler, tenant.id);
+    } catch (cause) {
+      failure('report schedules');
+      logger.error({ err: cause, tenantId: tenant.id }, 'failed to schedule report schedules');
+    }
+  }
+
   // Credential expiry scan (backlog #34). Appended last for the same reason
   // as the export sweep: it opens no transaction, and `scheduler.test.ts`
   // counts them.
@@ -531,6 +546,9 @@ export async function startSyncScheduler(
     registerLogoutJobs(scheduler, provider, {
       allowPrivateAddresses: config.outboundAllowPrivate,
       publicUrl: config.publicUrl,
+      // SAML single logout over SOAP: a signed LogoutRequest to the service
+      // provider's SOAP endpoint, through the same outbound guard.
+      samlSender: soapLogoutSender({ allowPrivateAddresses: config.outboundAllowPrivate }),
     });
     registerKeyRotationJob(scheduler, provider);
     // `publicUrl` beside the transport: an autoApply create mails a one-time
@@ -546,6 +564,9 @@ export async function startSyncScheduler(
     // The provider is NOT optional: the generator seals every file under it,
     // and the API's download route opens it with the same master key.
     registerExportJobs(scheduler, provider);
+    // The same provider: a scheduled report is a `report` export per
+    // recipient, sealed like any other. `publicUrl` is the link in the mail.
+    registerReportJobs(scheduler, provider, { publicUrl: config.publicUrl });
     // The provider is NOT optional: Entra expiry discovery unseals each
     // target's client secret to ask Graph about it.
     registerCredentialJobs(scheduler, provider);

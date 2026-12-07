@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@syntra/ui';
 import { useSession } from '../session/SessionProvider.js';
+import { leaveTo } from '../mfa/leave.js';
 import { PortalNav } from './PortalNav.js';
 import { Wordmark } from './Wordmark.js';
 import { LanguagePicker, useT } from '../i18n/LocaleProvider.js';
@@ -45,12 +46,19 @@ export function AppShell({
   const navigate = useNavigate();
 
   async function onSignOut() {
+    let next: string | null = null;
     try {
-      await logout();
+      next = await logout();
     } catch (cause) {
       // The session is cleared either way; a failed logout call is not a
       // reason to keep the reader on the page.
       console.warn('Sign-out request failed', cause);
+    }
+    // SAML applications that sign out through the browser: a full page load,
+    // because the server sends the browser on to each of them in turn.
+    if (next) {
+      leaveTo(next);
+      return;
     }
     navigate('/login', { replace: true });
   }

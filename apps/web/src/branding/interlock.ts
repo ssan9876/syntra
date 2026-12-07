@@ -9,6 +9,7 @@ export const CONSOLE_ICONS = {
   groups: { outline: 'M4.5 11a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM19.5 11a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM1 20v-2a4 4 0 0 1 4-4M23 20v-2a4 4 0 0 0-4-4M6 21v-3a6 6 0 0 1 12 0v3', detail: 'M12 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z' },
   orgUnits: { outline: 'M9 2h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM6 16v-4h12v4', detail: 'M12 7v5' },
   applications: { outline: 'M4 3h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM15 3h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM4 14h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1Z', detail: 'M15 14h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1Z' },
+  signIn: { outline: 'M14 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5', detail: 'M3 12h11M10 8l4 4-4 4' },
   policy: { outline: 'M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2ZM8 16h5', detail: 'M8 7h8M8 11h8' },
   requests: { outline: 'M3 14l2-9h14l2 9v6H3v-6ZM3 14h5l1.5 3h5l1.5-3h5', detail: 'M12 4v7M9.5 8.5 12 11l2.5-2.5' },
   governance: { outline: 'M7 4H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2M8 2h8v4H8zM8 17h8', detail: 'M8 11l2.5 2.5L16 9' },
@@ -24,5 +25,6 @@ export const CONSOLE_ICONS = {
   backups: { outline: 'M4 5c0-1.7 3.6-3 8-3s8 1.3 8 3v14c0 1.7-3.6 3-8 3s-8-1.3-8-3V5ZM4 5c0 1.7 3.6 3 8 3s8-1.3 8-3', detail: 'M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3' },
   privacy: { outline: 'M5 10h14v12H5zM8 10V6a4 4 0 0 1 8 0v4', detail: 'M12 15v3' },
   operations: { outline: 'M3 19a10 10 0 1 1 18 0H3ZM6 14h.01M12 6h.01M18 14h.01', detail: 'M12 16l4-6' },
+  reports: { outline: 'M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2ZM15 2v5h5', detail: 'M8 18v-3M12 18v-6M16 18v-4' },
   overview: { outline: 'M3 3h7v8H3zM3 15h7v6H3zM14 11h7v10h-7z', detail: 'M14 3h7v4h-7z' },
 } satisfies Record<string, InterlockGlyph>;

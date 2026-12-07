@@ -25,7 +25,7 @@ export type AutomateTemplate = Extract<TemplateName, `automate-${string}`>;
  */
 export type OutboxTemplate = Extract<
   TemplateName,
-  `automate-${string}` | `govern-${string}` | `lifecycle-${string}`
+  `automate-${string}` | `govern-${string}` | `lifecycle-${string}` | `report-${string}`
 >;
 
 /**

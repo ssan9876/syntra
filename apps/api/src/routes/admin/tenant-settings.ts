@@ -4,6 +4,7 @@ import {
   DomainTakenError,
   PasskeysWouldBreakError,
   assertDomainsFree,
+  breachedPasswordsFile,
   currentTenant,
   enrolledFactorTypes,
   hasRecoveryCodes,
@@ -152,6 +153,19 @@ export async function applyTenantSettings(
     }
   }
 
+  // Only on the switch to the offline list: a tenant already on it must still
+  // be able to save its other settings while the file is being replaced.
+  if (
+    settings.breachedPasswordCheck === 'offline' &&
+    before.breachedPasswordCheck !== 'offline' &&
+    breachedPasswordsFile() === null
+  ) {
+    const message = 'No offline list is installed. Set BREACHED_PASSWORDS_FILE on the server, then save.';
+    throw new ProblemError(409, 'breached-passwords-file-missing', 'Offline list not installed', message, {
+      errors: [{ path: 'breachedPasswordCheck', message }],
+    });
+  }
+
   // Before anything is written. `resolveTenantId` returns the FIRST match, so
   // two tenants claiming one hostname is not an error at request time — it is
   // whichever row the database happened to return, which is the quietest
@@ -197,6 +211,9 @@ export async function applyTenantSettings(
       lockoutDurationMinutes: saved.lockoutDurationMinutes,
       passwordMaxAgeDays: saved.passwordMaxAgeDays,
       passwordHistoryDepth: saved.passwordHistoryDepth,
+      breachedPasswordCheck: saved.breachedPasswordCheck,
+      breachedPasswordUnavailable: saved.breachedPasswordUnavailable,
+      breachedPasswordSignInCheck: saved.breachedPasswordSignInCheck,
       primaryDomain: saved.primaryDomain,
       additionalDomains: saved.additionalDomains,
       // On the event whether or not any broke, so "who moved the domain, when,

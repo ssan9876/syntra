@@ -5,6 +5,7 @@ import { breakGlassOpenApi } from '../routes/admin/break-glass.openapi.js';
 import { changeControlOpenApi } from '../routes/admin/change-control.openapi.js';
 import { chatOpenApi } from '../routes/admin/chat.openapi.js';
 import { exportsOpenApi } from '../routes/admin/exports.openapi.js';
+import { reportsOpenApi } from '../routes/admin/reports.openapi.js';
 import { credentialsOpenApi } from '../routes/admin/credentials.openapi.js';
 import { credentialPickupsOpenApi } from '../routes/admin/credential-pickups.openapi.js';
 import { credentialPickupOpenApi } from '../routes/credential-pickup.openapi.js';
@@ -12,6 +13,7 @@ import { setupOpenApi } from '../routes/setup.openapi.js';
 import { automateOpenApi } from '../routes/admin/automate.openapi.js';
 import { employeeLifecycleOpenApi } from '../routes/admin/employee-lifecycle.openapi.js';
 import { governOpenApi } from '../routes/admin/govern.openapi.js';
+import { roleMiningOpenApi } from '../routes/admin/role-mining.openapi.js';
 import { groupsOpenApi } from '../routes/admin/groups.openapi.js';
 import { incidentsOpenApi } from '../routes/admin/incidents.openapi.js';
 import { emailDomainsOpenApi } from '../routes/admin/email-domains.openapi.js';
@@ -40,10 +42,13 @@ import { targetsOpenApi } from '../routes/admin/targets.openapi.js';
 import { tenantOpenApi } from '../routes/admin/tenant.openapi.js';
 import { tokensOpenApi } from '../routes/admin/tokens.openapi.js';
 import { ldapOpenApi } from '../routes/ldap.openapi.js';
+import { forwardAuthOpenApi } from '../routes/forward-auth.openapi.js';
 import { updateOpenApi } from '../routes/admin/update.openapi.js';
 import { upstreamsOpenApi } from '../routes/admin/upstreams.openapi.js';
+import { kerberosOpenApi } from '../routes/admin/kerberos.openapi.js';
 import { usersOpenApi } from '../routes/admin/users.openapi.js';
 import { webhooksOpenApi } from '../routes/admin/webhooks.openapi.js';
+import { whoamiOpenApi } from '../routes/admin/whoami.openapi.js';
 
 /**
  * Every route description, gathered.
@@ -61,11 +66,13 @@ export const ADMIN_ROUTE_DESCRIPTIONS: readonly DescribedRoute[] = [
   ...changeControlOpenApi,
   ...chatOpenApi,
   ...exportsOpenApi,
+  ...reportsOpenApi,
   ...credentialsOpenApi,
   ...credentialPickupsOpenApi,
   ...automateOpenApi,
   ...employeeLifecycleOpenApi,
   ...governOpenApi,
+  ...roleMiningOpenApi,
   ...groupsOpenApi,
   ...incidentsOpenApi,
   ...emailDomainsOpenApi,
@@ -91,13 +98,16 @@ export const ADMIN_ROUTE_DESCRIPTIONS: readonly DescribedRoute[] = [
   ...tenantOpenApi,
   ...tokensOpenApi,
   ...ldapOpenApi,
+  ...forwardAuthOpenApi,
   ...updateOpenApi,
   ...restoreHoldOpenApi,
   ...auditStreamsOpenApi,
   ...backupsOpenApi,
   ...upstreamsOpenApi,
+  ...kerberosOpenApi,
   ...usersOpenApi,
   ...webhooksOpenApi,
+  ...whoamiOpenApi,
 ];
 
 /**

@@ -1,0 +1,28 @@
+{
+  "name": "@syntra/cli",
+  "version": "0.1.0",
+  "private": true,
+  "description": "syntra: a command-line client for the Syntra administration API.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22.15"
+  },
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "bin": {
+    "syntra": "./bin/syntra.js"
+  },
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "api:generate": "tsx src/openapi/generate.ts",
+    "api:check": "tsx src/openapi/generate.ts --check",
+    "prepack": "node scripts/refuse-publish.mjs",
+    "prepublishOnly": "node scripts/refuse-publish.mjs"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3"
+  }
+}

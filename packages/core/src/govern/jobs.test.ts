@@ -85,10 +85,11 @@ describe('schedule keys', () => {
     expect(keys.size).toBe(2 * GOVERN_PURPOSES.length);
   });
 
-  it('names all seven purposes', () => {
+  it('names all eight purposes', () => {
     expect([...GOVERN_PURPOSES].sort()).toEqual([
       'anchor',
       'close',
+      'dormancy',
       'exception',
       'prune',
       'remind',

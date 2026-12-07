@@ -95,6 +95,10 @@ describe('certifyConnectorService', () => {
       'rename-read-back',
       'archive',
       'archive-read-back',
+      'delete',
+      'idempotent-delete',
+      'delete-read-back',
+      'delete-list',
     ]);
   });
 
@@ -337,15 +341,76 @@ describe('failures', () => {
 
   it('answers a write it has no handler for with rejected', async () => {
     const { connector } = createInMemoryConnector();
-    delete connector.write.delete_account;
+    delete connector.write.rename_account;
     const baseUrl = await listen(createConnectorServer({ connector, secrets: SECRET }));
     const client = new ConnectorClient({ baseUrl, secret: SECRET });
-    expect(await client.write({ op: 'delete_account', actionId: 'a-1', anchor: 'x' })).toEqual({
+    expect(
+      await client.write({ op: 'rename_account', actionId: 'a-1', anchor: 'x', correlationKey: 'anna2' }),
+    ).toEqual({
       ok: false,
       failure: 'rejected',
-      message: 'Connector "In-memory example" does not support delete_account.',
+      message: 'Connector "In-memory example" does not support rename_account.',
     });
-    expect((await client.describe()).capabilities.operations).not.toContain('delete_account');
+    expect((await client.describe()).capabilities.operations).not.toContain('rename_account');
+  });
+
+  it('never sends delete_account to a service that does not declare it', async () => {
+    // A protocol 1 service from before deletes, whose server would still run
+    // a handler it does not list.
+    const { connector, store } = createInMemoryConnector();
+    store.accounts.set('a-1', { anchor: 'a-1', correlationKey: 'anna', attributes: {}, enabled: false, createdBy: 'x' });
+    const handler = connector.write.delete_account!;
+    delete connector.write.delete_account;
+    const listener = createConnectorRequestListener({ connector, secrets: SECRET });
+    const seen: string[] = [];
+    const baseUrl = await listen(
+      createServer((req, res) => {
+        seen.push(req.url ?? '');
+        listener(req, res);
+      }),
+    );
+    connector.write.delete_account = handler;
+    const client = new ConnectorClient({ baseUrl, secret: SECRET });
+    expect(await client.write({ op: 'delete_account', actionId: 'a-1', anchor: 'a-1' })).toEqual({
+      ok: false,
+      failure: 'rejected',
+      message: 'Not deleted: connector service "In-memory example" does not declare delete_account.',
+    });
+    expect(seen).toEqual(['/describe']);
+    expect(store.accounts.has('a-1')).toBe(true);
+  });
+
+  it('deletes through a service that declares it, and answers a repeat as done', async () => {
+    const { client, store } = await example();
+    const created = await client.write(create);
+    const anchor = created.ok ? created.anchor! : '';
+    expect(await client.write({ op: 'delete_account', actionId: 'd-1', anchor })).toMatchObject({
+      ok: false,
+      failure: 'rejected',
+    });
+    await client.write({ op: 'disable_account', actionId: 'x-1', anchor, reason: 'left' });
+    expect(await client.write({ op: 'delete_account', actionId: 'd-1', anchor })).toEqual({ ok: true, message: 'Deleted.' });
+    expect(await client.write({ op: 'delete_account', actionId: 'd-1', anchor })).toEqual({
+      ok: true,
+      message: 'Already deleted.',
+    });
+    expect(store.accounts.size).toBe(0);
+  });
+
+  it('fails certification for a delete that leaves the account listed', async () => {
+    const { connector } = createInMemoryConnector();
+    connector.write.delete_account = async () => ({ ok: true, message: 'Deleted.' });
+    const baseUrl = await listen(createConnectorServer({ connector, secrets: SECRET }));
+    await expect(
+      certifyConnectorService({
+        baseUrl,
+        secret: SECRET,
+        create,
+        disable: (anchor) => ({ op: 'disable_account', actionId: 'action-disable-1', anchor, reason: 'left' }),
+        missingAnchor: 'x',
+        renameTo: 'anna.novak2',
+      }),
+    ).rejects.toThrow(/was still read back/);
   });
 
   it('maps a 503 to transient and a 429 with Retry-After to throttled', async () => {

@@ -459,6 +459,7 @@ function ListEditor({ path, itemsLabel = 'Items at', pathPlaceholder }: { path: 
 
 const ACCOUNT_METHODS = ['POST', 'PUT', 'PATCH'].map((m) => ({ value: m, label: m }));
 const MEMBERSHIP_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'].map((m) => ({ value: m, label: m }));
+const DELETE_METHODS = ['DELETE', 'POST'].map((m) => ({ value: m, label: m }));
 
 function BodyEditor({ path, fillFrom }: { path: string; fillFrom?: string }) {
   const { doc, update } = useBuilder();
@@ -531,6 +532,28 @@ function WriteEditor({
               { value: 'form', label: 'Form (x-www-form-urlencoded)' },
             ]}
           />
+          <RowsAt path={`${path}.query`} keyLabel="Parameter" valueLabel="Value" addLabel="Add parameter" />
+          <RowsAt path={`${path}.headers`} keyLabel="Header" valueLabel="Value" addLabel="Add header" />
+        </div>
+      </details>
+    </Optional>
+  );
+}
+
+/** `account.delete`: one request, no body, and the path names `{{anchor}}`. */
+function DeleteEditor() {
+  const path = 'account.delete';
+  return (
+    <Optional path={path} label="Delete accounts" initial={{ method: 'DELETE', path: '/users/{{anchor}}' }}>
+      <Grid>
+        <SelectAt path={`${path}.method`} label="Method" options={DELETE_METHODS} fallback="DELETE" />
+        <TextAt path={`${path}.path`} label="Path" placeholder="/users/{{anchor}}" mono />
+        <ListAt path={`${path}.successStatuses`} label="Success statuses" numeric placeholder="200, 204" />
+      </Grid>
+      <CheckAt path={`${path}.notFoundMeansDeleted`} label="Not found means already deleted" fallback />
+      <details>
+        <summary className="cursor-pointer text-sm text-muted">Query and headers</summary>
+        <div className="space-y-4 pt-3">
           <RowsAt path={`${path}.query`} keyLabel="Parameter" valueLabel="Value" addLabel="Add parameter" />
           <RowsAt path={`${path}.headers`} keyLabel="Header" valueLabel="Value" addLabel="Add header" />
         </div>
@@ -693,7 +716,7 @@ function FieldMappingSection() {
 
 function AccountChangesSection() {
   return (
-    <Section title="Account changes" prefixes={['account.create', 'account.update', 'account.enable', 'account.disable', 'account.archive', 'account.rename']}>
+    <Section title="Account changes" prefixes={['account.create', 'account.update', 'account.enable', 'account.disable', 'account.archive', 'account.rename', 'account.delete']}>
       <table className="w-full text-sm">
         <caption className="sr-only">Placeholders</caption>
         <tbody>
@@ -712,6 +735,7 @@ function AccountChangesSection() {
       <WriteEditor path="account.disable" label="Disable accounts" methods={ACCOUNT_METHODS} initial={{ method: 'PATCH', path: '/users/{{anchor}}', body: { active: false } }} />
       <WriteEditor path="account.rename" label="Rename accounts" methods={ACCOUNT_METHODS} initial={{ method: 'PATCH', path: '/users/{{anchor}}', body: { username: '{{correlationKey}}' } }} />
       <WriteEditor path="account.archive" label="Archive accounts" methods={ACCOUNT_METHODS} initial={{ method: 'PATCH', path: '/users/{{anchor}}' }} />
+      <DeleteEditor />
     </Section>
   );
 }

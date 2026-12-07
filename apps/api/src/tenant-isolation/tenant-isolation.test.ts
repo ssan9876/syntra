@@ -888,6 +888,7 @@ const JOB_PAYLOADS: ReadonlyMap<string, () => Record<string, unknown>> = new Map
   ['provision.write_stop_expiry', () => ({ tenantId: A.tenantId })],
   ['exports.generate', () => ({ tenantId: A.tenantId, exportId: B.ids.export })],
   ['exports.sweep', () => ({ tenantId: A.tenantId })],
+  ['reports.schedules', () => ({ tenantId: A.tenantId })],
   ['automate.outbox', () => ({ tenantId: A.tenantId })],
   ['automate.digest', () => ({ tenantId: A.tenantId })],
   ['automate.tick', () => ({ tenantId: A.tenantId })],
@@ -899,6 +900,8 @@ const JOB_PAYLOADS: ReadonlyMap<string, () => Record<string, unknown>> = new Map
   ['govern.campaign.remind', () => ({ tenantId: A.tenantId })],
   ['govern.campaign.close', () => ({ tenantId: A.tenantId })],
   ['govern.exception.sweep', () => ({ tenantId: A.tenantId })],
+  ['govern.dormancy.detect', () => ({ tenantId: A.tenantId })],
+  ['govern.role_mining.run', () => ({ tenantId: A.tenantId, runId: B.ids.roleMiningRun })],
   ['privileged.access_sweep', () => ({ tenantId: A.tenantId })],
   ['credentials.expiry_scan', () => ({ tenantId: A.tenantId })],
 ]);

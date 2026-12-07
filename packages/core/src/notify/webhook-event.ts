@@ -123,6 +123,7 @@ export const WEBHOOK_EVENT_GROUPS = {
       'federation.assertion_refused',
       'federation.exchange_refused',
       'federation.provision_refused',
+      'federation.email_refresh_refused',
       'oidc.decision_missing',
     ],
   },
@@ -139,6 +140,9 @@ export const WEBHOOK_EVENT_GROUPS = {
       'auth.password_renewed',
       'auth.password_synced',
       'auth.password_sync_failed',
+      'auth.password_refused_breached',
+      'auth.password_breach_check_unavailable',
+      'auth.password_breached_at_sign_in',
       'auth.password_setup_issued',
       'auth.forced_enrolment_completed',
       'session.revoked',
@@ -189,6 +193,10 @@ export const WEBHOOK_EVENT_GROUPS = {
       'access.oidc_configured',
       'access.upstream_configured',
       'access.claim_mapping_changed',
+      // Windows sign-in: its settings, and the service keys it trusts.
+      'kerberos.settings_changed',
+      'kerberos.keytab_uploaded',
+      'kerberos.keytab_removed',
       // An endpoint subscribed to configuration changes is told when webhook
       // endpoints change, including its own. Somebody quietly repointing an
       // integration is exactly the change an integration should announce.

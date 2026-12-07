@@ -151,6 +151,20 @@ describe('the document', () => {
       'get /api/admin/exports/{id}',
       'get /api/admin/exports/{id}/download',
       'post /api/admin/exports/{id}/revoke',
+      // Built-in reports, for the export center's reason: what a report needs
+      // depends on WHICH report (govern.read for the Governance reports,
+      // audit.read for sign-in failures), checked in Core per report. The time
+      // zone setting checks tenant.manage in the handler.
+      'get /api/admin/reports',
+      'get /api/admin/reports/options',
+      'post /api/admin/reports/run',
+      'post /api/admin/reports/download',
+      'get /api/admin/reports/results/{id}',
+      'get /api/admin/reports/schedules',
+      'post /api/admin/reports/schedules',
+      'put /api/admin/reports/schedules/{id}',
+      'delete /api/admin/reports/schedules/{id}',
+      'put /api/admin/reports/settings',
       // A credential rotation needs provision.manage for a target and
       // sync.manage for a source, checked in the handler against the system
       // the rotation belongs to.
@@ -175,6 +189,9 @@ describe('the document', () => {
       // A held change, read by the account that requested it and nobody
       // else: the handler scopes the read to the caller.
       'get /api/admin/change-requests/{id}',
+      'get /api/admin/change-requests',
+      // The caller's own account, tenant, credential and permissions.
+      'get /api/admin/whoami',
     ]);
     for (const [path, methods] of Object.entries(document.paths)) {
       for (const [method, operation] of Object.entries(methods)) {

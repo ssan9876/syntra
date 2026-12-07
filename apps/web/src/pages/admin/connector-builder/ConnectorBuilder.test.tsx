@@ -117,4 +117,22 @@ describe('ConnectorBuilder', () => {
       { at: 'role', equals: 'system' },
     ]);
   });
+
+  it('adds a delete that names the account', async () => {
+    render(<Harness initial={{ ...blankDocument(), account: { list: { path: '/users' }, anchorAt: 'id' } }} />);
+    await userEvent.click(screen.getByLabelText('Delete accounts'));
+    expect((latest.account as { delete: unknown }).delete).toEqual({ method: 'DELETE', path: '/users/{{anchor}}' });
+    await userEvent.selectOptions(screen.getAllByLabelText('Method').at(-1)!, 'POST');
+    await userEvent.type(screen.getByLabelText('Success statuses'), '200');
+    await userEvent.tab();
+    await userEvent.click(screen.getByLabelText('Not found means already deleted'));
+    expect((latest.account as { delete: unknown }).delete).toEqual({
+      method: 'POST',
+      path: '/users/{{anchor}}',
+      successStatuses: [200],
+      notFoundMeansDeleted: false,
+    });
+    await userEvent.click(screen.getByLabelText('Delete accounts'));
+    expect((latest.account as { delete?: unknown }).delete).toBeUndefined();
+  });
 });
