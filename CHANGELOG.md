@@ -9,6 +9,7 @@ message, shown on the GitHub release and in Administration → Updates.
 ## [Unreleased]
 
 ### Security
+- Return paths after sign-in, MFA and federation are validated more strictly. A path that resolves to another host is refused, and the browser goes to `/`.
 - Upstream identity providers: an email address from the provider is written to an account only when it is one plain address, not sent with `email_verified: false`, in one of the tenant's verified email domains, and held by no other account (any status, as email or login) and no person, compared without regard to letter case. With `refreshOnLogin`, a refused address leaves the stored one unchanged, the sign-in goes on, and `federation.email_refresh_refused` records the reason; an address another account holds no longer fails the sign-in with a 500. A login containing `@` that the provider creates an account with is held to the verified domains, and to no other account having it in any letter case. No migration.
 
 ### Changed
