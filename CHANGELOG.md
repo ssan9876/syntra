@@ -8,6 +8,10 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Added
+- `syntra` command-line client (`packages/cli`, built from the repository, not published to npm). `syntra login` stores an API token read without echo, never from an argument; `syntra whoami` shows the account, tenant, scopes and the commands they allow. Lists of people, accounts, groups, applications, targets, sources, incidents, employee work, provisioning and sync runs and change requests, with `--json`, `--limit` and `--all`. Start, follow, show, apply and cancel provisioning and sync runs, with the console's typed confirmation unless `--yes`; Stop writes on and off for a target; held changes with `--reason` and `--wait`; any other operation with `syntra api`. Exit codes: 3 refused, 4 waiting for review or approval, 5 server or network error. Certificates are always checked; `--ca-file` adds a private CA. See `docs/cli.md`.
+- API: `GET /api/admin/whoami` returns the caller's account, tenant, credential and effective permissions. `GET /api/admin/change-requests` lists the caller's own change requests (the 100 newest, `?status=`). Both take an API token. Contract version 1.4.0.
+
 ## [1.28.0] - 2026-12-06
 
 ### Added

@@ -2,7 +2,7 @@
 // Do not edit by hand: src/openapi/render.test.ts fails when this file is stale.
 
 /** The `info.version` of the API contract this file was generated from. */
-export const API_CONTRACT_VERSION = "1.2.0";
+export const API_CONTRACT_VERSION = "1.4.0";
 
 export type JsonObject = Record<string, unknown>;
 
@@ -793,6 +793,7 @@ export const OPERATION_INDEX: readonly OperationIndexEntry[] = [
   { operationId: "postUsersByIdTokens", method: "POST", path: "/api/admin/users/{id}/tokens", tokenAllowed: false, heldForApproval: true, paginated: false, permissions: ["token.manage"] },
   { operationId: "deleteUsersByIdTokensByTokenId", method: "DELETE", path: "/api/admin/users/{id}/tokens/{tokenId}", tokenAllowed: false, heldForApproval: false, paginated: false, permissions: ["token.manage"] },
   { operationId: "postUsersByIdUnlock", method: "POST", path: "/api/admin/users/{id}/unlock", tokenAllowed: true, heldForApproval: false, paginated: false, permissions: ["directory.write"] },
+  { operationId: "postUsersByIdWelcome", method: "POST", path: "/api/admin/users/{id}/welcome", tokenAllowed: false, heldForApproval: false, paginated: false, permissions: ["directory.write"] },
   { operationId: "getUsersUnlinked", method: "GET", path: "/api/admin/users/unlinked", tokenAllowed: true, heldForApproval: false, paginated: false, permissions: ["identity.read"] },
   { operationId: "getWebhooks", method: "GET", path: "/api/admin/webhooks", tokenAllowed: true, heldForApproval: false, paginated: false, permissions: ["tenant.manage"] },
   { operationId: "postWebhooks", method: "POST", path: "/api/admin/webhooks", tokenAllowed: true, heldForApproval: true, paginated: false, permissions: ["tenant.manage"] },
