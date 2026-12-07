@@ -23,6 +23,13 @@ export interface SamlConfigRecord {
   encryptionCertificate: string | null;
   sloUrl: string | null;
   sloBinding: SamlBinding;
+  /** The SOAP single logout endpoint, for back-channel logout. */
+  sloSoapUrl: string | null;
+  /**
+   * Whether a logout that started elsewhere is sent on to this application.
+   * Acts only when `sloSoapUrl` or `sloUrl` is set.
+   */
+  sloPropagate: boolean;
   allowIdpInitiated: boolean;
   /**
    * Whether this application may also sign in over WS-Federation.
@@ -56,8 +63,20 @@ export interface SamlConfigRecord {
  */
 export type SamlConfigInput = Omit<
   SamlConfigRecord,
-  'id' | 'applicationId' | 'wantAuthnRequestsSigned' | 'wsFedEnabled' | 'signResponse'
+  | 'id'
+  | 'applicationId'
+  | 'wantAuthnRequestsSigned'
+  | 'wsFedEnabled'
+  | 'signResponse'
+  | 'sloSoapUrl'
+  | 'sloPropagate'
 > & {
+  /**
+   * Optional. Left out, an update keeps what is stored and a new row gets the
+   * column default (no SOAP endpoint; propagation on).
+   */
+  sloSoapUrl?: string | null | undefined;
+  sloPropagate?: boolean | undefined;
   wantAuthnRequestsSigned?: boolean | undefined;
   /** Optional, defaulting to false: only the Assertion is signed. */
   signResponse?: boolean | undefined;
@@ -104,6 +123,8 @@ const toRecord = (row: Record<string, unknown>): SamlConfigRecord => ({
   encryptionCertificate: (row.encryptionCertificate as string | null) ?? null,
   sloUrl: (row.sloUrl as string | null) ?? null,
   sloBinding: asBinding(row.sloBinding as string),
+  sloSoapUrl: (row.sloSoapUrl as string | null) ?? null,
+  sloPropagate: row.sloPropagate as boolean,
   allowIdpInitiated: row.allowIdpInitiated as boolean,
   wsFedEnabled: row.wsFedEnabled as boolean,
   assertionLifetimeMs: row.assertionLifetimeMs as number,
@@ -118,12 +139,18 @@ export async function upsertSamlConfig(
   // Resolved once and used for both halves of the upsert, so create and update
   // cannot drift — an omitted flag that defaulted to true on insert and to
   // whatever Prisma felt like on update would be the worst of both.
+  const { sloSoapUrl, sloPropagate, ...rest } = input;
   const resolved = {
-    ...input,
+    ...rest,
     wantAuthnRequestsSigned:
       input.wantAuthnRequestsSigned ?? REQUIRE_SIGNED_AUTHN_REQUESTS_BY_DEFAULT,
     wsFedEnabled: input.wsFedEnabled ?? false,
     signResponse: input.signResponse ?? false,
+    // The single logout additions are left out when not given, so a caller
+    // that predates them neither clears a SOAP URL nor turns propagation back
+    // on. A new row gets the column defaults.
+    ...(sloSoapUrl === undefined ? {} : { sloSoapUrl }),
+    ...(sloPropagate === undefined ? {} : { sloPropagate }),
   };
   const row = await tx.samlConfig.upsert({
     where: { applicationId },

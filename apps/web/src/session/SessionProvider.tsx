@@ -66,7 +66,8 @@ interface SessionContextValue {
   /** `stepUp` asks for a second factor whatever the policy says. */
   login(login: string, password: string, stepUp?: boolean): Promise<AuthOutcome>;
   elevate(password: string): Promise<AuthOutcome>;
-  logout(): Promise<void>;
+  /** Resolves to the SAML sign-out page to send the browser to, or null. */
+  logout(): Promise<string | null>;
   refresh(): Promise<void>;
   can(permission: string): boolean;
 }
@@ -130,9 +131,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   // Signed out here whatever the server answers. After the session has
   // expired, `/api/auth/logout` fails, and the reader still asked to leave.
-  const logout = useCallback(async () => {
+  //
+  // Returns where the browser goes next when SAML applications still need it
+  // to carry their logout (`/saml/logout/<id>`), else null. Only that path is
+  // accepted: anything else in the answer is ignored.
+  const logout = useCallback(async (): Promise<string | null> => {
     try {
-      await api('/api/auth/logout', { method: 'POST' });
+      const result = await api<{ ok: boolean; next?: string }>('/api/auth/logout', {
+        method: 'POST',
+      });
+      const next = result?.next;
+      return typeof next === 'string' && /^\/saml\/logout\/[0-9a-f-]{36}$/.test(next)
+        ? next
+        : null;
     } finally {
       setSession(null);
     }

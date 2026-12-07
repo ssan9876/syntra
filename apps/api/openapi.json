@@ -3170,6 +3170,164 @@
         }
       }
     },
+    "/api/admin/applications/{id}/logout-deliveries": {
+      "get": {
+        "operationId": "getApplicationsByIdLogoutDeliveries",
+        "tags": [
+          "Protocol applications"
+        ],
+        "summary": "List the logout deliveries to an application",
+        "description": "The latest 50, newest first: OpenID Connect back-channel logout tokens, and SAML LogoutRequests sent over SOAP (`channel: back`) or carried by the browser (`channel: front`). `skipped` is a front-channel logout during a sign-out with no browser.\n\nRequires `access.read`.",
+        "x-syntra-permission": [
+          "access.read"
+        ],
+        "x-syntra-token-allowed": true,
+        "security": [
+          {
+            "bearerToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deliveries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "protocol": {
+                            "type": "string",
+                            "enum": [
+                              "oidc",
+                              "saml"
+                            ]
+                          },
+                          "channel": {
+                            "type": "string",
+                            "enum": [
+                              "back",
+                              "front"
+                            ]
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "delivered",
+                              "pending",
+                              "failed",
+                              "skipped"
+                            ]
+                          },
+                          "userId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "attempts": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "lastStatus": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "lastError": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "nextAttemptAt": {
+                            "type": "string"
+                          },
+                          "deliveredAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "protocol",
+                          "channel",
+                          "state",
+                          "userId",
+                          "attempts",
+                          "lastStatus",
+                          "lastError",
+                          "nextAttemptAt",
+                          "deliveredAt",
+                          "createdAt"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "deliveries"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/api/admin/applications/{id}/oidc": {
       "get": {
         "operationId": "getApplicationsByIdOidc",
@@ -4077,6 +4235,15 @@
                         "HTTP-Redirect"
                       ]
                     },
+                    "sloSoapUrl": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "sloPropagate": {
+                      "type": "boolean"
+                    },
                     "allowIdpInitiated": {
                       "type": "boolean"
                     },
@@ -4105,6 +4272,8 @@
                     "encryptionCertificate",
                     "sloUrl",
                     "sloBinding",
+                    "sloSoapUrl",
+                    "sloPropagate",
                     "allowIdpInitiated",
                     "wsFedEnabled",
                     "assertionLifetimeMs"
@@ -4272,6 +4441,20 @@
                       "HTTP-Redirect"
                     ]
                   },
+                  "sloSoapUrl": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 2048
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "sloPropagate": {
+                    "type": "boolean"
+                  },
                   "allowIdpInitiated": {
                     "default": false,
                     "type": "boolean"
@@ -4380,6 +4563,15 @@
                         "HTTP-Redirect"
                       ]
                     },
+                    "sloSoapUrl": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "sloPropagate": {
+                      "type": "boolean"
+                    },
                     "allowIdpInitiated": {
                       "type": "boolean"
                     },
@@ -4408,6 +4600,8 @@
                     "encryptionCertificate",
                     "sloUrl",
                     "sloBinding",
+                    "sloSoapUrl",
+                    "sloPropagate",
                     "allowIdpInitiated",
                     "wsFedEnabled",
                     "assertionLifetimeMs"

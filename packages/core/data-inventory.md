@@ -79,7 +79,7 @@ An erasure finds rows through each table's *subject links* and then, per table, 
 | `LifecycleStep` | operation: `operationId` | pseudonymize | Evidence and messages are cleared. |
 | `LifecycleStepAttempt` | operation: `operationId` | pseudonymize | Evidence and messages are cleared. |
 | `LoginLockout` | user: `userId` | delete | Transient authentication state. |
-| `LogoutDelivery` | user: `userId` | retain | Identifiers only: which relying party was told the session ended. |
+| `LogoutDelivery` | user: `userId` | pseudonymize | Kept as the record of which relying party or service provider was told the session ended; the SAML NameID is replaced by a pseudonym. |
 | `NotificationOutbox` | user: `userId`; identifier: `to` | pseudonymize | The recipient address and the template variables are replaced, and an unsent message is stopped. |
 | `NotificationPreference` | user: `userId` | retain | A delivery mode only. |
 | `OidcArtifact` | user: `accountId` | delete | Transient protocol artifacts whose payload can carry claims (names, email). |
@@ -104,6 +104,7 @@ An erasure finds rows through each table's *subject links* and then, per table, 
 | `ReviewQualitySignal` | person: `personId` | retain | Aggregate numbers about a reviewer. |
 | `RevocationOrder` | person: `decidedByPersonId` | pseudonymize | The decider's name, copied onto the order when it was made, is replaced. |
 | `RoleAssignment` | user: `userId` | retain | Identifiers only: which role an (erased) account held. |
+| `SamlLogoutChain` | user: `userId` | delete | A browser sign-out in progress, deleted by retention once over. |
 | `SamlSsoSession` | identifier: `nameId` | pseudonymize | The NameID asserted to the service provider is replaced by a pseudonym. |
 | `Session` | user: `userId` | pseudonymize | Kept as the evidence that sessions existed and were ended; the network address and browser are cleared. |
 | `SodException` | person: `personId`, `approvedByPersonId` | retain | Risk-acceptance evidence, including its justification. |
@@ -690,14 +691,21 @@ Not personal data: `id`, `tenantId`, `failures`, `windowStartAt`, `blockedUntil`
 
 #### `LogoutDelivery`
 
-Linked to a data subject by user: `userId`. Erasure: **retain** -- Identifiers only: which relying party was told the session ended.
+Linked to a data subject by user: `userId`. Erasure: **pseudonymize** -- Kept as the record of which relying party or service provider was told the session ended; the SAML NameID is replaced by a pseudonym.
 
 | Column | Category | Erasure | Notes |
 | --- | --- | --- | --- |
 | `id` | identity | retained |  |
 | `clientId` | authentication | retained |  |
+| `samlConfigId` | authentication | retained |  |
+| `channel` | authentication | retained |  |
 | `userId` | identity | retained |  |
 | `sessionId` | authentication | retained |  |
+| `nameId` | identity | pseudonym `erased-<id>` |  |
+| `sessionIndex` | authentication | retained |  |
+| `requestId` | authentication | retained |  |
+| `chainId` | authentication | retained |  |
+| `skipped` | authentication | retained |  |
 | `attempts` | authentication | retained |  |
 | `nextAttemptAt` | authentication | retained |  |
 | `deliveredAt` | authentication | retained |  |
@@ -751,6 +759,25 @@ Not personal data: `hits`, `resetAt`.
 | `createdAt` | operational |  |  |
 | `expiresAt` | authentication |  |  |
 | `consumedAt` | authentication |  |  |
+
+Not personal data: `tenantId`.
+
+#### `SamlLogoutChain`
+
+Linked to a data subject by user: `userId`. Erasure: **delete** -- A browser sign-out in progress, deleted by retention once over.
+
+| Column | Category | Erasure | Notes |
+| --- | --- | --- | --- |
+| `id` | authentication | row deleted |  |
+| `userId` | identity | row deleted |  |
+| `sessionId` | authentication | row deleted |  |
+| `browserBinding` | authentication | row deleted |  |
+| `initiatorApplicationId` | authentication | row deleted |  |
+| `initiatorRequestId` | authentication | row deleted |  |
+| `relayState` | authentication | row deleted |  |
+| `expiresAt` | authentication | row deleted |  |
+| `finishedAt` | authentication | row deleted |  |
+| `createdAt` | operational | row deleted |  |
 
 Not personal data: `tenantId`.
 
@@ -2643,7 +2670,7 @@ No personal data. Columns: `id`, `tenantId`, `ruleId`, `entitlementId`.
 
 #### `SamlConfig`
 
-No personal data. Columns: `id`, `tenantId`, `applicationId`, `spEntityId`, `acsUrls`, `defaultAcsUrl`, `acsBinding`, `nameIdFormat`, `nameIdClaim`, `spCertificates`, `wantAuthnRequestsSigned`, `encryptAssertions`, `signResponse`, `encryptionCertificate`, `sloUrl`, `sloBinding`, `allowIdpInitiated`, `assertionLifetimeMs`, `wsFedEnabled`, `createdAt`, `updatedAt`.
+No personal data. Columns: `id`, `tenantId`, `applicationId`, `spEntityId`, `acsUrls`, `defaultAcsUrl`, `acsBinding`, `nameIdFormat`, `nameIdClaim`, `spCertificates`, `wantAuthnRequestsSigned`, `encryptAssertions`, `signResponse`, `encryptionCertificate`, `sloUrl`, `sloBinding`, `sloSoapUrl`, `sloPropagate`, `allowIdpInitiated`, `assertionLifetimeMs`, `wsFedEnabled`, `createdAt`, `updatedAt`.
 
 #### `SodRule`
 

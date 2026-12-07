@@ -2481,8 +2481,10 @@ certificate is refused rather than quietly writing the weaker setting.
 provider publishes.** The first `SingleLogoutService` in a binding Syntra can
 answer in (HTTP-Redirect or HTTP-POST) is stored with its binding, and the
 LogoutResponse goes back in that binding — Snipe-IT, for one, serves
-`/saml/sls` as HTTP-Redirect only and ignores a POST. A service provider that
-publishes only SOAP gets no SLO URL. Catalog entries carry the binding too.
+`/saml/sls` as HTTP-Redirect only and ignores a POST. A SOAP
+`SingleLogoutService` is stored as the SOAP single logout URL, used to send
+logouts from the delivery queue ([SAML single logout](#saml-single-logout)).
+Catalog entries carry the binding too.
 
 **Redirect URIs and assertion consumer service URLs are matched byte for
 byte.** There is no wildcard, no prefix and no normalization anywhere in the
@@ -2789,9 +2791,14 @@ refused) and use the **SAML** panel on its page, or the same settings over
   "spCertificates": ["-----BEGIN CERTIFICATE-----\n…\n-----END CERTIFICATE-----"],
   "sloUrl": "https://app.example.com/saml/sls",
   "sloBinding": "HTTP-Redirect",
+  "sloSoapUrl": null,
+  "sloPropagate": true,
   "allowIdpInitiated": false
 }
 ```
+
+`sloSoapUrl` and `sloPropagate` are optional: left out, an update keeps what is
+stored. See [SAML single logout](#saml-single-logout).
 
 or import the provider's metadata (`POST /api/admin/applications/:id/saml/import`),
 which also takes the single logout binding, as above. `wantAuthnRequestsSigned`
@@ -2926,6 +2933,9 @@ list. This slice adds:
 | `saml.acs_refused` | A request named an assertion consumer service URL that is not on the application's allowlist. **Somebody is probing, or a service provider changed its address without telling anyone** |
 | `saml.signature_refused` | An `AuthnRequest` or `LogoutRequest` failed signature verification, or arrived for an application that requires signatures and has no certificate registered. **A service provider whose signing has broken and somebody probing signatures look the same here; both are worth a look** |
 | `saml.logout` | A service provider ended a session through single logout |
+| `saml.logout_delivered` | Another SAML application confirmed a propagated logout (`channel`: `back` for SOAP, `front` for the browser) |
+| `saml.logout_failed` | A propagated logout was not confirmed: refused, no LogoutResponse, out of time or out of retries, with the `error` |
+| `saml.logout_skipped` | A browser-only application was not told because the sign-out had no browser (administrator revoke, deactivation, password reset). See [SAML single logout](#saml-single-logout) |
 | `oidc.interaction_resolved` | `authorize()` allowed an OIDC authorization request |
 | `oidc.decision_missing` | **A token was requested for an authorization code with no `authorize()` decision behind it.** The second chokepoint control fired. This should never happen in normal operation — alert on it |
 | `oidc.client_credentials_authorized` | A machine token was authorized. The one path with no policy decision behind it — see above |
@@ -3043,21 +3053,56 @@ can end their own from **Where you are signed in** on their security page.
 **Deactivation is the exception, and it is immediate** — see
 [Operate](operate.md#deactivate-never-delete).
 
+### SAML single logout
+
+When a Syntra session ends, every other SAML application that session signed
+into is sent a signed LogoutRequest, if it has a single logout endpoint and
+**Sign out of this application when the Syntra session ends** is on (the
+default). An application with no endpoint is sent nothing, as before.
+
+| The application has | How it is told |
+|---|---|
+| **SOAP single logout URL** (`sloSoapUrl`) | Back-channel: the delivery queue posts the LogoutRequest over SOAP, on the webhook retry ladder, through the same address guard as webhooks (`OUTBOUND_ALLOW_PRIVATE`, refused in demo mode). The answer must be a LogoutResponse to that request, from that entity ID, with status Success; a signed answer is checked against the application's certificates. |
+| Only a **Single logout URL** (`sloUrl`, HTTP-Redirect or HTTP-POST) | Front-channel: the browser that is signing out visits each application in turn at `/saml/logout/<id>`, at most 8 applications and 2 minutes per sign-out. The LogoutResponse must answer the request sent (InResponseTo), come from that entity ID, name `/saml/slo` as its Destination if it names one, say Success, and carry a valid signature when the application requires signed requests or sends one. |
+
+Which sign-outs propagate:
+
+| Sign-out | SOAP applications | Browser applications |
+|---|---|---|
+| A service provider's LogoutRequest to `/saml/slo` | Told | Told, then the asking service provider gets its LogoutResponse |
+| **Sign out** in the portal or console | Told | Told |
+| Administrator revoke, deactivation, password reset or change, mass revoke | Told | Skipped and recorded: no browser |
+| Session expiry | Not told | Not told |
+
+Session expiry does not send a logout for either protocol: nothing runs when a
+session lapses. OIDC back-channel logout has the same gap.
+
+Every LogoutResponse Syntra sends is signed with the tenant's SAML key, the
+one assertions are signed with: an enveloped signature on HTTP-POST, the
+query-string signature on HTTP-Redirect. When an application could not be
+signed out, the asking service provider gets top-level Success with the
+second-level code PartialLogout, and the browser stops on a page that names the
+applications, with a **Continue** button. A sign-out that started at Syntra
+ends on the same list, or on the sign-in page when there is nothing to list.
+
+Each outcome is an audit event (`saml.logout_delivered`, `saml.logout_failed`,
+`saml.logout_skipped`) and a row under **Logout deliveries** on the
+application's SSO settings (`GET /api/admin/applications/:id/logout-deliveries`),
+next to its OIDC back-channel deliveries.
+
+Limits:
+
+- A service provider that never sends the browser back keeps it there. The
+  remaining applications are recorded as failed when the 2 minutes run out.
+- An incoming LogoutRequest is checked against the application's certificates
+  whenever it carries a signature, not only when signed requests are required.
+- **An offboarding procedure must not rely on single logout.** Deactivate the
+  account: a user's status is re-read on every request.
+
 ### What the federation half does not do
 
 Each of these is a deliberate absence rather than an oversight, and each is
 worth reading before this is put in front of users.
-
-**SAML single logout does not propagate to other service providers.** Ending a
-session through `/saml/slo` ends it *at Syntra* and answers the service
-provider that asked. Every other SAML service provider the same person signed
-into still holds its own session until that session expires. Front-channel
-propagation needs the browser to visit each one in turn, and one dead service
-provider stalls the rest; back-channel needs the SOAP binding, whose support
-across service providers is patchy. Neither is here, so **SAML single logout is
-a local logout with a protocol answer attached, and an offboarding procedure
-must not rely on it.** Deactivating the account does work immediately, because
-a user's status is re-read on every request.
 
 **OIDC relying parties are told, if they asked to be.** Set a **Back-channel
 logout endpoint** on the application's SSO settings and Syntra POSTs a signed
@@ -3078,11 +3123,6 @@ back-channel rather than a chain of browser redirects.
 Syntra does not sign the person out of the upstream identity provider that
 authenticated them, so the next sign-in may complete without a prompt. That is
 the upstream's session, not Syntra's, and Syntra never had a handle on it.
-
-**A LogoutResponse is not signed on either binding.** It says only that a
-session Syntra had already ended is ended, and the request that asked for it
-was verified. A service provider that requires a signed LogoutResponse is not
-served today; `logoutRedirectUrl` and `logoutPostForm` are where that would go.
 
 **Token revocation and introspection are Syntra's own routes.** Both are
 registered in the plugin that owns client authentication rather than falling

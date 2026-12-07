@@ -242,6 +242,11 @@ export const UNPROBED_ROUTES: ReadonlyMap<string, string> = new Map<string, stri
     'An oidc-provider interaction uid, held in `OidcArtifact` under the tenant-bound provider instance; ' +
       'oidc-boundary.test.ts and oidc-authorize.test.ts own whose interaction a browser may resume.',
   ],
+  [
+    'GET /saml/logout/:chainId',
+    'A browser sign-out in `SamlLogoutChain`, read under the tenant the hostname names and only with the SAML binding ' +
+      'cookie of the browser that started it; any other browser gets 410. saml-slo-propagation.test.ts owns that check.',
+  ],
 ]);
 
 /**
