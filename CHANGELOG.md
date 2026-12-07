@@ -8,6 +8,9 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Added
+- Governance → **Suggested rules** (role mining): an analysis of the newest complete snapshot that suggests business rules, group membership rules and application assignments from access already held by people with the same department, job title, location, employer, cost centre (singly or in pairs) or org unit. Each suggestion shows how many people match, how many already hold each resource by rule, request, direct grant, source or unexplained, and who would gain access. Thresholds (smallest group, share that holds it, holders without a rule) are set on the tab. A suggestion that would break a segregation-of-duties rule or grants a privileged resource has no **Create rule**. **Create rule** opens the existing editor prefilled and creates nothing until saved; **Dismiss** takes a reason and keeps the suggestion out of later runs until restored. Runs on **Run analysis** (`govern.manage`) and, when turned on, after every scheduled snapshot. Audited as `govern.role_mining.run_start`, `settings_update`, `suggestion_open`, `suggestion_dismiss` and `dismissal_restore`. API: `/api/admin/govern/role-mining`. Contract version 1.4.0. Migration `20261209120000_role_mining`.
+
 ## [1.28.0] - 2026-12-06
 
 ### Added
