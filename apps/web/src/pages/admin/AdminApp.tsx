@@ -45,6 +45,7 @@ const SyncRunDetailPage = page(() => import('./SyncRunDetailPage.js'), 'SyncRunD
 const ApplicationsPage = page(() => import('./ApplicationsPage.js'), 'ApplicationsPage');
 const ApplicationDetailPage = page(() => import('./ApplicationDetailPage.js'), 'ApplicationDetailPage');
 const PoliciesPage = page(() => import('./PoliciesPage.js'), 'PoliciesPage');
+const WindowsSignInPage = page(() => import('./WindowsSignInPage.js'), 'WindowsSignInPage');
 const RolesPage = page(() => import('./RolesPage.js'), 'RolesPage');
 const TenantSettingsPage = page(() => import('./TenantSettingsPage.js'), 'TenantSettingsPage');
 const TargetsPage = page(() => import('./TargetsPage.js'), 'TargetsPage');
@@ -211,6 +212,7 @@ export function AdminApp() {
             <Route path="applications" element={<ApplicationsPage />} />
             <Route path="applications/:id" element={<KeyedByParams><ApplicationDetailPage /></KeyedByParams>} />
             <Route path="policy" element={<PoliciesPage />} />
+            <Route path="windows-sign-in" element={<WindowsSignInPage />} />
             {/* Attention is the audit log filtered, not a second place. */}
             <Route path="activity" element={<ActivityPage />} />
             <Route path="operations" element={<OperationsPage />} />
