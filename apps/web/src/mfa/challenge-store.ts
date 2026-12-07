@@ -90,7 +90,7 @@ export function safeReturnTo(value: string | null | undefined): string {
  * land on the portal having answered a challenge for a sign-in that then
  * silently never completed.
  */
-const SERVER_PATHS = ['/saml/', '/oidc/', '/federation/'];
+const SERVER_PATHS = ['/saml/', '/oidc/', '/federation/', '/api/forward-auth/'];
 
 export const isServerPath = (path: string): boolean =>
   SERVER_PATHS.some((prefix) => path.startsWith(prefix));

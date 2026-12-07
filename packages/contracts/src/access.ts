@@ -42,7 +42,7 @@ const applicationFields = z.object({
   iconUrl: webUrl.optional(),
   // Access I launched bookmarks only. Access II widens this: the column has
   // always been a free string, so it is a code change and not a migration.
-  type: z.enum(['bookmark', 'saml', 'oidc', 'ldap']).default('bookmark'),
+  type: z.enum(['bookmark', 'saml', 'oidc', 'ldap', 'proxy']).default('bookmark'),
   /**
    * Where the browser is sent.
    *
@@ -74,7 +74,7 @@ const applicationFields = z.object({
 });
 
 export const createApplicationRequest = applicationFields.refine(
-  (value) => value.type === 'saml' || value.type === 'ldap' || value.launchUrl !== undefined,
+  (value) => value.type === 'saml' || value.type === 'ldap' || value.type === 'proxy' || value.launchUrl !== undefined,
   {
     message: 'This application needs a launch URL',
     path: ['launchUrl'],
@@ -91,7 +91,7 @@ export const updateApplicationRequest = applicationFields
   .partial()
   .omit({ slug: true })
   .extend({
-    type: z.enum(['bookmark', 'saml', 'oidc', 'ldap']).optional(),
+    type: z.enum(['bookmark', 'saml', 'oidc', 'ldap', 'proxy']).optional(),
     visibility: z.enum(['assigned', 'hidden']).optional(),
     status: z.enum(['active', 'inactive']).optional(),
   });

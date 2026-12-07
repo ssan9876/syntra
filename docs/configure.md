@@ -2419,7 +2419,8 @@ list. This slice adds:
 | `mfa.recovery_codes_issued` | A fresh set was minted; the old set stopped working |
 | `notify.delivery_failed` | **A notification could not be sent.** The factor-added mail is one of only two things making "a stolen password can enrol a factor" an acceptable trade, so this is the event that says a control has stopped working. Alert on it |
 | `notify.test_email` | An administrator pressed **Send test email**. `success` or `failure`, with the server and, on failure, its error |
-| `application.launch` | Somebody entered an application through the portal, carrying whether it was a bookmark, a SAML application or an OIDC one, and for SAML whether the launch was SP- or IdP-initiated (`samlFlow`) |
+| `application.launch` | Somebody entered an application through the portal, carrying whether it was a bookmark, a SAML application or an OIDC one, and for SAML whether the launch was SP- or IdP-initiated (`samlFlow`). A Proxy application's sign-in through its reverse proxy is recorded too, with `type: proxy` and `flow: forward-auth` |
+| `access.proxy_configured` | A Proxy (forward-auth) application's settings were saved, carrying the external URL, the header names, the sign-in length and whether the proxy secret was replaced (`secretRotated`); never the secret |
 | `saml.assertion_issued` | An assertion was issued to a service provider, naming it, the ACS URL it went to and the factor behind the session |
 | `saml.acs_refused` | A request named an assertion consumer service URL that is not on the application's allowlist. **Somebody is probing, or a service provider changed its address without telling anyone** |
 | `saml.signature_refused` | An `AuthnRequest` or `LogoutRequest` failed signature verification, or arrived for an application that requires signatures and has no certificate registered. **A service provider whose signing has broken and somebody probing signatures look the same here; both are worth a look** |

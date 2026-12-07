@@ -2479,6 +2479,10 @@ Not personal data: `id`, `tenantId`, `name`, `slug`, `description`, `category`, 
 
 No personal data. Columns: `id`, `tenantId`, `productId`, `resourceType`, `resourceId`, `targetSystemId`, `optional`.
 
+#### `ProxyConfig`
+
+No personal data. Columns: `id`, `tenantId`, `applicationId`, `externalUrl`, `secretHash`, `userHeader`, `emailHeader`, `nameHeader`, `groupsHeader`, `sessionMinutes`, `createdAt`, `updatedAt`.
+
 #### `ResourceClassification`
 
 | Column | Category | Erasure | Notes |

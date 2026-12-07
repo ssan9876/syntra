@@ -145,6 +145,13 @@ export const PARAM_KINDS: ReadonlyMap<string, Kind | StaticParam | DerivedParam>
   // ---- access --------------------------------------------------------------------
   ['applications/:id', 'application'],
   ['oidc-start/:id', 'application'],
+  // Forward-auth names its tenant in the path, not the hostname
+  // (plugins/tenant-context.ts), and the application after it.
+  ['forward-auth/:tenant', {
+    static: '00000000-0000-4000-8000-000000000000',
+    why: 'The tenant a forward-auth route is for, named in the path because the proxy and the application host are not the tenant\'s hostname. It is the boundary itself, not a row; filled with an id no tenant holds, so the application id after it is looked up in no tenant. Each route also needs the proxy secret, a signed cookie or code, or a session on that tenant\'s own host.',
+  }],
+  [':tenant/:id', 'application'],
   ['metadata/:applicationId', 'application'],
   ['start/:applicationId', 'application'],
   ['assignments/:assignmentId', 'appAssignment'],

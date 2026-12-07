@@ -468,6 +468,55 @@ export const ldapConfigResponse = z.object({
 });
 export type LdapConfigResponse = z.infer<typeof ldapConfigResponse>;
 
+/** A request header name. Core checks the characters and the reserved names. */
+const proxyHeaderName = z.string().trim().min(1).max(64);
+
+/**
+ * A Proxy (forward-auth) application's settings. A header name left out keeps
+ * its current value, or on the first save takes the default (`Remote-User`,
+ * `Remote-Email`, `Remote-Name`, `Remote-Groups`).
+ */
+export const proxyConfigRequest = z
+  .object({
+    /** Scheme, host and port the reverse proxy serves the application at. No path. */
+    externalUrl: z.string().trim().min(1).max(300),
+    userHeader: proxyHeaderName.optional(),
+    emailHeader: proxyHeaderName.optional(),
+    nameHeader: proxyHeaderName.optional(),
+    groupsHeader: proxyHeaderName.optional(),
+    /** How long a sign-in to the application lasts before the browser returns to Syntra. */
+    sessionMinutes: z.number().int().min(5).max(1440).optional(),
+    /** Replace the proxy secret. The new one is in the response, once. */
+    rotateSecret: z.boolean().optional(),
+  })
+  .strict();
+export type ProxyConfigRequest = z.input<typeof proxyConfigRequest>;
+
+export const proxyConfigResponse = z.object({
+  applicationId: z.string().uuid(),
+  externalUrl: z.string(),
+  userHeader: z.string(),
+  emailHeader: z.string(),
+  nameHeader: z.string(),
+  groupsHeader: z.string(),
+  sessionMinutes: z.number().int(),
+  /** Syntra's own address for this organization: where the proxy sends its checks. */
+  syntraUrl: z.string(),
+  /** The path of this application's forward-auth routes, on Syntra and on the application's host. */
+  pathPrefix: z.string(),
+  /** Answers 200, 401 or 403. For nginx `auth_request`. */
+  verifyUrl: z.string(),
+  /** Answers 200, 403, or a redirect to sign-in. For Traefik and Caddy. */
+  verifyRedirectUrl: z.string(),
+  /** Ends the session on the application's host. */
+  signOutUrl: z.string(),
+  /** The request header the proxy sends its secret in. */
+  secretHeader: z.string(),
+  /** The proxy secret. Present on the first save and after `rotateSecret`, never again. */
+  secret: z.string().optional(),
+});
+export type ProxyConfigResponse = z.infer<typeof proxyConfigResponse>;
+
 export const appPasswordCreateRequest = z
   .object({
     applicationId: z.string().uuid(),

@@ -8,6 +8,12 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Security
+- Return paths after sign-in, a second-factor challenge or federation are validated more strictly. A path that does not stay on the same host now returns to `/`.
+
+### Added
+- **Proxy** applications (forward-auth): Syntra sign-in in front of an application with no SAML, OpenID Connect or LDAP, enforced by the reverse proxy that serves it (nginx `auth_request`, Traefik `forwardAuth`, Caddy `forward_auth`). The proxy checks each request at `/api/forward-auth/<tenant>/<application>/verify` with the application's proxy secret, shown once. Signed in and assigned: `200` with `Remote-User`, `Remote-Email`, `Remote-Name` and `Remote-Groups` (names set per application). Not signed in: `401`, or a redirect to Syntra sign-in that returns to the page asked for. Not assigned: `403`. Sign-in goes through the sign-in policy and is audited as `application.launch` with `flow: forward-auth`; the cookie on the application's host is signed and lasts 60 minutes by default (5 to 1440). Signing out of Syntra, a revoked session, a deactivated account or a removed assignment ends access within 30 seconds. Off unless an active Proxy application exists. The application's page has copyable nginx, Traefik and Caddy configuration. Untested against real proxies. See `docs/guides/forward-auth.md`. API: `GET` and `PUT /applications/{id}/proxy`; saving is audited as `access.proxy_configured`. Contract version 1.4.0. Migration `20261209020000_forward_auth`.
+
 ## [1.28.0] - 2026-12-06
 
 ### Added

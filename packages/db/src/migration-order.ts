@@ -180,6 +180,7 @@ export const KNOWN_MIGRATIONS: readonly string[] = [
   '20261205030000_product_slug_unique_unretired',
   '20261205040000_ldap_interface',
   '20261208010000_welcome_email',
+  '20261209020000_forward_auth',
 ];
 
 /**

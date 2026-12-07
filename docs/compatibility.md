@@ -60,6 +60,7 @@ Where people and accounts come from. Every run is previewed before it applies.
 | OpenID Connect provider | Supported | Back-channel logout supported. Client credentials grant off unless turned on per client. |
 | WS-Federation (passive) | Supported | Turned on per SAML application (**Also accept WS-Federation**). Not yet verified against a real relying party. |
 | LDAP (read-only, Syntra as the directory) | Untested | Built to RFC 4511, tested with the `ldapts` client and, in CI, with OpenLDAP's `ldapwhoami` and `ldapsearch`; not yet verified against Jenkins, Proxmox VE, Nextcloud or a NAS. Simple bind with an app password (primary password only when allowed per application). No SASL, no writes, no compare. Extensible filters match nothing. Search results are cached for up to 10 seconds. See [Sign in to LDAP-only applications](guides/ldap.md). |
+| Forward-auth (Proxy applications) | Untested | Built for nginx `auth_request`, Traefik `forwardAuth` and Caddy `forward_auth`, and tested against Syntra's own HTTP routes; not yet run behind any of the three. Identity in request headers only. A sign-out, revoked session or removed assignment at Syntra ends the proxy session within 30 seconds. One external URL (an origin, no path) per application. See [Put Syntra sign-in in front of an application with a reverse proxy](guides/forward-auth.md). |
 | Upstream SAML or OIDC identity provider | Preview | API only, no console form. Groups asserted upstream grant nothing. HS256 `id_token`s are refused. |
 
 ## Application catalog
