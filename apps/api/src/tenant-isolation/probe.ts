@@ -333,6 +333,7 @@ export const NO_ID_INPUT: ReadonlyMap<string, string> = new Map<string, string>(
   ['POST /api/admin/catalog/templates', 'Saves a catalog entry from its own settings; references no saved object.'],
   ['POST /api/admin/applications', 'Creates an application from a name, slug and launch details.'],
   ['POST /api/admin/govern/snapshots', 'Builds a snapshot of the calling tenant; takes only a kind.'],
+  ['POST /api/admin/govern/dormancy/run', 'Queues dormancy detection for the calling tenant; takes no body.'],
   ['POST /api/admin/automate/sweeps', 'Previews an expiry sweep of the calling tenant; takes no body.'],
   ['POST /api/admin/automate/grant-expiry/release', 'Releases the held grant expiry of the calling tenant; takes no body.'],
   ['POST /api/admin/automate/workflows/resolution-preview', 'Previews selector resolution; its ids are probed as a body probe when published.'],

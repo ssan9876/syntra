@@ -8,6 +8,15 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Added
+- Dormant accounts. Syntra records each login's last sign-in and, per application, its last launch, at most once an hour. **Governance → Dormant accounts** sets the policy (off by default): days without a sign-in, days without opening an application, and leaving out new accounts, service accounts, break-glass accounts and members of named groups. The daily `govern.dormancy.detect` job raises `dormant_account` findings ("Jane Doe has not signed in for 120 days.") and `unused_assignment` findings ("Jane Doe has not opened Salesforce for 200 days."); each closes on the next run after the sign-in or launch. Nothing is disabled automatically. Target accounts' own sign-ins are not read and are never reported.
+- Access reviews: each item shows **Last used**, **Not used since** or **Last use unknown**, reviewers can **Sort by last use**, and a new campaign can be limited to **Only dormant accounts and unused assignments**. Items flagged `unused` cannot be bulk certified.
+- API: `POST /govern/dormancy/run` queues dormancy detection (`govern.manage`). `PATCH /govern/settings` takes the dormancy settings, the campaign scope takes `dormantOnly`, and `GET /api/portal/govern/reviews` takes `sort=last_used`. The contract version (`info.version`) is now 1.4.0.
+- Data inventory: last sign-ins and application launches are listed, included in access bundles and erased with the account.
+
+### Upgrade notes
+- Migration `20261209100000_dormant_accounts` adds the `UserLastSignIn` and `ApplicationUsage` tables, the dormancy settings on `GovernSettings`, and last use on `CampaignItem`. Sign-ins are counted from the upgrade; the first runs of `govern.dormancy.detect` read earlier sign-ins from the audit log. Application launches are counted from the first run.
+
 ## [1.28.0] - 2026-12-06
 
 ### Added
