@@ -19,7 +19,7 @@ import { ApiError, api } from '../../session/api.js';
 import { useApiResource } from './hooks.js';
 import { formFieldErrors, summaryErrors } from './RecordPanel.js';
 
-type Protocol = 'bookmark' | 'saml' | 'oidc' | 'ldap';
+type Protocol = 'bookmark' | 'saml' | 'oidc' | 'ldap' | 'radius';
 type SamlSource = 'metadataUrl' | 'metadataXml' | 'manual';
 
 /** The server's slug rule: lower-case letters, digits and hyphens. */
@@ -148,21 +148,21 @@ export function AddApplicationByHand({ onCancel, onCreated }: { onCancel(): void
     }
     setBusy(true);
     try {
-      if (protocol === 'ldap') {
-        // Not through /applications/setup: an LDAP application is the tile
-        // plus its directory settings, saved with their defaults.
+      if (protocol === 'ldap' || protocol === 'radius') {
+        // Not through /applications/setup: an LDAP or RADIUS application is
+        // the tile plus its settings, saved with their defaults.
         const app = await api<{ id: string }>('/api/admin/applications', {
           method: 'POST',
           body: JSON.stringify({
             name,
             slug: slug.trim() || slugFromName(name),
-            type: 'ldap',
+            type: protocol,
             ...(description ? { description } : {}),
             ...(category.trim() ? { category: category.trim() } : {}),
             ...(launchUrl.trim() ? { launchUrl: launchUrl.trim() } : {}),
           }),
         });
-        await api(`/api/admin/applications/${app.id}/ldap`, { method: 'PUT', body: '{}' });
+        await api(`/api/admin/applications/${app.id}/${protocol}`, { method: 'PUT', body: '{}' });
         toast({ tone: 'success', title: `${name} added` });
         onCreated();
         return;
@@ -253,6 +253,7 @@ export function AddApplicationByHand({ onCancel, onCreated }: { onCancel(): void
               { value: 'saml', label: 'SAML' },
               { value: 'oidc', label: 'OpenID Connect' },
               { value: 'ldap', label: 'LDAP' },
+              { value: 'radius', label: 'RADIUS' },
             ]}
           />
           <Field
@@ -260,7 +261,7 @@ export function AddApplicationByHand({ onCancel, onCreated }: { onCancel(): void
             label="Launch URL"
             value={launchUrl}
             onChange={setLaunchUrl}
-            required={protocol !== 'saml' && protocol !== 'ldap'}
+            required={protocol !== 'saml' && protocol !== 'ldap' && protocol !== 'radius'}
             placeholder={protocol === 'saml' ? 'The SSO start page, if it has one' : 'https://'}
             error={errors.launchUrl}
           />
@@ -377,7 +378,7 @@ export function AddApplicationByHand({ onCancel, onCreated }: { onCancel(): void
           </fieldset>
         )}
 
-        {protocol !== 'bookmark' && protocol !== 'ldap' && (
+        {protocol !== 'bookmark' && protocol !== 'ldap' && protocol !== 'radius' && (
           <div className="max-w-md">
             <Select
               name="claims"

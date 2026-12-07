@@ -23,6 +23,7 @@ import { resolveApiToken } from './api-token-service.js';
 import { clearFactorLockout, factorLockedUntil, recordFactorFailure } from './factor-lockout.js';
 import { authenticate } from './login-service.js';
 import { identifyLdapBind, type LdapBindInput, type LdapCredential } from './ldap-bind.js';
+import { auditRadius, identifyRadiusRequest, type RadiusAuthInput, type RadiusRequestFacts } from './radius-auth.js';
 import { isServiceAccount, mustRenewPassword } from './password-ageing.js';
 import { readSession, type SessionScope } from './session-service.js';
 import {
@@ -129,6 +130,38 @@ export type AuthorizeRequest =
       client?: ClientFacts | undefined;
       now?: Date | undefined;
     } & LdapBindInput)
+  | ({
+      /**
+       * A RADIUS Access-Request with a PAP password, for one RADIUS
+       * application. The credential is checked as for an LDAP bind. When the
+       * application asks for an authenticator code, a correct password
+       * answers `challenge` with an attempt for TOTP only, and the code comes
+       * back as `radius_code`. Anything else short of an allow is a refusal.
+       */
+      kind: 'radius';
+      client?: ClientFacts | undefined;
+      now?: Date | undefined;
+    } & RadiusAuthInput)
+  | {
+      /**
+       * The authenticator code answering a RADIUS `challenge`. The attempt
+       * must be for the same application; the code is verified like any TOTP
+       * presentation, counted against the attempt's tries and the factor
+       * lockout, and then the sign-in policy is decided again with TOTP
+       * presented. `credential` is what the first request returned.
+       */
+      kind: 'radius_code';
+      attemptToken: string;
+      code: string;
+      login: string;
+      applicationId: string;
+      credential: LdapCredential;
+      appPasswordId: string | null;
+      sourceIp: string | null;
+      radius: RadiusRequestFacts;
+      client?: ClientFacts | undefined;
+      now?: Date | undefined;
+    }
   | {
       kind: 'continue';
       attemptToken: string;
@@ -263,6 +296,8 @@ export type AuthorizeResult =
        */
       acceptableFactors: FactorPresentationType[];
       enrolledFactors: FactorType[];
+      /** A RADIUS challenge only: the credential the password was, for `radius_code`. */
+      radius?: { credential: LdapCredential; appPasswordId: string | null } | undefined;
     }
   | {
       /** Enrol a factor of the required kind. No session until you do. */
@@ -414,6 +449,8 @@ export async function authorize(
   if (request.kind === 'primary') return primary(tenantId, request, now);
   if (request.kind === 'token') return fromToken(tenantId, request, now);
   if (request.kind === 'ldap_bind') return fromLdapBind(tenantId, request, now);
+  if (request.kind === 'radius') return fromRadius(tenantId, request, now);
+  if (request.kind === 'radius_code') return fromRadiusCode(tenantId, request, now);
   if (request.kind === 'continue') {
     return continueAttempt(tenantId, request, now);
   }
@@ -530,6 +567,126 @@ async function fromLdapBind(
     now,
   });
   if (result.status === 'allow') return { ...result, appPasswordId: identified.appPasswordId };
+  if (result.status === 'deny') return result;
+  return { status: 'deny', reason: 'factor_impossible_for_token' };
+}
+
+/**
+ * The relying party handed to the TOTP verifier for a RADIUS code. TOTP does
+ * not read it; the attempt allows TOTP only, so no WebAuthn assertion is ever
+ * verified against it.
+ */
+const RADIUS_NO_RELYING_PARTY: RelyingParty = { id: '', origin: '' };
+
+/**
+ * A RADIUS Access-Request: the credential is checked by
+ * `identifyRadiusRequest`, then either the application's authenticator-code
+ * step opens a TOTP-only attempt, or the same `decide()` as every other
+ * caller evaluates the sign-in policy, as for an LDAP bind.
+ */
+async function fromRadius(
+  tenantId: string,
+  request: Extract<AuthorizeRequest, { kind: 'radius' }>,
+  now: Date,
+): Promise<AuthorizeResult> {
+  const identified = await identifyRadiusRequest(tenantId, request, now);
+  if (!identified.ok) return { status: 'deny', reason: identified.reason };
+  if (!identified.totpRequired) {
+    return decideRadius(tenantId, request, identified.userId, identified.credential, identified.appPasswordId, null, now);
+  }
+  const userId = identified.userId;
+  return withTenant(tenantId, async (tx): Promise<AuthorizeResult> => {
+    const refuse = async (reason: DenyReason): Promise<AuthorizeResult> => {
+      await auditRadius(tx, userId, request, 'failure', { stage: 'totp', reason });
+      return { status: 'deny', reason };
+    };
+    const enrolled = await enrolledFactorTypes(tx, userId);
+    if (!enrolled.includes('totp')) return refuse('factor_not_enrolled');
+    if ((await factorLockedUntil(tx, userId, now)) !== null) return refuse('factor_locked');
+    const attempt = await issueAttempt(tx, {
+      userId,
+      applicationId: request.applicationId,
+      sourceIp: request.sourceIp,
+      purpose: 'verify',
+      scope: 'portal',
+      requiredOutcome: 'require_factor',
+      requiredFactor: 'totp',
+      ruleId: null,
+      now,
+    });
+    await audit(tx, {
+      userId,
+      action: 'auth.mfa_challenged',
+      outcome: 'success',
+      sourceIp: request.sourceIp,
+      payload: {
+        required: 'require_factor',
+        requiredFactor: 'totp',
+        ruleName: 'application: RADIUS authenticator code',
+        applicationId: request.applicationId,
+      },
+    });
+    return {
+      status: 'challenge',
+      attemptToken: attempt.token,
+      expiresAt: attempt.expiresAt,
+      acceptableFactors: ['totp'],
+      enrolledFactors: enrolled,
+      radius: { credential: identified.credential, appPasswordId: identified.appPasswordId },
+    };
+  });
+}
+
+/** The authenticator code answering a RADIUS challenge. */
+async function fromRadiusCode(
+  tenantId: string,
+  request: Extract<AuthorizeRequest, { kind: 'radius_code' }>,
+  now: Date,
+): Promise<AuthorizeResult> {
+  const presented = await presentFactor(
+    tenantId,
+    {
+      attemptToken: request.attemptToken,
+      factor: { type: 'totp', code: request.code },
+      sourceIp: request.sourceIp,
+      relyingParty: RADIUS_NO_RELYING_PARTY,
+      applicationId: request.applicationId,
+    },
+    now,
+  );
+  if (!presented.ok) {
+    const reason = presented.result.status === 'deny' ? presented.result.reason : 'factor_invalid';
+    await withTenant(tenantId, (tx) => auditRadius(tx, presented.userId, request, 'failure', { stage: 'totp', reason }));
+    return presented.result;
+  }
+  await withTenant(tenantId, (tx) => auditRadius(tx, presented.attempt.userId, request, 'success', { stage: 'totp' }));
+  return decideRadius(tenantId, request, presented.attempt.userId, request.credential, request.appPasswordId, 'totp', now);
+}
+
+/** The sign-in policy for a RADIUS sign-in. Anything short of an allow is a refusal. */
+async function decideRadius(
+  tenantId: string,
+  request: { applicationId: string; sourceIp: string | null; client?: ClientFacts | undefined },
+  userId: string,
+  credential: LdapCredential,
+  appPasswordId: string | null,
+  satisfied: 'totp' | null,
+  now: Date,
+): Promise<AuthorizeResult> {
+  const result = await decide(tenantId, {
+    userId,
+    applicationId: request.applicationId,
+    sourceIp: request.sourceIp,
+    client: request.client,
+    scope: 'portal',
+    floor: undefined,
+    satisfied,
+    machine: true,
+    ldapCredential: credential,
+    deniedAction: 'radius.auth_denied',
+    now,
+  });
+  if (result.status === 'allow') return { ...result, appPasswordId };
   if (result.status === 'deny') return result;
   return { status: 'deny', reason: 'factor_impossible_for_token' };
 }
@@ -694,6 +851,12 @@ interface DecideInput {
    * screen.
    */
   ldapCredential?: LdapCredential | undefined;
+  /**
+   * The audit action when a machine caller is refused because the policy
+   * wants a factor it cannot present. Default: `ldap.bind_denied` with an
+   * `ldapCredential`, else `auth.token_denied`.
+   */
+  deniedAction?: string | undefined;
   now: Date;
 }
 
@@ -809,7 +972,7 @@ async function decide(
           mayElevate,
           applicationId: input.applicationId,
           scope: input.scope,
-          satisfiedFactor: null,
+          satisfiedFactor: input.satisfied,
         };
       }
 
@@ -858,6 +1021,14 @@ async function decide(
 
     if (decision.outcome === 'allow') return allow();
 
+    // A factor presented or enrolled earlier in this flow settles the
+    // requirement without a second round trip. Re-evaluating rather than
+    // trusting the earlier decision is what makes a rule tightened mid-flow
+    // still apply; this is what stops that costing an extra challenge when it
+    // did not tighten. Before the machine refusal below: a RADIUS sign-in
+    // that answered its TOTP challenge is a machine caller with a factor.
+    if (satisfiesRequirement(decision, input.satisfied)) return allow();
+
     // A MACHINE CANNOT ANSWER A CHALLENGE, so it is refused here -- before an
     // attempt row is opened that nothing will ever complete.
     //
@@ -869,7 +1040,7 @@ async function decide(
     if (input.machine) {
       await audit(tx, {
         userId: input.userId,
-        action: input.ldapCredential ? 'ldap.bind_denied' : 'auth.token_denied',
+        action: input.deniedAction ?? (input.ldapCredential ? 'ldap.bind_denied' : 'auth.token_denied'),
         outcome: 'failure',
         sourceIp: input.sourceIp,
         payload: {
@@ -881,13 +1052,6 @@ async function decide(
       });
       return { status: 'deny', reason: 'factor_impossible_for_token' };
     }
-
-    // A factor presented or enrolled earlier in this flow settles the
-    // requirement without a second round trip. Re-evaluating rather than
-    // trusting the earlier decision is what makes a rule tightened mid-flow
-    // still apply; this is what stops that costing an extra challenge when it
-    // did not tighten.
-    if (satisfiesRequirement(decision, input.satisfied)) return allow();
 
     const enrolled = await enrolledFactorTypes(tx, input.userId);
     const acceptable: FactorPresentationType[] =
@@ -1082,11 +1246,26 @@ async function stillActive(tenantId: string, userId: string): Promise<boolean> {
   return Boolean(user && user.status === 'active');
 }
 
-async function continueAttempt(
+type Presented =
+  | { ok: true; attempt: ResolvedAttempt }
+  | { ok: false; userId: string | null; result: AuthorizeResult };
+
+/**
+ * Checks a second factor against a live verification attempt and spends the
+ * attempt when it verifies. The caller then decides the sign-in again. With
+ * `applicationId`, the attempt must have been opened for that application.
+ */
+async function presentFactor(
   tenantId: string,
-  request: Extract<AuthorizeRequest, { kind: 'continue' }>,
+  request: {
+    attemptToken: string;
+    factor: FactorPresentation;
+    sourceIp: string | null;
+    relyingParty: RelyingParty;
+    applicationId?: string | undefined;
+  },
   now: Date,
-): Promise<AuthorizeResult> {
+): Promise<Presented> {
   // Phase 1 — read the attempt. Not consumed yet: a wrong code should cost the
   // user a retry, not the whole sign-in.
   const attempt = await liveAttempt(
@@ -1095,7 +1274,9 @@ async function continueAttempt(
     'verify',
     now,
   );
-  if (!attempt) return { status: 'deny', reason: 'attempt_invalid' };
+  if (!attempt || (request.applicationId !== undefined && attempt.applicationId !== request.applicationId)) {
+    return { ok: false, userId: null, result: { status: 'deny', reason: 'attempt_invalid' } };
+  }
 
   // A named factor cannot be satisfied by a different one, and a recovery code
   // never satisfies a named factor.
@@ -1116,7 +1297,7 @@ async function continueAttempt(
         },
       }),
     );
-    return { status: 'deny', reason: 'factor_invalid' };
+    return { ok: false, userId: attempt.userId, result: { status: 'deny', reason: 'factor_invalid' } };
   }
 
   // Checked before the factor is verified, not after. A recovery code is spent
@@ -1127,7 +1308,7 @@ async function continueAttempt(
   // accepted: the alternative is holding a transaction open across the
   // verification, which is the constraint this whole design exists to respect.
   if (!(await stillActive(tenantId, attempt.userId))) {
-    return { status: 'deny', reason: 'user_inactive' };
+    return { ok: false, userId: attempt.userId, result: { status: 'deny', reason: 'user_inactive' } };
   }
 
   // Before the factor is verified: a locked user's factor is not checked at
@@ -1147,8 +1328,8 @@ async function continueAttempt(
     }
     return (await claimFactorTry(tx, attempt.id, now)) ? ('claimed' as const) : ('spent' as const);
   });
-  if (claim === 'locked') return { status: 'deny', reason: 'factor_locked' };
-  if (claim === 'spent') return { status: 'deny', reason: 'attempt_invalid' };
+  if (claim === 'locked') return { ok: false, userId: attempt.userId, result: { status: 'deny', reason: 'factor_locked' } };
+  if (claim === 'spent') return { ok: false, userId: attempt.userId, result: { status: 'deny', reason: 'attempt_invalid' } };
 
   // Phase 2 — verify. Outside any transaction: this is crypto and, for
   // WebAuthn, possibly a network read.
@@ -1177,8 +1358,8 @@ async function continueAttempt(
       const spent = await spendIfOutOfTries(tx, attempt.id, now);
       return { lockedUntil, spent };
     });
-    if (after.lockedUntil !== null) return { status: 'deny', reason: 'factor_locked' };
-    if (after.spent) return { status: 'deny', reason: 'attempt_exhausted' };
+    if (after.lockedUntil !== null) return { ok: false, userId: attempt.userId, result: { status: 'deny', reason: 'factor_locked' } };
+    if (after.spent) return { ok: false, userId: attempt.userId, result: { status: 'deny', reason: 'attempt_exhausted' } };
     // One verifier reason is surfaced rather than collapsed: the code that
     // completed enrolment is refused by the replay watermark, and a user
     // looking at a correct-looking code on their phone needs to be told that
@@ -1187,9 +1368,9 @@ async function continueAttempt(
     // issued after primary authentication succeeded — it discloses nothing an
     // attacker does not already hold.
     if (verification.reason === 'totp_used_for_enrolment') {
-      return { status: 'deny', reason: 'factor_used_for_enrolment' };
+      return { ok: false, userId: attempt.userId, result: { status: 'deny', reason: 'factor_used_for_enrolment' } };
     }
-    return { status: 'deny', reason: 'factor_invalid' };
+    return { ok: false, userId: attempt.userId, result: { status: 'deny', reason: 'factor_invalid' } };
   }
 
   // Phase 3 — consume the attempt and audit it together, then re-decide.
@@ -1207,7 +1388,19 @@ async function continueAttempt(
     }
     return ok;
   });
-  if (!consumed) return { status: 'deny', reason: 'attempt_invalid' };
+  if (!consumed) return { ok: false, userId: attempt.userId, result: { status: 'deny', reason: 'attempt_invalid' } };
+
+  return { ok: true, attempt };
+}
+
+async function continueAttempt(
+  tenantId: string,
+  request: Extract<AuthorizeRequest, { kind: 'continue' }>,
+  now: Date,
+): Promise<AuthorizeResult> {
+  const presented = await presentFactor(tenantId, request, now);
+  if (!presented.ok) return presented.result;
+  const attempt = presented.attempt;
 
   // Re-evaluating rather than trusting the stored decision means a rule
   // tightened while the user was reaching for their phone still applies.

@@ -8,6 +8,13 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Added
+- RADIUS server (RFC 2865, authentication only) for VPN gateways, firewalls and switch logins: a **RADIUS** application sign-in type with clients (an address or range, and its own shared secret, sealed in the vault and shown once). The user name is the login; the password is an app password, or the primary password where the application allows it. Every request goes through the sign-in policy, the bind throttle and lockout, and is audited as `radius.auth`. Optional authenticator code through Access-Challenge. Class and Filter-Id per group, Session-Timeout and Idle-Timeout. Message-Authenticator is required. PAP only: CHAP, MS-CHAP and EAP (802.1X) are rejected. No RadSec: keep the network path to the clients trusted. Its own process: `pnpm start:radius`, Compose profile `radius`, Helm `radius.enabled`. Untested against real NAS devices. See [Sign in to VPNs and network devices with RADIUS](docs/guides/radius.md).
+- API contract 1.4.0: `GET`/`PUT /applications/{id}/radius` and the RADIUS client operations (`access.manage`). App password responses carry `userName`; `bindDn` is null for a RADIUS application.
+
+### Upgrade notes
+- Migration `20261209160000_radius_interface` adds the `RadiusConfig` and `RadiusClient` tables. It does not change existing data.
+
 ## [1.28.0] - 2026-12-06
 
 ### Added

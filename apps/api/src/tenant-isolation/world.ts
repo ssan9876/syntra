@@ -39,6 +39,7 @@ export const KINDS = [
   'session',
   'token',
   'appPassword',
+  'radiusClient',
   'webauthnCredential',
   'source',
   'syncRun',
@@ -230,6 +231,9 @@ async function seed(tx: TenantClient, tenantId: string, tag: string): Promise<Re
   });
   const appPassword = await tx.appPassword.create({
     data: { tenantId, userId: user.id, applicationId: application.id, name: `${tag} app password`, publicId: token().slice(0, 8), hash: token() },
+  });
+  const radiusClient = await tx.radiusClient.create({
+    data: { tenantId, applicationId: application.id, name: `${tag} radius client`, address: '192.0.2.10/32', secretName: `${tag}-radius-secret` },
   });
   const claim = await tx.claimMapping.create({
     data: {
@@ -672,6 +676,7 @@ async function seed(tx: TenantClient, tenantId: string, tag: string): Promise<Re
     session: session.id,
     token: apiToken.id,
     appPassword: appPassword.id,
+    radiusClient: radiusClient.id,
     webauthnCredential: credential.id,
     source: source.id,
     syncRun: syncRun.id,

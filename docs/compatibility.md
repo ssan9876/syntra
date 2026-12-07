@@ -60,6 +60,7 @@ Where people and accounts come from. Every run is previewed before it applies.
 | OpenID Connect provider | Supported | Back-channel logout supported. Client credentials grant off unless turned on per client. |
 | WS-Federation (passive) | Supported | Turned on per SAML application (**Also accept WS-Federation**). Not yet verified against a real relying party. |
 | LDAP (read-only, Syntra as the directory) | Untested | Built to RFC 4511, tested with the `ldapts` client and, in CI, with OpenLDAP's `ldapwhoami` and `ldapsearch`; not yet verified against Jenkins, Proxmox VE, Nextcloud or a NAS. Simple bind with an app password (primary password only when allowed per application). No SASL, no writes, no compare. Extensible filters match nothing. Search results are cached for up to 10 seconds. See [Sign in to LDAP-only applications](guides/ldap.md). |
+| RADIUS (authentication) | Untested | Built to RFC 2865, tested with Syntra's own test client against the RFC's example packets; not yet verified against a real NAS (VPN gateway, firewall, switch) or FreeRADIUS's `radclient`. PAP only: CHAP, MS-CHAP and EAP are rejected, so no 802.1X Wi-Fi. Message-Authenticator required. UDP only, no RadSec, no accounting. TOTP through Access-Challenge. See [Sign in to VPNs and network devices with RADIUS](guides/radius.md). |
 | Upstream SAML or OIDC identity provider | Preview | API only, no console form. Groups asserted upstream grant nothing. HS256 `id_token`s are refused. |
 
 ## Application catalog

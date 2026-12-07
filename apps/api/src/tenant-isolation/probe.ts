@@ -107,6 +107,7 @@ export const PARAM_KINDS: ReadonlyMap<string, Kind | StaticParam | DerivedParam>
   ['tokens/:tokenId', 'token'],
   ['app-passwords/:appPasswordId', 'appPassword'],
   ['app-passwords/:id', 'appPassword'],
+  ['radius/clients/:clientId', 'radiusClient'],
   ['factors/:type', {
     static: 'totp',
     why: 'A factor TYPE (totp, webauthn, recovery_code), not a row; the user in :id is the tenant boundary.',

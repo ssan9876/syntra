@@ -25,6 +25,7 @@ const row = (over: Record<string, unknown> = {}) => ({
 
 let rows: ReturnType<typeof row>[] = [];
 let stepUpRequired = false;
+let createdBindDn: string | null = 'uid=jane,ou=people,dc=acme,dc=syntra';
 const posted: unknown[] = [];
 
 beforeEach(() => {
@@ -32,6 +33,7 @@ beforeEach(() => {
   rows = [row()];
   posted.length = 0;
   stepUpRequired = false;
+  createdBindDn = 'uid=jane,ou=people,dc=acme,dc=syntra';
   vi.spyOn(globalThis, 'fetch').mockImplementation(((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? 'GET';
@@ -51,7 +53,7 @@ beforeEach(() => {
       const created = row({ id: '00000000-0000-4000-8000-000000000002', name: 'Laptop' });
       rows = [created, ...rows];
       return Promise.resolve(
-        json({ ...created, password: 'sap_ab12cd34_abcde-fghjk-mnpqr-stuvw-xyz12', bindDn: 'uid=jane,ou=people,dc=acme,dc=syntra' }, 201),
+        json({ ...created, password: 'sap_ab12cd34_abcde-fghjk-mnpqr-stuvw-xyz12', bindDn: createdBindDn, userName: 'jane' }, 201),
       );
     }
     if (url === `${BASE}/${row().id}` && method === 'DELETE') {
@@ -84,6 +86,17 @@ describe('AppPasswordsPanel', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(screen.queryByText('sap_ab12cd34_abcde-fghjk-mnpqr-stuvw-xyz12')).not.toBeInTheDocument();
+  });
+
+  it('shows the user name instead of a bind DN for a RADIUS application', async () => {
+    createdBindDn = null;
+    render(<AppPasswordsPanel base={BASE} load={load} />);
+    await screen.findByText(/NAS at home/);
+    await userEvent.type(screen.getByLabelText('Name'), 'Laptop');
+    await userEvent.click(screen.getByRole('button', { name: 'Create app password' }));
+    expect(await screen.findByText('User name')).toBeInTheDocument();
+    expect(screen.getByText('jane')).toBeInTheDocument();
+    expect(screen.queryByText('Bind DN')).not.toBeInTheDocument();
   });
 
   it('offers Never, 30 days, 90 days and 1 year, and sends the expiry chosen', async () => {

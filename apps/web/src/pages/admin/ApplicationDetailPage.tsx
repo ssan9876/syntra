@@ -9,6 +9,7 @@ import { PageHeader } from './PageHeader.js';
 import { ApplicationSso } from './ApplicationSso.js';
 import { ApplicationLdap } from './ApplicationLdap.js';
 import { ApplicationLdapActivity } from './ApplicationLdapActivity.js';
+import { ApplicationRadius } from './ApplicationRadius.js';
 import { AppLogoPicker } from './AppLogoPicker.js';
 import { ApplicationDangerZone } from './ApplicationDangerZone.js';
 import type { ApplicationIconView } from '@syntra/contracts';
@@ -272,6 +273,7 @@ export function ApplicationDetailPage() {
           />
           {application?.type === 'ldap' && <ApplicationLdap applicationId={id} />}
           {application?.type === 'ldap' && <ApplicationLdapActivity applicationId={id} />}
+          {application?.type === 'radius' && <ApplicationRadius applicationId={id} />}
         </div>
       )}
 

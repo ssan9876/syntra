@@ -490,8 +490,12 @@ export const appPasswordView = z.object({
 });
 export type AppPasswordView = z.infer<typeof appPasswordView>;
 
-/** Returned once, on creation. Nothing reads `password` back. */
-export const appPasswordCreated = appPasswordView.extend({ password: z.string(), bindDn: z.string() });
+/**
+ * Returned once, on creation. Nothing reads `password` back. `bindDn` is the
+ * DN to bind with for an LDAP application, and null for a RADIUS application,
+ * where `userName` (the login) is what the device asks for.
+ */
+export const appPasswordCreated = appPasswordView.extend({ password: z.string(), bindDn: z.string().nullable(), userName: z.string() });
 export type AppPasswordCreated = z.infer<typeof appPasswordCreated>;
 
 export const appPasswordListResponse = z.object({ appPasswords: z.array(appPasswordView) });
@@ -528,3 +532,61 @@ export const ldapBindActivityResponse = z.object({
   blocked: z.array(ldapBindBlock),
 });
 export type LdapBindActivityResponse = z.infer<typeof ldapBindActivityResponse>;
+
+/** An attribute an Access-Accept may carry. Mirrors `RADIUS_REPLY_ATTRIBUTES` in core. */
+export const radiusReplyAttributeName = z.enum(['Class', 'Filter-Id', 'Session-Timeout', 'Idle-Timeout']);
+
+export const radiusReplyAttribute = z
+  .object({
+    attribute: radiusReplyAttributeName,
+    value: z.string().trim().min(1).max(253),
+    /** Sent only to members of this group; null sends it to everyone. Class and Filter-Id only. */
+    groupId: z.string().uuid().nullable().default(null),
+  })
+  .strict();
+
+/** A RADIUS application's settings. A field left out keeps its current value. */
+export const radiusConfigRequest = z
+  .object({
+    primaryPasswordAllowed: z.boolean().optional(),
+    /** After a correct password, ask for an authenticator-app code (Access-Challenge). */
+    totpRequired: z.boolean().optional(),
+    replyAttributes: z.array(radiusReplyAttribute).max(32).optional(),
+  })
+  .strict();
+export type RadiusConfigRequest = z.input<typeof radiusConfigRequest>;
+
+export const radiusClientView = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  /** CIDR, e.g. `192.0.2.10/32`. */
+  address: z.string(),
+  createdAt: z.string(),
+  /** When the shared secret was last set. */
+  secretSetAt: z.string(),
+});
+export type RadiusClientView = z.infer<typeof radiusClientView>;
+
+export const radiusConfigResponse = z.object({
+  applicationId: z.string().uuid(),
+  primaryPasswordAllowed: z.boolean(),
+  totpRequired: z.boolean(),
+  replyAttributes: z.array(
+    z.object({ attribute: radiusReplyAttributeName, value: z.string(), groupId: z.string().uuid().nullable() }),
+  ),
+  clients: z.array(radiusClientView),
+});
+export type RadiusConfigResponse = z.infer<typeof radiusConfigResponse>;
+
+export const radiusClientCreateRequest = z
+  .object({
+    name: z.string().trim().min(1).max(100),
+    /** An address (`192.0.2.10`) or a CIDR range (`192.0.2.0/24`), IPv4 or IPv6. */
+    address: z.string().trim().min(1).max(64),
+  })
+  .strict();
+export type RadiusClientCreateRequest = z.input<typeof radiusClientCreateRequest>;
+
+/** Returned once, when a client is added or its secret replaced. Nothing reads `secret` back. */
+export const radiusClientSecretResponse = z.object({ client: radiusClientView, secret: z.string() });
+export type RadiusClientSecretResponse = z.infer<typeof radiusClientSecretResponse>;

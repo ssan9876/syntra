@@ -86,6 +86,7 @@ import { registerPortalRoutes } from './routes/portal.js';
 import { registerAutomatePortalRoutes } from './routes/automate-portal.js';
 import { registerGovernPortalRoutes } from './routes/govern-portal.js';
 import { registerAdminLdapRoutes, registerPortalAppPasswordRoutes } from './routes/ldap.js';
+import { registerAdminRadiusRoutes } from './routes/radius.js';
 import { registerSamlIdpRoutes } from './routes/saml-idp.js';
 import { registerOidcRoutes } from './routes/oidc-op.js';
 import { registerOidcInteractionRoutes } from './routes/oidc-interaction.js';
@@ -722,6 +723,7 @@ export async function buildApp(
   // same reason as the two above: each needs its own session hook.
   await app.register(registerAdminLdapRoutes, { prefix: '/api/admin' });
   await app.register(registerPortalAppPasswordRoutes, { prefix: '/api/portal' });
+  await app.register(registerAdminRadiusRoutes, { prefix: '/api/admin', keyProvider });
 
   await app.register(registerSamlIdpRoutes, {
     prefix: '/saml',

@@ -25,6 +25,7 @@
     "build": "pnpm --filter @syntra/web build",
     "start": "pnpm --filter @syntra/api start",
     "start:ldap": "pnpm --filter @syntra/api start:ldap",
+    "start:radius": "pnpm --filter @syntra/api start:radius",
     "e2e": "playwright test",
     "entra:validate": "tsx packages/connectors/src/entra/validate.ts",
     "openapi:generate": "tsx apps/api/src/openapi/generate.ts",

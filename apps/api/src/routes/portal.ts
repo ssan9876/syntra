@@ -293,10 +293,10 @@ export async function registerPortalRoutes(
         };
       }
 
-      // An LDAP application is signed in to at the application, with an app
+      // An LDAP or RADIUS application is signed in to with an app
       // password. It has a page to open only when an administrator gave it a
       // launch address; without one the portal says where the password is made.
-      if (application.type === 'ldap' && !application.launchUrl) {
+      if ((application.type === 'ldap' || application.type === 'radius') && !application.launchUrl) {
         throw new ProblemError(
           409,
           'not-launchable',
