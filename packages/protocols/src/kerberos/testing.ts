@@ -99,3 +99,5 @@ export function buildNegotiateCredential(options: TestTicketOptions): { credenti
   const token = options.spnego === false ? krb5 : spnegoInitToken(krb5);
   return { credential: token.toString('base64'), sessionKey, ctime, cusec };
 }
+
+export { writeKeytab } from './keytab.js';

@@ -238,6 +238,7 @@ export const fr: Catalog = {
   'app_passwords.not_created': 'Mot de passe d\'application non créé. Réessayez.',
   'app_passwords.not_revoked': 'Mot de passe d\'application « {name} » non révoqué. Réessayez.',
   'login.step_up': 'Connectez-vous avec votre second facteur pour continuer.',
+  'login.windows': 'Connexion avec votre compte Windows…',
   'app_passwords.step_up': 'Reconnectez-vous avec un second facteur pour créer un mot de passe d\'application.',
   'app_passwords.sign_in_again': 'Se reconnecter',
   'app_passwords.created_on': 'Créé le {date}',

@@ -200,6 +200,7 @@ export const en = {
   'app_passwords.not_created': 'App password not created. Try again.',
   'app_passwords.not_revoked': 'App password "{name}" not revoked. Try again.',
   'login.step_up': 'Sign in with your second factor to continue.',
+  'login.windows': 'Signing in with your Windows account…',
   'app_passwords.step_up': 'Sign in again with a second factor to create an app password.',
   'app_passwords.sign_in_again': 'Sign in again',
   'app_passwords.created_on': 'Created {date}',

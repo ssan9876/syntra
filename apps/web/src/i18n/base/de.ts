@@ -236,6 +236,7 @@ export const de: Catalog = {
   'app_passwords.not_created': 'App-Passwort nicht erstellt. Erneut versuchen.',
   'app_passwords.not_revoked': 'App-Passwort „{name}“ nicht widerrufen. Erneut versuchen.',
   'login.step_up': 'Melden Sie sich mit Ihrem zweiten Faktor an, um fortzufahren.',
+  'login.windows': 'Anmeldung mit Ihrem Windows-Konto…',
   'app_passwords.step_up': 'Melden Sie sich erneut mit einem zweiten Faktor an, um ein App-Passwort zu erstellen.',
   'app_passwords.sign_in_again': 'Erneut anmelden',
   'app_passwords.created_on': 'Erstellt {date}',
