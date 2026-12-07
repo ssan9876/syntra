@@ -18,6 +18,8 @@ export interface TargetConnectorCertificationScenario<C> {
     grant: (anchor: string) => Extract<WriteOperation, { op: 'grant_entitlement' }>;
     revoke: (anchor: string) => Extract<WriteOperation, { op: 'revoke_entitlement' }>;
   };
+  /** Certifies `delete_account`, after `disable`. */
+  delete?: (anchor: string) => Extract<WriteOperation, { op: 'delete_account' }>;
   missingAnchor: string;
   assertCreated?: (observed: TargetReadBack) => void;
   assertUpdated?: (observed: TargetReadBack) => void;
@@ -53,6 +55,9 @@ export async function certifyTargetConnector<C>(
       listContainers: () => connector.listContainers(config),
       write: (operation) => connector.write(config, operation),
       readBack: (anchor) => readBackTarget(connector, config, anchor),
+      listAnchors: async function* () {
+        for await (const record of connector.read(config)) yield record.anchor;
+      },
     },
     scenario,
   );

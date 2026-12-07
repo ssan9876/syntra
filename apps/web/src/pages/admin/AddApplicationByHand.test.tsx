@@ -124,4 +124,54 @@ describe('AddApplicationByHand', () => {
 
     expect(await screen.findAllByText('Slug wiki is already in use.')).not.toHaveLength(0);
   });
+
+  it('a Proxy application: the tile, then its proxy settings, then the secret and configuration', async () => {
+    const user = userEvent.setup();
+    const calls: { url: string; method: string; body: unknown }[] = [];
+    const prefix = '/api/forward-auth/t-1/a-1';
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input);
+      if (url.includes('/claim-sets')) return Promise.resolve(json({ sets: [] }));
+      calls.push({ url, method: init?.method ?? 'GET', body: JSON.parse(String(init?.body ?? '{}')) });
+      if (url === '/api/admin/applications') return Promise.resolve(json({ id: 'a-1' }, 201));
+      return Promise.resolve(
+        json({
+          applicationId: 'a-1',
+          externalUrl: 'https://wiki.example.test',
+          userHeader: 'Remote-User',
+          emailHeader: 'Remote-Email',
+          nameHeader: 'Remote-Name',
+          groupsHeader: 'Remote-Groups',
+          sessionMinutes: 60,
+          syntraUrl: 'https://idm.example.test',
+          pathPrefix: prefix,
+          verifyUrl: `https://idm.example.test${prefix}/verify`,
+          verifyRedirectUrl: `https://idm.example.test${prefix}/verify/redirect`,
+          signOutUrl: `https://wiki.example.test${prefix}/sign-out`,
+          secretHeader: 'X-Syntra-Proxy-Secret',
+          secret: 'sps_once',
+        }),
+      );
+    });
+    renderForm();
+
+    await user.type(screen.getByLabelText(/^name$/i), 'Team Wiki');
+    await user.selectOptions(screen.getByLabelText(/^sign-in$/i), 'proxy');
+    expect(screen.queryByLabelText(/launch url/i)).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText(/external url/i), 'https://wiki.example.test/app');
+    await user.click(screen.getByRole('button', { name: /save application/i }));
+    expect(await screen.findAllByText(/without a path/)).not.toHaveLength(0);
+    expect(calls).toHaveLength(0);
+
+    await user.clear(screen.getByLabelText(/external url/i));
+    await user.type(screen.getByLabelText(/external url/i), 'https://wiki.example.test');
+    await user.click(screen.getByRole('button', { name: /save application/i }));
+
+    expect(await screen.findByLabelText('Proxy secret')).toHaveValue('sps_once');
+    expect(screen.getByLabelText('nginx configuration')).toHaveTextContent('"sps_once"');
+    expect(calls).toEqual([
+      { url: '/api/admin/applications', method: 'POST', body: { name: 'Team Wiki', slug: 'team-wiki', type: 'proxy' } },
+      { url: '/api/admin/applications/a-1/proxy', method: 'PUT', body: { externalUrl: 'https://wiki.example.test' } },
+    ]);
+  });
 });

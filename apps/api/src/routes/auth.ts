@@ -18,8 +18,11 @@ import {
   type MasterKeyProvider,
   recordEvent,
   endSessions,
+  createSamlLogoutChain,
 } from '@syntra/core';
+import { randomUUID } from 'node:crypto';
 import { ProblemError } from '../plugins/problem-json.js';
+import { bindSamlBrowser } from './saml-idp.js';
 import {
   passwordRejectionMessage,
   passwordSyncResponse,
@@ -562,16 +565,33 @@ export async function registerAuthRoutes(
       // A back-channel logout that does not fire on logout would barely fire
       // at all -- administrative revocation is rare and signing out is
       // constant -- so it would be single logout in name only.
-      await request.db((tx) =>
-        endSessions(tx, request.session.userId, {
+      //
+      // SAML applications with only a front-channel logout endpoint need this
+      // browser to carry a LogoutRequest to them. When there are any, the
+      // answer names where to go next (`next`), and the console sends the
+      // browser there; the sign-out is bound to this browser by the SAML
+      // binding cookie.
+      const chainId = randomUUID();
+      const { userId, sessionId } = request.session;
+      const next = await request.db(async (tx) => {
+        const result = await endSessions(tx, userId, {
           trigger: 'logout',
-          actorUserId: request.session.userId,
+          actorUserId: userId,
           sourceIp: request.ip,
-          onlySessionId: request.session.sessionId,
-        }),
-      );
+          onlySessionId: sessionId,
+          samlChainId: chainId,
+        });
+        if (result.samlLogouts.front === 0) return null;
+        await createSamlLogoutChain(tx, request.tenantId, {
+          id: chainId,
+          userId,
+          sessionId,
+          browserBinding: bindSamlBrowser(request, reply),
+        });
+        return `/saml/logout/${chainId}`;
+      });
       reply.clearCookie(SESSION_COOKIE, { path: '/' });
-      return { ok: true };
+      return next === null ? { ok: true } : { ok: true, next };
     },
   );
 }

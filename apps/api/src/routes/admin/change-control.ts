@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { invalidateProvider } from '@syntra/protocols';
 import { z } from 'zod';
+import { changeRequestListQuery } from '@syntra/contracts';
 import {
   CHANGE_REQUEST_REASON_MIN_LENGTH,
   CHANGE_REQUEST_STEP_UP_MAX_AGE_MS,
@@ -33,6 +34,8 @@ import {
 } from '../../privileged-changes.js';
 
 export const changeRequestParams = z.object({ id: z.string().uuid() });
+/** The most held changes `GET /change-requests` returns: the newest. */
+const CHANGE_REQUEST_LIST_LIMIT = 100;
 export const changeControlPolicyBody = z.object({
   classes: z.array(z.enum(PRIVILEGED_CHANGE_CLASSES)).max(PRIVILEGED_CHANGE_CLASSES.length),
 }).strict();
@@ -178,6 +181,36 @@ export async function registerAdminChangeControlRoutes(
    * disclosed. No permission beyond an administrative session: the request
    * was this account's own act, and the answer carries no proposed body.
    */
+  /**
+   * The caller's own held changes, newest first, for the same account and on
+   * the same terms as the read below: nothing anybody else requested, and no
+   * proposed body. A pending request past its window reads as `expired`.
+   */
+  app.get('/change-requests', async (request) => {
+    const { status } = changeRequestListQuery.parse(request.query ?? {});
+    const now = new Date();
+    const rows = await request.db((tx) =>
+      tx.privilegedChangeRequest.findMany({
+        where: {
+          requestedByUserId: request.session.userId,
+          // A pending row past its window is `expired` to the reader, so the
+          // two are told apart once presented, below.
+          ...(status === undefined
+            ? {}
+            : status === 'expired'
+              ? { status: { in: ['pending', 'expired'] } }
+              : { status }),
+        },
+        orderBy: { requestedAt: 'desc' },
+        take: CHANGE_REQUEST_LIST_LIMIT,
+      }),
+    );
+    const requests = rows
+      .map((row) => presentChangeRequestStatus(row, now))
+      .filter((row) => status === undefined || row.status === status);
+    return { requests };
+  });
+
   app.get('/change-requests/:id', async (request) => {
     const { id } = changeRequestParams.parse(request.params);
     const row = await request.db((tx) =>

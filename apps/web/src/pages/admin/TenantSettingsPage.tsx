@@ -13,6 +13,7 @@ import { BreakGlassTab } from './BreakGlassTab.js';
 import { DomainsTab } from './DomainsTab.js';
 import { PersonPurgeTab } from './PersonPurgeTab.js';
 import { MailTab } from './MailTab.js';
+import { ChatTab } from './ChatTab.js';
 import { useCan } from '../../session/SessionProvider.js';
 
 /**
@@ -50,6 +51,8 @@ export function TenantSettingsPage() {
           { id: 'data-deletion', label: 'Data deletion', content: <PersonPurgeTab /> },
           { id: 'branding', label: 'Branding', content: <BrandingTab /> },
           { id: 'webhooks', label: 'Webhooks', content: <WebhooksTab /> },
+          // Slack and Microsoft Teams: approvals, run reviews and incidents.
+          { id: 'chat', label: 'Slack and Teams', content: <ChatTab /> },
           // Every audit event, streamed to a SIEM over HTTPS or syslog.
           { id: 'siem', label: 'SIEM', content: <SiemTab /> },
           // What Syntra signs in with and what it trusts, with expiry and

@@ -79,6 +79,13 @@ export interface ReconcileInput {
    * the account is not reported as an orphan either. Absent means nobody.
    */
   leftOut?: ReadonlySet<string>;
+  /**
+   * Entitlements whose membership the target decides by itself: an Entra
+   * dynamic group, one synced from on-premises, one managed in Exchange. A
+   * membership in one is held, never drift and never revocable. Absent means
+   * none.
+   */
+  unwritableMembership?: ReadonlySet<string>;
 }
 
 export interface ReconcileOutput {
@@ -518,8 +525,13 @@ export function reconcile(input: ReconcileInput): ReconcileOutput {
 
     const heldAtTarget = new Set(object?.entitlementIds ?? []);
     const heldWithinRemit = new Set<string>();
+    const inherited = object?.inheritedEntitlements ?? new Map<string, readonly string[]>();
 
     for (const entitlementId of heldAtTarget) {
+      // Membership the target decides (a dynamic rule, an on-premises sync,
+      // Exchange): held, and that is all. Not drift, because nobody granted
+      // it by hand; not revocable, because a revoke would be undone.
+      if (input.unwritableMembership?.has(entitlementId)) continue;
       const inRemit = input.remit.has(entitlementId);
       // `rule` OR `request`, because both are grants PROVISION MADE, and
       // "Provision granted this" is what the branch below claims and what
@@ -592,6 +604,8 @@ export function reconcile(input: ReconcileInput): ReconcileOutput {
     for (const holding of account?.holdings ?? []) {
       if (heldAtTarget.has(holding.entitlementId)) continue;
       if (!object) continue;
+      // Still held, through a nested group: the access is there.
+      if (inherited.has(holding.entitlementId)) continue;
       record('missing_grant', account!.id, holding.entitlementId, {
         reason: 'Granted by Syntra, no longer held at the target.',
         origin: holding.origin,
@@ -651,6 +665,9 @@ export function reconcile(input: ReconcileInput): ReconcileOutput {
       attributes: account?.lastAppliedAttributes ?? {},
       heldEntitlements: heldAtTarget,
       heldWithinRemit,
+      ...(object?.inheritedEntitlements === undefined
+        ? {}
+        : { inheritedEntitlements: object.inheritedEntitlements }),
     });
   }
 

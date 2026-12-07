@@ -7,13 +7,21 @@ import {
   browserBindingDigest,
   collectSubjectFacts,
   consumeParkedAuthnRequest,
+  createSamlLogoutChain,
+  endSessions,
   endSsoSessions,
   ensureActiveKey,
   findApplication,
+  findFrontChannelDelivery,
   findParkedAuthnRequest,
   findSamlConfigByEntityId,
   findSamlConfigForApplication,
+  findSamlLogoutChain,
+  finishSamlLogoutChain,
   isApplicationAssigned,
+  markFrontChannelHopSent,
+  nextFrontChannelHop,
+  recordFrontChannelAnswer,
   isSessionTokenLive,
   listClaimMappings,
   loadActiveKey,
@@ -32,6 +40,7 @@ import {
 } from '@syntra/core';
 import {
   buildIdpMetadata,
+  buildLogoutRequest,
   buildLogoutResponse,
   buildSignedAssertion,
   buildSignedResponse,
@@ -40,10 +49,17 @@ import {
   decodeRedirectMessage,
   encryptAssertion,
   logoutPostForm,
-  logoutRedirectUrl,
   parseAuthnRequest,
   parseLogoutRequest,
+  parseLogoutResponse,
+  parseXml,
   postBindingForm,
+  redirectBindingUrl,
+  SAML_STATUS_SUCCESS,
+  selectElements,
+  signLogoutMessage,
+  type SigningMaterial,
+  xmlText,
   verifyPostSignature,
   verifyRedirectSignature,
   buildRstr,
@@ -141,6 +157,50 @@ function bindBrowser(request: FastifyRequest, reply: FastifyReply): string {
     samlBindingCookieOptions(request.server.cookieSecure),
   );
   return digest;
+}
+
+/**
+ * The same binding for a browser sign-out (`SamlLogoutChain`): the portal's
+ * sign-out sets it from `/api/auth/logout`, and every hop of the chain under
+ * `/saml` reads it back. A chain id without this browser's cookie is nothing.
+ */
+export const bindSamlBrowser = bindBrowser;
+
+/** This browser's binding digest, or null when it has no binding cookie. */
+function presentedBinding(request: FastifyRequest): string | null {
+  const nonce = request.cookies[SAML_BINDING_COOKIE];
+  return typeof nonce === 'string' && nonce !== '' ? browserBindingDigest(nonce) : null;
+}
+
+/** Whether a POST-binding message carries an enveloped signature on its root. */
+function hasEnvelopedSignature(xml: string): boolean {
+  return (
+    selectElements(
+      parseXml(xml).documentElement!,
+      "./*[local-name(.)='Signature' and namespace-uri(.)='http://www.w3.org/2000/09/xmldsig#']",
+    ).length > 0
+  );
+}
+
+/**
+ * The page a browser sign-out ends on when some applications were not
+ * signed out. Their names are escaped: an application name is typed by an
+ * administrator and this page is HTML.
+ */
+function notSignedOutNotice(names: string[]): string {
+  return (
+    `<h1>Signed out of Syntra</h1>` +
+    `<p>Not signed out of ${names.length === 1 ? '1 application' : `${names.length} applications`}: ` +
+    `${names.map((name) => xmlText(name)).join(', ')}. Sign out of ${names.length === 1 ? 'it' : 'them'} there, or close the browser.</p>`
+  );
+}
+
+function signedOutPage(names: string[]): string {
+  return (
+    `<!doctype html><html><head><meta charset="utf-8"><title>Signed out</title></head><body>` +
+    notSignedOutNotice(names) +
+    `<p><a href="/login">Sign in again</a></p></body></html>`
+  );
 }
 
 /**
@@ -1051,6 +1111,210 @@ export async function registerSamlIdpRoutes(
       }));
   }
 
+  /**
+   * The key every logout message is signed with: the tenant's SAML key, the
+   * one assertions are signed with. Loaded outside any transaction.
+   */
+  const logoutSigningKey = async (
+    request: FastifyRequest,
+  ): Promise<SigningMaterial | null> => {
+    const key = await loadActiveKey(request.tenantId, options.keyProvider, 'saml');
+    return key?.certificate
+      ? { privateKeyPem: key.privateKeyPem, certificatePem: key.certificate }
+      : null;
+  };
+
+  /**
+   * Answers the service provider whose LogoutRequest started this, with a
+   * signed LogoutResponse on the binding it registered: an enveloped
+   * signature for HTTP-POST, the query-string signature for HTTP-Redirect.
+   *
+   * `notSignedOut` names the applications this sign-out did not reach. Then
+   * the status carries PartialLogout and the browser stops on a page that
+   * names them, with a Continue button, rather than passing straight through.
+   */
+  const answerLogoutRequest = (
+    reply: FastifyReply,
+    input: {
+      identity: ReturnType<typeof tenantProtocolIdentity>;
+      config: SamlConfigRecord;
+      inResponseTo: string;
+      relayState: string | null;
+      signing: SigningMaterial | null;
+      notSignedOut: string[];
+    },
+  ) => {
+    const destination = input.config.sloUrl;
+    if (!destination || input.signing === null) {
+      // Nowhere to answer, or nothing to sign the answer with. The session is
+      // still gone, which is the part that matters.
+      return input.notSignedOut.length > 0
+        ? reply
+            .type('text/html; charset=utf-8')
+            .header('cache-control', 'no-store')
+            .send(signedOutPage(input.notSignedOut))
+        : reply.redirect('/logged-out', 302);
+    }
+
+    const response = buildLogoutResponse({
+      idpEntityId: input.identity.entityId,
+      destination,
+      inResponseTo: input.inResponseTo,
+      // Success either way: after this request there is no live SSO session
+      // for this index, which is what the service provider asked for. An
+      // index already ended, or whose row retention removed, is not an error.
+      success: true,
+      partial: input.notSignedOut.length > 0,
+      now: new Date(),
+    });
+    const notice =
+      input.notSignedOut.length > 0 ? notSignedOutNotice(input.notSignedOut) : undefined;
+
+    // The binding the service provider registered. The response is small
+    // enough for a URL, so unlike the sign-on Response -- where SAML 2.0
+    // Profiles section 4.1.2 forbids HTTP-Redirect outright because an
+    // assertion does not fit in one -- both bindings are real here.
+    if (input.config.sloBinding === 'HTTP-Redirect') {
+      const url = redirectBindingUrl({
+        destination,
+        field: 'SAMLResponse',
+        xml: response,
+        relayState: input.relayState,
+        signing: input.signing,
+      });
+      if (notice === undefined) return reply.redirect(url, 302);
+      return reply
+        .type('text/html; charset=utf-8')
+        .header('cache-control', 'no-store')
+        .send(
+          `<!doctype html><html><head><meta charset="utf-8"><title>Signed out</title></head><body>` +
+            `${notice}<p><a href="${xmlText(url)}">Continue</a></p></body></html>`,
+        );
+    }
+
+    return reply
+      .type('text/html; charset=utf-8')
+      .header('cache-control', 'no-store')
+      .send(
+        logoutPostForm({
+          destination,
+          field: 'SAMLResponse',
+          xml: signLogoutMessage(response, input.signing),
+          relayState: input.relayState,
+          ...(notice === undefined ? {} : { notice }),
+        }),
+      );
+  };
+
+  /**
+   * A LogoutResponse from a service provider this browser's sign-out sent a
+   * LogoutRequest to.
+   *
+   * It counts only when it answers a request that is still open (InResponseTo
+   * names exactly one front-channel delivery), that request belongs to a
+   * sign-out this browser started (the binding cookie), it comes from that
+   * service provider (Issuer), to this endpoint (Destination, when given),
+   * and says Success. Its signature is checked on the same terms as a
+   * LogoutRequest's: required when the application requires signed requests,
+   * and never ignored when present and a certificate is registered. A
+   * response that fails any of these is recorded as a failed delivery and the
+   * sign-out moves on; it never ends or keeps anything at Syntra.
+   */
+  const handleLogoutResponse = async (
+    request: FastifyRequest,
+    reply: FastifyReply,
+    binding: 'HTTP-Redirect' | 'HTTP-POST',
+    encoded: string,
+    identity: ReturnType<typeof tenantProtocolIdentity>,
+  ) => {
+    const xml = readSamlInput('SAMLResponse', () =>
+      binding === 'HTTP-POST' ? decodePostMessage(encoded) : decodeRedirectMessage(encoded),
+    );
+    const unverified = readSamlInput('LogoutResponse', () => parseLogoutResponse(xml));
+    const digest = presentedBinding(request);
+
+    const found = await request.db(async (tx) => {
+      const delivery = await findFrontChannelDelivery(tx, unverified.inResponseTo);
+      if (!delivery?.chainId || !delivery.samlConfig) return null;
+      const chain = await findSamlLogoutChain(tx, delivery.chainId, digest);
+      if (!chain || chain.finishedAt !== null) return null;
+      const config = await findSamlConfigForApplication(tx, delivery.samlConfig.applicationId);
+      return config ? { delivery, chain, config } : null;
+    });
+    // Nothing this browser is waiting for: the answer to a request that was
+    // never sent, already answered, or sent in somebody else's sign-out.
+    if (!found) return reply.redirect('/logged-out', 302);
+
+    const { delivery, chain, config } = found;
+    const verdict = ((): string | null => {
+      const certificates = config.spCertificates;
+      const presented =
+        binding === 'HTTP-POST'
+          ? readSamlInput('SAMLResponse', () => hasEnvelopedSignature(xml))
+          : singleValued(request.query as Record<string, unknown>, 'Signature') !== undefined;
+      let trusted = unverified;
+      if (config.wantAuthnRequestsSigned && certificates.length === 0) {
+        return 'LogoutResponse not checked: no signing certificate is registered.';
+      }
+      if ((config.wantAuthnRequestsSigned || presented) && certificates.length > 0) {
+        if (binding === 'HTTP-POST') {
+          let signed: string | null;
+          try {
+            signed = verifyPostSignature(xml, certificates);
+          } catch {
+            signed = null;
+          }
+          if (signed === null) return 'LogoutResponse signature does not verify.';
+          // From the verified bytes only, never the document that arrived.
+          try {
+            trusted = parseLogoutResponse(signed);
+          } catch {
+            return 'LogoutResponse signature does not verify.';
+          }
+        } else {
+          const q = request.query as Record<string, unknown>;
+          const signature = singleValued(q, 'Signature');
+          const sigAlg = singleValued(q, 'SigAlg');
+          if (
+            signature === undefined ||
+            sigAlg === undefined ||
+            !verifyRedirectSignature({
+              rawQuery: signedRedirectQuery(request.raw.url ?? '', 'SAMLResponse'),
+              signature,
+              sigAlg,
+              certificates,
+            })
+          ) {
+            return 'LogoutResponse signature does not verify.';
+          }
+        }
+      }
+      if (trusted.inResponseTo !== delivery.requestId) {
+        return 'LogoutResponse answers a different request (InResponseTo).';
+      }
+      if (trusted.issuer !== config.spEntityId) {
+        return `LogoutResponse Issuer is not ${config.spEntityId}.`;
+      }
+      if (trusted.destination !== null && trusted.destination !== identity.sloUrl) {
+        return `LogoutResponse Destination is not ${identity.sloUrl}.`;
+      }
+      if (trusted.status !== SAML_STATUS_SUCCESS) {
+        return `Service provider answered status ${trusted.status}.`;
+      }
+      return null;
+    })();
+
+    await request.db((tx) =>
+      recordFrontChannelAnswer(tx, {
+        deliveryId: delivery.id,
+        delivered: verdict === null,
+        error: verdict,
+        sourceIp: request.ip,
+      }),
+    );
+    return reply.redirect(`/saml/logout/${chain.id}`, 302);
+  };
+
   const handleSlo = async (
     request: FastifyRequest,
     reply: FastifyReply,
@@ -1061,10 +1325,11 @@ export async function registerSamlIdpRoutes(
       | Record<string, unknown>
       | undefined;
 
-    // A LogoutResponse coming back from a service provider we notified. There
-    // is nothing left to do; the session is already gone.
-    if (singleValued(source, 'SAMLResponse') !== undefined) {
-      return reply.redirect('/logged-out', 302);
+    // A LogoutResponse coming back from a service provider this browser's
+    // sign-out sent a LogoutRequest to.
+    const encodedResponse = singleValued(source, 'SAMLResponse');
+    if (encodedResponse !== undefined) {
+      return handleLogoutResponse(request, reply, binding, encodedResponse, identity);
     }
 
     const encoded = singleValued(source, 'SAMLRequest');
@@ -1088,8 +1353,19 @@ export async function registerSamlIdpRoutes(
     // and asked for signed requests gets its signature checked; one that did
     // not is trusted only to end its own user's session, which is what it
     // could do by other means anyway.
+    //
+    // A signature that IS present is checked whenever there is a certificate
+    // to check it against, required or not. Ignoring a signature that does
+    // not verify would accept a message somebody altered after signing.
+    const signaturePresented =
+      binding === 'HTTP-POST'
+        ? readSamlInput('LogoutRequest', () => hasEnvelopedSignature(xml))
+        : singleValued(request.query as Record<string, unknown>, 'Signature') !== undefined;
     let trusted = unverified;
-    if (config.wantAuthnRequestsSigned) {
+    if (
+      config.wantAuthnRequestsSigned ||
+      (signaturePresented && config.spCertificates.length > 0)
+    ) {
       // The same explicit no-certificate refusal the sign-on path gives.
       // Without it an empty trusted set falls through to the verifiers, which
       // correctly return "no" — and the administrator reads "invalid logout
@@ -1134,6 +1410,13 @@ export async function registerSamlIdpRoutes(
     // alone — a NameID is not a secret, and ending "every session for this
     // email address" on an unauthenticated request is a denial of service any
     // registered SP could aim at any user.
+    //
+    // Through `endSessions`, like every other sign-out: the OIDC relying
+    // parties are told, and so are the OTHER SAML service providers this
+    // session signed into. The one that asked has its own SSO session ended
+    // first, so it is not sent a LogoutRequest for the logout it started.
+    const signing = await logoutSigningKey(request);
+    const chainId = randomUUID();
     const ended = await request.db(async (tx) => {
       const row = await tx.samlSsoSession.findFirst({
         where: {
@@ -1143,11 +1426,49 @@ export async function registerSamlIdpRoutes(
         },
       });
       if (!row) return null;
-      await endSsoSessions(tx, row.sessionId);
-      await tx.session.updateMany({
-        where: { id: row.sessionId, revokedAt: null },
-        data: { revokedAt: new Date() },
+      // Every SSO row this session holds with the asking application, not only
+      // the matched index: a second sign-in to the same application in the
+      // same session must not earn it a LogoutRequest mid-logout.
+      await tx.samlSsoSession.updateMany({
+        where: {
+          sessionId: row.sessionId,
+          applicationId: config.applicationId,
+          endedAt: null,
+        },
+        data: { endedAt: new Date() },
       });
+
+      let front = 0;
+      const session = await tx.session.findUnique({
+        where: { id: row.sessionId },
+        select: { userId: true },
+      });
+      if (session) {
+        const result = await endSessions(tx, session.userId, {
+          trigger: 'logout',
+          actorUserId: null,
+          sourceIp: request.ip,
+          onlySessionId: row.sessionId,
+          samlChainId: chainId,
+        });
+        front = result.samlLogouts.front;
+        if (front > 0) {
+          await createSamlLogoutChain(tx, request.tenantId, {
+            id: chainId,
+            userId: session.userId,
+            sessionId: row.sessionId,
+            browserBinding: bindBrowser(request, reply),
+            initiator: {
+              applicationId: config.applicationId,
+              requestId: trusted.id,
+              relayState,
+            },
+          });
+        }
+      } else {
+        // The session row is gone; close what it opened.
+        await endSsoSessions(tx, row.sessionId);
+      }
       await recordEvent(tx, {
         actorUserId: null,
         action: 'saml.logout',
@@ -1155,9 +1476,13 @@ export async function registerSamlIdpRoutes(
         targetId: config.applicationId,
         outcome: 'success',
         sourceIp: request.ip,
-        payload: { spEntityId: config.spEntityId, sessionIndex: trusted.sessionIndex },
+        payload: {
+          spEntityId: config.spEntityId,
+          sessionIndex: trusted.sessionIndex,
+          frontChannel: front,
+        },
       });
-      return row;
+      return { row, front };
     });
 
     // Only when a session index actually matched. Firing this unconditionally
@@ -1178,51 +1503,150 @@ export async function registerSamlIdpRoutes(
       reply.clearCookie(SESSION_COOKIE, { path: '/' });
     }
 
-    const destination = config.sloUrl;
-    if (!destination) {
-      // Nowhere to answer. The session is still gone, which is the part that
-      // matters.
-      return reply.redirect('/logged-out', 302);
+    // Other applications to visit in the browser first. The answer to this
+    // service provider is sent when the last of them is done.
+    if (ended !== null && ended.front > 0) {
+      return reply.redirect(`/saml/logout/${chainId}`, 302);
     }
 
-    const response = buildLogoutResponse({
-      idpEntityId: identity.entityId,
-      destination,
+    return answerLogoutRequest(reply, {
+      identity,
+      config,
       inResponseTo: trusted.id,
-      // Success either way: after this request there is no live SSO session
-      // for this index, which is what the service provider asked for. An
-      // index already ended, or whose row retention removed, is not an error.
-      success: true,
-      now: new Date(),
+      relayState,
+      signing,
+      notSignedOut: [],
     });
-
-    // The binding the service provider registered, which until now was stored
-    // and never read: every SP got HTTP-POST whatever it asked for. The
-    // response is small enough for a URL, so unlike the sign-on Response --
-    // where SAML 2.0 Profiles section 4.1.2 forbids HTTP-Redirect outright
-    // because an assertion does not fit in one -- both bindings are real here.
-    if (config.sloBinding === 'HTTP-Redirect') {
-      return reply.redirect(
-        logoutRedirectUrl({
-          destination,
-          field: 'SAMLResponse',
-          xml: response,
-          relayState,
-        }),
-        302,
-      );
-    }
-
-    return reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(
-      logoutPostForm({
-        destination,
-        field: 'SAMLResponse',
-        xml: response,
-        relayState,
-      }),
-    );
   };
 
   app.get('/slo', rateLimited, (request, reply) => handleSlo(request, reply, 'HTTP-Redirect'));
   app.post('/slo', rateLimited, (request, reply) => handleSlo(request, reply, 'HTTP-POST'));
+
+  /**
+   * One step of a browser sign-out: send the browser to the next
+   * front-channel application with a signed LogoutRequest, or, when none is
+   * left, end the sign-out.
+   *
+   * Bounded twice: at most `SAML_FRONT_CHANNEL_MAX_HOPS` applications, and
+   * `SAML_LOGOUT_CHAIN_TTL_MS` from start to finish. A browser that comes
+   * back here without the previous application's LogoutResponse records that
+   * application as not signed out and moves on. Where the sign-out ends with
+   * applications not signed out, the last page names them.
+   *
+   * Only the browser that started the sign-out can drive it: the chain is
+   * found through the SAML binding cookie, and any other browser gets 410.
+   */
+  app.get('/logout/:chainId', rateLimited, async (request, reply) => {
+    const { identity } = await samlContext(request, options);
+    const { id: chainId } = idParam.parse({
+      id: (request.params as { chainId: string }).chainId,
+    });
+    const digest = presentedBinding(request);
+    const signing = await logoutSigningKey(request);
+    const now = new Date();
+
+    const step = await request.db(async (tx) => {
+      const chain = await findSamlLogoutChain(tx, chainId, digest);
+      if (!chain) return { kind: 'gone' as const };
+      // Already answered: the initiator is not sent a second LogoutResponse.
+      if (chain.finishedAt !== null) return { kind: 'over' as const };
+
+      if (chain.expiresAt > now && signing !== null) {
+        // A few tries, for an application whose endpoint was removed since
+        // the sign-out began: it is recorded and the next one is taken.
+        for (let i = 0; i < 16; i += 1) {
+          const hop = await nextFrontChannelHop(tx, chain.id, request.ip);
+          if (hop === null) break;
+          const config = await findSamlConfigForApplication(tx, hop.applicationId);
+          if (!config?.sloUrl) {
+            await recordFrontChannelAnswer(tx, {
+              deliveryId: hop.deliveryId,
+              delivered: false,
+              error: 'Not sent: no single logout URL is configured.',
+              sourceIp: request.ip,
+            });
+            continue;
+          }
+          const message = buildLogoutRequest({
+            idpEntityId: identity.entityId,
+            destination: config.sloUrl,
+            nameId: hop.nameId,
+            nameIdFormat: config.nameIdFormat,
+            sessionIndex: hop.sessionIndex,
+            now,
+          });
+          if (!(await markFrontChannelHopSent(tx, hop.deliveryId, message.id))) continue;
+          return { kind: 'hop' as const, config, message, destination: config.sloUrl };
+        }
+      }
+
+      const outcome = await finishSamlLogoutChain(tx, chain.id, request.ip, now);
+      const names =
+        outcome.notSignedOut.length === 0
+          ? []
+          : (
+              await tx.application.findMany({
+                where: { id: { in: outcome.notSignedOut } },
+                select: { name: true },
+                orderBy: { name: 'asc' },
+              })
+            ).map((a) => a.name);
+      const initiator = chain.initiatorApplicationId
+        ? await findSamlConfigForApplication(tx, chain.initiatorApplicationId)
+        : null;
+      return { kind: 'done' as const, chain, names, initiator };
+    });
+
+    if (step.kind === 'gone') {
+      throw new ProblemError(410, 'saml-logout-expired', 'Sign-out expired');
+    }
+    if (step.kind === 'over') return reply.redirect('/logged-out', 302);
+
+    if (step.kind === 'hop') {
+      // `signing` is non-null here: a hop is only taken with a key in hand.
+      const key = signing!;
+      if (step.config.sloBinding === 'HTTP-Redirect') {
+        return reply.header('cache-control', 'no-store').redirect(
+          redirectBindingUrl({
+            destination: step.destination,
+            field: 'SAMLRequest',
+            xml: step.message.xml,
+            relayState: null,
+            signing: key,
+          }),
+          302,
+        );
+      }
+      return reply
+        .type('text/html; charset=utf-8')
+        .header('cache-control', 'no-store')
+        .send(
+          logoutPostForm({
+            destination: step.destination,
+            field: 'SAMLRequest',
+            xml: signLogoutMessage(step.message.xml, key),
+            relayState: null,
+          }),
+        );
+    }
+
+    // Done. A sign-out a service provider started is answered to it now.
+    if (step.chain.initiatorRequestId !== null && step.initiator !== null) {
+      return answerLogoutRequest(reply, {
+        identity,
+        config: step.initiator,
+        inResponseTo: step.chain.initiatorRequestId,
+        relayState: step.chain.relayState,
+        signing,
+        notSignedOut: step.names,
+      });
+    }
+    if (step.names.length > 0) {
+      return reply
+        .type('text/html; charset=utf-8')
+        .header('cache-control', 'no-store')
+        .send(signedOutPage(step.names));
+    }
+    return reply.redirect('/login', 302);
+  });
 }

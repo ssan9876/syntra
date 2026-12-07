@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { FILTER_FROM, HoldingsTable, type Holding } from './PersonAccessEntitlements.js';
+import { FILTER_FROM, HoldingsTable, InheritedTable, type Holding } from './PersonAccessEntitlements.js';
 
 const holding = (n: number, extra: Partial<Holding> = {}): Holding => ({
   entitlementId: `e${n}`,
@@ -56,5 +56,30 @@ describe('HoldingsTable', () => {
     expect(screen.getByText('Old share')).toBeInTheDocument();
     expect(screen.queryByText('Payroll-Admin')).toBeNull();
     expect(screen.queryByText('Group 1')).toBeNull();
+  });
+});
+
+describe('Entra group facts', () => {
+  it('shows the group kind under the entitlement name', () => {
+    show([holding(1, { groupKind: 'microsoft365' })]);
+    expect(screen.getByText('Microsoft 365')).toBeInTheDocument();
+  });
+
+  it('lists what is held through nested groups, with the groups it comes through', () => {
+    render(
+      <InheritedTable
+        inherited={[
+          { entitlementId: 'e1', displayName: 'Staff', groupKind: 'security', via: ['Care Team', 'Nurses'], direct: false },
+          { entitlementId: 'e2', displayName: 'Everyone', groupKind: null, via: [], direct: true },
+        ]}
+      />,
+    );
+    expect(screen.getByRole('heading', { name: 'Held through nested groups' })).toBeInTheDocument();
+    const rows = screen.getAllByRole('row');
+    expect(rows[1]).toHaveTextContent('Staff');
+    expect(rows[1]).toHaveTextContent('Security');
+    expect(rows[1]).toHaveTextContent('Care Team, Nurses');
+    expect(rows[2]).toHaveTextContent('A nested group');
+    expect(rows[2]).toHaveTextContent('Also a direct member');
   });
 });

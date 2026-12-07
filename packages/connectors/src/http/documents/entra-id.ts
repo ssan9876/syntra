@@ -13,13 +13,13 @@ import type { HttpConnectorDocument } from '../document.js';
  * much broader; the two above are the least that does the job, which is the
  * point of listing them.
  *
- * **There is no `archive`.** Graph's only way to remove an account is
- * `DELETE /users/{id}`, and this connector cannot express that — see
- * `accountMethod` in `document.ts` for why that refusal is structural.
- * `disable` sets `accountEnabled: false`, which is what archiving means here:
- * the account, its mailbox and its OneDrive stay where they are. An
- * organization that genuinely wants the object gone does it in Entra, once,
- * having decided to.
+ * **There is no `archive`.** `disable` sets `accountEnabled: false`, which is
+ * what archiving means here: the account, its mailbox and its OneDrive stay
+ * where they are.
+ *
+ * **`delete`** is `DELETE /users/{id}`, answered `204`. It runs only for a
+ * disabled leaver `deleteAfterDays` after departure, and only once a target
+ * sets those days; Entra keeps a deleted user for 30 days.
  */
 export const entraIdDocument: HttpConnectorDocument = {
   name: 'Microsoft Entra ID',
@@ -114,6 +114,12 @@ export const entraIdDocument: HttpConnectorDocument = {
       method: 'PATCH',
       path: '/users/{{anchor}}',
       body: { userPrincipalName: '{{correlationKey}}' },
+    },
+    delete: {
+      method: 'DELETE',
+      path: '/users/{{anchor}}',
+      successStatuses: [204],
+      notFoundMeansDeleted: true,
     },
   },
   entitlement: {

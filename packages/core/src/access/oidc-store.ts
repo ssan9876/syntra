@@ -70,6 +70,29 @@ export async function artifactFind(
   });
 }
 
+/**
+ * Whether an artifact is still stored but past its expiry.
+ *
+ * `artifactFind` answers null for an expired row, which is right for every
+ * token: expired and unknown are the same refusal. A device code is the one
+ * artifact where the protocol tells them apart: RFC 8628 section 3.5 has
+ * `expired_token` so a device can say "start again" and not "something is
+ * wrong". True from expiry until retention deletes the row.
+ */
+export async function artifactExpired(
+  tenantId: string,
+  model: string,
+  id: string,
+): Promise<boolean> {
+  return withTenant(tenantId, async (tx) => {
+    const row = await tx.oidcArtifact.findFirst({
+      where: { model, artifactId: id },
+      select: { expiresAt: true },
+    });
+    return row?.expiresAt != null && row.expiresAt.getTime() <= Date.now();
+  });
+}
+
 const findBy = (column: 'uid' | 'userCode') =>
   async function find(
     tenantId: string,

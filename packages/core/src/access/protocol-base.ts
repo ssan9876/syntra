@@ -30,6 +30,19 @@ export function protocolBase(
   return `${fallback.protocol}//${host}${port}`;
 }
 
+/**
+ * The SAML IdP entity ID. The back-channel logout sender puts it in the
+ * Issuer of every LogoutRequest, and a service provider checks it against the
+ * entity ID in Syntra's metadata, which `tenantProtocolIdentity` builds from
+ * this.
+ */
+export function samlEntityIdFor(
+  tenant: { primaryDomain: string | null },
+  publicUrl: string,
+): string {
+  return `${protocolBase(tenant, publicUrl)}/saml/idp`;
+}
+
 /** The OIDC issuer, which is the base plus the mount. */
 export function oidcIssuerFor(
   tenant: { primaryDomain: string | null },

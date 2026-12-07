@@ -9,6 +9,7 @@ import { MfaChallenge } from './pages/MfaChallenge.js';
 import { EnrolFactor } from './pages/EnrolFactor.js';
 import { Security } from './pages/Security.js';
 import { SshCertificates } from './pages/SshCertificates.js';
+import { Device } from './pages/Device.js';
 import { ForgotPassword } from './pages/ForgotPassword.js';
 import { RenewPassword } from './pages/RenewPassword.js';
 import { ResetPassword } from './pages/ResetPassword.js';
@@ -125,6 +126,16 @@ export function AppRoutes() {
         account exists. The token in its link is the only credential.
       */}
       <Route path="/setup" element={<Setup />} />
+      {/* The device sign-in page (OIDC device authorization grant). Behind a
+          portal session: the code is approved as whoever is signed in. */}
+      <Route
+        path="/device"
+        element={
+          <RequireSession scope="portal">
+            <Device />
+          </RequireSession>
+        }
+      />
       <Route
         path="/security"
         element={

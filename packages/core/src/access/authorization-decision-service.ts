@@ -16,9 +16,15 @@ export const AUTHORIZATION_CODE_TTL_SECONDS = 120;
 /**
  * Records that `authorize()` returned an allow for this user and this client.
  *
- * Written by the OIDC interaction route and by nothing else, immediately after
- * the chokepoint allows and immediately before the interaction is resolved.
- * The token endpoint requires and spends one; see `consumeAuthorizationDecision`.
+ * Written by the OIDC interaction route and the device verification route,
+ * immediately after the chokepoint allows and immediately before the code is
+ * resolved. The token endpoint requires and spends one; see
+ * `consumeAuthorizationDecision`.
+ *
+ * `expiresAt` is the code's own expiry, for a code that does not live
+ * `AUTHORIZATION_CODE_TTL_SECONDS`: an approved device code waits for the
+ * device's next poll and lives until its own expiry. The same rule as above,
+ * the decision dies with the code.
  */
 export async function recordAuthorizationDecision(
   tenantId: string,
@@ -27,6 +33,7 @@ export async function recordAuthorizationDecision(
     clientId: string;
     interactionUid: string;
     satisfiedFactor: string | null;
+    expiresAt?: Date;
   },
 ): Promise<void> {
   await withTenant(tenantId, async (tx) => {
@@ -37,7 +44,8 @@ export async function recordAuthorizationDecision(
         clientId: input.clientId,
         interactionUid: input.interactionUid,
         satisfiedFactor: input.satisfiedFactor,
-        expiresAt: new Date(Date.now() + AUTHORIZATION_CODE_TTL_SECONDS * 1000),
+        expiresAt:
+          input.expiresAt ?? new Date(Date.now() + AUTHORIZATION_CODE_TTL_SECONDS * 1000),
       },
     });
   });

@@ -662,6 +662,8 @@ describe('the delete rung of the ladder', () => {
     expect(defaultDeleteAfterDays('entraId')).toBe(30);
     expect(defaultDeleteAfterDays('scim2')).toBeNull();
     expect(defaultDeleteAfterDays('httpJson')).toBeNull();
+    // Their delete is declared per target, and turned on by an administrator.
+    expect(defaultDeleteAfterDays('remote')).toBeNull();
   });
 
   it('accepts never, and a delete at or after the disable and the archive', () => {
@@ -685,9 +687,36 @@ describe('the delete rung of the ladder', () => {
   });
 
   it('refuses a delete on a target type that cannot delete', () => {
-    for (const type of ['scim2', 'httpJson']) {
+    for (const type of ['scim2', 'ldap']) {
       expect(refusal({ ...base, deleteAfterDays: 90, type }).code).toBe('ladder-delete-unsupported');
     }
+  });
+
+  it('refuses a delete for a document or service target that does not declare one', () => {
+    const account = { list: { path: '/users' }, anchorAt: 'id', fields: { active: 'active' } };
+    for (const [type, config] of [
+      ['httpJson', undefined],
+      ['httpJson', { document: { account } }],
+      // A delete with no enabled state to check it against.
+      ['httpJson', { document: { account: { list: account.list, anchorAt: 'id', delete: { path: '/users/{{anchor}}' } } } }],
+      ['remote', { baseUrl: 'https://x' }],
+      ['remote', { baseUrl: 'https://x', deleteAccounts: false }],
+    ] as const) {
+      const refused = refusal({ ...base, deleteAfterDays: 90, type, config });
+      expect(refused.code).toBe('ladder-delete-undeclared');
+      expect(refused.field).toBe('ladder.deleteAfterDays');
+    }
+    expect(() =>
+      assertLadder({
+        ...base, deleteAfterDays: 90, type: 'httpJson',
+        config: { document: { account: { ...account, delete: { path: '/users/{{anchor}}' } } } },
+      }),
+    ).not.toThrow();
+    expect(() =>
+      assertLadder({ ...base, deleteAfterDays: 90, type: 'remote', config: { baseUrl: 'https://x', deleteAccounts: true } }),
+    ).not.toThrow();
+    // Never is always allowed.
+    expect(() => assertLadder({ ...base, deleteAfterDays: null, type: 'httpJson', config: {} })).not.toThrow();
   });
 });
 

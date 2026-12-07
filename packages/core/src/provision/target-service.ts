@@ -11,6 +11,7 @@ import {
   PASSWORD_SYNC_TARGET_TYPES,
   MIN_SECRET_LENGTH,
   targetConnectorCapabilities,
+  capabilitiesForTarget,
   type ConnectionResult,
 } from '@syntra/connectors';
 import { z } from 'zod';
@@ -296,11 +297,20 @@ const ladderInputSchema = z
   .strict();
 
 /**
- * `deleteAfterDays` for a new target: 30 where the connector can delete,
- * null (never) everywhere else.
+ * Types whose delete is declared per target: by the connector document's
+ * `account.delete`, or by a connector service target's `deleteAccounts`.
+ */
+const DELETE_DECLARED_PER_TARGET = new Set(['httpJson', 'remote']);
+
+/**
+ * `deleteAfterDays` for a new target: 30 where the connector type always
+ * deletes, null (never) everywhere else. A document or service target that
+ * declares a delete still starts at never: an administrator sets the days.
  */
 export function defaultDeleteAfterDays(type: string): number | null {
-  return targetConnectorCapabilities(type).deleteAccount ? 30 : null;
+  return targetConnectorCapabilities(type).deleteAccount && !DELETE_DECLARED_PER_TARGET.has(type)
+    ? 30
+    : null;
 }
 
 const runSettingsSchema = z
@@ -390,6 +400,12 @@ export function assertLadder(ladder: {
   deleteAfterDays?: number | null;
   /** The target's type, for whether its connector can delete at all. */
   type?: string;
+  /**
+   * The target's configuration, for a type whose delete is declared per
+   * target (`account.delete` in a connector document, `deleteAccounts` on a
+   * connector service).
+   */
+  config?: unknown;
 }): void {
   if (ladder.entitlementRevocationDelayDays > ladder.disableGraceDays) {
     throw new LadderConfigurationError(
@@ -415,6 +431,19 @@ export function assertLadder(ladder: {
       'ladder-delete-unsupported',
       'ladder.deleteAfterDays',
       'Delete accounts after N days inactive is not available for this target type. Leave it empty.',
+    );
+  }
+  if (
+    ladder.type !== undefined &&
+    DELETE_DECLARED_PER_TARGET.has(ladder.type) &&
+    !capabilitiesForTarget(ladder.type, ladder.config).deleteAccount
+  ) {
+    throw new LadderConfigurationError(
+      'ladder-delete-undeclared',
+      'ladder.deleteAfterDays',
+      ladder.type === 'remote'
+        ? 'Delete accounts after N days inactive needs Delete accounts turned on for this connector service. Leave it empty.'
+        : 'Delete accounts after N days inactive needs a delete operation and a readable enabled state in the connector document. Leave it empty.',
     );
   }
   if (deleteAfterDays < ladder.disableGraceDays) {
@@ -654,7 +683,7 @@ export async function updateTarget(
           ? before.deleteAfterDays
           : ladderInput.deleteAfterDays,
     };
-    assertLadder({ ...ladder, type: scalars.type ?? before.type });
+    assertLadder({ ...ladder, type: scalars.type ?? before.type, config: config ?? before.config });
     assertCredentialShape(scalars.type ?? before.type, scalars.bindPassword);
 
     // Mirroring is judged against the configuration the target will HAVE, so
@@ -1007,7 +1036,7 @@ export function sameHttpCredentialDestination(saved: unknown, requested: unknown
   if (!sameOrigin(a.baseUrl, b.baseUrl)) return false;
   // `subject` and `scopes`: a borrowed Google service-account key must not be
   // used to act as a different admin, or with wider scopes, than it was saved for.
-  const keys = ['type', 'tokenUrl', 'clientId', 'clientAuth', 'username', 'header', 'prefix', 'param', 'subject', 'scopes'];
+  const keys = ['type', 'tokenUrl', 'clientId', 'clientAuth', 'username', 'credentialAs', 'header', 'prefix', 'param', 'subject', 'scopes'];
   return keys.every((key) => JSON.stringify(a.auth?.[key] ?? null) === JSON.stringify(b.auth?.[key] ?? null));
 }
 

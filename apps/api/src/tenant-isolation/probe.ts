@@ -87,6 +87,14 @@ export const PARAM_KINDS: ReadonlyMap<string, Kind | StaticParam | DerivedParam>
   ['groups/:id', 'group'],
   ['Groups/:id', 'group'],
   ['members/:userId', 'user'],
+  ['ResourceTypes/:id', {
+    static: 'User',
+    why: 'A SCIM resource type name (User, Group), compiled into the product and the same in every tenant.',
+  }],
+  ['Schemas/:id', {
+    static: 'urn:ietf:params:scim:schemas:core:2.0:User',
+    why: 'A SCIM schema URN, compiled into the product and the same in every tenant.',
+  }],
   ['org-units/:id', 'orgUnit'],
   ['containers/:targetSystemId', 'target'],
   ['persons/:id', 'person'],
@@ -138,9 +146,12 @@ export const PARAM_KINDS: ReadonlyMap<string, Kind | StaticParam | DerivedParam>
   ['webhooks/:id', 'webhook'],
   ['audit-streams/:id', 'auditStream'],
   ['email-domains/:id', 'emailDomain'],
+  ['upstreams/:id', 'upstream'],
   ['deliveries/:deliveryId', 'webhookDelivery'],
   ['views/:id', 'auditView'],
   ['exports/:id', 'export'],
+  ['schedules/:id', 'reportSchedule'],
+  ['results/:id', 'export'],
   // ---- sync and HR import --------------------------------------------------------
   ['sources/:id', 'source'],
   ['sync-runs/:id', 'syncRun'],
@@ -155,6 +166,13 @@ export const PARAM_KINDS: ReadonlyMap<string, Kind | StaticParam | DerivedParam>
   // ---- access --------------------------------------------------------------------
   ['applications/:id', 'application'],
   ['oidc-start/:id', 'application'],
+  // Forward-auth names its tenant in the path, not the hostname
+  // (plugins/tenant-context.ts), and the application after it.
+  ['forward-auth/:tenant', {
+    static: '00000000-0000-4000-8000-000000000000',
+    why: 'The tenant a forward-auth route is for, named in the path because the proxy and the application host are not the tenant\'s hostname. It is the boundary itself, not a row; filled with an id no tenant holds, so the application id after it is looked up in no tenant. Each route also needs the proxy secret, a signed cookie or code, or a session on that tenant\'s own host.',
+  }],
+  [':tenant/:id', 'application'],
   ['metadata/:applicationId', 'application'],
   ['start/:applicationId', 'application'],
   ['assignments/:assignmentId', 'appAssignment'],
@@ -191,6 +209,8 @@ export const PARAM_KINDS: ReadonlyMap<string, Kind | StaticParam | DerivedParam>
   ['violations/:id', 'sodViolation'],
   ['exceptions/:id', 'sodException'],
   ['reviews/:id', 'campaignItem'],
+  ['suggestions/:id', 'roleMiningSuggestion'],
+  ['dismissals/:id', 'roleMiningDismissal'],
   // ---- automate ------------------------------------------------------------------
   ['tasks/:id', 'task'],
   ['products/:id', 'product'],
@@ -241,6 +261,11 @@ export const UNPROBED_ROUTES: ReadonlyMap<string, string> = new Map<string, stri
   [
     'GET /ssh/applications/:id/ca-keys',
     'Authenticated by the SSH application\'s server token, as the revoked keys are.',
+  ],
+  [
+    'GET /saml/logout/:chainId',
+    'A browser sign-out in `SamlLogoutChain`, read under the tenant the hostname names and only with the SAML binding ' +
+      'cookie of the browser that started it; any other browser gets 410. saml-slo-propagation.test.ts owns that check.',
   ],
 ]);
 
@@ -312,6 +337,12 @@ export const NO_ID_INPUT: ReadonlyMap<string, string> = new Map<string, string>(
   ['POST /api/admin/webhooks', 'Creates an endpoint from a name, URL and event groups.'],
   ['POST /api/admin/email-domains', 'Adds a domain by name; takes no object id.'],
   ['POST /api/admin/mail/test', "Mails the caller's own address; takes no body."],
+  ['PUT /api/admin/chat/slack', "The tenant's own Slack settings; a workspace and channel id, never an object id."],
+  ['PUT /api/admin/chat/teams', "The tenant's own Teams settings; takes a URL, no object id."],
+  ['POST /api/admin/chat/test', "Posts to the tenant's own channel or the caller's own Slack account."],
+  ['PUT /api/portal/notification-preferences', "The caller's own preferences; takes a mode and a flag."],
+  ['POST /api/portal/chat/slack/link-code', "Issues a code for the caller's own account; takes no body."],
+  ['DELETE /api/portal/chat/slack/link', "Removes the caller's own Slack link; takes no body."],
   ['POST /api/admin/roles', 'Creates a role from a name and permission keys.'],
   ['POST /api/admin/sessions/revoke', 'Revokes every session of the calling tenant; takes no id (and would end the probe\'s own).'],
   ['PUT /api/admin/audit/views', 'Saves the caller\'s own filter; the filter\'s ids are search terms matched under RLS.'],
@@ -326,6 +357,7 @@ export const NO_ID_INPUT: ReadonlyMap<string, string> = new Map<string, string>(
   ['POST /api/admin/sources/test', 'Tests an unsaved connection description; references no saved object.'],
   ['POST /api/admin/targets/test', 'Tests an unsaved connection description; references no saved object.'],
   ['POST /api/admin/targets/connector-documents/validate', 'Checks an unsaved connector document against the schema; references no saved object.'],
+  ['POST /api/admin/person-sources/source-documents/validate', 'Checks an unsaved person source document against the schema; references no saved object.'],
   ['PATCH /api/admin/lifecycle-policy', 'The tenant\'s own lifecycle policy settings.'],
   ['PUT /api/admin/policy/default', 'The tenant\'s default authentication policy outcome.'],
   ['POST /api/admin/provision/external-write-stop', 'Tenant-wide write stop; takes a reason, not an id.'],
@@ -333,9 +365,13 @@ export const NO_ID_INPUT: ReadonlyMap<string, string> = new Map<string, string>(
   ['POST /api/admin/govern/integrity/verify', 'Verifies the calling tenant\'s audit chain.'],
   ['POST /api/admin/govern/integrity/verify-full', 'Verifies the calling tenant\'s audit chain.'],
   ['PATCH /api/admin/govern/settings', 'The tenant\'s own Govern settings.'],
+  ['PUT /api/admin/govern/role-mining/settings', 'The tenant\'s own role-mining thresholds.'],
+  ['POST /api/admin/govern/role-mining/runs', 'Starts an analysis of the calling tenant; takes no body.'],
   ['PUT /api/admin/automate/settings', 'The tenant\'s own Automate settings.'],
   ['POST /api/admin/claim-sets', 'Creates a reusable claim set from names and source kinds.'],
   ['POST /api/admin/upstreams', 'Creates an upstream identity provider from its protocol configuration.'],
+  ['PUT /api/admin/kerberos/keytab', 'The calling tenant\'s own service keytab; the body is the file.'],
+  ['DELETE /api/admin/kerberos/keytab', 'Removes the calling tenant\'s own service keytab.'],
   ['POST /api/admin/persons/import', 'A CSV body of new people; it names no existing object.'],
   ['POST /api/admin/automate/workflows', 'Creates an approval workflow; stage selectors are words, not ids.'],
   ['POST /api/admin/automate/tasks', 'Creates a delegated task from an action key.'],
@@ -351,7 +387,11 @@ export const NO_ID_INPUT: ReadonlyMap<string, string> = new Map<string, string>(
   ['POST /api/admin/applications/from-catalog', 'Installs a catalog template by its product-wide key.'],
   ['POST /api/admin/catalog/templates', 'Saves a catalog entry from its own settings; references no saved object.'],
   ['POST /api/admin/applications', 'Creates an application from a name, slug and launch details.'],
+  ['POST /api/admin/reports/run', 'Runs a built-in report of the calling tenant; its ids are search terms read under RLS.'],
+  ['POST /api/admin/reports/download', 'Queues a report export of the calling tenant; its ids are search terms read under RLS.'],
+  ['PUT /api/admin/reports/settings', "The calling tenant's report time zone; takes no id."],
   ['POST /api/admin/govern/snapshots', 'Builds a snapshot of the calling tenant; takes only a kind.'],
+  ['POST /api/admin/govern/dormancy/run', 'Queues dormancy detection for the calling tenant; takes no body.'],
   ['POST /api/admin/automate/sweeps', 'Previews an expiry sweep of the calling tenant; takes no body.'],
   ['POST /api/admin/automate/grant-expiry/release', 'Releases the held grant expiry of the calling tenant; takes no body.'],
   ['POST /api/admin/automate/workflows/resolution-preview', 'Previews selector resolution; its ids are probed as a body probe when published.'],
@@ -364,6 +404,9 @@ export const NO_ID_INPUT: ReadonlyMap<string, string> = new Map<string, string>(
   ['POST /api/admin/ssh/ca', 'Makes the calling tenant\'s SSH CA; takes no body.'],
   ['POST /api/admin/ssh/ca/rotate', 'Rotates the calling tenant\'s SSH CA; takes only an overlap.'],
   ['POST /api/portal/ssh/certificates', 'Probed by BODY_OVERRIDES.'],
+  ['POST /api/portal/device/lookup', "Takes a device user code, looked up in the calling tenant's own OIDC artifacts; no object id."],
+  ['POST /api/portal/device/approve', "Takes a device user code, looked up in the calling tenant's own OIDC artifacts; no object id."],
+  ['POST /api/portal/device/deny', "Takes a device user code, looked up in the calling tenant's own OIDC artifacts; no object id."],
 ]);
 
 /**
@@ -393,6 +436,45 @@ export const BODY_OVERRIDES: ReadonlyMap<string, (b: IdOf, a: IdOf) => unknown> 
   [
     'PUT /scim/v2/Users/:id',
     () => ({ schemas: ['urn:ietf:params:scim:schemas:core:2.0:User'], userName: 'probe-put' }),
+  ],
+  [
+    'PUT /scim/v2/Groups/:id',
+    (b) => ({
+      schemas: ['urn:ietf:params:scim:schemas:core:2.0:Group'],
+      displayName: 'probe-put',
+      members: [{ value: b('user') }],
+    }),
+  ],
+  // Every operation aimed at B: each runs as its own single request, so each
+  // must be refused exactly as that request is.
+  [
+    'POST /scim/v2/Bulk',
+    (b) => ({
+      schemas: ['urn:ietf:params:scim:api:messages:2.0:BulkRequest'],
+      Operations: [
+        {
+          method: 'PATCH',
+          path: `/Groups/${b('group')}`,
+          data: {
+            schemas: ['urn:ietf:params:scim:api:messages:2.0:PatchOp'],
+            Operations: [{ op: 'replace', path: 'displayName', value: 'probe' }],
+          },
+        },
+        {
+          method: 'PUT',
+          path: `/Users/${b('user')}`,
+          data: { schemas: ['urn:ietf:params:scim:schemas:core:2.0:User'], userName: 'probe-bulk' },
+        },
+        { method: 'DELETE', path: `/Users/${b('user')}` },
+        { method: 'DELETE', path: `/Groups/${b('group')}` },
+        {
+          method: 'POST',
+          path: '/Groups',
+          bulkId: 'probe',
+          data: { displayName: 'probe-bulk', members: [{ value: b('user') }] },
+        },
+      ],
+    }),
   ],
   ['POST /api/portal/app-passwords', (b) => ({ applicationId: b('application'), name: 'probe' })],
   [

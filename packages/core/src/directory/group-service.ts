@@ -93,8 +93,10 @@ export async function addMember(
     where: { groupId_userId: { groupId, userId } },
     create: { tenantId, groupId, userId },
     // An explicit add of somebody the group's rule put there makes them a
-    // direct member, so the rule no longer removes them.
-    update: { origin: 'direct' },
+    // direct member, so the rule no longer removes them. The same for a
+    // member an upstream group mapping added: the row stops naming the
+    // provider, and its sign-ins no longer remove it.
+    update: { origin: 'direct', upstreamIdpId: null },
   });
 }
 
@@ -118,6 +120,20 @@ export async function listMembers(tx: TenantClient, groupId: string) {
   return rows.map((r) => ({ ...r.user, membershipOrigin: r.origin }));
 }
 
+/** The provider's name on each member an upstream group mapping added. */
+async function upstreamNames(
+  tx: TenantClient,
+  rows: ReadonlyArray<{ upstreamIdpId: string | null }>,
+): Promise<Map<string, string>> {
+  const ids = [...new Set(rows.flatMap((r) => (r.upstreamIdpId ? [r.upstreamIdpId] : [])))];
+  if (ids.length === 0) return new Map();
+  const found = await tx.upstreamIdp.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, name: true },
+  });
+  return new Map(found.map((u) => [u.id, u.name]));
+}
+
 /** One page of members, by display name. */
 export async function listMembersPage(
   tx: TenantClient,
@@ -135,7 +151,18 @@ export async function listMembersPage(
     }),
     tx.groupMembership.count({ where: { groupId } }),
   ]);
-  return { rows: rows.map((r) => ({ ...r.user, membershipOrigin: r.origin })), total, page, pageSize };
+  const names = await upstreamNames(tx, rows);
+  return {
+    rows: rows.map((r) => ({
+      ...r.user,
+      membershipOrigin: r.origin,
+      // The identity provider whose group mapping added them, or null.
+      membershipUpstream: r.upstreamIdpId ? (names.get(r.upstreamIdpId) ?? null) : null,
+    })),
+    total,
+    page,
+    pageSize,
+  };
 }
 
 /**

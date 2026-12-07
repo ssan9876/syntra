@@ -10,14 +10,18 @@ import {
   Identifier,
   Panel,
   Select,
+  SkeletonRows,
   Status,
+  Table,
   Textarea,
   useToast,
 } from '@syntra/ui';
 import { ApiError, api } from '../../session/api.js';
+import { formatNow } from '../../i18n/format-now.js';
 import { useApiResource } from './hooks.js';
 import { ApplicationClaims } from './ApplicationClaims.js';
 import { formFieldErrors, summaryErrors } from './RecordPanel.js';
+import { useConsoleT } from '../../i18n/console/index.js';
 
 /**
  * The single-sign-on configuration for one application.
@@ -50,10 +54,30 @@ interface SamlConfig {
   encryptionCertificate: string | null;
   sloUrl: string | null;
   sloBinding: string;
+  /** Absent from a server that predates SAML logout propagation. */
+  sloSoapUrl?: string | null;
+  sloPropagate?: boolean;
   allowIdpInitiated: boolean;
   wsFedEnabled: boolean;
   assertionLifetimeMs: number;
 }
+
+interface LogoutDelivery {
+  id: string;
+  protocol: 'oidc' | 'saml';
+  channel: 'back' | 'front';
+  state: 'delivered' | 'pending' | 'failed' | 'skipped';
+  attempts: number;
+  lastStatus: number | null;
+  lastError: string | null;
+  deliveredAt: string | null;
+  createdAt: string;
+}
+
+const SLO_BINDINGS = [
+  { value: 'HTTP-POST', label: 'HTTP-POST' },
+  { value: 'HTTP-Redirect', label: 'HTTP-Redirect' },
+];
 
 interface OidcClient {
   clientId: string;
@@ -63,6 +87,7 @@ interface OidcClient {
   backchannelLogoutSessionRequired: boolean;
   grantTypes: string[];
   clientCredentialsEnabled: boolean;
+  deviceGrantEnabled: boolean;
   scopes: string[];
   accessTokenTtlSeconds: number;
   refreshTokenTtlSeconds: number;
@@ -172,6 +197,8 @@ export function ApplicationSso({
           onSaved={() => oidc.reload()}
         />
       )}
+      <LogoutDeliveries applicationId={applicationId} />
+
       {/*
         Rendered here rather than by the page, because this component already
         knows which protocols the application actually uses — and the claims
@@ -189,6 +216,75 @@ export function ApplicationSso({
   );
 }
 
+const when = (iso: string) => formatNow().dateTime(iso);
+
+/**
+ * The latest sign-outs sent to this application: OpenID Connect back-channel
+ * logout tokens, and SAML LogoutRequests over SOAP or through the browser.
+ */
+function LogoutDeliveries({ applicationId }: { applicationId: string }) {
+  const { data, error, loading } = useApiResource<{ deliveries: LogoutDelivery[] }>(
+    `/api/admin/applications/${applicationId}/logout-deliveries`,
+  );
+  const deliveries = data?.deliveries ?? [];
+  return (
+    <Panel title="Logout deliveries">
+      {loading && !data && <SkeletonRows rows={3} cols={4} />}
+      {error && (
+        <div className="p-4">
+          <Alert tone="danger">{error}</Alert>
+        </div>
+      )}
+      {!loading && !error && deliveries.length === 0 && (
+        <div className="p-4 text-muted">No logout deliveries yet</div>
+      )}
+      {deliveries.length > 0 && (
+        <Table tight>
+          <thead>
+            <tr>
+              <th scope="col">When</th>
+              <th scope="col">Sent as</th>
+              <th scope="col">Result</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border-subtle">
+            {deliveries.map((delivery) => (
+              <tr key={delivery.id}>
+                <td className="whitespace-nowrap">{when(delivery.createdAt)}</td>
+                <td>
+                  {delivery.protocol === 'oidc'
+                    ? 'OpenID Connect back-channel'
+                    : delivery.channel === 'back'
+                      ? 'SAML over SOAP'
+                      : 'SAML through the browser'}
+                </td>
+                <td>
+                  {delivery.state === 'delivered' && <Status tone="active">Delivered</Status>}
+                  {delivery.state === 'pending' && (
+                    <Status tone="warning">
+                      {delivery.attempts === 0 ? 'Queued' : `Retrying, ${delivery.attempts} tried`}
+                    </Status>
+                  )}
+                  {delivery.state === 'skipped' && (
+                    <Status tone="neutral">{delivery.lastError ?? 'Skipped'}</Status>
+                  )}
+                  {delivery.state === 'failed' && (
+                    <Status tone="danger">
+                      {delivery.lastStatus !== null
+                        ? `Refused with ${delivery.lastStatus}`
+                        : (delivery.lastError ?? 'Not delivered')}
+                    </Status>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      )}
+    </Panel>
+  );
+}
+
 /** What each SAML control is called on screen, for the error summary. */
 const SAML_LABELS: Record<string, string> = {
   spEntityId: 'Service provider entity ID',
@@ -197,6 +293,8 @@ const SAML_LABELS: Record<string, string> = {
   nameIdFormat: 'Name ID format',
   spCertificates: 'Signing certificates',
   sloUrl: 'Single logout URL',
+  sloBinding: 'Single logout binding',
+  sloSoapUrl: 'SOAP single logout URL',
   launchUrl: 'Launch address',
   url: 'Service provider metadata',
   xml: 'Service provider metadata',
@@ -207,6 +305,7 @@ const OIDC_LABELS: Record<string, string> = {
   postLogoutRedirectUris: 'Redirect URIs',
   scopes: 'Scopes',
   backchannelLogoutUri: 'Back-channel logout endpoint',
+  deviceGrantEnabled: 'Device sign-in (device authorization grant)',
 };
 
 /** A list box's contents, compared as the list the server would store. */
@@ -249,6 +348,9 @@ function SamlPanel({
     allowIdpInitiated: config.allowIdpInitiated,
     wsFedEnabled: config.wsFedEnabled,
     sloUrl: config.sloUrl ?? '',
+    sloBinding: config.sloBinding,
+    sloSoapUrl: config.sloSoapUrl ?? '',
+    sloPropagate: config.sloPropagate ?? true,
     launchUrl: launchUrl ?? '',
   };
   const [form, setForm] = useState(initial);
@@ -273,6 +375,9 @@ function SamlPanel({
     form.allowIdpInitiated !== initial.allowIdpInitiated ||
     form.wsFedEnabled !== initial.wsFedEnabled ||
     form.sloUrl.trim() !== initial.sloUrl ||
+    form.sloBinding !== initial.sloBinding ||
+    form.sloSoapUrl.trim() !== initial.sloSoapUrl ||
+    form.sloPropagate !== initial.sloPropagate ||
     form.launchUrl.trim() !== initial.launchUrl;
 
   /** A refusal, split into what belongs against a field and what does not. */
@@ -332,7 +437,6 @@ function SamlPanel({
           nameIdClaim: config.nameIdClaim,
           encryptAssertions: config.encryptAssertions,
           encryptionCertificate: config.encryptionCertificate,
-          sloBinding: config.sloBinding,
           assertionLifetimeMs: config.assertionLifetimeMs,
           spEntityId: form.spEntityId.trim(),
           acsUrls,
@@ -352,6 +456,9 @@ function SamlPanel({
           allowIdpInitiated: form.allowIdpInitiated,
           wsFedEnabled: form.wsFedEnabled,
           sloUrl: form.sloUrl.trim() === '' ? null : form.sloUrl.trim(),
+          sloBinding: form.sloBinding,
+          sloSoapUrl: form.sloSoapUrl.trim() === '' ? null : form.sloSoapUrl.trim(),
+          sloPropagate: form.sloPropagate,
         }),
       });
       // The launch address lives on the APPLICATION, not its SAML record, so
@@ -549,6 +656,28 @@ function SamlPanel({
               onChange={(v) => set('sloUrl', v)}
               error={errors.sloUrl}
             />
+            <Select
+              name="sloBinding"
+              label="Single logout binding"
+              value={form.sloBinding}
+              onChange={(v) => set('sloBinding', v)}
+              options={SLO_BINDINGS}
+              error={errors.sloBinding}
+            />
+            <Field
+              name="sloSoapUrl"
+              label="SOAP single logout URL"
+              value={form.sloSoapUrl}
+              onChange={(v) => set('sloSoapUrl', v)}
+              className="sm:col-span-2"
+              error={errors.sloSoapUrl}
+            />
+            <Check
+              className="sm:col-span-2"
+              checked={form.sloPropagate}
+              onChange={(v) => set('sloPropagate', v)}
+              label="Sign out of this application when the Syntra session ends"
+            />
             {/*
               Next to the IdP-initiated switch because that switch decides
               what this address is for. With it ON, the portal tile starts the
@@ -619,12 +748,15 @@ function OidcPanel({
   onSaved(): void;
 }) {
   const toast = useToast();
+  const t = useConsoleT();
   const [form, setForm] = useState({
     redirectUris: linesOf(client.redirectUris),
     postLogoutRedirectUris: linesOf(client.postLogoutRedirectUris),
     backchannelLogoutUri: client.backchannelLogoutUri ?? '',
     scopes: client.scopes.join(' '),
     clientCredentialsEnabled: client.clientCredentialsEnabled,
+    // `=== true`: a client read from an older server has no such field.
+    deviceGrantEnabled: client.deviceGrantEnabled === true,
     rotateSecret: false,
   });
   const [busy, setBusy] = useState(false);
@@ -644,7 +776,16 @@ function OidcPanel({
     form.backchannelLogoutUri.trim() !== (client.backchannelLogoutUri ?? '') ||
     form.scopes.split(/\s+/).filter(Boolean).join(' ') !== client.scopes.join(' ') ||
     form.clientCredentialsEnabled !== client.clientCredentialsEnabled ||
+    form.deviceGrantEnabled !== (client.deviceGrantEnabled === true) ||
     form.rotateSecret;
+
+  // A device-only client (a CLI, a TV) has no redirect URI, and so no
+  // authorization code grant: the contract refuses one without a redirect URI.
+  const redirectUris = toLines(form.redirectUris);
+  const userGrants =
+    form.deviceGrantEnabled && redirectUris.length === 0
+      ? ['refresh_token']
+      : ['authorization_code', 'refresh_token'];
 
   async function save() {
     setBusy(true);
@@ -669,7 +810,7 @@ function OidcPanel({
             accessTokenTtlSeconds: client.accessTokenTtlSeconds,
             refreshTokenTtlSeconds: client.refreshTokenTtlSeconds,
             clientId: client.clientId,
-            redirectUris: toLines(form.redirectUris),
+            redirectUris,
             postLogoutRedirectUris: toLines(form.postLogoutRedirectUris),
             // Sent even when empty, for the reason named above: the contract
             // defaults an absent field, so omitting this would clear a
@@ -684,10 +825,11 @@ function OidcPanel({
             // Machine clients take no grants and no redirect URIs; the
             // contract refuses `authorization_code` without one, so a client
             // switched to machine-only sends an empty list.
-            grantTypes: form.clientCredentialsEnabled
-              ? []
-              : ['authorization_code', 'refresh_token'],
+            grantTypes: form.clientCredentialsEnabled ? [] : userGrants,
             clientCredentialsEnabled: form.clientCredentialsEnabled,
+            // A machine client cannot also sign people in on a device; the
+            // contract refuses the pair.
+            deviceGrantEnabled: !form.clientCredentialsEnabled && form.deviceGrantEnabled,
             scopes: form.scopes.split(/\s+/).filter((s) => s !== ''),
             rotateSecret: form.rotateSecret,
           }),
@@ -763,6 +905,16 @@ function OidcPanel({
             // enforced at the token endpoint and advertised by the provider, and
             // could be turned on only with SQL.
           />
+
+          {!form.clientCredentialsEnabled && (
+            <Check
+              className="sm:col-span-2"
+              name="deviceGrantEnabled"
+              checked={form.deviceGrantEnabled}
+              onChange={(v) => set('deviceGrantEnabled', v)}
+              label={t('oidc.device_grant')}
+            />
+          )}
 
           {!form.clientCredentialsEnabled && (
             <Textarea
