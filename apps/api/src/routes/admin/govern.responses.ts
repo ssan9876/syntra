@@ -741,3 +741,249 @@ export const getGovernSodGraphResponse = z.object({
     resolvedBySnapshotId: z.string().nullable(),
   })),
 });
+
+/** `GET /govern/campaigns/:id`. */
+export const getGovernCampaignsByIdResponse = z.object({
+  campaign: z.object({
+    name: z.string(),
+    tenantId: z.string(),
+    id: z.string(),
+    status: z.string(),
+    createdAt: timestamp,
+    updatedAt: timestamp,
+    description: z.string().nullable(),
+    fallbackSelector: z.string(),
+    fallbackConfig: z.unknown(),
+    ownerPersonId: z.string(),
+    scope: z.unknown(),
+    dueAt: timestamp,
+    snapshotId: z.string(),
+    rebasedFromSnapshotId: z.string().nullable(),
+    reviewerSelector: z.string(),
+    reviewerConfig: z.unknown(),
+    opensAt: timestamp,
+    originalDueAt: timestamp,
+    extensionCount: z.number(),
+    recurrence: z.string().nullable(),
+    allowBulkCertify: z.boolean(),
+    totalItems: z.number(),
+    certifiedItems: z.number(),
+    revokedItems: z.number(),
+    revokeDecidedItems: z.number(),
+    dispatchedItems: z.number(),
+    failedItems: z.number(),
+    mootItems: z.number(),
+    undecidedItems: z.number(),
+    blockedItems: z.number(),
+    requiresChangeItems: z.number(),
+    coveragePercent: z.number().nullable(),
+  }),
+  counts: z.object({
+    total: z.number(),
+    certified: z.number(),
+    revoked: z.number(),
+    revokeDecided: z.number(),
+    dispatched: z.number(),
+    failed: z.number(),
+    requiresChange: z.number(),
+    moot: z.number(),
+    undecided: z.number(),
+    blocked: z.number(),
+  }),
+  coverage: z.object({
+    percent: z.number().nullable(),
+    denominator: z.number(),
+    statement: z.string(),
+  }),
+  signals: z.array(z.object({
+    tenantId: z.string(),
+    id: z.string(),
+    personId: z.string(),
+    campaignId: z.string(),
+    itemsAssigned: z.number(),
+    itemsDecided: z.number(),
+    certifiedShare: z.number(),
+    medianIntervalMs: z.number(),
+    bulkShare: z.number(),
+    largestBurst: z.number(),
+    largestBurstMs: z.number(),
+    neverOpenedShare: z.number(),
+    computedAt: timestamp,
+  })),
+});
+
+/** `POST /govern/campaigns/:id/rebase`. */
+export const postGovernCampaignsByIdRebaseResponse = z.object({
+  reopened: z.number(),
+  kept: z.number(),
+  untouched: z.number(),
+});
+
+/** `GET /govern/evidence/:id`. */
+export const getGovernEvidenceByIdResponse = z.object({
+  bundle: z.object({
+    header: z.object({
+      snapshotId: z.string(),
+      asOf: z.string(),
+      live: z.boolean(),
+      sources: z.array(z.object({
+        sourceKind: z.string(),
+        sourceId: z.string(),
+        sourceName: z.string(),
+        lastSuccessfulReadAt: z.string().nullable(),
+        completeness: z.string(),
+        staleness: z.string(),
+        ageHours: z.number().nullable(),
+        gapCount: z.number(),
+      })),
+      coverageGapCount: z.number(),
+      unattributableCount: z.number(),
+      unattributedAccountCount: z.number(),
+      scopeDescription: z.string(),
+    }),
+    limitations: z.array(z.string()),
+    campaignId: z.string().nullable(),
+    snapshot: z.unknown(),
+    coverage: z.unknown(),
+    items: z.array(z.object({
+      id: z.string(),
+      subjectKey: z.string(),
+      systemId: z.string(),
+      resourceKind: z.string(),
+      resourceId: z.string(),
+      resourceName: z.string(),
+      status: z.string(),
+      statusReason: z.string().nullable(),
+      coverageStatus: z.string(),
+      riskFlags: z.array(z.string()),
+      observedAt: z.string(),
+      holdingSnapshotId: z.string(),
+      attributions: z.unknown(),
+    })),
+    decisions: z.array(z.object({
+      id: z.string(),
+      itemId: z.string(),
+      personId: z.string(),
+      decision: z.string(),
+      comment: z.string().nullable(),
+      decidedAt: z.string(),
+      itemOpenedAt: z.string(),
+      neverOpened: z.boolean(),
+      viaBulk: z.boolean(),
+      bulkSize: z.number().nullable(),
+      sessionDecisionOrdinal: z.number(),
+      coverageAtDecision: z.unknown(),
+    })),
+    reviewers: z.array(z.object({
+      itemId: z.string(),
+      personId: z.string(),
+      via: z.string(),
+      assignedAt: z.string(),
+      unassignedAt: z.string().nullable(),
+      unassignedReason: z.string().nullable(),
+    })),
+    notifications: z.array(z.object({
+      template: z.string(),
+      to: z.string(),
+      createdAt: z.string(),
+      sentAt: z.string().nullable(),
+    })),
+    notificationLimitation: z.string().nullable(),
+    dispatches: z.array(z.object({
+      itemId: z.string().nullable(),
+      route: z.string(),
+      status: z.string(),
+      message: z.string().nullable(),
+      sequence: z.number(),
+      dispatchedAt: z.string().nullable(),
+      confirmedAt: z.string().nullable(),
+      appliedAt: z.string().nullable(),
+    })),
+    chain: z.object({
+      fromSequence: z.number(),
+      toSequence: z.number(),
+      result: z.string(),
+      headSequence: z.number(),
+      headHash: z.string(),
+    }),
+    digest: z.string(),
+  }),
+  digestMatches: z.boolean(),
+});
+
+/** `POST /govern/snapshots`. */
+export const postGovernSnapshotsResponse = z.object({
+  snapshotId: z.string(),
+  status: z.enum(['failed', 'complete']),
+  holdingCount: z.number(),
+  unattributableCount: z.number(),
+  coverageGapCount: z.number(),
+  eventCount: z.number(),
+});
+
+/** `GET /govern/snapshots/:id`. */
+export const getGovernSnapshotsByIdResponse = z.object({
+  snapshot: z.object({
+    id: z.string(),
+    asOf: timestamp,
+    status: z.literal('complete'),
+    holdingCount: z.number(),
+    unattributableCount: z.number(),
+    coverageGapCount: z.number(),
+    unattributedAccountCount: z.number(),
+    personsWithActiveContract: z.number(),
+    sources: z.array(z.object({
+      staleness: z.enum(['fresh', 'stale']),
+      ageHours: z.number().nullable(),
+      sourceKind: z.enum(['directorySource', 'targetSystem', 'syntraInternal']),
+      sourceId: z.string(),
+      sourceName: z.string(),
+      lastRunId: z.string().nullable(),
+      lastSuccessfulReadAt: timestamp.nullable(),
+      lastAttemptedReadAt: timestamp.nullable(),
+      completeness: z.enum(['complete', 'partial', 'unread']),
+      freshnessSlaHours: z.number(),
+      gapCount: z.number(),
+    })),
+  }),
+  gapsByKind: z.array(z.object({
+    kind: z.string(),
+    _count: z.object({
+      _all: z.number(),
+    }),
+  })),
+});
+
+/** `GET /govern/snapshots/:id/coverage`. */
+export const getGovernSnapshotsByIdCoverageResponse = z.object({
+  gaps: z.array(z.object({
+    tenantId: z.string(),
+    id: z.string(),
+    kind: z.string(),
+    resourceId: z.string().nullable(),
+    reason: z.string(),
+    personId: z.string().nullable(),
+    systemKind: z.string().nullable(),
+    systemId: z.string().nullable(),
+    snapshotId: z.string(),
+    accountRef: z.string().nullable(),
+    sourceRunId: z.string().nullable(),
+  })),
+});
+
+/** `POST /govern/sod/rules`. */
+export const postGovernSodRulesResponse = z.object({
+  id: z.string(),
+});
+
+/** `POST /govern/sod/violations/:id/except`. */
+export const postGovernSodViolationsByIdExceptResponse = z.object({
+  id: z.string(),
+  status: z.string(),
+});
+
+/** `POST /govern/sources/:kind/:id/refresh`. */
+export const postGovernSourcesByKindByIdRefreshResponse = z.object({
+  enqueued: z.string(),
+  owner: z.string(),
+});

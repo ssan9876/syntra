@@ -12,6 +12,7 @@ import {
   postGovernRoleMiningSuggestionsByIdOpenResponse,
   postGovernRoleMiningSuggestionsByIdDismissResponse,
   getGovernRoleMiningDismissalsResponse,
+  getGovernRoleMiningSuggestionsByIdPeopleResponse,
 } from './role-mining.responses.js';
 
 /** The OpenAPI description of the routes in `role-mining.ts`. See openapi/describe.ts. */
@@ -40,6 +41,7 @@ export const roleMiningOpenApi = describeAdminRoutes('Govern', {
       '`show=gain` lists the people who lack at least one of its resources: who would gain access if it became a rule. Up to 500 people, with the total.',
     params: idParam,
     query: suggestionPeopleQuery,
+    response: getGovernRoleMiningSuggestionsByIdPeopleResponse,
   },
   'POST /govern/role-mining/suggestions/:id/open': {
     response: postGovernRoleMiningSuggestionsByIdOpenResponse,

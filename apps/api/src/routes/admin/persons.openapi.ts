@@ -11,6 +11,7 @@ import {
   postPersonsImportResponse,
   patchPersonsByIdResponse,
   patchPersonsByIdContractsBySequenceResponse,
+  postPersonsByIdReactivateResponse,
 } from './persons.responses.js';
 
 /** The OpenAPI description of the routes in `persons.ts`. See openapi/describe.ts. */
@@ -23,7 +24,7 @@ export const personsOpenApi = describeAdminRoutes('Persons', {
     body: deactivatePersonRequest,
     params: idParam,
   },
-  'POST /persons/:id/reactivate': { summary: 'Reactivate a deactivated person', params: idParam },
+  'POST /persons/:id/reactivate': { summary: 'Reactivate a deactivated person', params: idParam, response: postPersonsByIdReactivateResponse },
   'GET /persons': {
     response: getPersonsResponse,
     summary: 'List persons',

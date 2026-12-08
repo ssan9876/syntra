@@ -18,6 +18,11 @@ import {
   postAutomateSweepsResponse,
   postAutomateSweepsByIdApplyResponse,
   getAutomateSettingsResponse,
+  postAutomateApprovalDelegationsResponse,
+  postAutomateGrantExpiryReleaseResponse,
+  getAutomateRequestsByIdResponse,
+  postAutomateResourceDelegationsResponse,
+  getAutomateSweepsByIdResponse,
 } from './automate.responses.js';
 
 /**
@@ -93,6 +98,7 @@ export const automateOpenApi = describeAdminRoutes('Automate', {
   'GET /automate/requests/:id': {
     summary: 'Read an access request with its decisions and notifications',
     params: idParam,
+    response: getAutomateRequestsByIdResponse,
   },
   'POST /automate/requests/:id/decide': {
     response: postAutomateRequestsByIdDecideResponse,
@@ -106,6 +112,7 @@ export const automateOpenApi = describeAdminRoutes('Automate', {
   'GET /automate/sweeps/:id': {
     summary: 'Read an access-expiry sweep with its actions and exceptions',
     params: idParam,
+    response: getAutomateSweepsByIdResponse,
   },
   'POST /automate/sweeps': {
     response: postAutomateSweepsResponse,
@@ -123,6 +130,7 @@ export const automateOpenApi = describeAdminRoutes('Automate', {
   'POST /automate/grant-expiry/release': {
     summary: 'End grants held by the grant expiry hold',
     description: 'The next background pass, within 5 minutes, ends every grant past its end now, without the hold check. Returns how many were held.',
+    response: postAutomateGrantExpiryReleaseResponse,
   },
   'GET /automate/settings': { response: getAutomateSettingsResponse, summary: 'Read Automate settings' },
   'PUT /automate/settings': { summary: 'Replace Automate settings', body: settingsBody, status: 204 },
@@ -135,11 +143,13 @@ export const automateOpenApi = describeAdminRoutes('Automate', {
     summary: "Delegate a resource owner's responsibilities",
     body: resourceDelegationBody,
     status: 201,
+    response: postAutomateResourceDelegationsResponse,
   },
   'POST /automate/approval-delegations': {
     summary: "Delegate a person's approvals to someone else",
     body: approvalDelegationBody,
     status: 201,
+    response: postAutomateApprovalDelegationsResponse,
   },
   'DELETE /automate/approval-delegations/:id': {
     summary: 'Remove an approval delegation',

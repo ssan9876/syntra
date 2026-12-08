@@ -338,6 +338,14 @@ describe('GET /api/admin/webhooks/:id/deliveries', () => {
       cookie,
     );
     expect(res.statusCode).toBe(404);
+
+    const retried = await call(
+      'POST',
+      `/api/admin/webhooks/${first.id}/deliveries/${mine.id}/retry`,
+      cookie,
+    );
+    expect(retried.statusCode).toBe(200);
+    expect(retried.json()).toEqual({ ok: true });
   });
 });
 

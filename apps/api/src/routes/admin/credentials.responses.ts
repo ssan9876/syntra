@@ -171,6 +171,8 @@ export const postCredentialsRotationsByIdCutoverResponse = postCredentialsRotati
 /** `POST /credentials/rotations/:id/complete`. */
 export const postCredentialsRotationsByIdCompleteResponse = postCredentialsRotationsResponse;
 
+/** `POST /credentials/rotations/:id/rollback`. */
+export const postCredentialsRotationsByIdRollbackResponse = postCredentialsRotationsResponse;
 /** `POST /credentials/rotations/:id/cancel`. */
 export const postCredentialsRotationsByIdCancelResponse = postCredentialsRotationsResponse;
 
@@ -191,4 +193,28 @@ export const getSecurityNotificationsResponse = z.object({
 export const putSecurityNotificationsResponse = z.object({
   emailCategories: z.array(z.string()),
   alertDays: z.array(z.number().int()),
+});
+
+/** `GET /credentials/rotations/:id`. */
+export const getCredentialsRotationsByIdResponse = z.object({
+  id: z.string(),
+  systemKind: z.string(),
+  systemId: z.string(),
+  credentialKey: z.string(),
+  status: z.string(),
+  reason: z.string().nullable(),
+  newExpiresAt: z.string().nullable(),
+  stagedByUserId: z.string().nullable(),
+  stagedAt: z.string(),
+  verifiedAt: z.string().nullable(),
+  verificationOk: z.boolean().nullable(),
+  verificationMessage: z.string().nullable(),
+  cutOverAt: z.string().nullable(),
+  cutOverByUserId: z.string().nullable(),
+  completedAt: z.string().nullable(),
+  completedByUserId: z.string().nullable(),
+  closedAt: z.string().nullable(),
+  closedByUserId: z.string().nullable(),
+  overlapActive: z.boolean(),
+  evidence: z.array(z.record(z.string(), z.unknown())),
 });

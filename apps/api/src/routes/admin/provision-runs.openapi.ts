@@ -15,6 +15,7 @@ import {
   deleteTargetsByIdRunsByRunIdActionsByActionIdApproveResponse,
   postTargetsByIdRunsByRunIdCancelResponse,
   getTargetsByIdDriftResponse,
+  postTargetsByIdRunsByRunIdApplyResponse,
 } from './provision-runs.responses.js';
 
 /** The OpenAPI description of the routes in `provision-runs.ts`. See openapi/describe.ts. */
@@ -39,6 +40,7 @@ export const provisionRunsOpenApi = describeAdminRoutes('Provisioning runs', {
       'Applies every planned action, or only those named in `only`. A run blocked by a safety threshold answers 409 `run-needs-confirmation` until it is sent with `confirm: true`; one blocked for a reason that cannot be confirmed away answers 409 `run-unconfirmable`. An active write stop or maintenance window also refuses the apply.',
     body: applyRunRequestSchema,
     params: runParams,
+    response: postTargetsByIdRunsByRunIdApplyResponse,
   },
   'POST /targets/:id/runs/:runId/actions/:actionId/approve': {
     response: postTargetsByIdRunsByRunIdActionsByActionIdApproveResponse,

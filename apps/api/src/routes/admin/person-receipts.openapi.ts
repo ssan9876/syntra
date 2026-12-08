@@ -4,6 +4,7 @@ import { describeAdminRoutes } from '../../openapi/describe.js';
 import {
   getPersonsByIdProvisionReceiptsResponse,
   postPersonsByIdProvisionReceiptsResponse,
+  postPersonsByIdProvisionReceiptsByReceiptIdRetryResponse,
 } from './person-receipts.responses.js';
 
 /** The OpenAPI description of the routes in `person-receipts.ts`. See openapi/describe.ts. */
@@ -27,5 +28,6 @@ export const personReceiptsOpenApi = describeAdminRoutes('Person receipts', {
     description: 'Queued, not applied inline; answers with the receipt to follow.',
     params: receiptParams,
     status: 202,
+    response: postPersonsByIdProvisionReceiptsByReceiptIdRetryResponse,
   },
 });

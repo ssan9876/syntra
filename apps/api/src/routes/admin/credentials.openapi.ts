@@ -18,8 +18,10 @@ import {
   postCredentialsRotationsByIdCutoverResponse,
   postCredentialsRotationsByIdCompleteResponse,
   postCredentialsRotationsByIdCancelResponse,
+  postCredentialsRotationsByIdRollbackResponse,
   getSecurityNotificationsResponse,
   putSecurityNotificationsResponse,
+  getCredentialsRotationsByIdResponse,
 } from './credentials.responses.js';
 
 /**
@@ -64,6 +66,7 @@ export const credentialsOpenApi = describeAdminRoutes('Credentials', {
   'GET /credentials/rotations/:id': {
     summary: 'Read one credential rotation and its evidence',
     params: idParam,
+    response: getCredentialsRotationsByIdResponse,
   },
   'POST /credentials/rotations': {
     response: postCredentialsRotationsResponse,
@@ -91,6 +94,7 @@ export const credentialsOpenApi = describeAdminRoutes('Credentials', {
     params: idParam,
   },
   'POST /credentials/rotations/:id/rollback': {
+    response: postCredentialsRotationsByIdRollbackResponse,
     summary: 'Restore the previous secret after a cut-over',
     params: idParam,
     description: rotationAuthority,

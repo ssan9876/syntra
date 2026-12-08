@@ -105,3 +105,28 @@ export const postChangeControlRequestsByIdWithdrawResponse = z.object({
     result: z.unknown(),
   }),
 });
+
+/** `POST /change-control/requests/:id/reject`. */
+export const postChangeControlRequestsByIdRejectResponse = z.object({
+  changeRequest: z.object({
+    id: z.string(),
+    status: z.string(),
+    result: z.unknown(),
+    targetType: z.string(),
+    targetId: z.string().nullable(),
+    requestedByUserId: z.string(),
+    decidedAt: timestamp.nullable(),
+    reason: z.string(),
+    requestedAt: timestamp,
+    expiresAt: timestamp,
+    closedReason: z.string().nullable(),
+    changeClass: z.string(),
+    operation: z.string(),
+    summary: z.string(),
+    proposed: z.unknown(),
+    baseRevision: z.string(),
+    decidedByUserId: z.string().nullable(),
+    deciderStepUpAt: timestamp.nullable(),
+    decisionNote: z.string().nullable(),
+  }),
+});

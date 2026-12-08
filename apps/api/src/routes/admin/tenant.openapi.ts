@@ -13,6 +13,7 @@ import {
   getTenantBrandResponse,
   putTenantBrandResponse,
   putTenantResponse,
+  postTenantDeletionRequestsByIdCancelResponse,
 } from './tenant.responses.js';
 
 /**
@@ -58,6 +59,7 @@ export const tenantOpenApi = describeAdminRoutes('Tenant', {
   'POST /tenant/deletion/requests/:id/cancel': {
     summary: 'Cancel a tenant deletion request',
     params: deletionIdParam,
+    response: postTenantDeletionRequestsByIdCancelResponse,
   },
   'POST /tenant/deletion/requests/:id/execute': {
     response: postTenantDeletionRequestsByIdExecuteResponse,

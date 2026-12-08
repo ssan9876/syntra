@@ -16,6 +16,8 @@ import {
   deleteUsersByIdFactorsByTypeResponse,
   patchUsersByIdDetailsResponse,
   postUsersByIdPasswordResponse,
+  postUsersByIdReactivateResponse,
+  postUsersByIdUnlockResponse,
 } from './users.responses.js';
 
 /**
@@ -64,11 +66,13 @@ export const usersOpenApi = describeAdminRoutes('Users', {
     summary: 'Reactivate a user account',
     description: 'Restores the ability to sign in; sessions ended by deactivation stay ended.',
     params: idParam,
+    response: postUsersByIdReactivateResponse,
   },
   'POST /users/:id/unlock': {
     summary: 'Lift an account lockout',
     description: 'Idempotent: unlocking an account that is not locked succeeds.',
     params: idParam,
+    response: postUsersByIdUnlockResponse,
   },
   'DELETE /users/:id': {
     summary: 'Delete a user account permanently',

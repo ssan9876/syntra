@@ -222,3 +222,43 @@ export const postUsersByIdPasswordResponse = z.object({
     message: z.string(),
   })),
 });
+
+/** `POST /users/:id/reactivate`. */
+export const postUsersByIdReactivateResponse = z.object({
+  tenantId: z.string(),
+  id: z.string(),
+  status: z.string(),
+  createdAt: timestamp,
+  updatedAt: timestamp,
+  kind: z.string(),
+  statusReason: z.string().nullable(),
+  sourceId: z.string().nullable(),
+  sourceAnchor: z.string().nullable(),
+  login: z.string(),
+  email: z.string(),
+  displayName: z.string(),
+  passwordSource: z.string(),
+  passwordSourceHint: z.string().nullable(),
+  orgUnitId: z.string().nullable(),
+  personId: z.string().nullable(),
+});
+
+/** `POST /users/:id/unlock`. */
+export const postUsersByIdUnlockResponse = z.object({
+  tenantId: z.string(),
+  id: z.string(),
+  status: z.string(),
+  createdAt: timestamp,
+  updatedAt: timestamp,
+  kind: z.string(),
+  statusReason: z.string().nullable(),
+  sourceId: z.string().nullable(),
+  sourceAnchor: z.string().nullable(),
+  login: z.string(),
+  email: z.string(),
+  displayName: z.string(),
+  passwordSource: z.string(),
+  passwordSourceHint: z.string().nullable(),
+  orgUnitId: z.string().nullable(),
+  personId: z.string().nullable(),
+});

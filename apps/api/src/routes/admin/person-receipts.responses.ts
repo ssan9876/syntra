@@ -50,3 +50,21 @@ export const postPersonsByIdProvisionReceiptsResponse = z.object({
     updatedAt: timestamp,
   })),
 });
+
+/** `POST /persons/:id/provision-receipts/:receiptId/retry`. */
+export const postPersonsByIdProvisionReceiptsByReceiptIdRetryResponse = z.object({
+  message: z.string().nullable(),
+  tenantId: z.string(),
+  id: z.string(),
+  status: z.string(),
+  createdAt: timestamp,
+  updatedAt: timestamp,
+  personId: z.string(),
+  targetSystemId: z.string(),
+  targetName: z.string(),
+  runId: z.string().nullable(),
+  jobId: z.string().nullable(),
+  requestKey: z.string(),
+  runIds: z.array(z.string()),
+  evidence: z.unknown(),
+});

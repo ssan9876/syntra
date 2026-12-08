@@ -16,6 +16,8 @@ import {
   postPrivacyCasesByIdErasureRequestResponse,
   postPrivacyCasesByIdErasureApproveResponse,
   postPrivacyCasesByIdCloseResponse,
+  postPrivacyCasesByIdErasureCancelResponse,
+  postPrivacyCasesByIdRestrictionLiftResponse,
 } from './privacy.responses.js';
 
 /**
@@ -75,6 +77,7 @@ export const privacyOpenApi = describeAdminRoutes('Privacy', {
     summary: 'Lift the restriction',
     description: 'Refused for an erased person, who stays restricted so a source that still holds them cannot write them back.',
     params: privacyCaseParams,
+    response: postPrivacyCasesByIdRestrictionLiftResponse,
   },
   'POST /privacy/cases/:id/erasure/request': {
     response: postPrivacyCasesByIdErasureRequestResponse,
@@ -93,6 +96,7 @@ export const privacyOpenApi = describeAdminRoutes('Privacy', {
   'POST /privacy/cases/:id/erasure/cancel': {
     summary: 'Cancel a pending erasure',
     params: privacyCaseParams,
+    response: postPrivacyCasesByIdErasureCancelResponse,
   },
   'POST /privacy/cases/:id/close': {
     response: postPrivacyCasesByIdCloseResponse,

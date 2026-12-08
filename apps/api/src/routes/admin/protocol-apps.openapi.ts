@@ -6,6 +6,7 @@ import {
   postApplicationsByIdSamlImportResponse,
   getClaimSetsResponse,
   postClaimSetsResponse,
+  postApplicationsByIdClaimsApplySetResponse,
 } from './protocol-apps.responses.js';
 
 /** The OpenAPI description of the routes in `protocol-apps.ts`. See openapi/describe.ts. */
@@ -72,6 +73,7 @@ export const protocolAppsOpenApi = describeAdminRoutes('Protocol applications', 
     description: 'Answers with the mappings it added and those that were already present.',
     body: applyClaimSetRequest,
     params: idParam,
+    response: postApplicationsByIdClaimsApplySetResponse,
   },
   'GET /applications/:id/claims': {
     summary: 'List an application\'s claim mappings',

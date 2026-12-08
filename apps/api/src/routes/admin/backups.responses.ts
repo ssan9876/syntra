@@ -128,3 +128,8 @@ export const postBackupsUploadResponse = z.object({
 export const postBackupsByNameRestoreResponse = z.object({
   job: backupJob,
 });
+
+/** `POST /backups/offsite/test`. */
+export const postBackupsOffsiteTestResponse = z.object({
+  ok: z.boolean(),
+});

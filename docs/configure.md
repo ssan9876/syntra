@@ -3920,13 +3920,14 @@ curl -fsS "https://syntra.example.com/api/admin/users?pageSize=100" -H "Authoriz
 ```
 
 Request bodies, query strings and path parameters are fully described.
-Response bodies are described for 374 of the 427 operations that answer with
-JSON. The other 53 are published as "a JSON object": single operations spread
-over Govern (10), Target systems (9), Automate (5) and 19 other areas. Within a described body, a member whose type the test suite never
-saw (a field that was always `null`, a list that was always empty) and
-free-form data such as a connector document are published as "any value".
-Status and type fields are published as strings; their allowed values are not
-listed yet. Describing a body, or a member of one, is a minor-version change.
+Response bodies are described for 424 of the 425 operations that answer with
+JSON. `GET /exports/{id}/download` is published as "a JSON object": its content
+type depends on the kind of export. 41 of the described bodies are taken from
+the type the handler returns and no API test reads them yet. Within a described
+body, stored JSON and free-form data such as a connector document are published
+as "any value". A status or type field lists its allowed values where the code
+defines a closed set; permissions and change-control classes are strings.
+Describing a body, or a member of one, is a minor-version change.
 
 **Changing a route** means describing it in the module's
 `apps/api/src/routes/admin/<module>.openapi.ts` (a summary, the Zod schemas the
@@ -3947,11 +3948,11 @@ route's schema, with unknown members refused at every depth
 (`apps/api/src/openapi/conformance.ts`). A missing member, a wrong type or a
 member the schema does not name fails the test that made the request and names
 the route and the member. A route no test calls is not checked, so describe a
-body only together with a test that reads it.
+body together with a test that reads it.
 
 A new route that answers with JSON needs a `response`: the same test file
 fails on one without, unless it is listed in
-`apps/api/src/openapi/undescribed-responses.ts`, which holds the 53 left.
+`apps/api/src/openapi/undescribed-responses.ts`, which holds the 1 left.
 
 ## Dormant accounts
 

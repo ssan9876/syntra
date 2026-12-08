@@ -52,6 +52,15 @@ import {
   getTargetsByIdAdapterResponse,
   putTargetsByIdAdapterResponse,
   getTargetsByIdEntitlementsResponse,
+  postTargetsByIdAccountsByPersonIdAdoptResponse,
+  getTargetsByIdAccountsByPersonIdAdoptionCandidateResponse,
+  postTargetsByIdAdapterDeprecationOverrideResponse,
+  postTargetsByIdAdapterDeprecationOverrideClearResponse,
+  postTargetsByIdAdapterRollbackResponse,
+  getTargetsByIdConflictsAdoptionPreviewResponse,
+  postTargetsByIdEntitlementsRefreshResponse,
+  putTargetsByIdPlacementsByPersonIdResponse,
+  postTargetsTestResponse,
 } from './targets.responses.js';
 
 const WRITE_STOP =
@@ -122,22 +131,26 @@ export const targetsOpenApi = describeAdminRoutes('Target systems', {
       'Records a placement that overrides the placement rule, then moves the account. A failed directory write still answers 200 with `moved: false`: the placement stands and the next run retries. An active write stop answers 409 `external-writes-paused` after the placement is recorded.',
     body: movePlacementRequest,
     params: placementParams,
+    response: putTargetsByIdPlacementsByPersonIdResponse,
   },
   'GET /targets/:id/accounts/:personId/adoption-candidate': {
     summary: 'Find the existing target object a conflicted account would adopt',
     description: 'Opens a connection to the target, which is why it needs the manage permission despite being a read.',
     params: placementParams,
+    response: getTargetsByIdAccountsByPersonIdAdoptionCandidateResponse,
   },
   'POST /targets/:id/accounts/:personId/adopt': {
     summary: 'Adopt an existing target object for a conflicted account',
     description: 'Binds the account that collided on create to the object that caused the collision. A recorded reason is required.',
     body: adoptAccountRequest,
     params: placementParams,
+    response: postTargetsByIdAccountsByPersonIdAdoptResponse,
   },
   'GET /targets/:id/conflicts/adoption-preview': {
     summary: 'List conflicted accounts and the target object each would adopt',
     description: 'Reads the target once for every conflicted account. Needs the manage permission because it opens a connection to the target.',
     params: idParam,
+    response: getTargetsByIdConflictsAdoptionPreviewResponse,
   },
   'POST /targets/:id/conflicts/adopt': {
     response: postTargetsByIdConflictsAdoptResponse,
@@ -241,6 +254,7 @@ export const targetsOpenApi = describeAdminRoutes('Target systems', {
     description:
       'Opens a connection to the named host; a failed connection is reported in the response, not as an error. Rate limited per tenant and address (`AUTH_RATE_LIMIT_MAX` per minute, default 10).',
     body: testTargetRequestSchema,
+    response: postTargetsTestResponse,
   },
   'GET /targets/:id/readiness': { response: getTargetsByIdReadinessResponse, summary: "Read a target system's current readiness evidence", params: idParam },
   'GET /targets/:id/health-series': {
@@ -294,22 +308,26 @@ export const targetsOpenApi = describeAdminRoutes('Target systems', {
     description: 'Changes only the release selection; configuration, profile, rules, placements and accounts are untouched.',
     body: adapterReasonRequest,
     params: idParam,
+    response: postTargetsByIdAdapterRollbackResponse,
   },
   'POST /targets/:id/adapter/deprecation-override': {
     summary: 'Allow writes through a deprecated adapter release for a bounded time',
     description: 'Bound to one release, with a reason, for at most 30 days.',
     body: deprecationOverrideRequest,
     params: idParam,
+    response: postTargetsByIdAdapterDeprecationOverrideResponse,
   },
   'POST /targets/:id/adapter/deprecation-override/clear': {
     summary: 'End a deprecation override early',
     body: adapterReasonRequest,
     params: idParam,
+    response: postTargetsByIdAdapterDeprecationOverrideClearResponse,
   },
   'POST /targets/:id/entitlements/refresh': {
     summary: "Refresh a target system's stored entitlement catalog",
     description: 'Reads the entitlements from the target and replaces the stored catalog.',
     params: idParam,
+    response: postTargetsByIdEntitlementsRefreshResponse,
   },
   'GET /targets/:id/entitlements': { response: getTargetsByIdEntitlementsResponse, summary: "List a target system's stored entitlements", params: idParam },
 });

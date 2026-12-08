@@ -19,3 +19,13 @@ export const putApplicationsByIdLdapResponse = z.object({
   personBindDn: z.string(),
   serviceBindDn: z.string(),
 });
+
+/** `GET /applications/:id/ldap`. */
+export const getApplicationsByIdLdapResponse = z.object({
+  applicationId: z.string(),
+  baseDn: z.string(),
+  attributeMapping: z.record(z.string(), z.enum(['login', 'email', 'displayName', 'givenName', 'familyName', 'externalId'])),
+  primaryPasswordAllowed: z.boolean(),
+  personBindDn: z.string(),
+  serviceBindDn: z.string(),
+});

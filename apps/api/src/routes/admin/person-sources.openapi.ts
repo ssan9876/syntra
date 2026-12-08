@@ -32,6 +32,8 @@ import {
   postPersonImportRunsByIdApplyResponse,
   postPersonImportRunsByIdCancelResponse,
   postPersonImportRunsByRunIdChangesByIdSkipResponse,
+  postPersonDuplicateReviewsByIdResolveResponse,
+  deletePersonSourceLinksByIdResponse,
 } from './person-sources.responses.js';
 
 /** The OpenAPI description of the routes in `person-sources.ts`. See openapi/describe.ts. */
@@ -66,6 +68,7 @@ export const personSourcesOpenApi = describeAdminRoutes('HR sources', {
       'Skip the incoming source record, or link it to the existing person. No resolution merges or deletes a person. `keep_separate` is refused with `email-in-use`: two people cannot share a business email.',
     body: resolveDuplicateReviewRequest,
     params: idParam,
+    response: postPersonDuplicateReviewsByIdResolveResponse,
   },
   'GET /person-source-links': {
     response: getPersonSourceLinksResponse,
@@ -77,6 +80,7 @@ export const personSourcesOpenApi = describeAdminRoutes('HR sources', {
     description: 'Requires a recorded reason in the body. Both the person and their contracts are kept.',
     body: unlinkPersonSourceRequest,
     params: idParam,
+    response: deletePersonSourceLinksByIdResponse,
   },
   'GET /person-sources': { response: getPersonSourcesResponse, summary: 'List HR sources' },
   'GET /person-sources/mapping-defaults': {

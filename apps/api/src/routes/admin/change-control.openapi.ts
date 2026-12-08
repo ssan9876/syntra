@@ -10,6 +10,7 @@ import {
   putChangeControlPolicyResponse,
   postChangeControlRequestsByIdApproveResponse,
   postChangeControlRequestsByIdWithdrawResponse,
+  postChangeControlRequestsByIdRejectResponse,
 } from './change-control.responses.js';
 
 /**
@@ -58,6 +59,7 @@ export const changeControlOpenApi = describeAdminRoutes('Change control', {
     description: 'Never the requester, who may withdraw instead.',
     params: changeRequestParams,
     body: changeDecisionBody,
+    response: postChangeControlRequestsByIdRejectResponse,
   },
   'POST /change-control/requests/:id/withdraw': {
     response: postChangeControlRequestsByIdWithdrawResponse,

@@ -741,3 +741,265 @@ export const getTargetsByIdEntitlementsResponse = z.object({
     privileged: z.boolean(),
   })),
 });
+
+/** `POST /targets/:id/accounts/:personId/adopt`. */
+export const postTargetsByIdAccountsByPersonIdAdoptResponse = z.object({
+  adopted: z.boolean(),
+  anchor: z.string().nullable(),
+  dn: z.string().nullable(),
+});
+
+/** `GET /targets/:id/accounts/:personId/adoption-candidate`. */
+export const getTargetsByIdAccountsByPersonIdAdoptionCandidateResponse = z.object({
+  anchor: z.string(),
+  dn: z.string(),
+  attributes: z.record(z.string(), z.array(z.string())),
+  correlationKey: z.string(),
+  matchedBy: z.enum(['name', 'email']),
+});
+
+/** `POST /targets/:id/adapter/deprecation-override`. */
+export const postTargetsByIdAdapterDeprecationOverrideResponse = z.object({
+  targetId: z.string(),
+  type: z.string(),
+  selection: z.object({
+    channel: z.string(),
+    pinnedVersion: z.string().nullable(),
+    rollbackVersion: z.string().nullable(),
+    changedAt: timestamp.nullable(),
+    changedByUserId: z.string().nullable(),
+    reason: z.string().nullable(),
+  }),
+  effective: z.object({
+    source: z.enum(['stable', 'canary', 'pin']),
+    release: z.object({
+      adapterVersion: z.string(),
+      connectorApiVersion: z.number(),
+      channel: z.enum(['stable', 'canary']),
+      supportState: z.enum(['unavailable', 'supported', 'preview', 'deprecated']),
+      rollout: z.enum(['disabled', 'general', 'controlled']),
+      deprecationDate: z.string().nullable(),
+      certification: z.object({
+        contractVersion: z.number(),
+        status: z.enum(['failed', 'passed', 'partial', 'not-run']),
+        verifiedAt: z.string().nullable(),
+        evidence: z.string(),
+        capabilities: z.array(z.enum(['create_container', 'move_container', 'create_account', 'update_account', 'enable_account', 'disable_account', 'archive_account', 'delete_account', 'rename_account', 'grant_entitlement', 'revoke_entitlement'])),
+      }),
+    }),
+  }).nullable(),
+  resolutionError: z.string().nullable(),
+  releases: z.array(z.object({
+    adapterVersion: z.string(),
+    connectorApiVersion: z.number(),
+    channel: z.enum(['stable', 'canary']),
+    supportState: z.enum(['unavailable', 'supported', 'preview', 'deprecated']),
+    rollout: z.enum(['disabled', 'general', 'controlled']),
+    deprecationDate: z.string().nullable(),
+    certification: z.object({
+      contractVersion: z.number(),
+      status: z.enum(['failed', 'passed', 'partial', 'not-run']),
+      verifiedAt: z.string().nullable(),
+      evidence: z.string(),
+      capabilities: z.array(z.enum(['create_container', 'move_container', 'create_account', 'update_account', 'enable_account', 'disable_account', 'archive_account', 'delete_account', 'rename_account', 'grant_entitlement', 'revoke_entitlement'])),
+    }),
+  })),
+  capabilities: z.array(z.object({
+    capability: z.enum(['create_container', 'move_container', 'create_account', 'update_account', 'enable_account', 'disable_account', 'archive_account', 'delete_account', 'rename_account', 'grant_entitlement', 'revoke_entitlement']),
+    certified: z.boolean(),
+    refusal: z.string().nullable(),
+  })),
+  warnings: z.array(z.string()),
+  writesBlockedReason: z.string().nullable(),
+  deprecationOverride: z.object({
+    version: z.string(),
+    reason: z.string().nullable(),
+    grantedAt: timestamp.nullable(),
+    expiresAt: timestamp.nullable(),
+    grantedByUserId: z.string().nullable(),
+    active: z.boolean(),
+  }).nullable(),
+});
+
+/** `POST /targets/:id/adapter/deprecation-override/clear`. */
+export const postTargetsByIdAdapterDeprecationOverrideClearResponse = z.object({
+  targetId: z.string(),
+  type: z.string(),
+  selection: z.object({
+    channel: z.string(),
+    pinnedVersion: z.string().nullable(),
+    rollbackVersion: z.string().nullable(),
+    changedAt: timestamp.nullable(),
+    changedByUserId: z.string().nullable(),
+    reason: z.string().nullable(),
+  }),
+  effective: z.object({
+    source: z.enum(['stable', 'canary', 'pin']),
+    release: z.object({
+      adapterVersion: z.string(),
+      connectorApiVersion: z.number(),
+      channel: z.enum(['stable', 'canary']),
+      supportState: z.enum(['unavailable', 'supported', 'preview', 'deprecated']),
+      rollout: z.enum(['disabled', 'general', 'controlled']),
+      deprecationDate: z.string().nullable(),
+      certification: z.object({
+        contractVersion: z.number(),
+        status: z.enum(['failed', 'passed', 'partial', 'not-run']),
+        verifiedAt: z.string().nullable(),
+        evidence: z.string(),
+        capabilities: z.array(z.enum(['create_container', 'move_container', 'create_account', 'update_account', 'enable_account', 'disable_account', 'archive_account', 'delete_account', 'rename_account', 'grant_entitlement', 'revoke_entitlement'])),
+      }),
+    }),
+  }).nullable(),
+  resolutionError: z.string().nullable(),
+  releases: z.array(z.object({
+    adapterVersion: z.string(),
+    connectorApiVersion: z.number(),
+    channel: z.enum(['stable', 'canary']),
+    supportState: z.enum(['unavailable', 'supported', 'preview', 'deprecated']),
+    rollout: z.enum(['disabled', 'general', 'controlled']),
+    deprecationDate: z.string().nullable(),
+    certification: z.object({
+      contractVersion: z.number(),
+      status: z.enum(['failed', 'passed', 'partial', 'not-run']),
+      verifiedAt: z.string().nullable(),
+      evidence: z.string(),
+      capabilities: z.array(z.enum(['create_container', 'move_container', 'create_account', 'update_account', 'enable_account', 'disable_account', 'archive_account', 'delete_account', 'rename_account', 'grant_entitlement', 'revoke_entitlement'])),
+    }),
+  })),
+  capabilities: z.array(z.object({
+    capability: z.enum(['create_container', 'move_container', 'create_account', 'update_account', 'enable_account', 'disable_account', 'archive_account', 'delete_account', 'rename_account', 'grant_entitlement', 'revoke_entitlement']),
+    certified: z.boolean(),
+    refusal: z.string().nullable(),
+  })),
+  warnings: z.array(z.string()),
+  writesBlockedReason: z.string().nullable(),
+  deprecationOverride: z.object({
+    version: z.string(),
+    reason: z.string().nullable(),
+    grantedAt: timestamp.nullable(),
+    expiresAt: timestamp.nullable(),
+    grantedByUserId: z.string().nullable(),
+    active: z.boolean(),
+  }).nullable(),
+});
+
+/** `POST /targets/:id/adapter/rollback`. */
+export const postTargetsByIdAdapterRollbackResponse = z.object({
+  targetId: z.string(),
+  type: z.string(),
+  selection: z.object({
+    channel: z.string(),
+    pinnedVersion: z.string().nullable(),
+    rollbackVersion: z.string().nullable(),
+    changedAt: timestamp.nullable(),
+    changedByUserId: z.string().nullable(),
+    reason: z.string().nullable(),
+  }),
+  effective: z.object({
+    source: z.enum(['stable', 'canary', 'pin']),
+    release: z.object({
+      adapterVersion: z.string(),
+      connectorApiVersion: z.number(),
+      channel: z.enum(['stable', 'canary']),
+      supportState: z.enum(['unavailable', 'supported', 'preview', 'deprecated']),
+      rollout: z.enum(['disabled', 'general', 'controlled']),
+      deprecationDate: z.string().nullable(),
+      certification: z.object({
+        contractVersion: z.number(),
+        status: z.enum(['failed', 'passed', 'partial', 'not-run']),
+        verifiedAt: z.string().nullable(),
+        evidence: z.string(),
+        capabilities: z.array(z.enum(['create_container', 'move_container', 'create_account', 'update_account', 'enable_account', 'disable_account', 'archive_account', 'delete_account', 'rename_account', 'grant_entitlement', 'revoke_entitlement'])),
+      }),
+    }),
+  }).nullable(),
+  resolutionError: z.string().nullable(),
+  releases: z.array(z.object({
+    adapterVersion: z.string(),
+    connectorApiVersion: z.number(),
+    channel: z.enum(['stable', 'canary']),
+    supportState: z.enum(['unavailable', 'supported', 'preview', 'deprecated']),
+    rollout: z.enum(['disabled', 'general', 'controlled']),
+    deprecationDate: z.string().nullable(),
+    certification: z.object({
+      contractVersion: z.number(),
+      status: z.enum(['failed', 'passed', 'partial', 'not-run']),
+      verifiedAt: z.string().nullable(),
+      evidence: z.string(),
+      capabilities: z.array(z.enum(['create_container', 'move_container', 'create_account', 'update_account', 'enable_account', 'disable_account', 'archive_account', 'delete_account', 'rename_account', 'grant_entitlement', 'revoke_entitlement'])),
+    }),
+  })),
+  capabilities: z.array(z.object({
+    capability: z.enum(['create_container', 'move_container', 'create_account', 'update_account', 'enable_account', 'disable_account', 'archive_account', 'delete_account', 'rename_account', 'grant_entitlement', 'revoke_entitlement']),
+    certified: z.boolean(),
+    refusal: z.string().nullable(),
+  })),
+  warnings: z.array(z.string()),
+  writesBlockedReason: z.string().nullable(),
+  deprecationOverride: z.object({
+    version: z.string(),
+    reason: z.string().nullable(),
+    grantedAt: timestamp.nullable(),
+    expiresAt: timestamp.nullable(),
+    grantedByUserId: z.string().nullable(),
+    active: z.boolean(),
+  }).nullable(),
+});
+
+/** `GET /targets/:id/conflicts/adoption-preview`. */
+export const getTargetsByIdConflictsAdoptionPreviewResponse = z.object({
+  accounts: z.array(z.object({
+    personId: z.string(),
+    givenName: z.string(),
+    familyName: z.string(),
+    businessEmail: z.string().nullable(),
+    correlationKey: z.string(),
+    candidate: z.object({
+      anchor: z.string(),
+      dn: z.string(),
+      attributes: z.record(z.string(), z.array(z.string())),
+      correlationKey: z.string(),
+      matchedBy: z.enum(['name', 'email']),
+    }).nullable(),
+  })),
+});
+
+/** `POST /targets/:id/entitlements/refresh`. */
+export const postTargetsByIdEntitlementsRefreshResponse = z.object({
+  present: z.number(),
+  missing: z.number(),
+  unidentifiable: z.number(),
+});
+
+/** `PUT /targets/:id/placements/:personId`. */
+export const putTargetsByIdPlacementsByPersonIdResponse = z.object({
+  moved: z.boolean(),
+  message: z.string(),
+});
+
+/** `POST /targets/test`. */
+export const postTargetsTestResponse = z.object({
+  ok: z.boolean(),
+  message: z.string(),
+  sampleCounts: z.object({
+    orgUnit: z.number(),
+    user: z.number(),
+    group: z.number(),
+  }).optional(),
+  rights: z.array(z.object({
+    right: z.enum(['createUser', 'modifyUser', 'moveUser', 'modifyMembership', 'modifyRoleAssignableMembership']),
+    status: z.enum(['granted', 'denied', 'unverified']),
+    detail: z.string(),
+  })).optional(),
+  preview: z.object({
+    accounts: z.array(z.object({
+      anchor: z.string(),
+      name: z.string(),
+      enabled: z.boolean().nullable(),
+      attributes: z.record(z.string(), z.array(z.string())),
+    })),
+    skipped: z.number(),
+    unreadFields: z.array(z.string()),
+  }).optional(),
+});

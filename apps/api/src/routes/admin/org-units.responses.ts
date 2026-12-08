@@ -46,3 +46,34 @@ export const postOrgUnitsByIdContainersByTargetSystemIdSwitchToMirroredResponse 
   dn: z.string(),
   pendingMoveFrom: z.string().nullable(),
 });
+
+/** `POST /org-units/:id/containers`. */
+export const postOrgUnitsByIdContainersResponse = z.object({
+  targetSystemId: z.string(),
+  dn: z.string(),
+  state: z.enum(['desired', 'adopted']),
+});
+
+/** `POST /org-units/:id/deactivate`. */
+export const postOrgUnitsByIdDeactivateResponse = z.object({
+  name: z.string(),
+  tenantId: z.string(),
+  id: z.string(),
+  status: z.string(),
+  sourceId: z.string().nullable(),
+  statusReason: z.string().nullable(),
+  parentId: z.string().nullable(),
+  sourceAnchor: z.string().nullable(),
+});
+
+/** `POST /org-units/:id/reactivate`. */
+export const postOrgUnitsByIdReactivateResponse = z.object({
+  name: z.string(),
+  tenantId: z.string(),
+  id: z.string(),
+  status: z.string(),
+  sourceId: z.string().nullable(),
+  statusReason: z.string().nullable(),
+  parentId: z.string().nullable(),
+  sourceAnchor: z.string().nullable(),
+});

@@ -28,6 +28,8 @@ import {
   getLifecycleSimulationsResponse,
   getLifecycleSimulationsByIdResponse,
   postLifecycleOperationsOnboardResponse,
+  postLifecycleOperationsByIdReopenResponse,
+  postLifecycleOperationsByIdRetryAfterVerificationResponse,
 } from './lifecycle-operations.responses.js';
 
 /**
@@ -92,6 +94,7 @@ export const lifecycleOperationsOpenApi = describeAdminRoutes('Lifecycle operati
     summary: 'Reopen a resolved lifecycle case',
     body: caseReopenRequest,
     params: idParams,
+    response: postLifecycleOperationsByIdReopenResponse,
   },
   'GET /lifecycle-legal-holds': {
     response: getLifecycleLegalHoldsResponse,
@@ -115,6 +118,7 @@ export const lifecycleOperationsOpenApi = describeAdminRoutes('Lifecycle operati
     summary: 'Retry a lifecycle operation once an unknown outcome has been verified',
     description: 'Refused with `409 verification-required` unless the latest recorded observation is complete and shows the target does not match what was expected.',
     params: idParams,
+    response: postLifecycleOperationsByIdRetryAfterVerificationResponse,
   },
   'POST /lifecycle-operations/:id/approve': {
     response: postLifecycleOperationsByIdApproveResponse,

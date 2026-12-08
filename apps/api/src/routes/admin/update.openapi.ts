@@ -5,6 +5,7 @@ import {
   getUpdateStatusResponse,
   getUpdatePreflightResponse,
   postUpdateResponse,
+  postUpdateRollbackResponse,
 } from './update.responses.js';
 
 /**
@@ -34,5 +35,6 @@ export const updateOpenApi = describeAdminRoutes('Deployment updates', {
     description:
       'Accepted, not finished; poll `GET /api/admin/update/status`. Refused with `409 update-in-progress` while an update runs.',
     status: 202,
+    response: postUpdateRollbackResponse,
   },
 });

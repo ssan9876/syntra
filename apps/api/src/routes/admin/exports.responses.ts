@@ -70,3 +70,63 @@ export const postExportsByIdRevokeResponse = z.object({
     truncated: z.boolean(),
   }),
 });
+
+/** `POST /exports`. */
+export const postExportsResponse = z.object({
+  export: z.object({
+    id: z.string(),
+    kind: z.string(),
+    status: z.string(),
+    params: z.unknown(),
+    format: z.string(),
+    requestedByUserId: z.string(),
+    requestedViaToken: z.boolean(),
+    requestedAt: timestamp,
+    ttlHours: z.number(),
+    startedAt: timestamp.nullable(),
+    completedAt: timestamp.nullable(),
+    expiresAt: timestamp.nullable(),
+    rowCount: z.number().nullable(),
+    byteLength: z.number().nullable(),
+    sha256: z.string().nullable(),
+    filename: z.string().nullable(),
+    error: z.string().nullable(),
+    revokedAt: timestamp.nullable(),
+    revokedByUserId: z.string().nullable(),
+    purgedAt: timestamp.nullable(),
+    downloadCount: z.number(),
+    lastDownloadedAt: timestamp.nullable(),
+    reportScheduleId: z.string().nullable(),
+    truncated: z.boolean(),
+  }),
+});
+
+/** `GET /exports/:id`. */
+export const getExportsByIdResponse = z.object({
+  export: z.object({
+    id: z.string(),
+    kind: z.string(),
+    status: z.string(),
+    params: z.unknown(),
+    format: z.string(),
+    requestedByUserId: z.string(),
+    requestedViaToken: z.boolean(),
+    requestedAt: timestamp,
+    ttlHours: z.number(),
+    startedAt: timestamp.nullable(),
+    completedAt: timestamp.nullable(),
+    expiresAt: timestamp.nullable(),
+    rowCount: z.number().nullable(),
+    byteLength: z.number().nullable(),
+    sha256: z.string().nullable(),
+    filename: z.string().nullable(),
+    error: z.string().nullable(),
+    revokedAt: timestamp.nullable(),
+    revokedByUserId: z.string().nullable(),
+    purgedAt: timestamp.nullable(),
+    downloadCount: z.number(),
+    lastDownloadedAt: timestamp.nullable(),
+    reportScheduleId: z.string().nullable(),
+    truncated: z.boolean(),
+  }),
+});

@@ -170,3 +170,13 @@ export const getGovernRoleMiningDismissalsResponse = z.object({
     dismissedAt: timestamp,
   })),
 });
+
+/** `GET /govern/role-mining/suggestions/:id/people`. */
+export const getGovernRoleMiningSuggestionsByIdPeopleResponse = z.object({
+  total: z.number(),
+  people: z.array(z.object({
+    personId: z.string(),
+    displayName: z.string(),
+    holds: z.record(z.string(), z.enum(['request', 'unknown', 'source', 'rule', 'direct', 'unexplained']).nullable()),
+  })),
+});

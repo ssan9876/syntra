@@ -66,3 +66,8 @@ export const postUpdateResponse = z.object({
   from: z.string(),
   to: z.string(),
 });
+
+/** `POST /update/rollback`. */
+export const postUpdateRollbackResponse = z.object({
+  started: z.boolean(),
+});

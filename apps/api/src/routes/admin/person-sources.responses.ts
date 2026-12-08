@@ -400,3 +400,18 @@ export const postPersonImportRunsByRunIdChangesByIdSkipResponse = z.object({
   status: z.string(),
   message: z.string().nullable(),
 });
+
+/** `POST /person-duplicate-reviews/:id/resolve`. */
+export const postPersonDuplicateReviewsByIdResolveResponse = z.object({
+  runId: z.string(),
+  changeId: z.string(),
+  resolution: z.enum(['link_existing', 'skip_source_record']),
+  remaining: z.number(),
+});
+
+/** `DELETE /person-source-links/:id`. */
+export const deletePersonSourceLinksByIdResponse = z.object({
+  personId: z.string(),
+  sourceId: z.string(),
+  externalId: z.string(),
+});

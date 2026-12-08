@@ -37,5 +37,6 @@ export const auditOpenApi = describeAdminRoutes('Audit', {
   'DELETE /audit/views/:id': {
     summary: 'Delete one of your saved audit searches',
     params: idParam,
+    status: 204,
   },
 });

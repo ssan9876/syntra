@@ -628,7 +628,16 @@ export interface Operations {
       confirm?: boolean;
       maintenanceOverrideReason?: string;
     };
-    response: JsonObject;
+    response: {
+      status: string;
+      applied: number;
+      failed: number;
+      pendingRetry: number;
+      inFlight: number;
+      deferred: number;
+      refused: number;
+      skipped: number;
+    };
   };
   /** Cancel a provisioning run */
   postTargetsByIdRunsByRunIdCancel: {

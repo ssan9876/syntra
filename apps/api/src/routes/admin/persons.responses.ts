@@ -272,3 +272,28 @@ export const patchPersonsByIdContractsBySequenceResponse = z.object({
   fte: z.unknown().nullable(),
   externalId: z.string().nullable(),
 });
+
+/** `POST /persons/:id/reactivate`. */
+export const postPersonsByIdReactivateResponse = z.object({
+  tenantId: z.string(),
+  id: z.string(),
+  givenName: z.string(),
+  familyName: z.string(),
+  nameConvention: z.string(),
+  businessEmail: z.string().nullable(),
+  personalEmail: z.string().nullable(),
+  externalId: z.string().nullable(),
+  status: z.string(),
+  createdAt: timestamp,
+  updatedAt: timestamp,
+  orgUnitId: z.string().nullable(),
+  departureOverride: timestamp.nullable(),
+  departureOverrideBy: z.string().nullable(),
+  departureOverrideNote: z.string().nullable(),
+  sourceId: z.string().nullable(),
+  statusReason: z.string().nullable(),
+  processingRestrictedAt: timestamp.nullable(),
+  processingRestrictedCaseId: z.string().nullable(),
+  erasedAt: timestamp.nullable(),
+  erasedCaseId: z.string().nullable(),
+});

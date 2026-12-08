@@ -5,6 +5,9 @@ import {
   getOrgUnitsResponse,
   getOrgUnitsByIdContainersResponse,
   postOrgUnitsByIdContainersByTargetSystemIdSwitchToMirroredResponse,
+  postOrgUnitsByIdContainersResponse,
+  postOrgUnitsByIdDeactivateResponse,
+  postOrgUnitsByIdReactivateResponse,
 } from './org-units.responses.js';
 
 const ORG_UNIT_READ_ONLY = ['id', 'tenantId', 'sourceId', 'sourceAnchor', 'status', 'statusReason'];
@@ -30,6 +33,7 @@ export const orgUnitsOpenApi = describeAdminRoutes('Organizational units', {
     description: 'Deactivation records the reason and can be reversed with reactivate.',
     body: deactivateOrgUnitRequest,
     params: idParam,
+    response: postOrgUnitsByIdDeactivateResponse,
   },
   'GET /org-units/:id/containers': {
     response: getOrgUnitsByIdContainersResponse,
@@ -43,6 +47,7 @@ export const orgUnitsOpenApi = describeAdminRoutes('Organizational units', {
     body: materialiseOrgUnitRequest,
     params: idParam,
     status: 201,
+    response: postOrgUnitsByIdContainersResponse,
   },
   'POST /org-units/:id/containers/:targetSystemId/switch-to-mirrored': {
     response: postOrgUnitsByIdContainersByTargetSystemIdSwitchToMirroredResponse,
@@ -64,7 +69,7 @@ export const orgUnitsOpenApi = describeAdminRoutes('Organizational units', {
     params: idParam,
     status: 204,
   },
-  'POST /org-units/:id/reactivate': { summary: 'Reactivate a deactivated organizational unit', params: idParam },
+  'POST /org-units/:id/reactivate': { summary: 'Reactivate a deactivated organizational unit', params: idParam, response: postOrgUnitsByIdReactivateResponse },
   'PATCH /org-units/:id': {
     summary: 'Rename or move an organizational unit',
     description: 'A unit read from a directory source is refused with `409 source-owned`.',

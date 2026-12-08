@@ -255,3 +255,15 @@ export const getTargetsByIdDriftResponse = z.object({
     lastSeenAt: timestamp,
   })),
 });
+
+/** `POST /targets/:id/runs/:runId/apply`. */
+export const postTargetsByIdRunsByRunIdApplyResponse = z.object({
+  status: z.string(),
+  applied: z.number(),
+  failed: z.number(),
+  pendingRetry: z.number(),
+  inFlight: z.number(),
+  deferred: z.number(),
+  refused: z.number(),
+  skipped: z.number(),
+});

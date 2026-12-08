@@ -30,6 +30,15 @@ import {
   postGovernSodRulesPreviewResponse,
   getGovernSodViolationsResponse,
   getGovernSodGraphResponse,
+  getGovernCampaignsByIdResponse,
+  postGovernCampaignsByIdRebaseResponse,
+  getGovernEvidenceByIdResponse,
+  postGovernSnapshotsResponse,
+  getGovernSnapshotsByIdResponse,
+  getGovernSnapshotsByIdCoverageResponse,
+  postGovernSodRulesResponse,
+  postGovernSodViolationsByIdExceptResponse,
+  postGovernSourcesByKindByIdRefreshResponse,
 } from './govern.responses.js';
 
 /**
@@ -50,8 +59,9 @@ export const governOpenApi = describeAdminRoutes('Govern', {
     summary: 'Build an access snapshot',
     description: 'Builds the snapshot synchronously and returns it.',
     body: buildSnapshotBody,
+    response: postGovernSnapshotsResponse,
   },
-  'GET /govern/snapshots/:id': { summary: 'Get an access snapshot', params: idParam },
+  'GET /govern/snapshots/:id': { summary: 'Get an access snapshot', params: idParam, response: getGovernSnapshotsByIdResponse },
   'GET /govern/snapshots/:id/rule-candidates': {
     response: getGovernSnapshotsByIdRuleCandidatesResponse,
     summary: "Mine candidate access rules from a snapshot's data",
@@ -59,12 +69,13 @@ export const governOpenApi = describeAdminRoutes('Govern', {
     query: ruleMiningQuery,
     params: idParam,
   },
-  'GET /govern/snapshots/:id/coverage': { summary: "List a snapshot's coverage gaps", params: idParam },
+  'GET /govern/snapshots/:id/coverage': { summary: "List a snapshot's coverage gaps", params: idParam, response: getGovernSnapshotsByIdCoverageResponse },
   'POST /govern/sources/:kind/:id/refresh': {
     summary: 'Enqueue a refresh of a directory source or target system',
     description:
       "Enqueues the owning subsystem's own sync or provisioning job and names it in the response. Answers 503 `scheduler-unavailable` when no job scheduler is running.",
     params: refreshSourceParams,
+    response: postGovernSourcesByKindByIdRefreshResponse,
   },
   // ---- the four reports ----
   'GET /govern/reports/system': {
@@ -109,6 +120,7 @@ export const governOpenApi = describeAdminRoutes('Govern', {
     description:
       'Returns the whole bundle and `digestMatches`, which is false when the stored bundle no longer matches its recorded digest.',
     params: idParam,
+    response: getGovernEvidenceByIdResponse,
   },
   // ---- findings and remediation ----
   'GET /govern/findings': { response: getGovernFindingsResponse, summary: 'List governance findings', description: SCOPED, query: findingQuery },
@@ -174,7 +186,7 @@ export const governOpenApi = describeAdminRoutes('Govern', {
   // ---- campaigns ----
   'GET /govern/campaigns': { response: getGovernCampaignsResponse, summary: 'List access-review campaigns', query: campaignListQuery },
   'POST /govern/campaigns': { response: postGovernCampaignsResponse, summary: 'Create an access-review campaign', body: createCampaignBody, status: 201 },
-  'GET /govern/campaigns/:id': { summary: 'Get an access-review campaign', description: SCOPED, params: idParam },
+  'GET /govern/campaigns/:id': { summary: 'Get an access-review campaign', description: SCOPED, params: idParam, response: getGovernCampaignsByIdResponse },
   // ---- previews ----
   'POST /govern/campaigns/preview-scope': {
     response: postGovernCampaignsPreviewScopeResponse,
@@ -205,6 +217,7 @@ export const governOpenApi = describeAdminRoutes('Govern', {
     summary: 'Rebase a campaign onto a newer snapshot',
     body: rebaseCampaignBody,
     params: idParam,
+    response: postGovernCampaignsByIdRebaseResponse,
   },
   // ---- revocation ----
   'POST /govern/campaigns/:id/revocations': {
@@ -237,7 +250,7 @@ export const governOpenApi = describeAdminRoutes('Govern', {
   'GET /govern/sod/functions': { response: getGovernSodFunctionsResponse, summary: 'List business functions' },
   'POST /govern/sod/functions': { response: postGovernSodFunctionsResponse, summary: 'Create a business function', body: businessFunctionBody, status: 201 },
   'GET /govern/sod/rules': { response: getGovernSodRulesResponse, summary: 'List segregation-of-duties rules' },
-  'POST /govern/sod/rules': { summary: 'Create a segregation-of-duties rule', body: sodRuleBody, status: 201 },
+  'POST /govern/sod/rules': { summary: 'Create a segregation-of-duties rule', body: sodRuleBody, status: 201, response: postGovernSodRulesResponse },
   'POST /govern/sod/rules/preview': {
     response: postGovernSodRulesPreviewResponse,
     summary: 'Preview the impact of a segregation-of-duties rule',
@@ -256,6 +269,7 @@ export const governOpenApi = describeAdminRoutes('Govern', {
     body: requestExceptionBody,
     params: idParam,
     status: 201,
+    response: postGovernSodViolationsByIdExceptResponse,
   },
   'POST /govern/sod/exceptions/:id/decide': {
     summary: 'Approve or reject an exception request',

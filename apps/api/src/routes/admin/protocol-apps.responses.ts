@@ -83,3 +83,9 @@ export const postClaimSetsResponse = z.object({
     multiValued: z.boolean(),
   })),
 });
+
+/** `POST /applications/:id/claims/apply-set`. */
+export const postApplicationsByIdClaimsApplySetResponse = z.object({
+  added: z.number(),
+  alreadyPresent: z.number(),
+});

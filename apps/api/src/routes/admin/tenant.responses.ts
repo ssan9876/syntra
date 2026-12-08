@@ -250,3 +250,29 @@ export const putTenantResponse = z.object({
   adminWebauthnRequired: z.boolean(),
   webauthnAvailable: z.boolean(),
 });
+
+/** `POST /tenant/deletion/requests/:id/cancel`. */
+export const postTenantDeletionRequestsByIdCancelResponse = z.object({
+  id: z.string(),
+  status: z.string(),
+  requestedByUserId: z.string(),
+  reason: z.string().nullable(),
+  requestedAt: timestamp,
+  approvedByUserId: z.string().nullable(),
+  approverStepUpAt: timestamp.nullable(),
+  completedAt: timestamp.nullable(),
+  approvedAt: timestamp.nullable(),
+  assessmentDigest: z.string(),
+  assessmentAuditEventId: z.string(),
+  exportDigest: z.string(),
+  exportAuditEventId: z.string(),
+  dataRevision: z.string(),
+  approvalExpiresAt: timestamp,
+  executeNotBefore: timestamp.nullable(),
+  executeBefore: timestamp.nullable(),
+  executedByUserId: z.string().nullable(),
+  executorStepUpAt: timestamp.nullable(),
+  cancelledByUserId: z.string().nullable(),
+  cancelledAt: timestamp.nullable(),
+  closedReason: z.string().nullable(),
+}).nullable();

@@ -14,6 +14,7 @@ import {
   postBreakGlassActivationsByIdApproveResponse,
   postBreakGlassActivationsByIdEndResponse,
   postBreakGlassActivationsByIdReviewResponse,
+  postBreakGlassAccountsByUserIdRotateResponse,
 } from './break-glass.responses.js';
 
 /**
@@ -46,6 +47,7 @@ export const breakGlassOpenApi = describeAdminRoutes('Break-glass', {
     summary: 'Issue a new sealed credential for an emergency account',
     description: 'The previous credential stops working at once. Refused while an activation is open, and for your own account.',
     params: breakGlassUserParams,
+    response: postBreakGlassAccountsByUserIdRotateResponse,
   },
   'DELETE /break-glass/accounts/:userId': {
     summary: 'Stop an account being an emergency account',

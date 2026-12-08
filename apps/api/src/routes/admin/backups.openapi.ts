@@ -8,6 +8,7 @@ import {
   postBackupsByNameVerifyResponse,
   postBackupsUploadResponse,
   postBackupsByNameRestoreResponse,
+  postBackupsOffsiteTestResponse,
 } from './backups.responses.js';
 
 /**
@@ -46,6 +47,7 @@ export const backupsOpenApi = describeAdminRoutes('Backups', {
     summary: 'Check the off-site bucket',
     description:
       'Writes and deletes a small object in BACKUP_S3_BUCKET. `422 backup-refused` with what the bucket answered when it fails, or when no bucket is configured.',
+    response: postBackupsOffsiteTestResponse,
   },
   'DELETE /backups/:name': { summary: 'Delete a backup', status: 204 },
   'POST /backups/:name/download': {
@@ -53,6 +55,7 @@ export const backupsOpenApi = describeAdminRoutes('Backups', {
     description:
       'The body is the backup file: the manifest and the `pg_dump` archive, encrypted with AES-256-GCM under a key derived from the passphrase with scrypt. The same passphrase is needed to upload it. Recorded as `deployment.backup_downloaded`.',
     body: downloadRequest,
+    produces: 'application/octet-stream',
   },
   'POST /backups/upload': {
     response: postBackupsUploadResponse,

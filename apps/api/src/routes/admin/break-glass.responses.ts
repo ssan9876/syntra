@@ -169,3 +169,9 @@ export const postBreakGlassActivationsByIdReviewResponse = z.object({
     reviewNotes: z.string().nullable(),
   }),
 });
+
+/** `POST /break-glass/accounts/:userId/rotate`. */
+export const postBreakGlassAccountsByUserIdRotateResponse = z.object({
+  credential: z.string(),
+  userId: z.string(),
+});
