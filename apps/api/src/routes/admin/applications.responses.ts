@@ -75,7 +75,15 @@ export const getCatalogResponse = z.object({
     oidc: z.object({
       redirectUris: z.array(z.string()),
       scopes: z.array(z.string()),
-      claims: z.array(z.unknown()),
+      claims: z.array(z.object({
+        claimName: z.string(),
+        nameFormat: z.string().optional(),
+        sourceKind: z.enum(['user', 'person', 'contract', 'attribute', 'groups', 'literal']),
+        sourceField: z.string().optional(),
+        literalValue: z.string().optional(),
+        releaseScope: z.string().optional(),
+        multiValued: z.boolean().optional(),
+      })),
       postLogoutRedirectUris: z.array(z.string()).optional(),
     }).optional(),
   })),
@@ -136,7 +144,11 @@ export const getApplicationsByIdCatalogDraftResponse = z.object({
   category: z.enum(['security', 'collaboration', 'productivity', 'engineering', 'itsm', 'other']).nullable(),
   description: z.string().nullable(),
   launchUrl: z.string().nullable().optional(),
-  variables: z.array(z.unknown()),
+  variables: z.array(z.object({
+    key: z.string(),
+    label: z.string(),
+    example: z.string(),
+  })),
   oidc: z.object({
     redirectUris: z.array(z.string()),
     postLogoutRedirectUris: z.array(z.string()).optional(),

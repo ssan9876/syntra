@@ -87,7 +87,13 @@ export const deleteKerberosKeytabResponse = z.object({
   servicePrincipal: z.string(),
   directorySourceId: uuid.nullable(),
   matchBy: z.enum(['samAccountName', 'userPrincipalName']),
-  keys: z.array(z.unknown()),
+  keys: z.array(z.object({
+    principal: z.string(),
+    realm: z.string(),
+    kvno: z.number(),
+    etype: z.string(),
+    matches: z.boolean(),
+  })),
   keytabUploadedAt: timestamp.nullable(),
   skipped: z.array(z.object({
     principal: z.string(),

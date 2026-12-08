@@ -15,14 +15,30 @@ export const getUpdateResponse = z.object({
   current: z.string(),
   updatable: z.boolean(),
   reason: z.string().nullable(),
-  latest: z.unknown(),
+  latest: z.object({
+    version: z.string(),
+    released: z.string().nullable(),
+    notes: z.string(),
+    migrations: z.array(z.string()),
+    assets: z.array(z.string()),
+  }).nullable(),
   updateAvailable: z.boolean(),
-  progress: z.unknown(),
+  progress: z.object({
+    step: z.string(),
+    detail: z.string(),
+    at: z.string().nullable(),
+    running: z.boolean(),
+  }).nullable(),
 });
 
 /** `GET /update/status`. */
 export const getUpdateStatusResponse = z.object({
-  progress: z.unknown().nullable(),
+  progress: z.object({
+    step: z.string(),
+    detail: z.string(),
+    at: z.string().nullable(),
+    running: z.boolean(),
+  }).nullable(),
 });
 
 /** `GET /update/preflight`. */

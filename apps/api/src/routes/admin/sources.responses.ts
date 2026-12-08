@@ -105,7 +105,10 @@ export const postSourcesTestResponse = z.object({
     group: z.number().int(),
     orgUnit: z.number().int(),
   }).optional(),
-  schema: z.unknown(),
+  schema: z.object({
+    objectClasses: z.array(z.string()),
+    attributes: z.array(z.string()),
+  }).nullable(),
   rights: z.array(z.object({
     right: z.enum(['createUser', 'modifyUser', 'moveUser', 'modifyMembership', 'modifyRoleAssignableMembership']),
     status: z.enum(['granted', 'denied', 'unverified']),

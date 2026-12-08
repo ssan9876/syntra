@@ -34,8 +34,33 @@ export const getAutomateTasksResponse = z.object({
     description: z.string().nullable(),
     actionKey: z.enum(['unlock_account', 'send_password_reset', 'add_group_member', 'remove_group_member']),
     actionLabel: z.string(),
-    formSchema: z.unknown(),
-    audienceCondition: z.unknown(),
+    formSchema: z.array(z.object({
+      key: z.string(),
+      type: z.enum(['number', 'date', 'select', 'text', 'textarea', 'multiselect', 'checkbox', 'resourcePicker', 'lookup']),
+      label: z.string(),
+      help: z.string().optional(),
+      required: z.boolean(),
+      options: z.array(z.object({
+        value: z.string(),
+        label: z.string(),
+      })).optional(),
+      min: z.number().optional(),
+      max: z.number().optional(),
+      maxLength: z.number().optional(),
+      dataSource: z.enum(['orgUnit', 'user', 'group', 'person']).optional(),
+      visibleWhen: z.object({
+        field: z.string(),
+        equals: z.unknown(),
+      }).optional(),
+    })),
+    audienceCondition: z.object({
+      all: z.array(z.unknown()).optional(),
+      any: z.array(z.unknown()).optional(),
+      not: z.unknown().optional(),
+      field: z.enum(['contract.department', 'contract.jobTitle', 'contract.costCentre', 'contract.employer', 'contract.location', 'contract.fte', 'person.status', 'user.memberOfGroup', 'user.orgUnit', 'person.hasEntitlement']).optional(),
+      op: z.enum(['startsWith', 'equals', 'notEquals', 'in', 'notIn', 'contains', 'isEmpty', 'isNotEmpty', 'greaterThan', 'lessThan']).optional(),
+      value: z.unknown().optional(),
+    }).nullable(),
     enabled: z.boolean(),
   })),
 });
@@ -47,8 +72,33 @@ export const postAutomateTasksResponse = z.object({
   description: z.string().nullable(),
   actionKey: z.enum(['unlock_account', 'send_password_reset', 'add_group_member', 'remove_group_member']),
   actionLabel: z.string(),
-  formSchema: z.unknown(),
-  audienceCondition: z.unknown(),
+  formSchema: z.array(z.object({
+    key: z.string(),
+    type: z.enum(['number', 'date', 'select', 'text', 'textarea', 'multiselect', 'checkbox', 'resourcePicker', 'lookup']),
+    label: z.string(),
+    help: z.string().optional(),
+    required: z.boolean(),
+    options: z.array(z.object({
+      value: z.string(),
+      label: z.string(),
+    })).optional(),
+    min: z.number().optional(),
+    max: z.number().optional(),
+    maxLength: z.number().optional(),
+    dataSource: z.enum(['orgUnit', 'user', 'group', 'person']).optional(),
+    visibleWhen: z.object({
+      field: z.string(),
+      equals: z.unknown(),
+    }).optional(),
+  })),
+  audienceCondition: z.object({
+    all: z.array(z.unknown()).optional(),
+    any: z.array(z.unknown()).optional(),
+    not: z.unknown().optional(),
+    field: z.enum(['contract.department', 'contract.jobTitle', 'contract.costCentre', 'contract.employer', 'contract.location', 'contract.fte', 'person.status', 'user.memberOfGroup', 'user.orgUnit', 'person.hasEntitlement']).optional(),
+    op: z.enum(['startsWith', 'equals', 'notEquals', 'in', 'notIn', 'contains', 'isEmpty', 'isNotEmpty', 'greaterThan', 'lessThan']).optional(),
+    value: z.unknown().optional(),
+  }).nullable(),
   enabled: z.boolean(),
 });
 
@@ -59,14 +109,49 @@ export const putAutomateTasksByIdResponse = z.object({
   description: z.string().nullable(),
   actionKey: z.enum(['unlock_account', 'send_password_reset', 'add_group_member', 'remove_group_member']),
   actionLabel: z.string(),
-  formSchema: z.unknown(),
-  audienceCondition: z.unknown(),
+  formSchema: z.array(z.object({
+    key: z.string(),
+    type: z.enum(['number', 'date', 'select', 'text', 'textarea', 'multiselect', 'checkbox', 'resourcePicker', 'lookup']),
+    label: z.string(),
+    help: z.string().optional(),
+    required: z.boolean(),
+    options: z.array(z.object({
+      value: z.string(),
+      label: z.string(),
+    })).optional(),
+    min: z.number().optional(),
+    max: z.number().optional(),
+    maxLength: z.number().optional(),
+    dataSource: z.enum(['orgUnit', 'user', 'group', 'person']).optional(),
+    visibleWhen: z.object({
+      field: z.string(),
+      equals: z.unknown(),
+    }).optional(),
+  })),
+  audienceCondition: z.object({
+    all: z.array(z.unknown()).optional(),
+    any: z.array(z.unknown()).optional(),
+    not: z.unknown().optional(),
+    field: z.enum(['contract.department', 'contract.jobTitle', 'contract.costCentre', 'contract.employer', 'contract.location', 'contract.fte', 'person.status', 'user.memberOfGroup', 'user.orgUnit', 'person.hasEntitlement']).optional(),
+    op: z.enum(['startsWith', 'equals', 'notEquals', 'in', 'notIn', 'contains', 'isEmpty', 'isNotEmpty', 'greaterThan', 'lessThan']).optional(),
+    value: z.unknown().optional(),
+  }).nullable(),
   enabled: z.boolean(),
 });
 
 /** `GET /automate/tasks/:id/runs`. */
 export const getAutomateTasksByIdRunsResponse = z.object({
-  runs: z.array(z.unknown()),
+  runs: z.array(z.object({
+    tenantId: z.string(),
+    id: z.string(),
+    createdAt: timestamp,
+    message: z.string(),
+    outcome: z.string(),
+    taskId: z.string(),
+    runByUserId: z.string(),
+    subjectUserId: z.string().nullable(),
+    values: z.unknown(),
+  })),
 });
 
 /** `GET /automate/products`. */
@@ -126,7 +211,23 @@ export const getAutomateWorkflowsResponse = z.object({
     enabled: z.boolean(),
     createdAt: timestamp,
     updatedAt: timestamp,
-    stages: z.array(z.unknown()),
+    stages: z.array(z.object({
+      name: z.string(),
+      tenantId: z.string(),
+      id: z.string(),
+      onTimeout: z.string(),
+      sequence: z.number(),
+      workflowId: z.string(),
+      selector: z.string(),
+      selectorConfig: z.unknown(),
+      quorum: z.string(),
+      fallbackSelector: z.string().nullable(),
+      fallbackConfig: z.unknown(),
+      slaHours: z.number(),
+      escalationSelector: z.string().nullable(),
+      escalationConfig: z.unknown(),
+      expiryHours: z.number().nullable(),
+    })),
     productCount: z.number().int(),
   })),
 });
@@ -138,7 +239,24 @@ export const postAutomateWorkflowsResponse = z.object({
 
 /** `POST /automate/workflows/resolution-preview`. */
 export const postAutomateWorkflowsResolutionPreviewResponse = z.object({
-  stages: z.array(z.unknown()),
+  stages: z.array(z.object({
+    sequence: z.number(),
+    name: z.string(),
+    selector: z.enum(['group', 'person', 'role', 'resourceOwner', 'manager', 'managerChain', 'productOwner']),
+    quorum: z.enum(['any', 'all']),
+    usedFallback: z.boolean(),
+    approvers: z.array(z.object({
+      personId: z.string(),
+      displayName: z.string(),
+      via: z.string(),
+    })),
+    dropped: z.array(z.object({
+      personId: z.string(),
+      displayName: z.string(),
+      reason: z.enum(['subject', 'submitter', 'no_user', 'inactive_user', 'no_active_contract']),
+    })),
+    blocked: z.boolean(),
+  })),
 });
 
 /** `GET /automate/requests`. */

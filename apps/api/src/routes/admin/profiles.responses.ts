@@ -50,9 +50,9 @@ export const postTargetsByIdProfilePreviewResponse = z.object({
   container: z.string().nullable(),
   containerSource: z.enum(['orgUnit', 'template', 'override', 'fallback']),
   placesAccountsInContainers: z.boolean(),
-  userPrincipalName: z.unknown(),
-  attributes: z.record(z.string(), z.unknown()),
-  problems: z.array(z.unknown()),
+  userPrincipalName: z.string().nullable(),
+  attributes: z.record(z.string(), z.string()),
+  problems: z.array(z.string()),
 });
 
 /** `POST /targets/:id/profile/preview-container`. */

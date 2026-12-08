@@ -13,7 +13,22 @@ const timestamp = z.string().datetime();
 
 /** `GET /persons/:id/provision-receipts`. */
 export const getPersonsByIdProvisionReceiptsResponse = z.object({
-  receipts: z.array(z.unknown()),
+  receipts: z.array(z.object({
+    tenantId: z.string(),
+    id: z.string(),
+    status: z.string(),
+    createdAt: timestamp,
+    updatedAt: timestamp,
+    message: z.string().nullable(),
+    targetSystemId: z.string(),
+    personId: z.string(),
+    runId: z.string().nullable(),
+    requestKey: z.string(),
+    targetName: z.string(),
+    jobId: z.string().nullable(),
+    runIds: z.array(z.string()),
+    evidence: z.unknown(),
+  })),
 });
 
 /** `POST /persons/:id/provision-receipts`. */

@@ -64,7 +64,7 @@ export const getCredentialsResponse = z.object({
       closedAt: timestamp.nullable(),
       closedByUserId: z.string().nullable(),
       overlapActive: z.boolean(),
-      evidence: z.unknown(),
+      evidence: z.array(z.record(z.string(), z.unknown())),
     }).nullable(),
   })),
 });
@@ -134,7 +134,7 @@ export const getCredentialsRotationsResponse = z.object({
     closedAt: timestamp.nullable(),
     closedByUserId: z.string().nullable(),
     overlapActive: z.boolean(),
-    evidence: z.unknown(),
+    evidence: z.array(z.record(z.string(), z.unknown())),
   })),
 });
 
@@ -159,7 +159,7 @@ export const postCredentialsRotationsResponse = z.object({
   closedAt: timestamp.nullable(),
   closedByUserId: z.string().nullable(),
   overlapActive: z.boolean(),
-  evidence: z.unknown(),
+  evidence: z.array(z.record(z.string(), z.unknown())),
 });
 
 /** `POST /credentials/rotations/:id/verify`. */
@@ -176,7 +176,7 @@ export const postCredentialsRotationsByIdCancelResponse = postCredentialsRotatio
 
 /** `GET /security-notifications`. */
 export const getSecurityNotificationsResponse = z.object({
-  emailCategories: z.array(z.unknown()),
+  emailCategories: z.array(z.string()),
   alertDays: z.array(z.number().int()),
   categories: z.array(z.object({
     key: z.enum(['credential_changes', 'privileged_role_grants', 'data_exports', 'write_stops', 'suspicious_authentication', 'credential_expiry']),

@@ -50,5 +50,8 @@ export const postTargetsByIdRulesImpactResponse = z.object({
   })),
   sodIntroduced: z.number().int(),
   sodIntroducedCritical: z.number().int(),
-  sodSample: z.array(z.unknown()),
+  sodSample: z.array(z.object({
+    personId: z.string(),
+    ruleName: z.string(),
+  })),
 });

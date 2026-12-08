@@ -568,7 +568,21 @@ export interface Operations {
           familyName: string;
         }) | null;
       }>;
-      exceptions: unknown[];
+      exceptions: Array<{
+        person: {
+          id: string;
+          givenName: string;
+          familyName: string;
+        };
+        tenantId: string;
+        id: string;
+        createdAt: string;
+        message: string;
+        kind: string;
+        targetSystemId: string;
+        personId: string;
+        runId: string;
+      }>;
       heldActions: Array<{
         actionId: string;
         status: string;
@@ -846,7 +860,7 @@ export interface Operations {
         acknowledged: ({
           at: string;
           by: string | null;
-          note: unknown;
+          note: string | null;
         }) | null;
       }>;
     };
@@ -879,7 +893,7 @@ export interface Operations {
         summary: string;
         updatedAt: string;
         targetName?: string | null;
-        ownerName?: unknown;
+        ownerName?: string | null;
         lane?: "action" | "waiting" | "blocked" | "overdue";
       }>;
       counts: {

@@ -10,7 +10,7 @@ import { z } from 'zod';
 
 /** `GET /person-purge-policy`. */
 export const getPersonPurgePolicyResponse = z.object({
-  afterDays: z.unknown().nullable(),
+  afterDays: z.number().nullable(),
 });
 
 /** `PUT /person-purge-policy`. */

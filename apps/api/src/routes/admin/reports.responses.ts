@@ -45,18 +45,11 @@ export const postReportsRunResponse = z.object({
     key: z.string(),
     type: z.enum(['number', 'boolean', 'datetime', 'text']),
   })),
-  rows: z.array(z.object({
-    occurred_at: timestamp,
-    event: z.string(),
-    account: z.string(),
-    source_ip: z.string(),
-    reason: z.string(),
-    locked_until: z.unknown(),
-  })),
+  rows: z.array(z.record(z.string(), z.unknown())),
   truncated: z.boolean(),
   rowLimit: z.number().int(),
   asOf: timestamp,
-  snapshotId: z.unknown(),
+  snapshotId: z.string().nullable(),
   withheldForScope: z.number().int(),
 });
 
@@ -120,7 +113,7 @@ export const getReportsResultsByIdResponse = z.object({
   }),
   report: z.enum(['access_holders', 'leavers_with_accounts', 'orphan_accounts', 'review_completion', 'privileged_holders', 'sign_in_failures']),
   params: z.record(z.string(), z.unknown()),
-  scheduleName: z.unknown(),
+  scheduleName: z.string().nullable(),
   allowed: z.boolean(),
 });
 

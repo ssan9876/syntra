@@ -14,13 +14,7 @@ const uuid = z.string().uuid();
 export const putApplicationsByIdLdapResponse = z.object({
   applicationId: uuid,
   baseDn: z.string(),
-  attributeMapping: z.object({
-    cn: z.string(),
-    sn: z.string(),
-    mail: z.string(),
-    givenName: z.string(),
-    displayName: z.string(),
-  }),
+  attributeMapping: z.record(z.string(), z.enum(['login', 'email', 'displayName', 'givenName', 'familyName', 'externalId'])),
   primaryPasswordAllowed: z.boolean(),
   personBindDn: z.string(),
   serviceBindDn: z.string(),

@@ -36,7 +36,7 @@ export const getOrgUnitsByIdContainersResponse = z.object({
     mirroring: z.boolean(),
     mirrored: z.boolean(),
     derivedDn: z.string().nullable(),
-    problem: z.unknown().nullable(),
+    problem: z.string().nullable(),
   })),
 });
 

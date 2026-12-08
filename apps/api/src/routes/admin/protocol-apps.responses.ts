@@ -51,7 +51,17 @@ export const getClaimSetsResponse = z.object({
     name: z.string(),
     description: z.string().nullable(),
     protocol: z.enum(['saml', 'oidc']),
-    mappings: z.unknown(),
+    mappings: z.array(z.object({
+      protocol: z.enum(['saml', 'oidc']),
+      claimName: z.string(),
+      nameFormat: z.string(),
+      sourceKind: z.enum(['user', 'person', 'contract', 'attribute', 'groups', 'literal']),
+      sourceField: z.string().nullable(),
+      contractStrategy: z.enum(['primary', 'lowestSequence']),
+      literalValue: z.string().nullable(),
+      releaseScope: z.string().nullable(),
+      multiValued: z.boolean(),
+    })),
   })),
 });
 
@@ -61,5 +71,15 @@ export const postClaimSetsResponse = z.object({
   name: z.string(),
   description: z.string().nullable(),
   protocol: z.enum(['saml', 'oidc']),
-  mappings: z.unknown(),
+  mappings: z.array(z.object({
+    protocol: z.enum(['saml', 'oidc']),
+    claimName: z.string(),
+    nameFormat: z.string(),
+    sourceKind: z.enum(['user', 'person', 'contract', 'attribute', 'groups', 'literal']),
+    sourceField: z.string().nullable(),
+    contractStrategy: z.enum(['primary', 'lowestSequence']),
+    literalValue: z.string().nullable(),
+    releaseScope: z.string().nullable(),
+    multiValued: z.boolean(),
+  })),
 });

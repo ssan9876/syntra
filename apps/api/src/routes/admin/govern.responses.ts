@@ -35,7 +35,16 @@ export const getGovernSnapshotsResponse = z.object({
 
 /** `GET /govern/snapshots/:id/rule-candidates`. */
 export const getGovernSnapshotsByIdRuleCandidatesResponse = z.object({
-  candidates: z.array(z.unknown()),
+  candidates: z.array(z.object({
+    field: z.enum(['location', 'jobTitle', 'department', 'employer']),
+    value: z.string(),
+    resourceKey: z.string(),
+    resourceName: z.string(),
+    holders: z.number(),
+    population: z.number(),
+    confidence: z.number(),
+    outsideHolders: z.number(),
+  })),
 });
 
 /** `GET /govern/reports/system`. */
@@ -65,7 +74,7 @@ export const getGovernReportsSystemResponse = z.object({
   body: z.object({
     rows: z.array(z.object({
       subjectKey: z.string(),
-      personId: z.unknown(),
+      personId: z.string().nullable(),
       displayName: z.string(),
       bucket: z.enum(['other', 'no_active_contract', 'unattributable', 'unattributed_account']),
       resources: z.array(z.object({
@@ -75,8 +84,8 @@ export const getGovernReportsSystemResponse = z.object({
         state: z.string(),
         observedAt: timestamp,
         provenance: z.string(),
-        lastCertifiedAt: z.unknown(),
-        lastCertifiedBy: z.unknown(),
+        lastCertifiedAt: z.string().nullable(),
+        lastCertifiedBy: z.string().nullable(),
       })),
     })),
     holderCount: z.object({
@@ -115,7 +124,7 @@ export const getGovernReportsPersonByPersonIdResponse = z.object({
   body: z.object({
     personId: uuid,
     displayName: z.string(),
-    accounts: z.array(z.unknown()),
+    accounts: z.array(z.string()),
     holdings: z.array(z.object({
       systemKind: z.string(),
       systemId: z.string(),
@@ -132,14 +141,14 @@ export const getGovernReportsPersonByPersonIdResponse = z.object({
         kind: z.string(),
         detail: z.record(z.string(), z.unknown()),
       })),
-      lastCertifiedAt: z.unknown(),
+      lastCertifiedAt: z.string().nullable(),
     })),
     dormancy: z.array(z.object({
       userId: uuid,
       login: z.string(),
-      lastSuccessfulSignInAt: z.unknown(),
-      lastAttemptAt: z.unknown(),
-      dormantDays: z.unknown(),
+      lastSuccessfulSignInAt: z.string().nullable(),
+      lastAttemptAt: z.string().nullable(),
+      dormantDays: z.number().nullable(),
       caveat: z.string(),
     })),
   }),
@@ -183,7 +192,12 @@ export const getGovernReportsChangesResponse = z.object({
       auditEventSequence: z.number().int().nullable(),
     })),
     recordedActionsTruncated: z.boolean(),
-    recordedActions: z.array(z.unknown()),
+    recordedActions: z.array(z.object({
+      sequence: z.number(),
+      action: z.string(),
+      occurredAt: z.string(),
+      actorUserId: z.string().nullable(),
+    })),
     actionsWithNoObservedChange: z.number().int(),
     withheldForScope: z.number().int().optional(),
   }),
@@ -216,8 +230,20 @@ export const getGovernReportsApprovalResponse = z.object({
   body: z.object({
     hasApprovalRecord: z.boolean(),
     statement: z.string(),
-    attributionKinds: z.array(z.unknown()),
-    requests: z.array(z.unknown()),
+    attributionKinds: z.array(z.string()),
+    requests: z.array(z.object({
+      requestId: z.string().nullable(),
+      productName: z.string().nullable(),
+      requesterName: z.string().nullable(),
+      justification: z.string().nullable(),
+      endsAt: z.string().nullable(),
+      approvers: z.array(z.object({
+        personName: z.string(),
+        decision: z.string(),
+        decidedAt: z.string(),
+        comment: z.string().nullable(),
+      })),
+    })),
   }),
 });
 
@@ -246,7 +272,7 @@ export const postGovernEvidenceResponse = z.object({
       scopeDescription: z.string(),
     }),
     limitations: z.array(z.string()),
-    campaignId: z.unknown(),
+    campaignId: z.string().nullable(),
     snapshot: z.object({
       id: uuid,
       asOf: timestamp,
@@ -254,12 +280,60 @@ export const postGovernEvidenceResponse = z.object({
       unattributableCount: z.number().int(),
     }),
     coverage: z.array(z.unknown()),
-    items: z.array(z.unknown()),
-    decisions: z.array(z.unknown()),
-    reviewers: z.array(z.unknown()),
-    notifications: z.array(z.unknown()),
-    notificationLimitation: z.unknown(),
-    dispatches: z.array(z.unknown()),
+    items: z.array(z.object({
+      id: z.string(),
+      subjectKey: z.string(),
+      systemId: z.string(),
+      resourceKind: z.string(),
+      resourceId: z.string(),
+      resourceName: z.string(),
+      status: z.string(),
+      statusReason: z.string().nullable(),
+      coverageStatus: z.string(),
+      riskFlags: z.array(z.string()),
+      observedAt: z.string(),
+      holdingSnapshotId: z.string(),
+      attributions: z.unknown(),
+    })),
+    decisions: z.array(z.object({
+      id: z.string(),
+      itemId: z.string(),
+      personId: z.string(),
+      decision: z.string(),
+      comment: z.string().nullable(),
+      decidedAt: z.string(),
+      itemOpenedAt: z.string(),
+      neverOpened: z.boolean(),
+      viaBulk: z.boolean(),
+      bulkSize: z.number().nullable(),
+      sessionDecisionOrdinal: z.number(),
+      coverageAtDecision: z.unknown(),
+    })),
+    reviewers: z.array(z.object({
+      itemId: z.string(),
+      personId: z.string(),
+      via: z.string(),
+      assignedAt: z.string(),
+      unassignedAt: z.string().nullable(),
+      unassignedReason: z.string().nullable(),
+    })),
+    notifications: z.array(z.object({
+      template: z.string(),
+      to: z.string(),
+      createdAt: z.string(),
+      sentAt: z.string().nullable(),
+    })),
+    notificationLimitation: z.string().nullable(),
+    dispatches: z.array(z.object({
+      itemId: z.string().nullable(),
+      route: z.string(),
+      status: z.string(),
+      message: z.string().nullable(),
+      sequence: z.number(),
+      dispatchedAt: z.string().nullable(),
+      confirmedAt: z.string().nullable(),
+      appliedAt: z.string().nullable(),
+    })),
     chain: z.object({
       fromSequence: z.number().int(),
       toSequence: z.number().int(),
@@ -336,12 +410,24 @@ export const getGovernOrphansResponse = z.object({
 export const getGovernIntegrityResponse = z.object({
   headSequence: z.number().int(),
   headHash: z.string(),
-  lastCheckpoint: z.unknown().nullable(),
-  lastCheck: z.unknown().nullable(),
+  lastCheckpoint: z.object({
+    sequence: z.number(),
+    verifiedAt: timestamp,
+    signed: z.boolean(),
+    keyId: z.string().nullable(),
+    signatureState: z.enum(['none', 'signed_and_verified', 'unsigned_no_signer_configured', 'unsigned_while_signer_configured', 'unknown_key', 'invalid']),
+  }).nullable(),
+  lastCheck: z.object({
+    fromSequence: z.number(),
+    toSequence: z.number(),
+    result: z.string(),
+    startedAt: timestamp,
+    mode: z.string(),
+  }).nullable(),
   checkpointStatement: z.string(),
   anchoring: z.object({
     configured: z.boolean(),
-    lastAnchoredSequence: z.unknown().nullable(),
+    lastAnchoredSequence: z.number().nullable(),
     statement: z.string(),
   }),
 });
@@ -465,7 +551,11 @@ export const postGovernCampaignsPreviewReviewersResponse = z.object({
   resolved: z.number().int(),
   viaFallback: z.number().int(),
   blocked: z.number().int(),
-  blockedSample: z.array(z.unknown()),
+  blockedSample: z.array(z.object({
+    subjectKey: z.string(),
+    resourceName: z.string(),
+    reason: z.string(),
+  })),
 });
 
 /** `POST /govern/campaigns/:id/start`. */
@@ -543,7 +633,14 @@ export const getGovernSodFunctionsResponse = z.object({
     ownerPersonId: uuid.nullable(),
     createdAt: timestamp,
     updatedAt: timestamp,
-    resources: z.array(z.unknown()),
+    resources: z.array(z.object({
+      tenantId: z.string(),
+      id: z.string(),
+      resourceId: z.string(),
+      systemId: z.string(),
+      resourceKind: z.string(),
+      functionId: z.string(),
+    })),
   })),
 });
 
@@ -590,7 +687,10 @@ export const getGovernSodRulesResponse = z.object({
 /** `POST /govern/sod/rules/preview`. */
 export const postGovernSodRulesPreviewResponse = z.object({
   violatingPersons: z.number().int(),
-  sample: z.array(z.unknown()),
+  sample: z.array(z.object({
+    personId: z.string(),
+    displayName: z.string(),
+  })),
   unevaluableSubjects: z.number().int(),
 });
 
@@ -621,5 +721,23 @@ export const getGovernSodViolationsResponse = z.object({
 
 /** `GET /govern/sod/graph`. */
 export const getGovernSodGraphResponse = z.object({
-  findings: z.array(z.unknown()),
+  findings: z.array(z.object({
+    tenantId: z.string(),
+    id: z.string(),
+    status: z.string(),
+    kind: z.string(),
+    ownerPersonId: z.string().nullable(),
+    lastSeenAt: timestamp,
+    resolvedAt: timestamp.nullable(),
+    dueAt: timestamp.nullable(),
+    detail: z.unknown(),
+    firstSeenAt: timestamp,
+    subjectRefType: z.string(),
+    subjectRefId: z.string(),
+    severity: z.string(),
+    driftFindingId: z.string().nullable(),
+    acceptedReason: z.string().nullable(),
+    acceptedUntil: timestamp.nullable(),
+    resolvedBySnapshotId: z.string().nullable(),
+  })),
 });

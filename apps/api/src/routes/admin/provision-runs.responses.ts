@@ -120,7 +120,21 @@ export const getTargetsByIdRunsByRunIdResponse = z.object({
       familyName: z.string(),
     }).nullable(),
   })),
-  exceptions: z.array(z.unknown()),
+  exceptions: z.array(z.object({
+    person: z.object({
+      id: z.string(),
+      givenName: z.string(),
+      familyName: z.string(),
+    }),
+    tenantId: z.string(),
+    id: z.string(),
+    createdAt: timestamp,
+    message: z.string(),
+    kind: z.string(),
+    targetSystemId: z.string(),
+    personId: z.string(),
+    runId: z.string(),
+  })),
   heldActions: z.array(z.object({
     actionId: uuid,
     status: z.string(),

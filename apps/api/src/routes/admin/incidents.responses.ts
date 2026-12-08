@@ -31,7 +31,7 @@ export const getIncidentsResponse = z.object({
     acknowledged: z.object({
       at: timestamp,
       by: z.string().nullable(),
-      note: z.unknown(),
+      note: z.string().nullable(),
     }).nullable(),
   })),
 });
@@ -57,7 +57,15 @@ export const getAttentionSummaryResponse = z.object({
   }).nullable(),
   heldActions: z.object({
     count: z.number().int(),
-    items: z.array(z.unknown()),
+    items: z.array(z.object({
+      finishedAt: z.string().nullable(),
+      targetSystemId: z.string(),
+      targetName: z.string(),
+      runId: z.string(),
+      count: z.number(),
+      actionTypes: z.array(z.string()),
+      href: z.string(),
+    })),
   }).nullable(),
   lifecycle: z.object({
     failed: z.number().int(),
@@ -66,7 +74,7 @@ export const getAttentionSummaryResponse = z.object({
       operationId: uuid,
       kind: z.string(),
       state: z.enum(['failed', 'awaiting_verification']),
-      message: z.unknown(),
+      message: z.string().nullable(),
       updatedAt: timestamp,
       href: z.string(),
     })),
