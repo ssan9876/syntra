@@ -168,10 +168,11 @@ export const targetsOpenApi = describeAdminRoutes('Target systems', {
   },
   'PATCH /targets/:id': {
     summary: 'Update a target system',
-    description: 'Fields left out are left as they are. `config` is replaced whole. `bindPassword` rotates the credential. A `name` another target already has is refused with `409 name-taken`.',
+    description: 'Fields left out are left as they are. `config` is replaced whole. `bindPassword` rotates the credential. A `name` another target already has is refused with `409 name-taken`. An update with `bindPassword`, `config` or `type` is held for a second administrator when the tenant holds target system credentials.',
     body: updateTargetRequestSchema,
     params: idParam,
     writeOnly: ['bindPassword'],
+    heldForApproval: true,
     status: 204,
   },
   'GET /targets/:id/capabilities': {

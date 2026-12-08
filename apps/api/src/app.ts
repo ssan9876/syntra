@@ -549,6 +549,7 @@ export async function buildApp(
     prefix: '/api/admin',
     keyProvider,
     outboundAllowPrivate: config.outboundAllowPrivate,
+    ...(options.scheduler ? { scheduler: options.scheduler } : {}),
   });
   // Emergency access administration. Early approval mails every
   // tenant.manage holder that emergency access is now active.

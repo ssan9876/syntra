@@ -479,6 +479,8 @@ describe('what a Terraform provider needs', () => {
       'put /api/admin/applications/{id}/oidc',
       'post /api/admin/upstreams',
       'put /api/admin/upstreams/{id}/group-mappings',
+      'patch /api/admin/targets/{id}',
+      'post /api/admin/credentials/rotations/{id}/cutover',
     ];
     for (const key of held) {
       const operation = operationAt(key);
