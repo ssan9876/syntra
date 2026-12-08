@@ -22,6 +22,7 @@ import {
   type MasterKeyProvider,
   type Permission,
 } from '@syntra/core';
+import { OIDC_CLIENT_OPERATIONS } from '../../federation-changes.js';
 import { ProblemError } from '../../plugins/problem-json.js';
 import { declareGuardPermissions, requirePermission } from '../../plugins/require-permission.js';
 import { requireSession } from '../../plugins/require-session.js';
@@ -156,7 +157,9 @@ export async function registerAdminChangeControlRoutes(
       // A held settings change may have moved a hostname. Rebuilding the OIDC
       // provider is cheap and approvals are rare, so it is not worth
       // computing whether it did.
-      if (row.operation === TENANT_SETTINGS_OPERATION) invalidateProvider(request.tenantId);
+      if (row.operation === TENANT_SETTINGS_OPERATION || OIDC_CLIENT_OPERATIONS.has(row.operation)) {
+        invalidateProvider(request.tenantId);
+      }
       return { changeRequest: presentChangeRequest(row), result };
     },
   );

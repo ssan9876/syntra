@@ -2437,11 +2437,11 @@ Classes implemented end to end:
 | **Admin-scoped API tokens** (`admin_token`) | Minting a token whose scopes include a privileged permission, or whose empty scope list means "the account's full authority" on an account that holds one | `token.manage` |
 | **Authentication policy relaxation** (`auth_policy`) | A `PUT /api/admin/tenant` that *weakens* any sign-in setting: admin MFA or the console security key switched off, emailed codes switched on, a shorter minimum password or shallower history, lockout switched off / a higher threshold / a shorter window or lock, password expiry off or longer, any session lifetime longer. Tightening is never held | `tenant.manage` |
 | **Webhook endpoints** (`webhook_endpoint`) | Creating an endpoint, or changing where one sends, what it receives, or whether it is enabled | `tenant.manage` |
+| **SSO and federation configuration** (`federation_config`) | Creating an application with SAML or OpenID Connect sign-in (`POST /api/admin/applications/setup`), an application's SAML settings, typed or imported from metadata, and its OpenID Connect settings; creating or changing an upstream identity provider, and replacing its group mappings. A new or rotated OpenID Connect client secret is shown to the approver, once. An upstream client secret sent with a held change is sealed in the vault until the request is decided, never stored on the request, and deleted when the request is applied, rejected, withdrawn, expired or stale. Claim mappings, bookmarks and deleting a provider are not held | `access.manage` |
 
 Not yet covered, and able to adopt the same mechanism by adding a class and a
-handler (`packages/core/src/privileged/change-control.ts`): SSO and federation
-configuration (SAML/OIDC applications, upstream identity providers) and target
-credential changes.
+handler (`packages/core/src/privileged/change-control.ts`): target credential
+changes.
 
 **The rules**, the same idioms as tenant deletion and the tenant write stop:
 

@@ -3547,6 +3547,7 @@
           "access.manage"
         ],
         "x-syntra-token-allowed": true,
+        "x-syntra-held-for-approval": true,
         "security": [
           {
             "bearerToken": []
@@ -3564,6 +3565,15 @@
               "type": "string",
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "X-Syntra-Change-Reason",
+            "in": "header",
+            "required": false,
+            "description": "Why the change is needed, URI-encoded. Required when the tenant holds this change class for a second administrator; without it the answer is `409 change-approval-required`.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -3816,6 +3826,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/HeldForApproval"
+          },
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
@@ -3827,6 +3840,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ApprovalRequired"
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"
@@ -5011,6 +5027,7 @@
           "access.manage"
         ],
         "x-syntra-token-allowed": true,
+        "x-syntra-held-for-approval": true,
         "security": [
           {
             "bearerToken": []
@@ -5028,6 +5045,15 @@
               "type": "string",
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "X-Syntra-Change-Reason",
+            "in": "header",
+            "required": false,
+            "description": "Why the change is needed, URI-encoded. Required when the tenant holds this change class for a second administrator; without it the answer is `409 change-approval-required`.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -5308,6 +5334,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/HeldForApproval"
+          },
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
@@ -5319,6 +5348,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ApprovalRequired"
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"
@@ -5341,6 +5373,7 @@
           "access.manage"
         ],
         "x-syntra-token-allowed": true,
+        "x-syntra-held-for-approval": true,
         "security": [
           {
             "bearerToken": []
@@ -5358,6 +5391,15 @@
               "type": "string",
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "X-Syntra-Change-Reason",
+            "in": "header",
+            "required": false,
+            "description": "Why the change is needed, URI-encoded. Required when the tenant holds this change class for a second administrator; without it the answer is `409 change-approval-required`.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -5412,6 +5454,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/HeldForApproval"
+          },
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
@@ -5423,6 +5468,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ApprovalRequired"
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"
@@ -5984,12 +6032,24 @@
           "access.manage"
         ],
         "x-syntra-token-allowed": true,
+        "x-syntra-held-for-approval": true,
         "security": [
           {
             "bearerToken": []
           },
           {
             "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Syntra-Change-Reason",
+            "in": "header",
+            "required": false,
+            "description": "Why the change is needed, URI-encoded. Required when the tenant holds this change class for a second administrator; without it the answer is `409 change-approval-required`.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -6176,6 +6236,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/HeldForApproval"
+          },
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
@@ -6184,6 +6247,9 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/ApprovalRequired"
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"
@@ -12458,7 +12524,7 @@
                 "type": "object",
                 "properties": {
                   "classes": {
-                    "maxItems": 4,
+                    "maxItems": 5,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -12466,7 +12532,8 @@
                         "role_grant",
                         "admin_token",
                         "auth_policy",
-                        "webhook_endpoint"
+                        "webhook_endpoint",
+                        "federation_config"
                       ]
                     }
                   }
@@ -42842,12 +42909,24 @@
           "access.manage"
         ],
         "x-syntra-token-allowed": true,
+        "x-syntra-held-for-approval": true,
         "security": [
           {
             "bearerToken": []
           },
           {
             "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Syntra-Change-Reason",
+            "in": "header",
+            "required": false,
+            "description": "Why the change is needed, URI-encoded. Required when the tenant holds this change class for a second administrator; without it the answer is `409 change-approval-required`.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -43050,6 +43129,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/HeldForApproval"
+          },
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
@@ -43058,6 +43140,9 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/ApprovalRequired"
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"
@@ -43277,6 +43362,7 @@
           "access.manage"
         ],
         "x-syntra-token-allowed": true,
+        "x-syntra-held-for-approval": true,
         "security": [
           {
             "bearerToken": []
@@ -43294,6 +43380,15 @@
               "type": "string",
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "X-Syntra-Change-Reason",
+            "in": "header",
+            "required": false,
+            "description": "Why the change is needed, URI-encoded. Required when the tenant holds this change class for a second administrator; without it the answer is `409 change-approval-required`.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -43346,6 +43441,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/HeldForApproval"
+          },
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
@@ -43357,6 +43455,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ApprovalRequired"
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"
