@@ -2677,14 +2677,15 @@ pasted into its own configuration rather than re-reading metadata, so an
 automatic SAML rotation would silently break every integration that pinned
 it, one week later.
 
-**The console has screens for protocol configuration, claims and upstream
-identity providers, not for routing.** `ApplicationSso.tsx` covers SAML and
+**The console has screens for protocol configuration, claims, upstream
+identity providers and sign-in routing.** `ApplicationSso.tsx` covers SAML and
 OIDC configuration and metadata import, against
 `/api/admin/applications/:id/saml` and `/applications/:id/oidc`;
 `ApplicationClaims.tsx` covers claim mappings, against
-`/applications/:id/claims`. Routing (`federate`) rules are still API-only, at
-`/api/admin/policy/rules`. The policy screen writes tenant-wide rules and does
-not offer the application scope, the upstream, or the login domains.
+`/applications/:id/claims`. Routing (`federate`) rules are under
+**Access → Identity providers**, see
+[Sign-in routing rules](#sign-in-routing-rules). The policy screen writes
+tenant-wide rules and does not offer the application scope.
 
 #### Upstream identity providers
 
@@ -2718,6 +2719,34 @@ the tenant (`access.read`) and adds, changes, tests and deletes them
   (`409 upstream-in-use`) while a sign-in rule sends sign-ins to it, and
   (`409 upstream-counts-changed`) when the number of linked accounts or
   memberships has moved since the page was read.
+
+#### Sign-in routing rules
+
+A routing rule sends a sign-in to an upstream identity provider. **Access →
+Identity providers → Sign-in routing** lists the rules in order
+(`policy.read`) and adds, edits, enables, disables, moves and removes them
+(`policy.manage`). To add one:
+
+1. Add the identity provider and test it.
+2. **Add rule**. Give it a **Name** and choose the **Identity provider**.
+3. Set the conditions. **Login domains**: the part of the login after the
+   last `@`, matched whole (`contoso.com` does not match
+   `jo@mail.contoso.com`). **Source addresses**: addresses or CIDR ranges.
+   A rule with neither matches every sign-in.
+4. **Save rule**.
+
+The first enabled rule that matches decides. A sign-in no rule matches stays
+on Syntra's sign-in page. **Move up** and **Move down** change the order
+among the routing rules; the order of the authentication policy's other rules
+is kept. A rule that points at a disabled provider refuses the sign-ins it
+matches (`409 federation-misconfigured`).
+
+A routing rule is a policy rule with `outcome: "federate"`
+(`/api/admin/policy/rules`, `upstreamIdpId`, `loginDomains`, `ipRanges`).
+The API also takes `applicationIds` and a schedule (`daysOfWeek`,
+`startMinute`, `endMinute`, `timezone`). The console has no controls for
+those; it shows them on the rule and keeps them when the rule is edited.
+Group, contract and factor conditions are refused on a routing rule.
 
 **How an upstream sign-in finds its account.** The subject (`sub`, or the
 SAML NameID) is the identity; the email and login are attributes. In order:
