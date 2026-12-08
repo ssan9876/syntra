@@ -21,8 +21,10 @@ import {
   withdrawPrivilegedChange,
   type MasterKeyProvider,
   type Permission,
+  type Scheduler,
 } from '@syntra/core';
 import { OIDC_CLIENT_OPERATIONS } from '../../federation-changes.js';
+import { afterTargetCredentialChange } from '../../target-changes.js';
 import { ProblemError } from '../../plugins/problem-json.js';
 import { declareGuardPermissions, requirePermission } from '../../plugins/require-permission.js';
 import { requireSession } from '../../plugins/require-session.js';
@@ -47,6 +49,8 @@ export const changeDecisionBody = z.object({
 export interface ChangeControlRouteOptions {
   keyProvider: MasterKeyProvider;
   outboundAllowPrivate: boolean;
+  /** For the schedule of a target whose held update was approved. */
+  scheduler?: () => Scheduler | null;
 }
 
 const APPROVER_PERMISSIONS: Permission[] = [PERMISSIONS.TENANT_MANAGE, PERMISSIONS.RBAC_MANAGE, PERMISSIONS.TOKEN_MANAGE];
@@ -160,6 +164,7 @@ export async function registerAdminChangeControlRoutes(
       if (row.operation === TENANT_SETTINGS_OPERATION || OIDC_CLIENT_OPERATIONS.has(row.operation)) {
         invalidateProvider(request.tenantId);
       }
+      await afterTargetCredentialChange(request, options.keyProvider, row.operation, result, options.scheduler?.() ?? undefined);
       return { changeRequest: presentChangeRequest(row), result };
     },
   );

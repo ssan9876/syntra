@@ -195,6 +195,7 @@ export const KNOWN_MIGRATIONS: readonly string[] = [
   '20261209160000_radius_interface',
   '20261209170000_kerberos_sign_in',
   '20261210000000_federation_config_change_class',
+  '20261211000000_target_credentials_change_class',
 ];
 
 /**

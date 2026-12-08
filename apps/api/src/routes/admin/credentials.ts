@@ -13,13 +13,14 @@ import {
   SECURITY_NOTIFICATION_CATEGORIES,
   SECURITY_NOTIFICATION_CATEGORY_KEYS,
   CredentialRefusedError,
-  RotationRefusedError,
   buildCredentialInventory,
   cancelRotation,
   completeRotation,
   credentialItemView,
   cutOverRotation,
+  cutOverRotationInTransaction,
   hasPermission,
+  isChangeClassHeld,
   listRotations,
   readRotation,
   readSecurityNotificationSettings,
@@ -33,11 +34,12 @@ import {
   type MasterKeyProvider,
   type Permission,
   type RotatableSystemKind,
-  type RotationRefusal,
 } from '@syntra/core';
 import { ProblemError } from '../../plugins/problem-json.js';
 import { requirePermission, tokenScopeAllows } from '../../plugins/require-permission.js';
 import { requireSession } from '../../plugins/require-session.js';
+import { heldReply, holdPrivilegedChange } from '../../privileged-changes.js';
+import { ROTATION_CUTOVER_OPERATION, dryRun, rotationCutoverRevision, rotationProblem } from '../../target-changes.js';
 
 /**
  * The credential inventory, the dual-secret rotation workflow and the
@@ -57,30 +59,6 @@ const ROTATION_PERMISSION: Record<RotatableSystemKind, Permission> = {
   source: PERMISSIONS.SYNC_MANAGE,
   person_source: PERMISSIONS.SYNC_MANAGE,
 };
-
-const ROTATION_STATUS: Record<RotationRefusal, number> = {
-  not_found: 404,
-  system_not_found: 404,
-  no_credential: 409,
-  already_open: 409,
-  state: 409,
-  not_verified: 409,
-  verification_stale: 409,
-  configuration_changed: 409,
-  check_failed: 422,
-};
-
-function rotationProblem(cause: unknown): never {
-  if (cause instanceof RotationRefusedError) {
-    throw new ProblemError(
-      ROTATION_STATUS[cause.code],
-      `rotation-${cause.code.replace(/_/g, '-')}`,
-      'Rotation refused',
-      cause.message,
-    );
-  }
-  throw cause;
-}
 
 async function assertRotationAuthority(request: FastifyRequest, kind: RotatableSystemKind): Promise<void> {
   const permission = ROTATION_PERMISSION[kind];
@@ -217,7 +195,36 @@ export async function registerAdminCredentialRoutes(
     });
 
   step('verify', (id, userId, tenantId) => verifyRotation(tenantId, provider, userId, id));
-  step('cutover', (id, userId, tenantId) => cutOverRotation(tenantId, provider, userId, id));
+
+  // SEPARATION OF DUTIES: where target system credentials are held, the
+  // cut-over of a rotation for a target is made on approval. It is validated
+  // first by running it and rolling it back.
+  app.post('/credentials/rotations/:id/cutover', async (request, reply) => {
+    const { id } = idParam.parse(request.params);
+    await authorityForRotation(request, id);
+    const kind = await request.db((tx) => rotationSystemKind(tx, id));
+    if (kind === 'target' && (await request.db((tx) => isChangeClassHeld(tx, 'target_credentials')))) {
+      await dryRun(request, (tx) =>
+        cutOverRotationInTransaction(tx, provider, request.session.userId, id),
+      ).catch(rotationProblem);
+      const held = await request.db(async (tx) => {
+        const rotation = await tx.credentialRotation.findUniqueOrThrow({ where: { id }, select: { systemId: true } });
+        const target = await tx.targetSystem.findUnique({ where: { id: rotation.systemId }, select: { name: true } });
+        const proposal = { rotationId: id };
+        return holdPrivilegedChange(request, tx, {
+          changeClass: 'target_credentials',
+          operation: ROTATION_CUTOVER_OPERATION,
+          targetType: 'CredentialRotation',
+          targetId: id,
+          summary: `Target "${target?.name ?? rotation.systemId}": make the staged credential live`,
+          proposed: proposal,
+          baseRevision: await rotationCutoverRevision(tx, proposal),
+        });
+      });
+      return heldReply(reply, held);
+    }
+    return cutOverRotation(request.tenantId, provider, request.session.userId, id).catch(rotationProblem);
+  });
   step('complete', (id, userId, tenantId) => completeRotation(tenantId, provider, userId, id));
   step('rollback', (id, userId, tenantId) => rollbackRotation(tenantId, provider, userId, id));
   step('cancel', (id, userId, tenantId) => cancelRotation(tenantId, userId, id));

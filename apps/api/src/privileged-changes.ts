@@ -25,6 +25,7 @@ import {
   type RequestChangeInput,
 } from '@syntra/core';
 import { buildFederationChangeHandlers } from './federation-changes.js';
+import { buildTargetChangeHandlers } from './target-changes.js';
 import { ProblemError } from './plugins/problem-json.js';
 import { applyTenantSettings, type TenantSettingsBody } from './routes/admin/tenant-settings.js';
 
@@ -132,7 +133,7 @@ export function heldReply(reply: FastifyReply, row: PrivilegedChangeRequestRow) 
 export function presentChangeRequestStatus(row: PrivilegedChangeRequestRow, now = new Date()) {
   const status = row.status === 'pending' && row.expiresAt <= now ? 'expired' : row.status;
   const result = (row.result ?? {}) as Record<string, unknown>;
-  const created = [result.endpointId, result.tokenId, result.applicationId, result.upstreamId].find((value): value is string => typeof value === 'string');
+  const created = [result.endpointId, result.tokenId, result.applicationId, result.upstreamId, result.targetId].find((value): value is string => typeof value === 'string');
   return {
     id: row.id,
     changeClass: row.changeClass,
@@ -243,5 +244,6 @@ export function buildPrivilegedChangeHandlers(options: {
     [WEBHOOK_UPDATE_OPERATION]: webhookUpdate,
     [TENANT_SETTINGS_OPERATION]: tenantSettings,
     ...buildFederationChangeHandlers({ keyProvider: options.keyProvider }),
+    ...buildTargetChangeHandlers({ keyProvider: options.keyProvider }),
   };
 }
