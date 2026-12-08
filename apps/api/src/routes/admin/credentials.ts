@@ -40,6 +40,7 @@ import { requirePermission, tokenScopeAllows } from '../../plugins/require-permi
 import { requireSession } from '../../plugins/require-session.js';
 import { heldReply, holdPrivilegedChange } from '../../privileged-changes.js';
 import { ROTATION_CUTOVER_OPERATION, dryRun, rotationCutoverRevision, rotationProblem } from '../../target-changes.js';
+import { SOURCE_ROTATION_CUTOVER_OPERATION } from '../../source-changes.js';
 
 /**
  * The credential inventory, the dual-secret rotation workflow and the
@@ -196,27 +197,36 @@ export async function registerAdminCredentialRoutes(
 
   step('verify', (id, userId, tenantId) => verifyRotation(tenantId, provider, userId, id));
 
-  // SEPARATION OF DUTIES: where target system credentials are held, the
-  // cut-over of a rotation for a target is made on approval. It is validated
-  // first by running it and rolling it back.
+  // SEPARATION OF DUTIES: where the credentials of the rotation's kind of
+  // system are held (targets; directory sources and HR sources), the
+  // cut-over is made on approval. It is validated first by running it and
+  // rolling it back.
   app.post('/credentials/rotations/:id/cutover', async (request, reply) => {
     const { id } = idParam.parse(request.params);
     await authorityForRotation(request, id);
     const kind = await request.db((tx) => rotationSystemKind(tx, id));
-    if (kind === 'target' && (await request.db((tx) => isChangeClassHeld(tx, 'target_credentials')))) {
+    const changeClass = kind === 'target' ? 'target_credentials' : 'source_credentials';
+    if (await request.db((tx) => isChangeClassHeld(tx, changeClass))) {
       await dryRun(request, (tx) =>
         cutOverRotationInTransaction(tx, provider, request.session.userId, id),
       ).catch(rotationProblem);
       const held = await request.db(async (tx) => {
         const rotation = await tx.credentialRotation.findUniqueOrThrow({ where: { id }, select: { systemId: true } });
-        const target = await tx.targetSystem.findUnique({ where: { id: rotation.systemId }, select: { name: true } });
+        const where = { where: { id: rotation.systemId }, select: { name: true } } as const;
+        const system =
+          kind === 'target'
+            ? await tx.targetSystem.findUnique(where)
+            : kind === 'source'
+              ? await tx.directorySource.findUnique(where)
+              : await tx.personSource.findUnique(where);
+        const noun = kind === 'target' ? 'Target' : kind === 'source' ? 'Directory source' : 'HR source';
         const proposal = { rotationId: id };
         return holdPrivilegedChange(request, tx, {
-          changeClass: 'target_credentials',
-          operation: ROTATION_CUTOVER_OPERATION,
+          changeClass,
+          operation: kind === 'target' ? ROTATION_CUTOVER_OPERATION : SOURCE_ROTATION_CUTOVER_OPERATION,
           targetType: 'CredentialRotation',
           targetId: id,
-          summary: `Target "${target?.name ?? rotation.systemId}": make the staged credential live`,
+          summary: `${noun} "${system?.name ?? rotation.systemId}": make the staged credential live`,
           proposed: proposal,
           baseRevision: await rotationCutoverRevision(tx, proposal),
         });

@@ -16,8 +16,10 @@ import {
   updateTargetInTransaction,
   type MasterKeyProvider,
   type PrivilegedChangeHandler,
+  type PrivilegedChangeClass,
   type PrivilegedChangeHandlers,
   type RotationRefusal,
+  type RotationView,
   type Scheduler,
   type UpdateTargetInput,
 } from '@syntra/core';
@@ -201,6 +203,28 @@ export async function afterTargetCredentialChange(
   if (credentialReplaced) await recordCredentialReadiness(request, provider, targetId, startedAt);
 }
 
+/** The cut-over of a staged rotation, as a held change of the given class. */
+export function rotationCutoverHandler(
+  keyProvider: MasterKeyProvider,
+  operation: string,
+  changeClass: PrivilegedChangeClass,
+  present: (view: RotationView) => Record<string, unknown>,
+): PrivilegedChangeHandler {
+  return {
+    operation,
+    changeClass,
+    revision: (tx, proposed) => rotationCutoverRevision(tx, proposed as RotationCutoverProposal),
+    async apply(tx, raw, context) {
+      const proposed = raw as RotationCutoverProposal;
+      const view = await cutOverRotationInTransaction(tx, keyProvider, context.actorUserId, proposed.rotationId).catch(
+        rotationProblem,
+      );
+      return present(view);
+    },
+    record: (result) => result as Record<string, unknown>,
+  };
+}
+
 export function buildTargetChangeHandlers(options: { keyProvider: MasterKeyProvider }): PrivilegedChangeHandlers {
   const targetConnection: PrivilegedChangeHandler = {
     operation: TARGET_CONNECTION_OPERATION,
@@ -230,19 +254,11 @@ export function buildTargetChangeHandlers(options: { keyProvider: MasterKeyProvi
     record: (result) => result as Record<string, unknown>,
   };
 
-  const rotationCutover: PrivilegedChangeHandler = {
-    operation: ROTATION_CUTOVER_OPERATION,
-    changeClass: 'target_credentials',
-    revision: (tx, proposed) => rotationCutoverRevision(tx, proposed as RotationCutoverProposal),
-    async apply(tx, raw, context) {
-      const proposed = raw as RotationCutoverProposal;
-      const view = await cutOverRotationInTransaction(tx, options.keyProvider, context.actorUserId, proposed.rotationId).catch(
-        rotationProblem,
-      );
-      return { rotationId: view.id, targetId: view.systemId, status: view.status };
-    },
-    record: (result) => result as Record<string, unknown>,
-  };
+  const rotationCutover = rotationCutoverHandler(options.keyProvider, ROTATION_CUTOVER_OPERATION, 'target_credentials', (view) => ({
+    rotationId: view.id,
+    targetId: view.systemId,
+    status: view.status,
+  }));
 
   return {
     [TARGET_CONNECTION_OPERATION]: targetConnection,

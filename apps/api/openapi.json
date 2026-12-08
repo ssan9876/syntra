@@ -12524,7 +12524,7 @@
                 "type": "object",
                 "properties": {
                   "classes": {
-                    "maxItems": 6,
+                    "maxItems": 7,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -12534,7 +12534,8 @@
                         "auth_policy",
                         "webhook_endpoint",
                         "federation_config",
-                        "target_credentials"
+                        "target_credentials",
+                        "source_credentials"
                       ]
                     }
                   }
@@ -14565,7 +14566,7 @@
           "Credentials"
         ],
         "summary": "Make the staged secret live and keep the old one for rollback",
-        "description": "Refused unless the last test passed, is under a day old, and was made against the configuration as it is saved now. Held for a second administrator when the rotation is for a target and the tenant holds target system credentials. Requires `provision.manage` for a target and `sync.manage` for a directory source or HR feed, checked against the system the rotation belongs to.\n\nRequires an administrative session; no further permission.",
+        "description": "Refused unless the last test passed, is under a day old, and was made against the configuration as it is saved now. Held for a second administrator when the tenant holds the credentials of the rotation's kind of system: target system credentials, or directory source and HR source credentials. Requires `provision.manage` for a target and `sync.manage` for a directory source or HR feed, checked against the system the rotation belongs to.\n\nRequires an administrative session; no further permission.",
         "x-syntra-permission": [],
         "x-syntra-token-allowed": true,
         "x-syntra-held-for-approval": true,
@@ -27686,11 +27687,12 @@
           "HR sources"
         ],
         "summary": "Update an HR source",
-        "description": "Changing the base URL origin or the authentication of an `httpJson` source without sending `credential` answers 400 `credential-required`.\n\nRequires `sync.manage`.",
+        "description": "Changing the base URL origin or the authentication of an `httpJson` source without sending `credential` answers 400 `credential-required`. An update with `credential` or `config` is held for a second administrator when the tenant holds directory source and HR source credentials.\n\nRequires `sync.manage`.",
         "x-syntra-permission": [
           "sync.manage"
         ],
         "x-syntra-token-allowed": true,
+        "x-syntra-held-for-approval": true,
         "security": [
           {
             "bearerToken": []
@@ -27708,6 +27710,15 @@
               "type": "string",
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "X-Syntra-Change-Reason",
+            "in": "header",
+            "required": false,
+            "description": "Why the change is needed, URI-encoded. Required when the tenant holds this change class for a second administrator; without it the answer is `409 change-approval-required`.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -27777,6 +27788,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/HeldForApproval"
+          },
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
@@ -27788,6 +27802,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ApprovalRequired"
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"
@@ -34336,11 +34353,12 @@
           "Directory sources"
         ],
         "summary": "Update a directory source",
-        "description": "Requires `sync.manage`.",
+        "description": "An update with `bindPassword` or `config` is held for a second administrator when the tenant holds directory source and HR source credentials.\n\nRequires `sync.manage`.",
         "x-syntra-permission": [
           "sync.manage"
         ],
         "x-syntra-token-allowed": true,
+        "x-syntra-held-for-approval": true,
         "security": [
           {
             "bearerToken": []
@@ -34358,6 +34376,15 @@
               "type": "string",
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "X-Syntra-Change-Reason",
+            "in": "header",
+            "required": false,
+            "description": "Why the change is needed, URI-encoded. Required when the tenant holds this change class for a second administrator; without it the answer is `409 change-approval-required`.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -34435,6 +34462,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/HeldForApproval"
+          },
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
@@ -34446,6 +34476,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ApprovalRequired"
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"
