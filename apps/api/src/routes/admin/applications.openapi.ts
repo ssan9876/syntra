@@ -1,6 +1,12 @@
 import { z } from 'zod';
 import { applicationAssignmentView, applicationIconRequest, applicationIconView, applicationResponse, assignApplicationRequest, assignmentCreatedResponse, assignmentParams, catalogCreateRequest, catalogCreateResponse, catalogTemplateRequest, createApplicationRequest, deleteApplicationRequest, deleteApplicationResponse, idParam, updateApplicationRequest } from '@syntra/contracts';
 import { describeAdminRoutes } from '../../openapi/describe.js';
+import {
+  getApplicationsResponse,
+  getCatalogResponse,
+  postCatalogTemplatesResponse,
+  getApplicationsByIdCatalogDraftResponse,
+} from './applications.responses.js';
 
 /** Set by the server on every application answer. */
 const APPLICATION_READ_ONLY = ['id', 'tenantId', 'catalogKey', 'createdAt', 'updatedAt', 'icon'];
@@ -9,15 +15,18 @@ const ASSIGNMENT_READ_ONLY = ['id', 'tenantId', 'applicationId', 'createdAt'];
 /** The OpenAPI description of the routes in `applications.ts`. See openapi/describe.ts. */
 export const applicationsOpenApi = describeAdminRoutes('Applications', {
   'GET /applications': {
+    response: getApplicationsResponse,
     summary: 'List applications',
     description:
       'Each application carries `icon`: its logo as a same-origin URL (a built-in mark, or an uploaded image served by the API), or null.',
   },
   'GET /catalog': {
+    response: getCatalogResponse,
     summary: 'List the application catalog',
     description: 'The built-in entries (`source: builtin`), then the tenant\'s own (`source: tenant`, key `custom-<id>`).',
   },
   'POST /catalog/templates': {
+    response: postCatalogTemplatesResponse,
     summary: 'Save a catalog entry',
     description: 'In the shape of a built-in entry. Every `{{variable}}` used must be declared, and each URL must be valid with the examples filled in.',
     body: catalogTemplateRequest,
@@ -30,6 +39,7 @@ export const applicationsOpenApi = describeAdminRoutes('Applications', {
     status: 204,
   },
   'GET /applications/:id/catalog-draft': {
+    response: getApplicationsByIdCatalogDraftResponse,
     summary: 'A catalog entry pre-filled from an application',
     params: idParam,
   },

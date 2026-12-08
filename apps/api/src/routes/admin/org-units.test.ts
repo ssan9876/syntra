@@ -191,6 +191,19 @@ describe('materialising an org unit against a target', () => {
     expect(res.json().containers).toEqual([]);
   });
 
+  it('deactivates and reactivates a unit', async () => {
+    await seedAdmin(ALL);
+    const cookie = await adminCookie();
+    const { orgUnitId } = await seedUnitAndTarget();
+
+    const off = await post(`/api/admin/org-units/${orgUnitId}/deactivate`, cookie, { reason: 'closed' });
+    expect(off.statusCode).toBe(200);
+    expect(off.json()).toMatchObject({ status: 'inactive', statusReason: 'closed' });
+    const on = await post(`/api/admin/org-units/${orgUnitId}/reactivate`, cookie, {});
+    expect(on.statusCode).toBe(200);
+    expect(on.json().status).toBe('active');
+  });
+
   it('answers 404 when unmaterialising something that was never materialised', async () => {
     await seedAdmin(ALL);
     const cookie = await adminCookie();

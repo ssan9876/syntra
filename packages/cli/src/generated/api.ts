@@ -50,7 +50,29 @@ export interface Operations {
     };
     body: never;
     response: {
-      persons: JsonObject[];
+      persons: Array<{
+        id: string;
+        tenantId: string;
+        givenName: string;
+        familyName: string;
+        nameConvention: string;
+        businessEmail: string | null;
+        externalId: string | null;
+        status: string;
+        createdAt: string;
+        updatedAt: string;
+        orgUnitId: string | null;
+        departureOverride: string | null;
+        departureOverrideBy: string | null;
+        departureOverrideNote: string | null;
+        sourceId: string | null;
+        statusReason: string | null;
+        processingRestrictedAt: string | null;
+        processingRestrictedCaseId: string | null;
+        erasedAt: string | null;
+        erasedCaseId: string | null;
+        personalEmail?: string | null;
+      }>;
       total: number;
       page: number;
       pageSize: number;
@@ -69,7 +91,30 @@ export interface Operations {
     };
     body: never;
     response: {
-      users: JsonObject[];
+      users: Array<{
+        id: string;
+        tenantId: string;
+        login: string;
+        email: string;
+        displayName: string;
+        status: string;
+        statusReason: string | null;
+        passwordSource: string;
+        passwordSourceHint: string | null;
+        kind: string;
+        orgUnitId: string | null;
+        personId: string | null;
+        sourceId: string | null;
+        sourceAnchor: string | null;
+        createdAt: string;
+        updatedAt: string;
+        locked: boolean;
+        effectiveOrgUnit: ({
+          id: string;
+          name: string;
+          source: "person" | "account";
+        }) | null;
+      }>;
       total: number;
       page: number;
       pageSize: number;
@@ -88,7 +133,20 @@ export interface Operations {
     };
     body: never;
     response: {
-      groups: JsonObject[];
+      groups: Array<{
+        id: string;
+        tenantId: string;
+        name: string;
+        description: string | null;
+        sourceId: string | null;
+        sourceAnchor: string | null;
+        status: string;
+        statusReason: string | null;
+        membershipRule: unknown;
+        ruleEvaluatedAt: string | null;
+        ruleHeldAt: string | null;
+        ruleHeldRemoveCount: number | null;
+      }>;
       total: number;
       page: number;
       pageSize: number;
@@ -101,7 +159,31 @@ export interface Operations {
     pathParams: Record<string, never>;
     query: Record<string, never>;
     body: never;
-    response: JsonObject;
+    response: {
+      applications: Array<{
+        id: string;
+        tenantId: string;
+        name: string;
+        slug: string;
+        description: string | null;
+        iconUrl: string | null;
+        launchUrl: string | null;
+        type: string;
+        category: string | null;
+        catalogKey: string | null;
+        visibility: string;
+        status: string;
+        createdAt: string;
+        updatedAt: string;
+        icon: ({
+          kind: "builtin" | "image";
+          key?: "calendar" | "mail" | "chat" | "video" | "documents" | "files" | "wiki" | "rota" | "clinical" | "pharmacy" | "learning" | "hr" | "finance" | "expenses" | "crm" | "helpdesk" | "analytics" | "security" | "building" | "globe";
+          url: string;
+          contentType?: "image/png" | "image/jpeg" | "image/webp";
+          bytes?: number;
+        }) | null;
+      }>;
+    };
   };
   /** List target systems */
   getTargets: {
@@ -110,7 +192,56 @@ export interface Operations {
     pathParams: Record<string, never>;
     query: Record<string, never>;
     body: never;
-    response: JsonObject;
+    response: {
+      targets: Array<{
+        id: string;
+        name: string;
+        type: string;
+        config: unknown;
+        pairedDirectorySourceId: string | null;
+        schedule: string | null;
+        autoApply: boolean;
+        autoConfirmRenames: boolean;
+        mirrorOrgUnits: boolean;
+        orgUnitRootDn: string | null;
+        syncPassword: boolean;
+        enabled: boolean;
+        enforcementMode: string;
+        preHireDays: number;
+        entitlementRevocationDelayDays: number;
+        disableGraceDays: number;
+        archiveAfterDays: number | null;
+        deleteAfterDays: number | null;
+        reenableWithoutConfirmationDays: number;
+        createAccountThresholdPercent: number;
+        disableAccountThresholdPercent: number;
+        archiveAccountThresholdPercent: number;
+        deleteAccountThresholdPercent: number;
+        revokeEntitlementThresholdPercent: number;
+        deactivateSyntraUserThresholdPercent: number;
+        perEntitlementThresholdPercent: number;
+        personPopulationDropPercent: number;
+        maxContainerCreatesPerRun: number;
+        maxAttempts: number;
+        renameEnabled: boolean;
+        lastRunAt: string | null;
+        lastAppliedRunAt: string | null;
+        consecutiveSkippedRuns: number;
+        lastSkippedAt: string | null;
+        lastSkipReason: string | null;
+        externalWritesPausedAt: string | null;
+        externalWritesPausedByUserId: string | null;
+        externalWritesPauseReason: string | null;
+        externalWritesPauseExpiresAt: string | null;
+        externalWritesResumedAt: string | null;
+        externalWritesResumedByUserId: string | null;
+        maintenanceWindowEnabled: boolean;
+        maintenanceWindowDays: number[];
+        maintenanceWindowStartMinute: number | null;
+        maintenanceWindowDurationMinutes: number | null;
+        placesAccountsInContainers: boolean;
+      }>;
+    };
   };
   /** List directory sources */
   getSources: {
@@ -119,7 +250,27 @@ export interface Operations {
     pathParams: Record<string, never>;
     query: Record<string, never>;
     body: never;
-    response: JsonObject;
+    response: {
+      sources: Array<{
+        id: string;
+        tenantId: string;
+        name: string;
+        type: string;
+        config: unknown;
+        secretName: string;
+        schedule: string | null;
+        autoApply: boolean;
+        deactivationThresholdPercent: number;
+        enabled: boolean;
+        writebackEnabled: boolean;
+        writebackPassword: boolean;
+        writebackDisable: boolean;
+        writebackDelete: boolean;
+        lastRunAt: string | null;
+        createdAt: string;
+        updatedAt: string;
+      }>;
+    };
   };
   /** List directory sync runs, optionally for one source */
   getSyncRuns: {
@@ -130,7 +281,27 @@ export interface Operations {
       sourceId?: string;
     };
     body: never;
-    response: JsonObject;
+    response: {
+      runs: Array<{
+        id: string;
+        tenantId: string;
+        sourceId: string;
+        status: string;
+        startedAt: string;
+        finishedAt: string | null;
+        recordsRead: number;
+        requiresConfirmation: boolean;
+        blockedReason: string | null;
+        error: string | null;
+        unresolvedMembers: number;
+        mappingFailures: number;
+        mappingFailureReasons: string[];
+        cancelState: string | null;
+        cancelRequestedAt: string | null;
+        cancelRequestedByUserId: string | null;
+        cancelResolvedAt: string | null;
+      }>;
+    };
   };
   /** Read a sync run and a page of its changes */
   getSyncRunsById: {
@@ -144,7 +315,42 @@ export interface Operations {
       pageSize?: number;
     };
     body: never;
-    response: JsonObject;
+    response: {
+      id: string;
+      tenantId: string;
+      sourceId: string;
+      status: string;
+      startedAt: string;
+      finishedAt: string | null;
+      recordsRead: number;
+      requiresConfirmation: boolean;
+      blockedReason: string | null;
+      error: string | null;
+      unresolvedMembers: number;
+      mappingFailures: number;
+      mappingFailureReasons: string[];
+      cancelState: string | null;
+      cancelRequestedAt: string | null;
+      cancelRequestedByUserId: string | null;
+      cancelResolvedAt: string | null;
+      changes: Array<{
+        id: string;
+        tenantId: string;
+        runId: string;
+        changeType: string;
+        targetType: string;
+        targetId: string | null;
+        sourceAnchor: string | null;
+        before: unknown;
+        after: unknown;
+        status: string;
+        message: string | null;
+      }>;
+      changeTotal: number;
+      proposedTotal: number;
+      page: number;
+      pageSize: number;
+    };
   };
   /** Start a directory sync run now */
   postSourcesByIdRun: {
@@ -155,7 +361,25 @@ export interface Operations {
     };
     query: Record<string, never>;
     body: never;
-    response: JsonObject;
+    response: {
+      id: string;
+      tenantId: string;
+      sourceId: string;
+      status: string;
+      startedAt: string;
+      finishedAt: string | null;
+      recordsRead: number;
+      requiresConfirmation: boolean;
+      blockedReason: string | null;
+      error: string | null;
+      unresolvedMembers: number;
+      mappingFailures: number;
+      mappingFailureReasons: string[];
+      cancelState: string | null;
+      cancelRequestedAt: string | null;
+      cancelRequestedByUserId: string | null;
+      cancelResolvedAt: string | null;
+    };
   };
   /** Apply the proposed changes of a sync run */
   postSyncRunsByIdApply: {
@@ -170,7 +394,25 @@ export interface Operations {
       except?: string[];
       confirm?: boolean;
     };
-    response: JsonObject;
+    response: {
+      id: string;
+      tenantId: string;
+      sourceId: string;
+      status: string;
+      startedAt: string;
+      finishedAt: string | null;
+      recordsRead: number;
+      requiresConfirmation: boolean;
+      blockedReason: string | null;
+      error: string | null;
+      unresolvedMembers: number;
+      mappingFailures: number;
+      mappingFailureReasons: string[];
+      cancelState: string | null;
+      cancelRequestedAt: string | null;
+      cancelRequestedByUserId: string | null;
+      cancelResolvedAt: string | null;
+    };
   };
   /** Cancel a sync run */
   postSyncRunsByIdCancel: {
@@ -181,7 +423,29 @@ export interface Operations {
     };
     query: Record<string, never>;
     body: Record<string, never>;
-    response: JsonObject;
+    response: {
+      outcome: "cancelled" | "requested" | "already_requested";
+      previousStatus: string;
+      run: {
+        id: string;
+        tenantId: string;
+        sourceId: string;
+        status: string;
+        startedAt: string;
+        finishedAt: string | null;
+        recordsRead: number;
+        requiresConfirmation: boolean;
+        blockedReason: string | null;
+        error: string | null;
+        unresolvedMembers: number;
+        mappingFailures: number;
+        mappingFailureReasons: string[];
+        cancelState: string | null;
+        cancelRequestedAt: string | null;
+        cancelRequestedByUserId: string | null;
+        cancelResolvedAt: string | null;
+      };
+    };
   };
   /** List a target system's most recent provisioning runs */
   getTargetsByIdRuns: {
@@ -192,7 +456,45 @@ export interface Operations {
     };
     query: Record<string, never>;
     body: never;
-    response: JsonObject;
+    response: {
+      runs: Array<{
+        id: string;
+        tenantId: string;
+        targetSystemId: string;
+        status: string;
+        startedAt: string;
+        finishedAt: string | null;
+        lastProgressAt: string | null;
+        createAccountCount: number;
+        updateAccountCount: number;
+        enableAccountCount: number;
+        disableAccountCount: number;
+        archiveAccountCount: number;
+        deleteAccountCount: number;
+        renameAccountCount: number;
+        grantEntitlementCount: number;
+        revokeEntitlementCount: number;
+        deactivateSyntraUserCount: number;
+        reactivateSyntraUserCount: number;
+        personsEvaluated: number;
+        personsWithActiveContract: number;
+        personsUnprocessable: number;
+        accountsReadFromTarget: number;
+        entitlementsReadFromTarget: number;
+        requiresConfirmation: boolean;
+        blockedReason: string | null;
+        confirmedByUserId: string | null;
+        error: string | null;
+        cancelState: string | null;
+        cancelRequestedAt: string | null;
+        cancelRequestedByUserId: string | null;
+        cancelResolvedAt: string | null;
+        adapterVersion: string | null;
+        capabilityRefusedCount: number;
+        capabilityRefusal: string | null;
+        heldActions: number;
+      }>;
+    };
   };
   /** Read a provisioning run and its planned actions */
   getTargetsByIdRunsByRunId: {
@@ -204,7 +506,100 @@ export interface Operations {
     };
     query: Record<string, never>;
     body: never;
-    response: JsonObject;
+    response: {
+      id: string;
+      tenantId: string;
+      targetSystemId: string;
+      status: string;
+      startedAt: string;
+      finishedAt: string | null;
+      lastProgressAt: string | null;
+      createAccountCount: number;
+      updateAccountCount: number;
+      enableAccountCount: number;
+      disableAccountCount: number;
+      archiveAccountCount: number;
+      deleteAccountCount: number;
+      renameAccountCount: number;
+      grantEntitlementCount: number;
+      revokeEntitlementCount: number;
+      deactivateSyntraUserCount: number;
+      reactivateSyntraUserCount: number;
+      personsEvaluated: number;
+      personsWithActiveContract: number;
+      personsUnprocessable: number;
+      accountsReadFromTarget: number;
+      entitlementsReadFromTarget: number;
+      requiresConfirmation: boolean;
+      blockedReason: string | null;
+      confirmedByUserId: string | null;
+      error: string | null;
+      cancelState: string | null;
+      cancelRequestedAt: string | null;
+      cancelRequestedByUserId: string | null;
+      cancelResolvedAt: string | null;
+      adapterVersion: string | null;
+      capabilityRefusedCount: number;
+      capabilityRefusal: string | null;
+      actions: Array<{
+        id: string;
+        tenantId: string;
+        runId: string;
+        actionType: string;
+        personId: string | null;
+        accountId: string | null;
+        entitlementId: string | null;
+        before: unknown;
+        after: unknown;
+        attributedRuleIds: string[];
+        revocationOrderId: string | null;
+        grantId: string | null;
+        sequence: number;
+        status: string;
+        attempts: number;
+        nextAttemptAt: string | null;
+        message: string | null;
+        appliedAt: string | null;
+        requiresConfirmation: boolean;
+        createdAt: string;
+        person: ({
+          id: string;
+          givenName: string;
+          familyName: string;
+        }) | null;
+      }>;
+      exceptions: Array<{
+        person: {
+          id: string;
+          givenName: string;
+          familyName: string;
+        };
+        tenantId: string;
+        id: string;
+        createdAt: string;
+        message: string;
+        kind: string;
+        targetSystemId: string;
+        personId: string;
+        runId: string;
+      }>;
+      heldActions: Array<{
+        actionId: string;
+        status: string;
+        approvable: boolean;
+        reason: string | null;
+        approval: ({
+          id: string;
+          state: "expired" | "pending" | "consumed" | "revoked";
+          approvedByUserId: string;
+          approvedAt: string;
+          expiresAt: string;
+          consumedAt: string | null;
+          consumedByActionId: string | null;
+          revokedAt: string | null;
+        }) | null;
+      }>;
+    };
   };
   /** Start a provisioning run for a target system */
   postTargetsByIdRuns: {
@@ -215,7 +610,9 @@ export interface Operations {
     };
     query: Record<string, never>;
     body: never;
-    response: JsonObject;
+    response: {
+      jobId: string | null;
+    };
   };
   /** Apply the planned actions of a provisioning run */
   postTargetsByIdRunsByRunIdApply: {
@@ -231,7 +628,16 @@ export interface Operations {
       confirm?: boolean;
       maintenanceOverrideReason?: string;
     };
-    response: JsonObject;
+    response: {
+      status: string;
+      applied: number;
+      failed: number;
+      pendingRetry: number;
+      inFlight: number;
+      deferred: number;
+      refused: number;
+      skipped: number;
+    };
   };
   /** Cancel a provisioning run */
   postTargetsByIdRunsByRunIdCancel: {
@@ -243,7 +649,46 @@ export interface Operations {
     };
     query: Record<string, never>;
     body: Record<string, never>;
-    response: JsonObject;
+    response: {
+      outcome: "cancelled" | "requested" | "already_requested";
+      previousStatus: string;
+      run: {
+        id: string;
+        tenantId: string;
+        targetSystemId: string;
+        status: string;
+        startedAt: string;
+        finishedAt: string | null;
+        lastProgressAt: string | null;
+        createAccountCount: number;
+        updateAccountCount: number;
+        enableAccountCount: number;
+        disableAccountCount: number;
+        archiveAccountCount: number;
+        deleteAccountCount: number;
+        renameAccountCount: number;
+        grantEntitlementCount: number;
+        revokeEntitlementCount: number;
+        deactivateSyntraUserCount: number;
+        reactivateSyntraUserCount: number;
+        personsEvaluated: number;
+        personsWithActiveContract: number;
+        personsUnprocessable: number;
+        accountsReadFromTarget: number;
+        entitlementsReadFromTarget: number;
+        requiresConfirmation: boolean;
+        blockedReason: string | null;
+        confirmedByUserId: string | null;
+        error: string | null;
+        cancelState: string | null;
+        cancelRequestedAt: string | null;
+        cancelRequestedByUserId: string | null;
+        cancelResolvedAt: string | null;
+        adapterVersion: string | null;
+        capabilityRefusedCount: number;
+        capabilityRefusal: string | null;
+      };
+    };
   };
   /** Pause all external writes to one target system */
   postTargetsByIdExternalWriteStop: {
@@ -257,7 +702,70 @@ export interface Operations {
       reason: string;
       expiresAt?: unknown | null;
     };
-    response: JsonObject;
+    response: {
+      id: string;
+      tenantId: string;
+      name: string;
+      type: string;
+      config: unknown;
+      secretName: string;
+      pairedDirectorySourceId: string | null;
+      schedule: string | null;
+      autoApply: boolean;
+      enabled: boolean;
+      externalWritesPausedAt: string | null;
+      externalWritesPausedByUserId: string | null;
+      externalWritesPauseReason: string | null;
+      externalWritesPauseExpiresAt: string | null;
+      externalWritesResumedAt: string | null;
+      externalWritesResumedByUserId: string | null;
+      maintenanceWindowEnabled: boolean;
+      maintenanceWindowDays: number[];
+      maintenanceWindowStartMinute: number | null;
+      maintenanceWindowDurationMinutes: number | null;
+      adapterChannel: string;
+      adapterVersionPin: string | null;
+      adapterRollbackVersion: string | null;
+      adapterSelectionChangedAt: string | null;
+      adapterSelectionChangedByUserId: string | null;
+      adapterSelectionReason: string | null;
+      deprecationOverrideVersion: string | null;
+      deprecationOverrideReason: string | null;
+      deprecationOverrideAt: string | null;
+      deprecationOverrideExpiresAt: string | null;
+      deprecationOverrideByUserId: string | null;
+      enforcementMode: string;
+      preHireDays: number;
+      entitlementRevocationDelayDays: number;
+      disableGraceDays: number;
+      archiveAfterDays: number | null;
+      deleteAfterDays: number | null;
+      reenableWithoutConfirmationDays: number;
+      createAccountThresholdPercent: number;
+      disableAccountThresholdPercent: number;
+      archiveAccountThresholdPercent: number;
+      deleteAccountThresholdPercent: number;
+      revokeEntitlementThresholdPercent: number;
+      deactivateSyntraUserThresholdPercent: number;
+      perEntitlementThresholdPercent: number;
+      personPopulationDropPercent: number;
+      maxContainerCreatesPerRun: number;
+      maxAttempts: number;
+      concurrency: number;
+      renameEnabled: boolean;
+      autoConfirmRenames: boolean;
+      syncPassword: boolean;
+      mirrorOrgUnits: boolean;
+      orgUnitRootDn: string | null;
+      lastRunAt: string | null;
+      lastAppliedRunAt: string | null;
+      consecutiveSkippedRuns: number;
+      lastSkippedAt: string | null;
+      lastSkipReason: string | null;
+      expiryRunRequestedAt: string | null;
+      createdAt: string;
+      updatedAt: string;
+    };
   };
   /** Resume external writes to one target system */
   postTargetsByIdExternalWriteResume: {
@@ -270,7 +778,70 @@ export interface Operations {
     body: {
       reason: string;
     };
-    response: JsonObject;
+    response: {
+      id: string;
+      tenantId: string;
+      name: string;
+      type: string;
+      config: unknown;
+      secretName: string;
+      pairedDirectorySourceId: string | null;
+      schedule: string | null;
+      autoApply: boolean;
+      enabled: boolean;
+      externalWritesPausedAt: string | null;
+      externalWritesPausedByUserId: string | null;
+      externalWritesPauseReason: string | null;
+      externalWritesPauseExpiresAt: string | null;
+      externalWritesResumedAt: string | null;
+      externalWritesResumedByUserId: string | null;
+      maintenanceWindowEnabled: boolean;
+      maintenanceWindowDays: number[];
+      maintenanceWindowStartMinute: number | null;
+      maintenanceWindowDurationMinutes: number | null;
+      adapterChannel: string;
+      adapterVersionPin: string | null;
+      adapterRollbackVersion: string | null;
+      adapterSelectionChangedAt: string | null;
+      adapterSelectionChangedByUserId: string | null;
+      adapterSelectionReason: string | null;
+      deprecationOverrideVersion: string | null;
+      deprecationOverrideReason: string | null;
+      deprecationOverrideAt: string | null;
+      deprecationOverrideExpiresAt: string | null;
+      deprecationOverrideByUserId: string | null;
+      enforcementMode: string;
+      preHireDays: number;
+      entitlementRevocationDelayDays: number;
+      disableGraceDays: number;
+      archiveAfterDays: number | null;
+      deleteAfterDays: number | null;
+      reenableWithoutConfirmationDays: number;
+      createAccountThresholdPercent: number;
+      disableAccountThresholdPercent: number;
+      archiveAccountThresholdPercent: number;
+      deleteAccountThresholdPercent: number;
+      revokeEntitlementThresholdPercent: number;
+      deactivateSyntraUserThresholdPercent: number;
+      perEntitlementThresholdPercent: number;
+      personPopulationDropPercent: number;
+      maxContainerCreatesPerRun: number;
+      maxAttempts: number;
+      concurrency: number;
+      renameEnabled: boolean;
+      autoConfirmRenames: boolean;
+      syncPassword: boolean;
+      mirrorOrgUnits: boolean;
+      orgUnitRootDn: string | null;
+      lastRunAt: string | null;
+      lastAppliedRunAt: string | null;
+      consecutiveSkippedRuns: number;
+      lastSkippedAt: string | null;
+      lastSkipReason: string | null;
+      expiryRunRequestedAt: string | null;
+      createdAt: string;
+      updatedAt: string;
+    };
   };
   /** List current operational incidents */
   getIncidents: {
@@ -279,7 +850,29 @@ export interface Operations {
     pathParams: Record<string, never>;
     query: Record<string, never>;
     body: never;
-    response: JsonObject;
+    response: {
+      incidents: Array<{
+        kind: "scheduler_unavailable" | "mail_to_test_server" | "database_default_password" | "public_url_not_https" | "webhook_undelivered" | "notification_undelivered" | "target_runs_skipped" | "target_never_completed" | "target_runs_partially_applied" | "provision_run_failed" | "sync_run_failed" | "task_failing" | "credential_expired" | "backups_failing" | "siem_export_failing" | "grant_expiry_held" | "expiry_removal_waiting" | "report_delivery_stopped";
+        severity: "warning" | "critical";
+        title: string;
+        detail: string;
+        count: number;
+        lastAt: string | null;
+        href: string;
+        items: Array<{
+          label: string;
+          detail: string | null;
+          at: string | null;
+          href: string | null;
+        }>;
+        resolvable: boolean;
+        acknowledged: ({
+          at: string;
+          by: string | null;
+          note: string | null;
+        }) | null;
+      }>;
+    };
   };
   /** List the employee onboarding, offboarding and failed-work queue */
   getEmployeeWork: {
@@ -295,7 +888,35 @@ export interface Operations {
     };
     body: never;
     response: {
-      items: JsonObject[];
+      items: Array<{
+        id: string;
+        kind: string;
+        lifecycleKind?: string | null;
+        personId: string | null;
+        personName: string;
+        status: string;
+        priority?: string | null;
+        overdue?: boolean | null;
+        overdueReason?: string | null;
+        approvalRequired?: boolean;
+        summary: string;
+        updatedAt: string;
+        targetName?: string | null;
+        ownerName?: string | null;
+        lane?: "action" | "waiting" | "blocked" | "overdue";
+      }>;
+      counts: {
+        onboarding: number;
+        offboarding: number;
+        failed: number;
+        total: number;
+      };
+      lanes?: {
+        action: number;
+        waiting: number;
+        blocked: number;
+        overdue: number;
+      };
       total: number;
       page: number;
       pageSize: number;

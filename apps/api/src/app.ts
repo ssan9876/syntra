@@ -170,6 +170,12 @@ export interface AppOptions {
    * point it at a fake Slack server.
    */
   slackApiUrl?: string;
+  /**
+   * Called with the root instance before any route is registered. The test
+   * suite hangs its response check on it (`openapi/conformance.ts`); the
+   * server never sets it.
+   */
+  instrument?: (app: FastifyInstance) => void;
 }
 
 /**
@@ -379,6 +385,7 @@ export async function buildApp(
   // The OpenAPI description of the administration API. Unauthenticated and
   // outside tenant resolution (see UNSCOPED_PATHS): it describes the product,
   // not any tenant, and an integrator generating a client has no session yet.
+  options.instrument?.(app);
   registerOpenApiRoute(app, routeCatalog);
 
   // First-run setup. Unauthenticated and outside tenant resolution: it

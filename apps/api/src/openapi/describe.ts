@@ -27,9 +27,11 @@ export interface RouteDescription {
    */
   params?: ZodTypeAny;
   /**
-   * The schema of a successful response body, where contracts has one. Most
-   * routes do not yet — see docs/configure.md (The administration API) — and are published as "a JSON
-   * object" rather than with a schema invented for the document.
+   * The schema of a successful response body: from contracts where it has
+   * one, otherwise from `<module>.responses.ts` beside the route. The API tests
+   * parse every real answer with it (`conformance.ts`), unknown members
+   * refused. A route without one is published as "a JSON object" rather than
+   * with a schema nothing checks — see docs/configure.md (The administration API).
    */
   response?: ZodTypeAny;
   /**

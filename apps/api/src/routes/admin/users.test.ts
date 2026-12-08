@@ -331,6 +331,12 @@ describe('user administration', () => {
       .users.find((u: { id: string }) => u.id === id);
     expect(found.status).toBe('inactive');
     expect(found.statusReason).toBe('left the company');
+
+    const unlocked = await post(`/api/admin/users/${id}/unlock`, cookie, {});
+    expect(unlocked.statusCode).toBe(200);
+    const on = await post(`/api/admin/users/${id}/reactivate`, cookie, {});
+    expect(on.statusCode).toBe(200);
+    expect(on.json().status).toBe('active');
   });
 
   it('filters by status', async () => {

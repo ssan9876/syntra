@@ -57,6 +57,7 @@ export default tseslint.config(
             'vitest.config.ts',
             'vitest.global-setup.ts',
             'vitest.setup-worker.ts',
+            'vitest.setup-conformance.ts',
             'playwright.config.ts',
             'packages/db/prisma.config.ts',
             'eslint.config.js',

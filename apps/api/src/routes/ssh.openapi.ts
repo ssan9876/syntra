@@ -9,6 +9,9 @@ import {
 } from '@syntra/contracts';
 import { describeAdminRoutes } from '../openapi/describe.js';
 import { sshCertificateParams } from './ssh.js';
+import {
+  postSshCaRotateResponse,
+} from './ssh.responses.js';
 
 /** The OpenAPI description of the administration routes in `ssh.ts`. */
 export const sshOpenApi = describeAdminRoutes('SSH certificates', {
@@ -47,6 +50,7 @@ export const sshOpenApi = describeAdminRoutes('SSH certificates', {
     status: 204,
   },
   'POST /ssh/ca/rotate': {
+    response: postSshCaRotateResponse,
     summary: "Rotate the tenant's SSH user CA",
     description:
       'New certificates are signed by a new key. The old key stays in the CA keys for `overlapDays` (1 to 30, default 7). Needs a console session from the last 10 minutes.',

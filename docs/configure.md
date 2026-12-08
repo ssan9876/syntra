@@ -3955,14 +3955,21 @@ npx @openapitools/openapi-generator-cli generate -i apps/api/openapi.json -g pyt
 curl -fsS "https://syntra.example.com/api/admin/users?pageSize=100" -H "Authorization: Bearer $SYNTRA_TOKEN"
 ```
 
-Request bodies, query strings and path parameters are fully described; most
-response bodies are not yet, and are published as "a JSON object" apart from the
-paging envelope and the operations with a contracts schema. Adding one is a
-minor-version change.
+Request bodies, query strings and path parameters are fully described.
+Response bodies are described for 424 of the 425 operations that answer with
+JSON. `GET /exports/{id}/download` is published as "a JSON object": its content
+type depends on the kind of export. 41 of the described bodies are taken from
+the type the handler returns and no API test reads them yet. Within a described
+body, stored JSON and free-form data such as a connector document are published
+as "any value". A status or type field lists its allowed values where the code
+defines a closed set; permissions and change-control classes are strings.
+Describing a body, or a member of one, is a minor-version change.
 
 **Changing a route** means describing it in the module's
 `apps/api/src/routes/admin/<module>.openapi.ts` (a summary, the Zod schemas the
-handler already parses, the success status when it is not 200), then running
+handler already parses, the success status when it is not 200, and a
+`response` schema of what it answers, in `<module>.responses.ts` beside it or
+from `@syntra/contracts`), then running
 `pnpm openapi:generate` and committing `apps/api/openapi.json` with the change —
 the diff is the contract change a reviewer reads. The method, path,
 permissions, token refusal and rate limit come from the registered route table
@@ -3970,6 +3977,18 @@ and are never written by hand. `apps/api/src/openapi/openapi.test.ts` fails on
 an undescribed `/api/admin` route or a description of one that no longer
 exists, and CI (and `pnpm openapi:check` locally) fails when the committed file
 is stale.
+
+A `response` schema is checked against the handler by the API tests. Every
+successful JSON answer a test gets from a described route is parsed with the
+route's schema, with unknown members refused at every depth
+(`apps/api/src/openapi/conformance.ts`). A missing member, a wrong type or a
+member the schema does not name fails the test that made the request and names
+the route and the member. A route no test calls is not checked, so describe a
+body together with a test that reads it.
+
+A new route that answers with JSON needs a `response`: the same test file
+fails on one without, unless it is listed in
+`apps/api/src/openapi/undescribed-responses.ts`, which holds the 1 left.
 
 ## Dormant accounts
 

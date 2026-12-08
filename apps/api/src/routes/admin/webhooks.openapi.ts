@@ -1,5 +1,8 @@
 import { idParam, webhookCreateRequest, webhookDeliveryListResponse, webhookEndpointResponse, webhookListResponse, webhookSecretResponse, webhookUpdateRequest } from '@syntra/contracts';
 import { describeAdminRoutes } from '../../openapi/describe.js';
+import {
+  postWebhooksByIdDeliveriesByDeliveryIdRetryResponse,
+} from './webhooks.responses.js';
 
 /** Set by the server; the delivery counts change as deliveries are made. */
 const ENDPOINT_READ_ONLY = ['id', 'createdAt', 'updatedAt', 'pending', 'failing', 'lastFailureAt'];
@@ -49,5 +52,5 @@ export const webhooksOpenApi = describeAdminRoutes('Webhooks', {
     summary: 'List recent deliveries to a webhook endpoint',
     response: webhookDeliveryListResponse,
   },
-  'POST /webhooks/:id/deliveries/:deliveryId/retry': { summary: 'Retry a failed webhook delivery' },
+  'POST /webhooks/:id/deliveries/:deliveryId/retry': { summary: 'Retry a failed webhook delivery', response: postWebhooksByIdDeliveriesByDeliveryIdRetryResponse },
 });

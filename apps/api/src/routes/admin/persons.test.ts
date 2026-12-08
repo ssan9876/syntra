@@ -143,6 +143,10 @@ describe('person administration', () => {
 
     expect(res.statusCode).toBe(201);
     expect(res.json().givenName).toBe('Jo');
+
+    const again = await post(`/api/admin/persons/${res.json().id}/reactivate`, cookie, {});
+    expect(again.statusCode).toBe(200);
+    expect(again.json().status).toBe('active');
   });
 
   it('rejects a duplicate external id with 409', async () => {

@@ -208,6 +208,9 @@ describe('the rotation workflow', () => {
 
     const cut = await call('POST', `/api/admin/credentials/rotations/${id}/cutover`, cookie);
     expect(cut.json()).toMatchObject({ status: 'cut_over', overlapActive: true });
+    const read = await call('GET', `/api/admin/credentials/rotations/${id}`, cookie);
+    expect(read.statusCode).toBe(200);
+    expect(read.json()).toMatchObject({ id, status: 'cut_over' });
     const done = await call('POST', `/api/admin/credentials/rotations/${id}/complete`, cookie);
     expect(done.statusCode).toBe(200);
     expect(done.json()).toMatchObject({ status: 'completed' });

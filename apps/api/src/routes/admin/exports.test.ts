@@ -89,6 +89,9 @@ describe('the export center', () => {
     await runExportJob(ctx.tenantId, created.id, MASTER);
     const listed = (await call('GET', '/api/admin/exports', cookie)).json().exports as { id: string; status: string }[];
     expect(listed).toEqual([expect.objectContaining({ id: created.id, status: 'ready' })]);
+    const one = await call('GET', `/api/admin/exports/${created.id}`, cookie);
+    expect(one.statusCode).toBe(200);
+    expect(one.json().export).toMatchObject({ id: created.id, status: 'ready' });
 
     const download = await call('GET', `/api/admin/exports/${created.id}/download`, cookie);
     expect(download.statusCode).toBe(200);

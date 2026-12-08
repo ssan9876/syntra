@@ -87,7 +87,7 @@ export default defineConfig({
     // `packages/db/src/client.ts` constructs its `PrismaClient` from
     // `DATABASE_URL`. `env` below cannot do this job: it is evaluated once, in
     // this process, so every worker would receive the same value.
-    setupFiles: ['./vitest.setup-worker.ts'],
+    setupFiles: ['./vitest.setup-worker.ts', './vitest.setup-conformance.ts'],
     env: {
       // Shard 1's URL as the floor, not the unsharded name. Every worker
       // overwrites it in the setup file above, so this is only what a stray
