@@ -25,6 +25,7 @@ import {
 } from '@syntra/core';
 import { OIDC_CLIENT_OPERATIONS } from '../../federation-changes.js';
 import { afterTargetCredentialChange } from '../../target-changes.js';
+import { afterSourceCredentialChange } from '../../source-changes.js';
 import { ProblemError } from '../../plugins/problem-json.js';
 import { declareGuardPermissions, requirePermission } from '../../plugins/require-permission.js';
 import { requireSession } from '../../plugins/require-session.js';
@@ -165,6 +166,7 @@ export async function registerAdminChangeControlRoutes(
         invalidateProvider(request.tenantId);
       }
       await afterTargetCredentialChange(request, options.keyProvider, row.operation, result, options.scheduler?.() ?? undefined);
+      await afterSourceCredentialChange(request, row.operation, result, options.scheduler?.() ?? undefined);
       return { changeRequest: presentChangeRequest(row), result };
     },
   );

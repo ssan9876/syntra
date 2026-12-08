@@ -50,7 +50,7 @@ import { deleteSecret } from '../vault/vault-service.js';
  * it on approval, and the lifecycle deletes it whenever the request closes.
  */
 
-export const PRIVILEGED_CHANGE_CLASSES = ['role_grant', 'admin_token', 'auth_policy', 'webhook_endpoint', 'federation_config', 'target_credentials'] as const;
+export const PRIVILEGED_CHANGE_CLASSES = ['role_grant', 'admin_token', 'auth_policy', 'webhook_endpoint', 'federation_config', 'target_credentials', 'source_credentials'] as const;
 export type PrivilegedChangeClass = (typeof PRIVILEGED_CHANGE_CLASSES)[number];
 /**
  * The implicit class of a change to this policy itself. It is held whenever
@@ -89,6 +89,11 @@ export const PRIVILEGED_CHANGE_CLASS_INFO: Record<PrivilegedChangeClass, { label
     label: 'Target system credentials',
     description: 'Replacing the credential of a target system, changing its type or connection settings, and making a staged credential rotation for a target live.',
     approverPermission: PERMISSIONS.PROVISION_MANAGE,
+  },
+  source_credentials: {
+    label: 'Directory source and HR source credentials',
+    description: 'Replacing the credential of a directory source or an HR source, changing its connection settings, and making a staged credential rotation for one live.',
+    approverPermission: PERMISSIONS.SYNC_MANAGE,
   },
 };
 
