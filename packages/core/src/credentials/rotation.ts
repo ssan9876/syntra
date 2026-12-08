@@ -9,6 +9,7 @@ import {
   personSourceCredentialFields,
 } from '@syntra/connectors';
 import { recordEvent, stableStringify } from '../audit/audit-service.js';
+import { currentTenant } from '../tenant-context.js';
 import { deleteSecret, getSecret, putSecret } from '../vault/vault-service.js';
 import type { MasterKeyProvider } from '../vault/master-key.js';
 import { testTargetConfiguration } from '../provision/target-service.js';
@@ -381,7 +382,34 @@ export async function cutOverRotation(
   options: RotationOptions = {},
 ): Promise<RotationView> {
   const now = options.now ?? new Date();
-  const view = await withTenant(tenantId, async (tx) => {
+  const view = await withTenant(tenantId, (tx) => cutOverRotationInTransaction(tx, provider, actorUserId, id, now));
+  finishRotationCutOver();
+  return view;
+}
+
+/**
+ * After the commit, as `updateTarget` does: a run holding a token minted by
+ * the old secret must not keep using it for the rest of its hour.
+ */
+export function finishRotationCutOver(): void {
+  forgetAccessTokens();
+  forgetEntraTokens();
+}
+
+/**
+ * The cut-over itself, in the caller's transaction: `cutOverRotation` opens
+ * one; an approved change request supplies the approver's.
+ * `finishRotationCutOver` must follow the commit.
+ */
+export async function cutOverRotationInTransaction(
+  tx: TenantClient,
+  provider: MasterKeyProvider,
+  actorUserId: string | null,
+  id: string,
+  now: Date = new Date(),
+): Promise<RotationView> {
+  const tenantId = await currentTenant(tx);
+  {
     const row = await openRow(tx, id, ['staged', 'verified', 'verification_failed']);
     if (row.status !== 'verified' || row.verificationOk !== true || row.verifiedAt === null) {
       throw new RotationRefusedError('not_verified', 'the staged secret has not passed a connection test');
@@ -450,13 +478,7 @@ export async function cutOverRotation(
     });
     await audit(tx, 'credential.rotation_cut_over', actorUserId, updated, 'success');
     return rotationView(updated);
-  });
-
-  // After the commit, as `updateTarget` does: a run holding a token minted by
-  // the old secret must not keep using it for the rest of its hour.
-  forgetAccessTokens();
-  forgetEntraTokens();
-  return view;
+  }
 }
 
 /**

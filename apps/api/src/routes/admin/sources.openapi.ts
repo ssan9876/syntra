@@ -32,7 +32,15 @@ export const sourcesOpenApi = describeAdminRoutes('Directory sources', {
     body: testConnectionRequest,
   },
   'POST /sources': { response: postSourcesResponse, summary: 'Create a directory source', body: createSourceRequest, status: 201 },
-  'PATCH /sources/:id': { response: patchSourcesByIdResponse, summary: 'Update a directory source', body: updateSourceRequest, params: idParam },
+  'PATCH /sources/:id': {
+    response: patchSourcesByIdResponse,
+    summary: 'Update a directory source',
+    description:
+      'An update with `bindPassword` or `config` is held for a second administrator when the tenant holds directory source and HR source credentials.',
+    body: updateSourceRequest,
+    params: idParam,
+    heldForApproval: true,
+  },
   'DELETE /sources/:id': {
     summary: 'Delete a directory source',
     description:

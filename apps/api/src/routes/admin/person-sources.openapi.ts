@@ -111,9 +111,10 @@ export const personSourcesOpenApi = describeAdminRoutes('HR sources', {
     response: patchPersonSourcesByIdResponse,
     summary: 'Update an HR source',
     description:
-      "Changing the base URL origin or the authentication of an `httpJson` source without sending `credential` answers 400 `credential-required`.",
+      "Changing the base URL origin or the authentication of an `httpJson` source without sending `credential` answers 400 `credential-required`. An update with `credential` or `config` is held for a second administrator when the tenant holds directory source and HR source credentials.",
     body: updatePersonSourceRequest,
     params: idParam,
+    heldForApproval: true,
   },
   'DELETE /person-sources/:id': {
     response: deletePersonSourcesByIdResponse,

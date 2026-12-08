@@ -20,8 +20,8 @@ A visible change to how a console screen is operated is at least a minor.
 
 ## Support window
 
-The latest minor and the one before it get fixes. When 1.20.0 is released,
-1.18.x stops getting them. See [SECURITY.md](../SECURITY.md).
+The latest minor and the previous minor receive fixes. For the current
+supported versions and security reporting policy, see [SECURITY.md](../SECURITY.md).
 
 ## What every release carries
 

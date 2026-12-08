@@ -84,8 +84,9 @@ export const credentialsOpenApi = describeAdminRoutes('Credentials', {
   'POST /credentials/rotations/:id/cutover': {
     response: postCredentialsRotationsByIdCutoverResponse,
     summary: 'Make the staged secret live and keep the old one for rollback',
-    description: `Refused unless the last test passed, is under a day old, and was made against the configuration as it is saved now. ${rotationAuthority}`,
+    description: `Refused unless the last test passed, is under a day old, and was made against the configuration as it is saved now. Held for a second administrator when the tenant holds the credentials of the rotation's kind of system: target system credentials, or directory source and HR source credentials. ${rotationAuthority}`,
     params: idParam,
+    heldForApproval: true,
   },
   'POST /credentials/rotations/:id/complete': {
     response: postCredentialsRotationsByIdCompleteResponse,

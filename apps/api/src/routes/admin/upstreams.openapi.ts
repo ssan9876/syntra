@@ -24,6 +24,7 @@ export const upstreamsOpenApi = describeAdminRoutes('Upstream identity providers
       'Creates the provider, or replaces every setting of the one that already has this `slug`. Omit `clientSecret` to keep the stored one. `createUsers` (just-in-time accounts) is off unless sent as `true`; with it on, a first sign-in creates an account only for an email address in a verified email domain of the tenant that no account and no person already has. Audited as `access.upstream_configured`.',
     body: upstreamIdpRequest,
     writeOnly: ['clientSecret'],
+    heldForApproval: true,
     status: 201,
   },
   'GET /upstreams/:id': {
@@ -60,5 +61,6 @@ export const upstreamsOpenApi = describeAdminRoutes('Upstream identity providers
       'Each mapping names a group `value` exactly as the provider asserts it and the Syntra group it stands for. At sign-in the person is added to the mapped groups the provider asserts and removed from the ones it no longer asserts; only memberships this provider added are removed. A group no longer mapped loses those memberships at once. `409 group-source-owned` for a group synced from a directory source. Audited as `access.upstream_group_mappings_changed`.',
     params: idParam,
     body: upstreamGroupMappingsRequest,
+    heldForApproval: true,
   },
 });

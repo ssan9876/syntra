@@ -15,7 +15,7 @@ hostname, ports 80 and 443 reachable from the internet.
 
 ```bash
 git clone https://github.com/ssan9876/syntra.git && cd syntra
-scripts/quickstart.sh --domain localhost --email you@example.com --version 1.19.1
+scripts/quickstart.sh --domain localhost --email you@example.com --version 1.28.0
 ```
 
 On Windows, `powershell -ExecutionPolicy Bypass -File scripts\quickstart.ps1 -Domain localhost -Email you@example.com`
@@ -42,7 +42,17 @@ read back.
 Other flags: `--smtp-url` (outgoing mail; without it `SMTP_URL` is a
 placeholder and no mail is delivered), `--version` (pins `SYNTRA_VERSION`;
 without it `:latest` runs), `--project` (Compose project name), `--no-start`
-(write `.env` only). `scripts/quickstart.sh --help` lists them all.
+(write `.env` only), `--own-proxy` (use a proxy already running on this host),
+`--org` (organization name), and `--bootstrap` (create the first admin and
+print a generated password once). `scripts/quickstart.sh --help` lists them
+all. The Windows PowerShell script accepts the corresponding `-Domain`,
+`-Email`, `-SmtpUrl`, `-Version`, `-Project`, `-Org`, `-OwnProxy`, `-Bootstrap`
+and `-NoStart` parameters.
+
+The quickstart script creates `.env` and refuses to overwrite it. If startup
+fails, inspect `docker compose ps` and `docker compose logs api`; fix the cause
+and retry with `docker compose up -d --wait`. Do not remove the volume to
+troubleshoot a real installation.
 
 With Caddy, `.env` sets `COMPOSE_FILE` so plain `docker compose ...` in this
 directory includes the overlay. Setting it switches off the automatic

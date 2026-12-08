@@ -5,6 +5,7 @@ import { STEP_UP_MAX_AGE_MS } from '../auth/session-service.js';
 import { hasPermission } from '../rbac/rbac-service.js';
 import { PERMISSIONS, type Permission } from '../rbac/permissions.js';
 import { currentTenant } from '../tenant-context.js';
+import { deleteSecret } from '../vault/vault-service.js';
 
 /**
  * Separation of duties for privileged administrative changes.
@@ -39,13 +40,17 @@ import { currentTenant } from '../tenant-context.js';
  * and decides nothing; it is the one action open to them, and it is audited.
  *
  * The mechanism is generic: a change class supplies a handler that computes
- * the revision of what it changes and applies the stored proposal. The four
+ * the revision of what it changes and applies the stored proposal. The
  * implemented classes are listed in `PRIVILEGED_CHANGE_CLASSES`; others
- * (federation configuration, target credentials) adopt it by adding a class
- * and a handler.
+ * (target credentials) adopt it by adding a class and a handler.
+ *
+ * A proposal is stored as plain JSON and shown to approvers, so it never
+ * carries a secret. A change that comes with one (an upstream client secret)
+ * seals it in the vault under `heldSecretName(request.id)`; the handler reads
+ * it on approval, and the lifecycle deletes it whenever the request closes.
  */
 
-export const PRIVILEGED_CHANGE_CLASSES = ['role_grant', 'admin_token', 'auth_policy', 'webhook_endpoint'] as const;
+export const PRIVILEGED_CHANGE_CLASSES = ['role_grant', 'admin_token', 'auth_policy', 'webhook_endpoint', 'federation_config', 'target_credentials', 'source_credentials'] as const;
 export type PrivilegedChangeClass = (typeof PRIVILEGED_CHANGE_CLASSES)[number];
 /**
  * The implicit class of a change to this policy itself. It is held whenever
@@ -74,6 +79,21 @@ export const PRIVILEGED_CHANGE_CLASS_INFO: Record<PrivilegedChangeClass, { label
     label: 'Webhook endpoints',
     description: 'Creating a webhook endpoint or changing where one sends, what it receives, or whether it is enabled.',
     approverPermission: PERMISSIONS.TENANT_MANAGE,
+  },
+  federation_config: {
+    label: 'SSO and federation configuration',
+    description: 'Creating an application with SAML or OpenID Connect sign-in, changing an application\'s SAML or OpenID Connect settings, and creating or changing an upstream identity provider or its group mappings.',
+    approverPermission: PERMISSIONS.ACCESS_MANAGE,
+  },
+  target_credentials: {
+    label: 'Target system credentials',
+    description: 'Replacing the credential of a target system, changing its type or connection settings, and making a staged credential rotation for a target live.',
+    approverPermission: PERMISSIONS.PROVISION_MANAGE,
+  },
+  source_credentials: {
+    label: 'Directory source and HR source credentials',
+    description: 'Replacing the credential of a directory source or an HR source, changing its connection settings, and making a staged credential rotation for one live.',
+    approverPermission: PERMISSIONS.SYNC_MANAGE,
   },
 };
 
@@ -132,6 +152,16 @@ const refuse = (code: ChangeRequestRefusalCode, message: string): never => {
 /** SHA-256 over a canonical serialisation. Dates must already be strings. */
 export function revisionOf(value: unknown): string {
   return createHash('sha256').update(stableStringify(value)).digest('hex');
+}
+
+/**
+ * The vault name of the one secret a held change may carry. Sealed by the
+ * route that holds the change, read by its handler on approval, and deleted
+ * by the lifecycle when the request is applied, rejected, withdrawn, expired
+ * or invalidated.
+ */
+export function heldSecretName(requestId: string): string {
+  return `change-request:${requestId}:secret`;
 }
 
 // ---- Policy ---------------------------------------------------------------
@@ -280,6 +310,7 @@ async function closeIfExpired(tx: TenantClient, row: PrivilegedChangeRequestRow,
     data: { status: 'expired', closedReason: 'expired' },
   });
   if (count === 1) {
+    await deleteSecret(tx, heldSecretName(row.id));
     await recordEvent(tx, {
       actorUserId: null,
       action: 'change_request.expired',
@@ -322,6 +353,7 @@ async function recordRefusal(
         where: { id: requestId, status: 'pending' },
         data: { status: 'invalidated', closedReason: 'stale' },
       });
+      await deleteSecret(tx, heldSecretName(requestId));
     }
     await recordEvent(tx, {
       actorUserId,
@@ -410,6 +442,7 @@ export async function approvePrivilegedChange(
         sourceIp: input.sourceIp,
         requestId,
       });
+      await deleteSecret(tx, heldSecretName(requestId));
       const recorded = handler.record ? handler.record(result) : {};
       await tx.privilegedChangeRequest.update({ where: { id: requestId }, data: { result: recorded as object } });
       await recordEvent(tx, {
@@ -463,6 +496,7 @@ export async function rejectPrivilegedChange(
         },
       });
       if (count !== 1) refuse('not-pending', 'This request is no longer awaiting a decision');
+      await deleteSecret(tx, heldSecretName(requestId));
       await recordEvent(tx, {
         actorUserId: input.actorUserId,
         action: 'change_request.rejected',
@@ -500,6 +534,7 @@ export async function withdrawPrivilegedChange(
       data: { status: 'withdrawn', closedReason: 'withdrawn' },
     });
     if (count !== 1) refuse('not-pending', 'This request is no longer awaiting a decision');
+    await deleteSecret(tx, heldSecretName(requestId));
     await recordEvent(tx, {
       actorUserId: input.actorUserId,
       action: 'change_request.withdrawn',

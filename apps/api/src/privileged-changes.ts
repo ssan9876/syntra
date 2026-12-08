@@ -24,13 +24,17 @@ import {
   type PrivilegedChangeRequestRow,
   type RequestChangeInput,
 } from '@syntra/core';
+import { buildFederationChangeHandlers } from './federation-changes.js';
+import { buildTargetChangeHandlers } from './target-changes.js';
+import { buildSourceChangeHandlers } from './source-changes.js';
 import { ProblemError } from './plugins/problem-json.js';
 import { applyTenantSettings, type TenantSettingsBody } from './routes/admin/tenant-settings.js';
 
 /**
  * The API half of separation of duties for privileged changes.
  *
- * Core owns the lifecycle and the handlers it can apply alone. The two
+ * Core owns the lifecycle and the handlers it can apply alone. SSO and
+ * federation configuration is in `federation-changes.ts`. The two
  * classes whose apply logic lives in routes -- webhook endpoints (the key
  * provider and the outbound-address policy are the app's) and tenant
  * sign-in settings (the lockout guards read the approver's session) -- are
@@ -130,7 +134,7 @@ export function heldReply(reply: FastifyReply, row: PrivilegedChangeRequestRow) 
 export function presentChangeRequestStatus(row: PrivilegedChangeRequestRow, now = new Date()) {
   const status = row.status === 'pending' && row.expiresAt <= now ? 'expired' : row.status;
   const result = (row.result ?? {}) as Record<string, unknown>;
-  const created = [result.endpointId, result.tokenId].find((value): value is string => typeof value === 'string');
+  const created = [result.endpointId, result.tokenId, result.applicationId, result.upstreamId, result.targetId, result.sourceId].find((value): value is string => typeof value === 'string');
   return {
     id: row.id,
     changeClass: row.changeClass,
@@ -240,5 +244,8 @@ export function buildPrivilegedChangeHandlers(options: {
     [WEBHOOK_CREATE_OPERATION]: webhookCreate,
     [WEBHOOK_UPDATE_OPERATION]: webhookUpdate,
     [TENANT_SETTINGS_OPERATION]: tenantSettings,
+    ...buildFederationChangeHandlers({ keyProvider: options.keyProvider }),
+    ...buildTargetChangeHandlers({ keyProvider: options.keyProvider }),
+    ...buildSourceChangeHandlers({ keyProvider: options.keyProvider }),
   };
 }

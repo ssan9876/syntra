@@ -45,7 +45,6 @@ import {
   JobNotQueuedError,
   queueImportRun,
   recordEvent,
-  recordConnectorCredentialChanged,
   removePersonSourceSchedule,
   setPersonMappings,
   skipImportChange,
@@ -64,7 +63,13 @@ import {
   setIdentityReferenceValueActive,
   type SchedulablePersonSource,
   type Scheduler,
+  heldSecretName,
+  isChangeClassHeld,
+  putSecret,
 } from '@syntra/core';
+import { heldReply, holdPrivilegedChange } from '../../privileged-changes.js';
+import { applyPersonSourceUpdate, PERSON_SOURCE_CONNECTION_OPERATION, personSourceConnectionRevision } from '../../source-changes.js';
+import { dryRun } from '../../target-changes.js';
 import { ProblemError } from '../../plugins/problem-json.js';
 import { requireSession } from '../../plugins/require-session.js';
 import { requirePermission } from '../../plugins/require-permission.js';
@@ -364,19 +369,50 @@ export async function registerAdminPersonSourceRoutes(
   app.patch(
     '/person-sources/:id',
     { preHandler: requirePermission(PERMISSIONS.SYNC_MANAGE) },
-    async (request) => {
+    async (request, reply) => {
       const { id } = idParam.parse(request.params);
       const body = updatePersonSourceRequest.parse(request.body);
+      const actor = { userId: request.session.userId, sourceIp: request.ip ?? null };
+
+      // SEPARATION OF DUTIES: where source credentials are held, an update
+      // that replaces the credential or changes where it is sent is written
+      // on approval. It is validated first by running it and rolling it
+      // back. The credential never goes on the request: it is sealed in the
+      // vault under the request's own name and deleted when the request
+      // closes.
+      if (
+        (body.credential !== undefined || body.config !== undefined) &&
+        (await request.db((tx) => isChangeClassHeld(tx, 'source_credentials')))
+      ) {
+        await dryRun(request, async (tx) => {
+          const updated = await applyPersonSourceUpdate(tx, provider, actor, id, body);
+          if (!updated) throw new ProblemError(404, 'not-found', 'Person source not found');
+        }).catch(asProblem);
+        const held = await request.db(async (tx) => {
+          const current = await tx.personSource.findUniqueOrThrow({ where: { id }, select: { name: true } });
+          const { credential, ...patch } = body;
+          const proposal = { id, patch, secretHeld: credential !== undefined };
+          const changes = [
+            ...(credential !== undefined ? ['replace the credential'] : []),
+            ...(body.config !== undefined ? ['change the connection settings'] : []),
+          ];
+          const row = await holdPrivilegedChange(request, tx, {
+            changeClass: 'source_credentials',
+            operation: PERSON_SOURCE_CONNECTION_OPERATION,
+            targetType: 'PersonSource',
+            targetId: id,
+            summary: `HR source "${current.name}": ${changes.join(' and ')}`,
+            proposed: proposal,
+            baseRevision: await personSourceConnectionRevision(tx, proposal),
+          });
+          if (credential !== undefined) await putSecret(tx, provider, heldSecretName(row.id), credential);
+          return row;
+        });
+        return heldReply(reply, held);
+      }
+
       const source = await request
-        .db(async (tx) => {
-          const updated = await updatePersonSource(tx, provider, id, body);
-          // The credential was replaced with no audit trace at all until this
-          // (backlog #52): an SFTP password or key is a credential change.
-          if (updated && body.credential !== undefined) {
-            await recordConnectorCredentialChanged(tx, request.session.userId, 'PersonSource', id, request.ip ?? null);
-          }
-          return updated;
-        })
+        .db((tx) => applyPersonSourceUpdate(tx, provider, actor, id, body))
         .catch(asProblem);
       if (!source) throw new ProblemError(404, 'not-found', 'Person source not found');
       await reschedule(request, source);

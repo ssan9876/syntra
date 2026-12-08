@@ -80,20 +80,20 @@ nav:
       - Add SSO to an application: guides/sso-from-catalog.md
       - Prepare Active Directory: guides/prepare-active-directory.md
       - Provision into Active Directory: guides/provision-active-directory.md
-      - "Walkthrough: a working AD target": guides/active-directory-walkthrough.md
-      - Sign in to LDAP-only applications: guides/ldap.md
-      - Sign in to VPNs and network devices with RADIUS: guides/radius.md
-      - SSH with short-lived certificates: guides/ssh-certificates.md
+      - Active Directory walkthrough: guides/active-directory-walkthrough.md
+      - LDAP sign-in: guides/ldap.md
+      - RADIUS sign-in: guides/radius.md
+      - SSH certificates: guides/ssh-certificates.md
       - Sign in through a reverse proxy: guides/forward-auth.md
       - Windows sign-in (Kerberos): guides/kerberos.md
       - Switch Mattermost users to SAML: guides/mattermost-saml.md
       - Leave one person out of a target: guides/leave-person-out.md
       - Grant access for hours: guides/access-for-hours.md
-      - Run your first access review: guides/first-access-review.md
-      - Back up and copy backups off the host: guides/backups-off-host.md
-      - Hand lifecycle steps to Jira: guides/jira-lifecycle-steps.md
-      - Hand lifecycle steps to ServiceNow: guides/servicenow-lifecycle-steps.md
-      - Approve in Slack, and alerts in Slack and Teams: guides/slack-and-teams.md
+      - Run an access review: guides/first-access-review.md
+      - Back up off-host: guides/backups-off-host.md
+      - Lifecycle with Jira: guides/jira-lifecycle-steps.md
+      - Lifecycle with ServiceNow: guides/servicenow-lifecycle-steps.md
+      - Slack and Teams: guides/slack-and-teams.md
   - Reference:
       - Configure: configure.md
       - Connector SDK: connector-sdk.md
@@ -104,3 +104,8 @@ nav:
       - Releases and support: releases.md
       - Brand assets: interlock-assets.md
   - Compare: comparison.md
+
+  - Developer reference:
+      - Connector SDK: connector-sdk.md
+      - Terraform provider: https://github.com/ssan9876/syntra/tree/main/terraform-provider-syntra
+      - Contribution guide: https://github.com/ssan9876/syntra/blob/main/CONTRIBUTING.md

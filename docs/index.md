@@ -91,16 +91,23 @@ updates installed from the console.
 
 ![The Syntra administration console](images/console/03-overview.png)
 
-## Where to go next
+## Find the right guide
+
+The published site also links to the [demo](https://github.com/ssan9876/syntra/tree/main/deploy/demo), [Unraid](https://github.com/ssan9876/syntra/tree/main/deploy/unraid), [Proxmox VE](https://github.com/ssan9876/syntra/tree/main/deploy/proxmox), and [Helm chart](https://github.com/ssan9876/syntra/tree/main/deploy/helm/syntra) deployment instructions in the repository.
 
 | You want to | Read |
 |---|---|
-| Try it | [Install](install.md) |
+| Install for a trial or production | [Install](install.md) |
+| Work on Syntra from source | [Development install](install.md#development-install) and [contributing](https://github.com/ssan9876/syntra/blob/main/CONTRIBUTING.md) |
 | See every screen | [Console tour](console-guide.md) |
-| Do one task, step by step | [Guides](guides/index.md) |
+| Set up SSO, a directory, or provisioning | [Task guides](guides/index.md) |
+| Understand a setting or environment variable | [Configuration reference](configure.md) |
 | Check a system or application is supported | [Compatibility](compatibility.md) |
+| Write a connector or API integration | [Connector SDK](connector-sdk.md) and [API reference](configure.md#the-administration-api) |
+| Back up, restore, update, or respond to an incident | [Operations and runbooks](operate.md) |
+| Run Syntra on Proxmox, Unraid, or Kubernetes | [Deployment guides](install.md#further-reading) |
+| Use the Terraform provider | [Terraform provider](https://github.com/ssan9876/syntra/tree/main/terraform-provider-syntra) |
 | Decide between Syntra and another IAM | [Comparison](comparison.md) |
-| Look up a setting | [Configure](configure.md) |
-| Run it in production | [Operate](operate.md) |
+| Contribute code or report a security issue | [Contributing](https://github.com/ssan9876/syntra/blob/main/CONTRIBUTING.md) and [security](https://github.com/ssan9876/syntra/blob/main/SECURITY.md) |
 
 Source, issues and releases: [github.com/ssan9876/syntra](https://github.com/ssan9876/syntra).
