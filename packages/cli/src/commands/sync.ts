@@ -10,8 +10,8 @@ import { reportCancel } from './runs.js';
 
 /**
  * Directory sync runs: list, show the proposed changes, start and follow,
- * apply, cancel. As with provisioning runs, the contract publishes these
- * answers as "a JSON object", so the fields printed are named here.
+ * apply, cancel. As with provisioning runs, the answers are read as loose
+ * rows and the fields printed are named here.
  */
 
 type Row = Record<string, unknown>;

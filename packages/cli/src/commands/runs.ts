@@ -9,9 +9,9 @@ import { pagingOf, PAGING_OPTIONS, printRows, rowsOf } from './lists.js';
 /**
  * Provisioning runs: list, show the plan, start and follow, apply, cancel.
  *
- * Responses here are published as "a JSON object" in the contract, so the
- * fields read below are named one by one; `--json` prints the answer as the
- * API sent it.
+ * The answers are read as loose rows and the fields printed are named one by
+ * one, from before the contract described these responses; `--json` prints
+ * the answer as the API sent it.
  */
 
 type Row = Record<string, unknown>;
