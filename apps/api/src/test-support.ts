@@ -2,6 +2,8 @@ import { prisma } from '@syntra/db';
 import { resetDatabase, verifyTestEmailDomains } from '@syntra/db/src/test-support.js';
 import { loadConfig, memoryTransport, type Scheduler, type Transport, type TxtLookup } from '@syntra/core';
 import { buildApp } from './app.js';
+import { checkResponses } from './openapi/conformance.js';
+import { ROUTE_DESCRIPTIONS } from './openapi/descriptions.js';
 import type { FirstRunSetup } from './first-run-setup.js';
 
 export const TEST_HOST = 'acme.syntra.test';
@@ -170,6 +172,9 @@ export async function buildTestApp(
     ...(options.scheduler ? { scheduler: options.scheduler } : {}),
     ...(options.firstRunSetup ? { firstRunSetup: options.firstRunSetup } : {}),
     ...(options.slackApiUrl ? { slackApiUrl: options.slackApiUrl } : {}),
+    // Every described answer is checked against its published schema; a
+    // mismatch fails the test in `vitest.setup-conformance.ts`.
+    instrument: (root) => checkResponses(root, ROUTE_DESCRIPTIONS),
   });
   // `config` too, so a test about running several replicas can build a second
   // app over the same database without resetting it.
