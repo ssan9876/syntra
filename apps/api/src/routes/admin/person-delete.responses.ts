@@ -8,7 +8,6 @@ import { z } from 'zod';
  * does not name fails the test that made the request.
  */
 
-
 /** `GET /person-purge-policy`. */
 export const getPersonPurgePolicyResponse = z.object({
   afterDays: z.unknown().nullable(),
@@ -16,5 +15,5 @@ export const getPersonPurgePolicyResponse = z.object({
 
 /** `PUT /person-purge-policy`. */
 export const putPersonPurgePolicyResponse = z.object({
-  afterDays: z.number().int(),
+  afterDays: z.number().int().nullable(),
 });

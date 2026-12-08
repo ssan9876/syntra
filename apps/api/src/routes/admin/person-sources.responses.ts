@@ -262,7 +262,7 @@ export const postPersonSourcesByIdHostKeyResponse = z.object({
   lastRunAt: timestamp.nullable(),
   createdAt: timestamp,
   updatedAt: timestamp,
-});
+}).nullable();
 
 /** `GET /person-sources/:id/mappings`. */
 export const getPersonSourcesByIdMappingsResponse = z.object({

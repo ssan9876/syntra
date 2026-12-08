@@ -8,9 +8,8 @@ import { z } from 'zod';
  * does not name fails the test that made the request.
  */
 
-
 /** `POST /ssh/ca/rotate`. */
 export const postSshCaRotateResponse = z.object({
   kid: z.string(),
-  outgoingKid: z.string(),
+  outgoingKid: z.string().nullable(),
 });

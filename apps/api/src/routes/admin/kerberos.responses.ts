@@ -26,6 +26,12 @@ export const getKerberosResponse = z.object({
     matches: z.boolean(),
   })),
   keytabUploadedAt: timestamp.nullable(),
+  skipped: z.array(z.object({
+    principal: z.string(),
+    realm: z.string(),
+    kvno: z.number(),
+    etype: z.string(),
+  })).optional(),
 });
 
 /** `PUT /kerberos`. */
@@ -43,6 +49,12 @@ export const putKerberosResponse = z.object({
     matches: z.boolean(),
   })),
   keytabUploadedAt: timestamp.nullable(),
+  skipped: z.array(z.object({
+    principal: z.string(),
+    realm: z.string(),
+    kvno: z.number(),
+    etype: z.string(),
+  })).optional(),
 });
 
 /** `PUT /kerberos/keytab`. */
@@ -65,7 +77,7 @@ export const putKerberosKeytabResponse = z.object({
     realm: z.string(),
     kvno: z.number().int(),
     etype: z.string(),
-  })),
+  })).optional(),
 });
 
 /** `DELETE /kerberos/keytab`. */
@@ -77,4 +89,10 @@ export const deleteKerberosKeytabResponse = z.object({
   matchBy: z.string(),
   keys: z.array(z.unknown()),
   keytabUploadedAt: timestamp.nullable(),
+  skipped: z.array(z.object({
+    principal: z.string(),
+    realm: z.string(),
+    kvno: z.number(),
+    etype: z.string(),
+  })).optional(),
 });

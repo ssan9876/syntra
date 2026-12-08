@@ -45,12 +45,12 @@ export const getTargetsByIdProfileResponse = z.object({
 
 /** `POST /targets/:id/profile/preview`. */
 export const postTargetsByIdProfilePreviewResponse = z.object({
-  correlationKey: z.string(),
+  correlationKey: z.string().nullable(),
   taken: z.boolean(),
-  container: z.string(),
+  container: z.string().nullable(),
   containerSource: z.string(),
   placesAccountsInContainers: z.boolean(),
-  userPrincipalName: z.unknown().nullable(),
+  userPrincipalName: z.unknown(),
   attributes: z.record(z.string(), z.unknown()),
   problems: z.array(z.unknown()),
 });

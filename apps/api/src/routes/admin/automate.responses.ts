@@ -21,7 +21,7 @@ export const getAutomateTasksActionsResponse = z.object({
       key: z.string(),
       type: z.string(),
       label: z.string(),
-      dataSource: z.string(),
+      dataSource: z.string().optional(),
     })),
   })),
 });
@@ -166,7 +166,7 @@ export const getAutomateRequestsResponse = z.object({
     dispatchedAt: timestamp.nullable(),
     product: z.object({
       name: z.string(),
-    }),
+    }).nullable(),
     items: z.array(z.object({
       id: uuid,
       tenantId: uuid,

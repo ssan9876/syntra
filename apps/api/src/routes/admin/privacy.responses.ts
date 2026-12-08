@@ -168,7 +168,7 @@ export const getPrivacyCasesByIdSubjectDataResponse = z.object({
   sections: z.array(z.object({
     table: z.string(),
     area: z.string(),
-    erasure: z.string(),
+    erasure: z.string().nullable(),
     count: z.number().int(),
     rows: z.array(z.record(z.string(), z.unknown())),
     truncated: z.boolean(),

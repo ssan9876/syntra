@@ -40,7 +40,7 @@ export const getGovernRoleMiningResponse = z.object({
     suggestionCount: z.number().int(),
     suppressedCount: z.number().int(),
     error: z.string().nullable(),
-  }),
+  }).nullable(),
   run: z.object({
     id: uuid,
     tenantId: uuid,
@@ -57,7 +57,7 @@ export const getGovernRoleMiningResponse = z.object({
     suggestionCount: z.number().int(),
     suppressedCount: z.number().int(),
     error: z.string().nullable(),
-  }),
+  }).nullable(),
   suggestions: z.array(z.object({
     id: uuid,
     tenantId: uuid,
@@ -118,11 +118,15 @@ export const postGovernRoleMiningRunsResponse = z.object({
 export const postGovernRoleMiningSuggestionsByIdOpenResponse = z.object({
   prefill: z.object({
     kind: z.string(),
-    targetSystemId: uuid,
-    name: z.string(),
-    condition: z.unknown(),
-    entitlementIds: z.array(z.string()),
-    grantsAccount: z.boolean(),
+    targetSystemId: uuid.optional(),
+    name: z.string().optional(),
+    condition: z.unknown().optional(),
+    entitlementIds: z.array(z.string()).optional(),
+    grantsAccount: z.boolean().optional(),
+    groupId: z.string().optional(),
+    applicationId: z.string().optional(),
+    orgUnitId: z.string().optional(),
+    orgUnitName: z.string().optional(),
   }),
 });
 

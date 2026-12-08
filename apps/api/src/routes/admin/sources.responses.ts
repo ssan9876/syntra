@@ -100,9 +100,27 @@ export const getSourcesByIdMappingsResponse = z.object({
 export const postSourcesTestResponse = z.object({
   ok: z.boolean(),
   message: z.string(),
-  /** What a successful test read, by kind. Absent when the connection failed. */
-  sampleCounts: z.object({ user: z.number().int(), group: z.number().int(), orgUnit: z.number().int() }).optional(),
-  schema: z.unknown().nullable(),
+  sampleCounts: z.object({
+    user: z.number().int(),
+    group: z.number().int(),
+    orgUnit: z.number().int(),
+  }).optional(),
+  schema: z.unknown(),
+  rights: z.array(z.object({
+    right: z.enum(['createUser', 'modifyUser', 'moveUser', 'modifyMembership', 'modifyRoleAssignableMembership']),
+    status: z.enum(['granted', 'denied', 'unverified']),
+    detail: z.string(),
+  })).optional(),
+  preview: z.object({
+    accounts: z.array(z.object({
+      anchor: z.string(),
+      name: z.string(),
+      enabled: z.boolean().nullable(),
+      attributes: z.record(z.string(), z.array(z.string())),
+    })),
+    skipped: z.number(),
+    unreadFields: z.array(z.string()),
+  }).optional(),
 });
 
 /** `POST /sources`. */
@@ -162,8 +180,26 @@ export const putSourcesByIdMappingsResponse = z.object({
 export const postSourcesByIdTestResponse = z.object({
   ok: z.boolean(),
   message: z.string(),
-  /** What a successful test read, by kind. Absent when the connection failed. */
-  sampleCounts: z.object({ user: z.number().int(), group: z.number().int(), orgUnit: z.number().int() }).optional(),
+  sampleCounts: z.object({
+    user: z.number().int(),
+    group: z.number().int(),
+    orgUnit: z.number().int(),
+  }).optional(),
+  rights: z.array(z.object({
+    right: z.enum(['createUser', 'modifyUser', 'moveUser', 'modifyMembership', 'modifyRoleAssignableMembership']),
+    status: z.enum(['granted', 'denied', 'unverified']),
+    detail: z.string(),
+  })).optional(),
+  preview: z.object({
+    accounts: z.array(z.object({
+      anchor: z.string(),
+      name: z.string(),
+      enabled: z.boolean().nullable(),
+      attributes: z.record(z.string(), z.array(z.string())),
+    })),
+    skipped: z.number(),
+    unreadFields: z.array(z.string()),
+  }).optional(),
 });
 
 /** `POST /sources/:id/run`. */

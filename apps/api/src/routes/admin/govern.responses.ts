@@ -41,8 +41,8 @@ export const getGovernSnapshotsByIdRuleCandidatesResponse = z.object({
 /** `GET /govern/reports/system`. */
 export const getGovernReportsSystemResponse = z.object({
   header: z.object({
-    snapshotId: uuid,
-    asOf: timestamp,
+    snapshotId: uuid.optional(),
+    asOf: timestamp.optional(),
     live: z.boolean(),
     sources: z.array(z.object({
       sourceKind: z.string(),
@@ -51,18 +51,21 @@ export const getGovernReportsSystemResponse = z.object({
       lastSuccessfulReadAt: timestamp.nullable(),
       completeness: z.string(),
       staleness: z.string(),
-      ageHours: z.number().int(),
+      ageHours: z.number().int().nullable(),
       gapCount: z.number().int(),
-    })),
-    coverageGapCount: z.number().int(),
-    unattributableCount: z.number().int(),
-    unattributedAccountCount: z.number().int(),
-    scopeDescription: z.string(),
+    })).optional(),
+    coverageGapCount: z.number().int().optional(),
+    unattributableCount: z.number().int().optional(),
+    unattributedAccountCount: z.number().int().optional(),
+    scopeDescription: z.string().optional(),
+    computedAt: z.string().optional(),
+    exportable: z.boolean().optional(),
+    caveat: z.string().optional(),
   }),
   body: z.object({
     rows: z.array(z.object({
       subjectKey: z.string(),
-      personId: z.unknown().nullable(),
+      personId: z.unknown(),
       displayName: z.string(),
       bucket: z.string(),
       resources: z.array(z.object({
@@ -72,8 +75,8 @@ export const getGovernReportsSystemResponse = z.object({
         state: z.string(),
         observedAt: timestamp,
         provenance: z.string(),
-        lastCertifiedAt: z.unknown().nullable(),
-        lastCertifiedBy: z.unknown().nullable(),
+        lastCertifiedAt: z.unknown(),
+        lastCertifiedBy: z.unknown(),
       })),
     })),
     holderCount: z.object({
@@ -81,14 +84,15 @@ export const getGovernReportsSystemResponse = z.object({
       reason: z.string().optional(),
       value: z.number().int().optional(),
     }),
+    withheldForScope: z.number().optional(),
   }),
 });
 
 /** `GET /govern/reports/person/:personId`. */
 export const getGovernReportsPersonByPersonIdResponse = z.object({
   header: z.object({
-    snapshotId: uuid,
-    asOf: timestamp,
+    snapshotId: uuid.optional(),
+    asOf: timestamp.optional(),
     live: z.boolean(),
     sources: z.array(z.object({
       sourceKind: z.string(),
@@ -97,13 +101,16 @@ export const getGovernReportsPersonByPersonIdResponse = z.object({
       lastSuccessfulReadAt: timestamp.nullable(),
       completeness: z.string(),
       staleness: z.string(),
-      ageHours: z.number().int(),
+      ageHours: z.number().int().nullable(),
       gapCount: z.number().int(),
-    })),
-    coverageGapCount: z.number().int(),
-    unattributableCount: z.number().int(),
-    unattributedAccountCount: z.number().int(),
-    scopeDescription: z.string(),
+    })).optional(),
+    coverageGapCount: z.number().int().optional(),
+    unattributableCount: z.number().int().optional(),
+    unattributedAccountCount: z.number().int().optional(),
+    scopeDescription: z.string().optional(),
+    computedAt: z.string().optional(),
+    exportable: z.boolean().optional(),
+    caveat: z.string().optional(),
   }),
   body: z.object({
     personId: uuid,
@@ -125,14 +132,14 @@ export const getGovernReportsPersonByPersonIdResponse = z.object({
         kind: z.string(),
         detail: z.record(z.string(), z.unknown()),
       })),
-      lastCertifiedAt: z.unknown().nullable(),
+      lastCertifiedAt: z.unknown(),
     })),
     dormancy: z.array(z.object({
       userId: uuid,
       login: z.string(),
-      lastSuccessfulSignInAt: z.unknown().nullable(),
-      lastAttemptAt: z.unknown().nullable(),
-      dormantDays: z.unknown().nullable(),
+      lastSuccessfulSignInAt: z.unknown(),
+      lastAttemptAt: z.unknown(),
+      dormantDays: z.unknown(),
       caveat: z.string(),
     })),
   }),
@@ -141,8 +148,8 @@ export const getGovernReportsPersonByPersonIdResponse = z.object({
 /** `GET /govern/reports/changes`. */
 export const getGovernReportsChangesResponse = z.object({
   header: z.object({
-    snapshotId: uuid,
-    asOf: timestamp,
+    snapshotId: uuid.optional(),
+    asOf: timestamp.optional(),
     live: z.boolean(),
     sources: z.array(z.object({
       sourceKind: z.string(),
@@ -151,13 +158,16 @@ export const getGovernReportsChangesResponse = z.object({
       lastSuccessfulReadAt: timestamp.nullable(),
       completeness: z.string(),
       staleness: z.string(),
-      ageHours: z.number().int(),
+      ageHours: z.number().int().nullable(),
       gapCount: z.number().int(),
-    })),
-    coverageGapCount: z.number().int(),
-    unattributableCount: z.number().int(),
-    unattributedAccountCount: z.number().int(),
-    scopeDescription: z.string(),
+    })).optional(),
+    coverageGapCount: z.number().int().optional(),
+    unattributableCount: z.number().int().optional(),
+    unattributedAccountCount: z.number().int().optional(),
+    scopeDescription: z.string().optional(),
+    computedAt: z.string().optional(),
+    exportable: z.boolean().optional(),
+    caveat: z.string().optional(),
   }),
   body: z.object({
     fromSnapshotId: uuid,
@@ -182,8 +192,8 @@ export const getGovernReportsChangesResponse = z.object({
 /** `GET /govern/reports/approval`. */
 export const getGovernReportsApprovalResponse = z.object({
   header: z.object({
-    snapshotId: uuid,
-    asOf: timestamp,
+    snapshotId: uuid.optional(),
+    asOf: timestamp.optional(),
     live: z.boolean(),
     sources: z.array(z.object({
       sourceKind: z.string(),
@@ -192,13 +202,16 @@ export const getGovernReportsApprovalResponse = z.object({
       lastSuccessfulReadAt: timestamp.nullable(),
       completeness: z.string(),
       staleness: z.string(),
-      ageHours: z.number().int(),
+      ageHours: z.number().int().nullable(),
       gapCount: z.number().int(),
-    })),
-    coverageGapCount: z.number().int(),
-    unattributableCount: z.number().int(),
-    unattributedAccountCount: z.number().int(),
-    scopeDescription: z.string(),
+    })).optional(),
+    coverageGapCount: z.number().int().optional(),
+    unattributableCount: z.number().int().optional(),
+    unattributedAccountCount: z.number().int().optional(),
+    scopeDescription: z.string().optional(),
+    computedAt: z.string().optional(),
+    exportable: z.boolean().optional(),
+    caveat: z.string().optional(),
   }),
   body: z.object({
     hasApprovalRecord: z.boolean(),
@@ -224,7 +237,7 @@ export const postGovernEvidenceResponse = z.object({
         lastSuccessfulReadAt: timestamp.nullable(),
         completeness: z.string(),
         staleness: z.string(),
-        ageHours: z.number().int(),
+        ageHours: z.number().int().nullable(),
         gapCount: z.number().int(),
       })),
       coverageGapCount: z.number().int(),
@@ -233,7 +246,7 @@ export const postGovernEvidenceResponse = z.object({
       scopeDescription: z.string(),
     }),
     limitations: z.array(z.string()),
-    campaignId: z.unknown().nullable(),
+    campaignId: z.unknown(),
     snapshot: z.object({
       id: uuid,
       asOf: timestamp,
@@ -245,7 +258,7 @@ export const postGovernEvidenceResponse = z.object({
     decisions: z.array(z.unknown()),
     reviewers: z.array(z.unknown()),
     notifications: z.array(z.unknown()),
-    notificationLimitation: z.unknown().nullable(),
+    notificationLimitation: z.unknown(),
     dispatches: z.array(z.unknown()),
     chain: z.object({
       fromSequence: z.number().int(),

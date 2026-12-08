@@ -13,7 +13,7 @@ const timestamp = z.string().datetime();
 
 /** `POST /targets/:id/runs`. */
 export const postTargetsByIdRunsResponse = z.object({
-  jobId: z.string(),
+  jobId: z.string().nullable(),
 });
 
 /** `GET /targets/:id/runs`. */
@@ -118,14 +118,14 @@ export const getTargetsByIdRunsByRunIdResponse = z.object({
       id: uuid,
       givenName: z.string(),
       familyName: z.string(),
-    }),
+    }).nullable(),
   })),
   exceptions: z.array(z.unknown()),
   heldActions: z.array(z.object({
     actionId: uuid,
     status: z.string(),
     approvable: z.boolean(),
-    reason: z.string(),
+    reason: z.string().nullable(),
     approval: z.object({
       id: uuid,
       state: z.string(),
@@ -135,7 +135,7 @@ export const getTargetsByIdRunsByRunIdResponse = z.object({
       consumedAt: timestamp.nullable(),
       consumedByActionId: z.string().nullable(),
       revokedAt: timestamp.nullable(),
-    }),
+    }).nullable(),
   })),
 });
 
@@ -157,7 +157,7 @@ export const postTargetsByIdRunsByRunIdActionsByActionIdApproveResponse = z.obje
     revokedAt: timestamp.nullable(),
     revokedByUserId: z.string().nullable(),
   }),
-  jobId: z.string(),
+  jobId: z.string().nullable(),
   runRequested: z.boolean(),
 });
 

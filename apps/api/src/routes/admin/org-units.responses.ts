@@ -44,5 +44,5 @@ export const getOrgUnitsByIdContainersResponse = z.object({
 export const postOrgUnitsByIdContainersByTargetSystemIdSwitchToMirroredResponse = z.object({
   targetSystemId: uuid,
   dn: z.string(),
-  pendingMoveFrom: z.string(),
+  pendingMoveFrom: z.string().nullable(),
 });

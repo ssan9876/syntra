@@ -22,7 +22,7 @@ export const getCredentialsResponse = z.object({
       type: z.string(),
       id: uuid,
       name: z.string(),
-      href: z.string(),
+      href: z.string().nullable(),
     }),
     expiresAt: timestamp.nullable(),
     expirySource: z.string(),
@@ -32,7 +32,12 @@ export const getCredentialsResponse = z.object({
     ownerName: z.string().nullable(),
     note: z.string().nullable(),
     declaredExpiresAt: timestamp.nullable(),
-    discovery: z.object({ status: z.string(), message: z.string().nullable(), at: timestamp.nullable(), expiresAt: timestamp.nullable() }).nullable(),
+    discovery: z.object({
+      status: z.string(),
+      message: z.string().nullable(),
+      at: timestamp.nullable(),
+      expiresAt: timestamp.nullable(),
+    }).nullable(),
     status: z.string(),
     daysRemaining: z.number().int().nullable(),
     rotation: z.object({
@@ -73,23 +78,28 @@ export const patchCredentialsByKeyResponse = z.object({
     type: z.string(),
     id: uuid,
     name: z.string(),
-    href: z.string(),
+    href: z.string().nullable(),
   }),
-  expiresAt: timestamp,
+  expiresAt: timestamp.nullable(),
   expirySource: z.string(),
   alertable: z.boolean(),
-  lastRotatedAt: timestamp,
-  ownerUserId: uuid,
-  ownerName: z.string(),
+  lastRotatedAt: timestamp.nullable(),
+  ownerUserId: uuid.nullable(),
+  ownerName: z.string().nullable(),
   note: z.string().nullable(),
-  declaredExpiresAt: timestamp,
-  discovery: z.object({ status: z.string(), message: z.string().nullable(), at: timestamp.nullable(), expiresAt: timestamp.nullable() }).nullable(),
+  declaredExpiresAt: timestamp.nullable(),
+  discovery: z.object({
+    status: z.string(),
+    message: z.string().nullable(),
+    at: timestamp.nullable(),
+    expiresAt: timestamp.nullable(),
+  }).nullable(),
   status: z.string(),
-  daysRemaining: z.number().int(),
+  daysRemaining: z.number().int().nullable(),
   rotation: z.object({
     systemKind: z.string(),
     systemId: uuid,
-  }),
+  }).nullable(),
 });
 
 /** `POST /credentials/scan`. */
@@ -153,100 +163,16 @@ export const postCredentialsRotationsResponse = z.object({
 });
 
 /** `POST /credentials/rotations/:id/verify`. */
-export const postCredentialsRotationsByIdVerifyResponse = z.object({
-  id: uuid,
-  systemKind: z.string(),
-  systemId: uuid,
-  credentialKey: z.string(),
-  status: z.string(),
-  reason: z.string().nullable(),
-  newExpiresAt: timestamp.nullable(),
-  stagedByUserId: uuid.nullable(),
-  stagedAt: timestamp,
-  verifiedAt: timestamp.nullable(),
-  verificationOk: z.boolean().nullable(),
-  verificationMessage: z.string().nullable(),
-  cutOverAt: timestamp.nullable(),
-  cutOverByUserId: z.string().nullable(),
-  completedAt: timestamp.nullable(),
-  completedByUserId: z.string().nullable(),
-  closedAt: timestamp.nullable(),
-  closedByUserId: z.string().nullable(),
-  overlapActive: z.boolean(),
-  evidence: z.unknown(),
-});
+export const postCredentialsRotationsByIdVerifyResponse = postCredentialsRotationsResponse;
 
 /** `POST /credentials/rotations/:id/cutover`. */
-export const postCredentialsRotationsByIdCutoverResponse = z.object({
-  id: uuid,
-  systemKind: z.string(),
-  systemId: uuid,
-  credentialKey: z.string(),
-  status: z.string(),
-  reason: z.string().nullable(),
-  newExpiresAt: timestamp.nullable(),
-  stagedByUserId: uuid.nullable(),
-  stagedAt: timestamp,
-  verifiedAt: timestamp.nullable(),
-  verificationOk: z.boolean().nullable(),
-  verificationMessage: z.string().nullable(),
-  cutOverAt: timestamp.nullable(),
-  cutOverByUserId: uuid.nullable(),
-  completedAt: timestamp.nullable(),
-  completedByUserId: z.string().nullable(),
-  closedAt: timestamp.nullable(),
-  closedByUserId: z.string().nullable(),
-  overlapActive: z.boolean(),
-  evidence: z.unknown(),
-});
+export const postCredentialsRotationsByIdCutoverResponse = postCredentialsRotationsResponse;
 
 /** `POST /credentials/rotations/:id/complete`. */
-export const postCredentialsRotationsByIdCompleteResponse = z.object({
-  id: uuid,
-  systemKind: z.string(),
-  systemId: uuid,
-  credentialKey: z.string(),
-  status: z.string(),
-  reason: z.string().nullable(),
-  newExpiresAt: timestamp.nullable(),
-  stagedByUserId: uuid.nullable(),
-  stagedAt: timestamp,
-  verifiedAt: timestamp.nullable(),
-  verificationOk: z.boolean().nullable(),
-  verificationMessage: z.string().nullable(),
-  cutOverAt: timestamp.nullable(),
-  cutOverByUserId: uuid.nullable(),
-  completedAt: timestamp.nullable(),
-  completedByUserId: uuid.nullable(),
-  closedAt: timestamp.nullable(),
-  closedByUserId: z.string().nullable(),
-  overlapActive: z.boolean(),
-  evidence: z.unknown(),
-});
+export const postCredentialsRotationsByIdCompleteResponse = postCredentialsRotationsResponse;
 
 /** `POST /credentials/rotations/:id/cancel`. */
-export const postCredentialsRotationsByIdCancelResponse = z.object({
-  id: uuid,
-  systemKind: z.string(),
-  systemId: uuid,
-  credentialKey: z.string(),
-  status: z.string(),
-  reason: z.string().nullable(),
-  newExpiresAt: timestamp.nullable(),
-  stagedByUserId: uuid.nullable(),
-  stagedAt: timestamp,
-  verifiedAt: timestamp.nullable(),
-  verificationOk: z.boolean().nullable(),
-  verificationMessage: z.string().nullable(),
-  cutOverAt: timestamp.nullable(),
-  cutOverByUserId: z.string().nullable(),
-  completedAt: timestamp.nullable(),
-  completedByUserId: z.string().nullable(),
-  closedAt: timestamp.nullable(),
-  closedByUserId: uuid.nullable(),
-  overlapActive: z.boolean(),
-  evidence: z.unknown(),
-});
+export const postCredentialsRotationsByIdCancelResponse = postCredentialsRotationsResponse;
 
 /** `GET /security-notifications`. */
 export const getSecurityNotificationsResponse = z.object({

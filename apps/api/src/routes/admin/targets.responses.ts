@@ -86,20 +86,20 @@ export const getTargetsByIdOrgUnitMirrorResponse = z.object({
   mirrorOrgUnits: z.boolean(),
   placesAccountsInContainers: z.boolean(),
   baseDn: z.string(),
-  rootDn: z.string(),
-  rootProblem: z.unknown().nullable(),
+  rootDn: z.string().nullable(),
+  rootProblem: z.unknown(),
   units: z.array(z.object({
     id: uuid,
     name: z.string(),
     parentId: uuid.nullable(),
     status: z.string(),
     depth: z.number().int(),
-    derivedDn: z.string(),
-    row: z.unknown().nullable(),
-    effectiveDn: z.unknown().nullable(),
+    derivedDn: z.string().nullable(),
+    row: z.unknown(),
+    effectiveDn: z.unknown(),
     placement: z.string(),
-    problem: z.unknown().nullable(),
-    note: z.unknown().nullable(),
+    problem: z.unknown(),
+    note: z.unknown(),
   })),
 });
 
@@ -127,8 +127,8 @@ export const postTargetsByIdConflictsAdoptResponse = z.object({
   results: z.array(z.object({
     personId: uuid,
     adopted: z.boolean(),
-    anchor: z.unknown().nullable(),
-    message: z.string(),
+    anchor: z.unknown(),
+    message: z.string().nullable(),
   })),
 });
 
@@ -359,6 +359,16 @@ export const getTargetsByIdReadinessResponse = z.object({
   current: z.boolean(),
   status: z.string(),
   adapterWarnings: z.array(z.string()),
+  message: z.string().nullable().optional(),
+  tenantId: z.string().optional(),
+  id: z.string().optional(),
+  capabilities: z.array(z.string()).optional(),
+  systemId: z.string().optional(),
+  systemKind: z.string().optional(),
+  actorUserId: z.string().nullable().optional(),
+  configurationFingerprint: z.string().optional(),
+  latencyMs: z.number().nullable().optional(),
+  checkedAt: timestamp.optional(),
 });
 
 /** `GET /targets/:id/health-series`. */
@@ -567,11 +577,11 @@ export const getTargetsByIdAdapterResponse = z.object({
   type: z.string(),
   selection: z.object({
     channel: z.string(),
-    pinnedVersion: z.unknown().nullable(),
-    rollbackVersion: z.unknown().nullable(),
-    changedAt: z.unknown().nullable(),
-    changedByUserId: z.unknown().nullable(),
-    reason: z.unknown().nullable(),
+    pinnedVersion: z.unknown(),
+    rollbackVersion: z.unknown(),
+    changedAt: z.unknown(),
+    changedByUserId: z.unknown(),
+    reason: z.unknown(),
   }),
   effective: z.object({
     source: z.string(),
@@ -590,8 +600,8 @@ export const getTargetsByIdAdapterResponse = z.object({
         capabilities: z.array(z.string()),
       }),
     }),
-  }),
-  resolutionError: z.unknown().nullable(),
+  }).nullable(),
+  resolutionError: z.unknown(),
   releases: z.array(z.object({
     adapterVersion: z.string(),
     connectorApiVersion: z.number().int(),
@@ -613,8 +623,8 @@ export const getTargetsByIdAdapterResponse = z.object({
     refusal: z.string().nullable(),
   })),
   warnings: z.array(z.unknown()),
-  writesBlockedReason: z.unknown().nullable(),
-  deprecationOverride: z.unknown().nullable(),
+  writesBlockedReason: z.unknown(),
+  deprecationOverride: z.unknown(),
 });
 
 /** `PUT /targets/:id/adapter`. */
@@ -623,11 +633,11 @@ export const putTargetsByIdAdapterResponse = z.object({
   type: z.string(),
   selection: z.object({
     channel: z.string(),
-    pinnedVersion: z.unknown().nullable(),
-    rollbackVersion: z.unknown().nullable(),
-    changedAt: timestamp,
-    changedByUserId: uuid,
-    reason: z.string(),
+    pinnedVersion: z.unknown(),
+    rollbackVersion: z.unknown(),
+    changedAt: timestamp.nullable(),
+    changedByUserId: uuid.nullable(),
+    reason: z.string().nullable(),
   }),
   effective: z.object({
     source: z.string(),
@@ -646,8 +656,8 @@ export const putTargetsByIdAdapterResponse = z.object({
         capabilities: z.array(z.string()),
       }),
     }),
-  }),
-  resolutionError: z.unknown().nullable(),
+  }).nullable(),
+  resolutionError: z.unknown(),
   releases: z.array(z.object({
     adapterVersion: z.string(),
     connectorApiVersion: z.number().int(),
@@ -666,11 +676,11 @@ export const putTargetsByIdAdapterResponse = z.object({
   capabilities: z.array(z.object({
     capability: z.string(),
     certified: z.boolean(),
-    refusal: z.unknown().nullable(),
+    refusal: z.unknown(),
   })),
   warnings: z.array(z.unknown()),
-  writesBlockedReason: z.unknown().nullable(),
-  deprecationOverride: z.unknown().nullable(),
+  writesBlockedReason: z.unknown(),
+  deprecationOverride: z.unknown(),
 });
 
 /** `GET /targets/:id/entitlements`. */

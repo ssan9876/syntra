@@ -14,10 +14,10 @@ const timestamp = z.string().datetime();
 export const getUpdateResponse = z.object({
   current: z.string(),
   updatable: z.boolean(),
-  reason: z.string(),
-  latest: z.unknown().nullable(),
+  reason: z.string().nullable(),
+  latest: z.unknown(),
   updateAvailable: z.boolean(),
-  progress: z.unknown().nullable(),
+  progress: z.unknown(),
 });
 
 /** `GET /update/status`. */
@@ -31,7 +31,7 @@ export const getUpdatePreflightResponse = z.object({
   ready: z.boolean(),
   releases: z.array(z.object({
     version: z.string(),
-    released: timestamp,
+    released: timestamp.nullable(),
     notes: z.string(),
   })),
   checks: z.array(z.object({

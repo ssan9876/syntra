@@ -21,8 +21,8 @@ export const getLifecycleOperationsMetricsResponse = z.object({
   sloBreached: z.number().int(),
   sloBreachedResolved: z.number().int(),
   unresolved: z.number().int(),
-  oldestUnresolvedAt: timestamp,
-  oldestUnresolvedAgeSeconds: z.number(),
+  oldestUnresolvedAt: timestamp.nullable(),
+  oldestUnresolvedAgeSeconds: z.number().nullable(),
 });
 
 /** `GET /lifecycle-operations`. */
@@ -62,7 +62,7 @@ export const getLifecycleOperationsResponse = z.object({
     resolutionSummary: z.string().nullable(),
     createdAt: timestamp,
     updatedAt: timestamp,
-    personName: z.string(),
+    personName: z.string().nullable(),
     overdueReason: z.string().nullable(),
   })),
   total: z.number().int(),
@@ -201,14 +201,14 @@ export const getLifecycleOperationsByIdResponse = z.object({
     message: z.string().nullable(),
     metadata: z.unknown(),
     createdAt: timestamp,
-    actorName: z.string(),
+    actorName: z.string().nullable(),
   })),
   personName: z.string().nullable(),
   ownerName: z.string().nullable(),
   requestedByName: z.string().nullable(),
-  approvedByName: z.unknown().nullable(),
-  rejectedByName: z.unknown().nullable(),
-  escalatedToName: z.unknown().nullable(),
+  approvedByName: z.unknown(),
+  rejectedByName: z.unknown(),
+  escalatedToName: z.unknown(),
   resolvedByName: z.string().nullable(),
   overdueReason: z.string().nullable(),
 });
@@ -508,13 +508,13 @@ export const postLifecycleOperationsByIdApproveResponse = z.object({
   })),
   caseEvents: z.array(z.unknown()),
   personName: z.string().nullable(),
-  ownerName: z.unknown().nullable(),
-  requestedByName: z.string(),
-  approvedByName: z.string(),
-  rejectedByName: z.unknown().nullable(),
-  escalatedToName: z.unknown().nullable(),
-  resolvedByName: z.unknown().nullable(),
-  overdueReason: z.unknown().nullable(),
+  ownerName: z.unknown(),
+  requestedByName: z.string().nullable(),
+  approvedByName: z.string().nullable(),
+  rejectedByName: z.unknown(),
+  escalatedToName: z.unknown(),
+  resolvedByName: z.unknown(),
+  overdueReason: z.unknown(),
 });
 
 /** `POST /lifecycle-operations/:id/reject`. */
@@ -664,9 +664,11 @@ export const postLifecycleOperationsBulkResponse = z.object({
   operations: z.array(z.object({
     id: uuid,
     status: z.string(),
-  })),
-  succeeded: z.number().int(),
-  failed: z.number().int(),
+  })).optional(),
+  succeeded: z.number().int().optional(),
+  failed: z.number().int().optional(),
+  operationId: z.string().optional(),
+  reason: z.string().nullable().optional(),
 });
 
 /** `POST /lifecycle-operations/:id/observations`. */
@@ -823,12 +825,18 @@ export const postPersonsByIdMoverPreviewResponse = z.object({
   contractSequence: z.number().int(),
   revision: z.string(),
   requested: z.object({
-    department: z.string(),
+    department: z.string().nullable().optional(),
+    jobTitle: z.string().nullable().optional(),
+    costCentre: z.string().nullable().optional(),
+    employer: z.string().nullable().optional(),
+    location: z.string().nullable().optional(),
+    managerPersonId: z.string().nullable().optional(),
+    fte: z.number().nullable().optional(),
   }),
   changes: z.array(z.object({
     field: z.string(),
     before: z.string().nullable(),
-    after: z.string(),
+    after: z.string().nullable(),
   })),
   contract: z.object({
     startDate: timestamp,
@@ -836,8 +844,8 @@ export const postPersonsByIdMoverPreviewResponse = z.object({
     isPrimary: z.boolean(),
   }),
   manager: z.object({
-    before: z.unknown().nullable(),
-    after: z.unknown().nullable(),
+    before: z.unknown(),
+    after: z.unknown(),
   }),
   access: z.array(z.object({
     targetSystemId: uuid,
@@ -848,14 +856,14 @@ export const postPersonsByIdMoverPreviewResponse = z.object({
     retain: z.array(z.unknown()),
     remove: z.array(z.unknown()),
     unverified: z.boolean(),
-    unprocessable: z.unknown().nullable(),
-    leftOut: z.string(),
+    unprocessable: z.unknown(),
+    leftOut: z.string().nullable(),
   })),
   approval: z.object({
     required: z.boolean(),
-    reason: z.unknown().nullable(),
+    reason: z.unknown(),
   }),
-  sloMinutes: z.number().int(),
+  sloMinutes: z.number().int().nullable(),
 });
 
 /** `POST /persons/:id/mover/apply`. */
@@ -1089,6 +1097,7 @@ export const postLifecycleOperationsOnboardResponse = z.object({
   welcome: z.object({
     sent: z.boolean(),
     message: z.string(),
-    expiresAt: timestamp,
+    expiresAt: timestamp.optional(),
+    reason: z.enum(['inactive', 'disabled', 'not_found', 'service_account', 'not_local', 'has_password', 'no_person', 'no_personal_email']).optional(),
   }).optional(),
 });

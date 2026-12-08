@@ -562,19 +562,19 @@ export interface Operations {
         appliedAt: string | null;
         requiresConfirmation: boolean;
         createdAt: string;
-        person: {
+        person: ({
           id: string;
           givenName: string;
           familyName: string;
-        };
+        }) | null;
       }>;
       exceptions: unknown[];
       heldActions: Array<{
         actionId: string;
         status: string;
         approvable: boolean;
-        reason: string;
-        approval: {
+        reason: string | null;
+        approval: ({
           id: string;
           state: string;
           approvedByUserId: string;
@@ -583,7 +583,7 @@ export interface Operations {
           consumedAt: string | null;
           consumedByActionId: string | null;
           revokedAt: string | null;
-        };
+        }) | null;
       }>;
     };
   };
@@ -597,7 +597,7 @@ export interface Operations {
     query: Record<string, never>;
     body: never;
     response: {
-      jobId: string;
+      jobId: string | null;
     };
   };
   /** Apply the planned actions of a provisioning run */
@@ -839,14 +839,14 @@ export interface Operations {
         items: Array<{
           label: string;
           detail: string | null;
-          at: string;
-          href: string;
+          at: string | null;
+          href: string | null;
         }>;
         resolvable: boolean;
         acknowledged: ({
           at: string;
-          by: string;
-          note: unknown | null;
+          by: string | null;
+          note: unknown;
         }) | null;
       }>;
     };
@@ -868,19 +868,19 @@ export interface Operations {
       items: Array<{
         id: string;
         kind: string;
-        lifecycleKind: string | null;
-        personId: string;
+        lifecycleKind?: string | null;
+        personId: string | null;
         personName: string;
         status: string;
-        priority: string | null;
-        overdue: boolean | null;
-        overdueReason: string | null;
-        approvalRequired: boolean;
+        priority?: string | null;
+        overdue?: boolean | null;
+        overdueReason?: string | null;
+        approvalRequired?: boolean;
         summary: string;
         updatedAt: string;
-        targetName: string | null;
-        ownerName: unknown | null;
-        lane: string;
+        targetName?: string | null;
+        ownerName?: unknown;
+        lane?: string;
       }>;
       counts: {
         onboarding: number;
@@ -888,7 +888,7 @@ export interface Operations {
         failed: number;
         total: number;
       };
-      lanes: {
+      lanes?: {
         action: number;
         waiting: number;
         blocked: number;

@@ -138,8 +138,8 @@ export const getReportsSchedulesResponse = z.object({
     enabled: z.boolean(),
     owner: z.object({
       userId: uuid,
-      login: z.string(),
-      displayName: z.string(),
+      login: z.string().nullable(),
+      displayName: z.string().nullable(),
     }),
     nextRunAt: timestamp,
     lastRunAt: timestamp.nullable(),
@@ -149,8 +149,8 @@ export const getReportsSchedulesResponse = z.object({
     suspendedReason: z.string().nullable(),
     recipients: z.array(z.object({
       userId: uuid,
-      login: z.string(),
-      displayName: z.string(),
+      login: z.string().nullable(),
+      displayName: z.string().nullable(),
       stoppedAt: timestamp.nullable(),
       stoppedReason: z.string().nullable(),
     })),

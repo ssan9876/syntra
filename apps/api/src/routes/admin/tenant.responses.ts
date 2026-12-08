@@ -141,7 +141,7 @@ export const getTenantDeletionResponse = z.object({
     cancelledByUserId: z.string().nullable(),
     cancelledAt: timestamp.nullable(),
     closedReason: z.string().nullable(),
-  }),
+  }).nullable(),
   viewerUserId: uuid,
   policy: z.object({
     approvalWindowHours: z.number().int(),
@@ -176,7 +176,7 @@ export const postTenantDeletionRequestsResponse = z.object({
   cancelledByUserId: z.string().nullable(),
   cancelledAt: timestamp.nullable(),
   closedReason: z.string().nullable(),
-});
+}).nullable();
 
 /** `POST /tenant/deletion/requests/:id/approve`. */
 export const postTenantDeletionRequestsByIdApproveResponse = z.object({
@@ -202,7 +202,7 @@ export const postTenantDeletionRequestsByIdApproveResponse = z.object({
   cancelledByUserId: z.string().nullable(),
   cancelledAt: timestamp.nullable(),
   closedReason: z.string().nullable(),
-});
+}).nullable();
 
 /** `POST /tenant/deletion/requests/:id/execute`. */
 export const postTenantDeletionRequestsByIdExecuteResponse = z.object({

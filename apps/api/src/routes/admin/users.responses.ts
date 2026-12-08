@@ -194,7 +194,8 @@ export const postUsersByIdPasswordSetupResponse = z.object({
 export const postUsersByIdWelcomeResponse = z.object({
   sent: z.boolean(),
   message: z.string(),
-  expiresAt: timestamp,
+  expiresAt: timestamp.optional(),
+  reason: z.enum(['inactive', 'disabled', 'not_found', 'service_account', 'not_local', 'has_password', 'no_person', 'no_personal_email']).optional(),
 });
 
 /** `DELETE /users/:id/factors/:type`. */
