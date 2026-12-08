@@ -309,7 +309,7 @@ export function UpstreamDetailPage() {
                 loaded.routingRules.length === 0 ? (
                   t('upstreams.rules_none')
                 ) : (
-                  <Link to="/admin/policy" className="underline-offset-2 hover:underline">
+                  <Link to="/admin/identity-providers" className="underline-offset-2 hover:underline">
                     {loaded.routingRules.map((rule) => rule.name).join(', ')}
                   </Link>
                 ),

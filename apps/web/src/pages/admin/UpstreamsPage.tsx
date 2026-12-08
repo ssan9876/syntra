@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { Alert, Empty, Panel, SkeletonRows, StateBadge, Status, Table, buttonClasses } from '@syntra/ui';
 import { PageHeader } from './PageHeader.js';
 import { useApiResource } from './hooks.js';
+import { SignInRoutingRules } from './SignInRoutingRules.js';
 import { useCan } from '../../session/SessionProvider.js';
 import { useConsoleT } from '../../i18n/console/index.js';
 
@@ -91,6 +92,11 @@ export function UpstreamsPage() {
             </Table>
           )}
         </Panel>
+      )}
+      {data && (
+        <div className="mt-5">
+          <SignInRoutingRules upstreams={data.upstreams} />
+        </div>
       )}
     </>
   );
