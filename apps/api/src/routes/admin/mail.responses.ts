@@ -8,10 +8,9 @@ import { z } from 'zod';
  * does not name fails the test that made the request.
  */
 
-
 /** `GET /mail`. */
 export const getMailResponse = z.object({
-  transport: z.string(),
+  transport: z.enum(['smtp', 'graph']),
   server: z.string(),
   from: z.string(),
   recipient: z.string(),

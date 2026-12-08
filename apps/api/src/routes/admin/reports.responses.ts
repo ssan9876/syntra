@@ -14,12 +14,12 @@ const timestamp = z.string().datetime();
 /** `GET /reports`. */
 export const getReportsResponse = z.object({
   reports: z.array(z.object({
-    id: z.string(),
-    family: z.string(),
-    source: z.string(),
+    id: z.enum(['access_holders', 'leavers_with_accounts', 'orphan_accounts', 'review_completion', 'privileged_holders', 'sign_in_failures']),
+    family: z.enum(['govern', 'audit']),
+    source: z.enum(['snapshot', 'live']),
     columns: z.array(z.object({
       key: z.string(),
-      type: z.string(),
+      type: z.enum(['number', 'boolean', 'datetime', 'text']),
     })),
     readable: z.boolean(),
     copyable: z.boolean(),
@@ -40,10 +40,10 @@ export const getReportsOptionsResponse = z.object({
 
 /** `POST /reports/run`. */
 export const postReportsRunResponse = z.object({
-  report: z.string(),
+  report: z.enum(['access_holders', 'leavers_with_accounts', 'orphan_accounts', 'review_completion', 'privileged_holders', 'sign_in_failures']),
   columns: z.array(z.object({
     key: z.string(),
-    type: z.string(),
+    type: z.enum(['number', 'boolean', 'datetime', 'text']),
   })),
   rows: z.array(z.object({
     occurred_at: timestamp,
@@ -51,12 +51,12 @@ export const postReportsRunResponse = z.object({
     account: z.string(),
     source_ip: z.string(),
     reason: z.string(),
-    locked_until: z.unknown().nullable(),
+    locked_until: z.unknown(),
   })),
   truncated: z.boolean(),
   rowLimit: z.number().int(),
   asOf: timestamp,
-  snapshotId: z.unknown().nullable(),
+  snapshotId: z.unknown(),
   withheldForScope: z.number().int(),
 });
 
@@ -118,9 +118,9 @@ export const getReportsResultsByIdResponse = z.object({
     reportScheduleId: z.string().nullable(),
     truncated: z.boolean(),
   }),
-  report: z.string(),
+  report: z.enum(['access_holders', 'leavers_with_accounts', 'orphan_accounts', 'review_completion', 'privileged_holders', 'sign_in_failures']),
   params: z.record(z.string(), z.unknown()),
-  scheduleName: z.unknown().nullable(),
+  scheduleName: z.unknown(),
   allowed: z.boolean(),
 });
 

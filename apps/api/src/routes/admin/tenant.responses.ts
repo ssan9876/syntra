@@ -26,8 +26,8 @@ export const getTenantResponse = z.object({
   lockoutDurationMinutes: z.number(),
   passwordMaxAgeDays: z.number().int(),
   passwordHistoryDepth: z.number().int(),
-  breachedPasswordCheck: z.string(),
-  breachedPasswordUnavailable: z.string(),
+  breachedPasswordCheck: z.enum(['off', 'online', 'offline']),
+  breachedPasswordUnavailable: z.enum(['allow', 'refuse']),
   breachedPasswordSignInCheck: z.boolean(),
   emailOtpEnabled: z.boolean(),
   portalSessionIdleMinutes: z.number().int(),
@@ -87,7 +87,7 @@ export const postTenantOffboardingAssessResponse = z.object({
 
 /** `POST /tenant/offboarding/export`. */
 export const postTenantOffboardingExportResponse = z.object({
-  schema: z.string(),
+  schema: z.literal('syntra.tenant-export.v1'),
   generatedAt: timestamp,
   tenant: z.object({
     id: uuid,
@@ -206,7 +206,7 @@ export const postTenantDeletionRequestsByIdApproveResponse = z.object({
 
 /** `POST /tenant/deletion/requests/:id/execute`. */
 export const postTenantDeletionRequestsByIdExecuteResponse = z.object({
-  schema: z.string(),
+  schema: z.literal('syntra.tenant-deletion-receipt.v1'),
   tenantId: uuid,
   requestId: uuid,
   assessmentDigest: z.string(),
@@ -273,8 +273,8 @@ export const putTenantResponse = z.object({
   lockoutDurationMinutes: z.number(),
   passwordMaxAgeDays: z.number().int(),
   passwordHistoryDepth: z.number().int(),
-  breachedPasswordCheck: z.string(),
-  breachedPasswordUnavailable: z.string(),
+  breachedPasswordCheck: z.enum(['off', 'online', 'offline']),
+  breachedPasswordUnavailable: z.enum(['allow', 'refuse']),
   breachedPasswordSignInCheck: z.boolean(),
   emailOtpEnabled: z.boolean(),
   portalSessionIdleMinutes: z.number().int(),

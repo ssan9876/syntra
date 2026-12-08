@@ -270,16 +270,47 @@
                                 "type": "object",
                                 "properties": {
                                   "kind": {
-                                    "type": "string"
+                                    "type": "string",
+                                    "enum": [
+                                      "builtin",
+                                      "image"
+                                    ]
                                   },
                                   "key": {
-                                    "type": "string"
+                                    "type": "string",
+                                    "enum": [
+                                      "calendar",
+                                      "mail",
+                                      "chat",
+                                      "video",
+                                      "documents",
+                                      "files",
+                                      "wiki",
+                                      "rota",
+                                      "clinical",
+                                      "pharmacy",
+                                      "learning",
+                                      "hr",
+                                      "finance",
+                                      "expenses",
+                                      "crm",
+                                      "helpdesk",
+                                      "analytics",
+                                      "security",
+                                      "building",
+                                      "globe"
+                                    ]
                                   },
                                   "url": {
                                     "type": "string"
                                   },
                                   "contentType": {
-                                    "type": "string"
+                                    "type": "string",
+                                    "enum": [
+                                      "image/png",
+                                      "image/jpeg",
+                                      "image/webp"
+                                    ]
                                   },
                                   "bytes": {
                                     "type": "integer",
@@ -1977,9 +2008,21 @@
                       "type": "string"
                     },
                     "category": {
-                      "type": [
-                        "string",
-                        "null"
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "security",
+                            "collaboration",
+                            "productivity",
+                            "engineering",
+                            "itsm",
+                            "other"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
                       ]
                     },
                     "description": {
@@ -2031,7 +2074,15 @@
                                 "type": "string"
                               },
                               "sourceKind": {
-                                "type": "string"
+                                "type": "string",
+                                "enum": [
+                                  "user",
+                                  "person",
+                                  "contract",
+                                  "attribute",
+                                  "groups",
+                                  "literal"
+                                ]
                               },
                               "releaseScope": {
                                 "type": [
@@ -5808,7 +5859,11 @@
                       ]
                     },
                     "acsBinding": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "HTTP-POST",
+                        "HTTP-Redirect"
+                      ]
                     },
                     "nameIdFormat": {
                       "type": "string"
@@ -5847,7 +5902,11 @@
                       ]
                     },
                     "sloBinding": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "HTTP-POST",
+                        "HTTP-Redirect"
+                      ]
                     },
                     "sloSoapUrl": {
                       "type": [
@@ -6669,7 +6728,12 @@
                       "type": "string"
                     },
                     "protocol": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "saml",
+                        "oidc",
+                        "bookmark"
+                      ]
                     },
                     "clientId": {
                       "type": [
@@ -6769,7 +6833,11 @@
                                     "type": "string"
                                   },
                                   "status": {
-                                    "type": "string"
+                                    "type": "string",
+                                    "enum": [
+                                      "blocked",
+                                      "previewed"
+                                    ]
                                   },
                                   "requiresConfirmation": {
                                     "type": "boolean"
@@ -6883,7 +6951,11 @@
                                     "type": "string"
                                   },
                                   "state": {
-                                    "type": "string"
+                                    "type": "string",
+                                    "enum": [
+                                      "failed",
+                                      "awaiting_verification"
+                                    ]
                                   },
                                   "message": {},
                                   "updatedAt": {
@@ -7332,10 +7404,19 @@
                             "type": "boolean"
                           },
                           "transport": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "https",
+                              "syslog"
+                            ]
                           },
                           "format": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "json",
+                              "splunk-hec",
+                              "cef"
+                            ]
                           },
                           "url": {
                             "type": [
@@ -7380,9 +7461,17 @@
                             }
                           },
                           "outcome": {
-                            "type": [
-                              "string",
-                              "null"
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "success",
+                                  "failure"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
                             ]
                           },
                           "cursor": {
@@ -7396,7 +7485,13 @@
                             "maximum": 9007199254740991
                           },
                           "status": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "delivering",
+                              "behind",
+                              "failing",
+                              "paused"
+                            ]
                           },
                           "lastDeliveredAt": {
                             "anyOf": [
@@ -7667,10 +7762,19 @@
                           "type": "boolean"
                         },
                         "transport": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "https",
+                            "syslog"
+                          ]
                         },
                         "format": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "json",
+                            "splunk-hec",
+                            "cef"
+                          ]
                         },
                         "url": {
                           "type": [
@@ -7715,9 +7819,17 @@
                           }
                         },
                         "outcome": {
-                          "type": [
-                            "string",
-                            "null"
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "success",
+                                "failure"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
                           ]
                         },
                         "cursor": {
@@ -7731,7 +7843,13 @@
                           "maximum": 9007199254740991
                         },
                         "status": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "delivering",
+                            "behind",
+                            "failing",
+                            "paused"
+                          ]
                         },
                         "lastDeliveredAt": {
                           "anyOf": [
@@ -8015,10 +8133,19 @@
                           "type": "boolean"
                         },
                         "transport": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "https",
+                            "syslog"
+                          ]
                         },
                         "format": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "json",
+                            "splunk-hec",
+                            "cef"
+                          ]
                         },
                         "url": {
                           "type": [
@@ -8063,9 +8190,17 @@
                           }
                         },
                         "outcome": {
-                          "type": [
-                            "string",
-                            "null"
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "success",
+                                "failure"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
                           ]
                         },
                         "cursor": {
@@ -8079,7 +8214,13 @@
                           "maximum": 9007199254740991
                         },
                         "status": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "delivering",
+                            "behind",
+                            "failing",
+                            "paused"
+                          ]
                         },
                         "lastDeliveredAt": {
                           "anyOf": [
@@ -8304,7 +8445,11 @@
                             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                           },
                           "kind": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "batch",
+                              "test"
+                            ]
                           },
                           "firstSequence": {
                             "anyOf": [
@@ -8516,10 +8661,19 @@
                           "type": "boolean"
                         },
                         "transport": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "https",
+                            "syslog"
+                          ]
                         },
                         "format": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "json",
+                            "splunk-hec",
+                            "cef"
+                          ]
                         },
                         "url": {
                           "type": [
@@ -8564,9 +8718,17 @@
                           }
                         },
                         "outcome": {
-                          "type": [
-                            "string",
-                            "null"
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "success",
+                                "failure"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
                           ]
                         },
                         "cursor": {
@@ -8580,7 +8742,13 @@
                           "maximum": 9007199254740991
                         },
                         "status": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "delivering",
+                            "behind",
+                            "failing",
+                            "paused"
+                          ]
                         },
                         "lastDeliveredAt": {
                           "anyOf": [
@@ -11371,7 +11539,19 @@
                   "type": "object",
                   "properties": {
                     "status": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "pending_approval",
+                        "blocked_no_approver",
+                        "approved",
+                        "awaiting_fulfilment",
+                        "fulfilled",
+                        "partially_fulfilled",
+                        "fulfilment_failed",
+                        "rejected",
+                        "cancelled",
+                        "expired"
+                      ]
                     }
                   },
                   "required": [
@@ -12413,7 +12593,13 @@
                             ]
                           },
                           "actionKey": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "unlock_account",
+                              "send_password_reset",
+                              "add_group_member",
+                              "remove_group_member"
+                            ]
                           },
                           "actionLabel": {
                             "type": "string"
@@ -12573,7 +12759,13 @@
                       ]
                     },
                     "actionKey": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "unlock_account",
+                        "send_password_reset",
+                        "add_group_member",
+                        "remove_group_member"
+                      ]
                     },
                     "actionLabel": {
                       "type": "string"
@@ -12741,7 +12933,13 @@
                       ]
                     },
                     "actionKey": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "unlock_account",
+                        "send_password_reset",
+                        "add_group_member",
+                        "remove_group_member"
+                      ]
                     },
                     "actionLabel": {
                       "type": "string"
@@ -12949,7 +13147,13 @@
                         "type": "object",
                         "properties": {
                           "key": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "unlock_account",
+                              "send_password_reset",
+                              "add_group_member",
+                              "remove_group_member"
+                            ]
                           },
                           "label": {
                             "type": "string"
@@ -12966,13 +13170,30 @@
                                   "type": "string"
                                 },
                                 "type": {
-                                  "type": "string"
+                                  "type": "string",
+                                  "enum": [
+                                    "number",
+                                    "date",
+                                    "select",
+                                    "text",
+                                    "textarea",
+                                    "multiselect",
+                                    "checkbox",
+                                    "resourcePicker",
+                                    "lookup"
+                                  ]
                                 },
                                 "label": {
                                   "type": "string"
                                 },
                                 "dataSource": {
-                                  "type": "string"
+                                  "type": "string",
+                                  "enum": [
+                                    "orgUnit",
+                                    "user",
+                                    "group",
+                                    "person"
+                                  ]
                                 }
                               },
                               "required": [
@@ -14105,7 +14326,12 @@
                                       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                                     },
                                     "kind": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "backup",
+                                        "restore",
+                                        "verify"
+                                      ]
                                     },
                                     "state": {
                                       "type": "string",
@@ -14188,7 +14414,12 @@
                                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                                   },
                                   "kind": {
-                                    "type": "string"
+                                    "type": "string",
+                                    "enum": [
+                                      "backup",
+                                      "restore",
+                                      "verify"
+                                    ]
                                   },
                                   "state": {
                                     "type": "string",
@@ -14328,13 +14559,29 @@
                             ]
                           },
                           "kind": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "manual",
+                              "scheduled",
+                              "uploaded",
+                              "pre-restore"
+                            ]
                           },
                           "key": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "match",
+                              "unknown",
+                              "mismatch"
+                            ]
                           },
                           "versionCheck": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "unknown",
+                              "ok",
+                              "newer"
+                            ]
                           },
                           "verifiedAt": {
                             "type": "string",
@@ -14429,7 +14676,12 @@
                           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                         },
                         "kind": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "backup",
+                            "restore",
+                            "verify"
+                          ]
                         },
                         "state": {
                           "type": "string",
@@ -14713,7 +14965,12 @@
                           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                         },
                         "kind": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "backup",
+                            "restore",
+                            "verify"
+                          ]
                         },
                         "state": {
                           "type": "string",
@@ -14853,7 +15110,12 @@
                           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                         },
                         "kind": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "backup",
+                            "restore",
+                            "verify"
+                          ]
                         },
                         "state": {
                           "type": "string",
@@ -14996,7 +15258,12 @@
                           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                         },
                         "kind": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "backup",
+                            "restore",
+                            "verify"
+                          ]
                         },
                         "state": {
                           "type": "string",
@@ -15266,13 +15533,29 @@
                         },
                         "masterKeyFingerprint": {},
                         "kind": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "manual",
+                            "scheduled",
+                            "uploaded",
+                            "pre-restore"
+                          ]
                         },
                         "key": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "match",
+                            "unknown",
+                            "mismatch"
+                          ]
                         },
                         "versionCheck": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "unknown",
+                            "ok",
+                            "newer"
+                          ]
                         },
                         "verifiedAt": {
                           "type": "string"
@@ -16903,7 +17186,15 @@
                             "type": "string"
                           },
                           "category": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "security",
+                              "collaboration",
+                              "productivity",
+                              "engineering",
+                              "itsm",
+                              "other"
+                            ]
                           },
                           "description": {
                             "type": "string"
@@ -16963,7 +17254,15 @@
                                       "type": "string"
                                     },
                                     "sourceKind": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "user",
+                                        "person",
+                                        "contract",
+                                        "attribute",
+                                        "groups",
+                                        "literal"
+                                      ]
                                     },
                                     "sourceField": {
                                       "type": [
@@ -16994,7 +17293,11 @@
                                 ]
                               },
                               "sloBinding": {
-                                "type": "string"
+                                "type": "string",
+                                "enum": [
+                                  "HTTP-POST",
+                                  "HTTP-Redirect"
+                                ]
                               },
                               "wantAuthnRequestsSigned": {
                                 "type": "boolean"
@@ -17014,7 +17317,11 @@
                             ]
                           },
                           "source": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "tenant",
+                              "builtin"
+                            ]
                           },
                           "launchUrl": {
                             "type": "string"
@@ -17399,7 +17706,15 @@
                       "type": "string"
                     },
                     "category": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "security",
+                        "collaboration",
+                        "productivity",
+                        "engineering",
+                        "itsm",
+                        "other"
+                      ]
                     },
                     "description": {
                       "type": "string"
@@ -17447,7 +17762,15 @@
                                 "type": "string"
                               },
                               "sourceKind": {
-                                "type": "string"
+                                "type": "string",
+                                "enum": [
+                                  "user",
+                                  "person",
+                                  "contract",
+                                  "attribute",
+                                  "groups",
+                                  "literal"
+                                ]
                               },
                               "sourceField": {
                                 "type": [
@@ -17531,7 +17854,15 @@
                                 "type": "string"
                               },
                               "sourceKind": {
-                                "type": "string"
+                                "type": "string",
+                                "enum": [
+                                  "user",
+                                  "person",
+                                  "contract",
+                                  "attribute",
+                                  "groups",
+                                  "literal"
+                                ]
                               },
                               "multiValued": {
                                 "type": "boolean"
@@ -19519,7 +19850,11 @@
                             ]
                           },
                           "protocol": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "saml",
+                              "oidc"
+                            ]
                           },
                           "mappings": {}
                         },
@@ -19731,7 +20066,11 @@
                       ]
                     },
                     "protocol": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "saml",
+                        "oidc"
+                      ]
                     },
                     "mappings": {}
                   },
@@ -19866,7 +20205,20 @@
                             "type": "string"
                           },
                           "kind": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "target_secret",
+                              "source_secret",
+                              "person_source_secret",
+                              "person_source_host_key",
+                              "upstream_client_secret",
+                              "upstream_certificate",
+                              "saml_sp_certificate",
+                              "signing_key",
+                              "api_token",
+                              "webhook_secret",
+                              "oidc_client_secret"
+                            ]
                           },
                           "label": {
                             "type": "string"
@@ -19912,7 +20264,15 @@
                             ]
                           },
                           "expirySource": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "unknown",
+                              "certificate",
+                              "issued",
+                              "discovered",
+                              "declared",
+                              "none"
+                            ]
                           },
                           "alertable": {
                             "type": "boolean"
@@ -20017,7 +20377,14 @@
                             ]
                           },
                           "status": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "unknown",
+                              "ok",
+                              "expired",
+                              "expiring",
+                              "no_expiry"
+                            ]
                           },
                           "daysRemaining": {
                             "anyOf": [
@@ -20037,7 +20404,12 @@
                                 "type": "object",
                                 "properties": {
                                   "systemKind": {
-                                    "type": "string"
+                                    "type": "string",
+                                    "enum": [
+                                      "target",
+                                      "source",
+                                      "person_source"
+                                    ]
                                   },
                                   "systemId": {
                                     "type": "string",
@@ -20366,7 +20738,20 @@
                       "type": "string"
                     },
                     "kind": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "target_secret",
+                        "source_secret",
+                        "person_source_secret",
+                        "person_source_host_key",
+                        "upstream_client_secret",
+                        "upstream_certificate",
+                        "saml_sp_certificate",
+                        "signing_key",
+                        "api_token",
+                        "webhook_secret",
+                        "oidc_client_secret"
+                      ]
                     },
                     "label": {
                       "type": "string"
@@ -20412,7 +20797,15 @@
                       ]
                     },
                     "expirySource": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "unknown",
+                        "certificate",
+                        "issued",
+                        "discovered",
+                        "declared",
+                        "none"
+                      ]
                     },
                     "alertable": {
                       "type": "boolean"
@@ -20517,7 +20910,14 @@
                       ]
                     },
                     "status": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "unknown",
+                        "ok",
+                        "expired",
+                        "expiring",
+                        "no_expiry"
+                      ]
                     },
                     "daysRemaining": {
                       "anyOf": [
@@ -20537,7 +20937,12 @@
                           "type": "object",
                           "properties": {
                             "systemKind": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "target",
+                                "source",
+                                "person_source"
+                              ]
                             },
                             "systemId": {
                               "type": "string",
@@ -22282,7 +22687,12 @@
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                     },
                     "overall": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "operational",
+                        "degraded",
+                        "unavailable"
+                      ]
                     },
                     "release": {
                       "type": "object",
@@ -22305,10 +22715,23 @@
                         "type": "object",
                         "properties": {
                           "name": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "database",
+                              "smtp",
+                              "queue",
+                              "api",
+                              "key_provider"
+                            ]
                           },
                           "state": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "unknown",
+                              "operational",
+                              "degraded",
+                              "unavailable"
+                            ]
                           },
                           "detail": {
                             "type": "string"
@@ -22330,7 +22753,12 @@
                             "type": "string"
                           },
                           "status": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "skip",
+                              "pass",
+                              "fail"
+                            ]
                           },
                           "detail": {
                             "type": "string"
@@ -23252,7 +23680,13 @@
                           },
                           "ownerName": {},
                           "lane": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "action",
+                              "waiting",
+                              "blocked",
+                              "overdue"
+                            ]
                           }
                         },
                         "required": [
@@ -27199,7 +27633,11 @@
                       "maximum": 9007199254740991
                     },
                     "result": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "valid",
+                        "broken"
+                      ]
                     },
                     "brokenAtSequence": {
                       "anyOf": [
@@ -27229,9 +27667,20 @@
                       ]
                     },
                     "signatureState": {
-                      "type": [
-                        "string",
-                        "null"
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "signed_and_verified",
+                            "unsigned_no_signer_configured",
+                            "unsigned_while_signer_configured",
+                            "unknown_key",
+                            "invalid"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
                       ]
                     }
                   },
@@ -27305,7 +27754,11 @@
                       "maximum": 9007199254740991
                     },
                     "result": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "valid",
+                        "broken"
+                      ]
                     },
                     "brokenAtSequence": {
                       "anyOf": [
@@ -28523,7 +28976,15 @@
                                 "type": "string"
                               },
                               "resourceKind": {
-                                "type": "string"
+                                "type": "string",
+                                "enum": [
+                                  "application",
+                                  "targetAccount",
+                                  "targetEntitlement",
+                                  "syntraGroup",
+                                  "syntraRole",
+                                  "syntraUser"
+                                ]
                               },
                               "resourceId": {
                                 "type": "string"
@@ -28847,7 +29308,13 @@
                                 "type": "string"
                               },
                               "bucket": {
-                                "type": "string"
+                                "type": "string",
+                                "enum": [
+                                  "other",
+                                  "no_active_contract",
+                                  "unattributable",
+                                  "unattributed_account"
+                                ]
                               },
                               "resources": {
                                 "type": "array",
@@ -28855,7 +29322,15 @@
                                   "type": "object",
                                   "properties": {
                                     "resourceKind": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "application",
+                                        "targetAccount",
+                                        "targetEntitlement",
+                                        "syntraGroup",
+                                        "syntraRole",
+                                        "syntraUser"
+                                      ]
                                     },
                                     "resourceId": {
                                       "type": "string",
@@ -30048,7 +30523,12 @@
                       "type": "object",
                       "properties": {
                         "kind": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "businessRule",
+                            "groupRule",
+                            "appAssignment"
+                          ]
                         },
                         "targetSystemId": {
                           "type": "string",
@@ -35050,10 +35530,34 @@
                         "type": "object",
                         "properties": {
                           "kind": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "scheduler_unavailable",
+                              "mail_to_test_server",
+                              "database_default_password",
+                              "public_url_not_https",
+                              "webhook_undelivered",
+                              "notification_undelivered",
+                              "target_runs_skipped",
+                              "target_never_completed",
+                              "target_runs_partially_applied",
+                              "provision_run_failed",
+                              "sync_run_failed",
+                              "task_failing",
+                              "credential_expired",
+                              "backups_failing",
+                              "siem_export_failing",
+                              "grant_expiry_held",
+                              "expiry_removal_waiting",
+                              "report_delivery_stopped"
+                            ]
                           },
                           "severity": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "warning",
+                              "critical"
+                            ]
                           },
                           "title": {
                             "type": "string"
@@ -35424,10 +35928,27 @@
                             "type": "string"
                           },
                           "finding": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "orphaned",
+                              "stuck",
+                              "duplicated",
+                              "delayed",
+                              "poisoned",
+                              "saturation_deferred"
+                            ]
                           },
                           "kind": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "lifecycle_operation",
+                              "sync_run",
+                              "person_import_run",
+                              "provision_run",
+                              "person_provision_receipt",
+                              "data_export",
+                              "scheduled_job"
+                            ]
                           },
                           "subjectId": {
                             "type": "string",
@@ -35466,7 +35987,12 @@
                           "repairs": {
                             "type": "array",
                             "items": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "requeue",
+                                "mark_failed",
+                                "release_lease"
+                              ]
                             }
                           }
                         },
@@ -35599,12 +36125,24 @@
                       "type": "object",
                       "properties": {
                         "outcome": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "repaired",
+                            "noop"
+                          ]
                         },
                         "findings": {
                           "type": "array",
                           "items": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "orphaned",
+                              "stuck",
+                              "duplicated",
+                              "delayed",
+                              "poisoned",
+                              "saturation_deferred"
+                            ]
                           }
                         },
                         "previousStatus": {
@@ -35623,7 +36161,16 @@
                           "type": "string"
                         },
                         "kind": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "lifecycle_operation",
+                            "sync_run",
+                            "person_import_run",
+                            "provision_run",
+                            "person_provision_receipt",
+                            "data_export",
+                            "scheduled_job"
+                          ]
                         },
                         "subjectId": {
                           "type": "string",
@@ -35631,7 +36178,12 @@
                           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                         },
                         "action": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "requeue",
+                            "mark_failed",
+                            "release_lease"
+                          ]
                         }
                       },
                       "required": [
@@ -35721,7 +36273,11 @@
                       ]
                     },
                     "matchBy": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "samAccountName",
+                        "userPrincipalName"
+                      ]
                     },
                     "keys": {
                       "type": "array",
@@ -35925,7 +36481,11 @@
                       ]
                     },
                     "matchBy": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "samAccountName",
+                        "userPrincipalName"
+                      ]
                     },
                     "keys": {
                       "type": "array",
@@ -36101,7 +36661,11 @@
                       ]
                     },
                     "matchBy": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "samAccountName",
+                        "userPrincipalName"
+                      ]
                     },
                     "keys": {
                       "type": "array",
@@ -36255,7 +36819,11 @@
                       ]
                     },
                     "matchBy": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "samAccountName",
+                        "userPrincipalName"
+                      ]
                     },
                     "keys": {
                       "type": "array",
@@ -41029,7 +41597,11 @@
                       "type": "object",
                       "properties": {
                         "completeness": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "incomplete",
+                            "complete"
+                          ]
                         },
                         "matches": {
                           "type": "boolean"
@@ -42997,7 +43569,11 @@
                   "type": "object",
                   "properties": {
                     "action": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "retry",
+                        "acknowledge"
+                      ]
                     },
                     "approvalRequired": {
                       "type": "boolean"
@@ -44249,7 +44825,12 @@
                   "type": "object",
                   "properties": {
                     "kind": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "move",
+                        "hire",
+                        "leaver"
+                      ]
                     },
                     "effects": {
                       "type": "array",
@@ -45290,7 +45871,11 @@
                   "type": "object",
                   "properties": {
                     "transport": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "smtp",
+                        "graph"
+                      ]
                     },
                     "server": {
                       "type": "string"
@@ -47582,7 +48167,12 @@
                   "type": "object",
                   "properties": {
                     "outcome": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "cancelled",
+                        "requested",
+                        "already_requested"
+                      ]
                     },
                     "previousStatus": {
                       "type": "string"
@@ -49258,7 +49848,11 @@
                         "type": "object",
                         "properties": {
                           "recordType": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "person",
+                              "contract"
+                            ]
                           },
                           "sourceColumn": {
                             "type": "string"
@@ -49267,7 +49861,12 @@
                             "type": "string"
                           },
                           "transform": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "trim",
+                              "none",
+                              "lowercase"
+                            ]
                           },
                           "isCorrelation": {
                             "type": "boolean"
@@ -49413,7 +50012,11 @@
                         "type": "object",
                         "properties": {
                           "recordType": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "person",
+                              "contract"
+                            ]
                           },
                           "sourceColumn": {
                             "type": "string"
@@ -49422,7 +50025,12 @@
                             "type": "string"
                           },
                           "transform": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "trim",
+                              "none",
+                              "lowercase"
+                            ]
                           },
                           "isCorrelation": {
                             "type": "boolean"
@@ -49729,7 +50337,12 @@
                           "type": "string"
                         },
                         "status": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "unknown",
+                            "mismatch",
+                            "matched"
+                          ]
                         }
                       },
                       "required": [
@@ -49873,7 +50486,11 @@
                     "types": {
                       "type": "array",
                       "items": {
-                        "type": "string"
+                        "type": "string",
+                        "enum": [
+                          "sftpDelimited",
+                          "httpJson"
+                        ]
                       }
                     },
                     "documents": {
@@ -53347,7 +53964,16 @@
                         "type": "object",
                         "properties": {
                           "field": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "location",
+                              "jobTitle",
+                              "department",
+                              "costCentre",
+                              "employer",
+                              "managerPersonId",
+                              "fte"
+                            ]
                           },
                           "before": {
                             "type": [
@@ -53427,7 +54053,14 @@
                             "type": "string"
                           },
                           "account": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "none",
+                              "keep",
+                              "create",
+                              "enable",
+                              "disable"
+                            ]
                           },
                           "add": {
                             "type": "array",
@@ -54520,12 +55153,27 @@
                             "maximum": 9007199254740991
                           },
                           "outcome": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "allow",
+                              "require_mfa",
+                              "require_factor",
+                              "deny"
+                            ]
                           },
                           "factorType": {
-                            "type": [
-                              "string",
-                              "null"
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "totp",
+                                  "webauthn",
+                                  "email_otp"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
                             ]
                           },
                           "applicationIds": {
@@ -54541,9 +55189,19 @@
                             }
                           },
                           "contractField": {
-                            "type": [
-                              "string",
-                              "null"
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "location",
+                                  "jobTitle",
+                                  "department",
+                                  "employer"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
                             ]
                           },
                           "contractValues": {
@@ -54744,12 +55402,27 @@
                       "type": "object",
                       "properties": {
                         "outcome": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "allow",
+                            "require_mfa",
+                            "require_factor",
+                            "deny"
+                          ]
                         },
                         "factorType": {
-                          "type": [
-                            "string",
-                            "null"
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "totp",
+                                "webauthn",
+                                "email_otp"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
                           ]
                         }
                       },
@@ -54877,12 +55550,27 @@
                             "maximum": 9007199254740991
                           },
                           "outcome": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "allow",
+                              "require_mfa",
+                              "require_factor",
+                              "deny"
+                            ]
                           },
                           "factorType": {
-                            "type": [
-                              "string",
-                              "null"
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "totp",
+                                  "webauthn",
+                                  "email_otp"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
                             ]
                           },
                           "applicationIds": {
@@ -54898,9 +55586,19 @@
                             }
                           },
                           "contractField": {
-                            "type": [
-                              "string",
-                              "null"
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "location",
+                                  "jobTitle",
+                                  "department",
+                                  "employer"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
                             ]
                           },
                           "contractValues": {
@@ -54999,12 +55697,27 @@
                       "type": "object",
                       "properties": {
                         "outcome": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "allow",
+                            "require_mfa",
+                            "require_factor",
+                            "deny"
+                          ]
                         },
                         "factorType": {
-                          "type": [
-                            "string",
-                            "null"
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "totp",
+                                "webauthn",
+                                "email_otp"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
                           ]
                         }
                       },
@@ -55287,12 +56000,29 @@
                       "maximum": 9007199254740991
                     },
                     "outcome": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "allow",
+                        "require_mfa",
+                        "require_factor",
+                        "deny",
+                        "federate",
+                        "kerberos"
+                      ]
                     },
                     "factorType": {
-                      "type": [
-                        "string",
-                        "null"
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "totp",
+                            "webauthn",
+                            "email_otp"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
                       ]
                     },
                     "applicationIds": {
@@ -55308,9 +56038,19 @@
                       }
                     },
                     "contractField": {
-                      "type": [
-                        "string",
-                        "null"
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "location",
+                            "jobTitle",
+                            "department",
+                            "employer"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
                       ]
                     },
                     "contractValues": {
@@ -55674,12 +56414,29 @@
                       "maximum": 9007199254740991
                     },
                     "outcome": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "allow",
+                        "require_mfa",
+                        "require_factor",
+                        "deny",
+                        "federate",
+                        "kerberos"
+                      ]
                     },
                     "factorType": {
-                      "type": [
-                        "string",
-                        "null"
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "totp",
+                            "webauthn",
+                            "email_otp"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
                       ]
                     },
                     "applicationIds": {
@@ -55695,9 +56452,19 @@
                       }
                     },
                     "contractField": {
-                      "type": [
-                        "string",
-                        "null"
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "location",
+                            "jobTitle",
+                            "department",
+                            "employer"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
                       ]
                     },
                     "contractValues": {
@@ -56215,12 +56982,27 @@
                             "maximum": 9007199254740991
                           },
                           "outcome": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "allow",
+                              "require_mfa",
+                              "require_factor",
+                              "deny"
+                            ]
                           },
                           "factorType": {
-                            "type": [
-                              "string",
-                              "null"
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "totp",
+                                  "webauthn",
+                                  "email_otp"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
                             ]
                           },
                           "applicationIds": {
@@ -56236,9 +57018,19 @@
                             }
                           },
                           "contractField": {
-                            "type": [
-                              "string",
-                              "null"
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "location",
+                                  "jobTitle",
+                                  "department",
+                                  "employer"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
                             ]
                           },
                           "contractValues": {
@@ -56337,16 +57129,15 @@
                       "type": "object",
                       "properties": {
                         "outcome": {
-                          "type": "string"
-                        },
-                        "factorType": {
-                          "anyOf": [
-                            {},
-                            {
-                              "type": "null"
-                            }
+                          "type": "string",
+                          "enum": [
+                            "allow",
+                            "require_mfa",
+                            "require_factor",
+                            "deny"
                           ]
-                        }
+                        },
+                        "factorType": {}
                       },
                       "required": [
                         "outcome",
@@ -58401,7 +59192,8 @@
                       "type": "object",
                       "properties": {
                         "schema": {
-                          "type": "string"
+                          "type": "string",
+                          "const": "syntra.erasure-receipt.v1"
                         },
                         "caseId": {
                           "type": "string",
@@ -59361,9 +60153,18 @@
                             "type": "string"
                           },
                           "erasure": {
-                            "type": [
-                              "string",
-                              "null"
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "delete",
+                                  "pseudonymize",
+                                  "retain"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
                             ]
                           },
                           "count": {
@@ -59877,13 +60678,29 @@
                         "type": "object",
                         "properties": {
                           "id": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "access_holders",
+                              "leavers_with_accounts",
+                              "orphan_accounts",
+                              "review_completion",
+                              "privileged_holders",
+                              "sign_in_failures"
+                            ]
                           },
                           "family": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "govern",
+                              "audit"
+                            ]
                           },
                           "source": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "snapshot",
+                              "live"
+                            ]
                           },
                           "columns": {
                             "type": "array",
@@ -59894,7 +60711,13 @@
                                   "type": "string"
                                 },
                                 "type": {
-                                  "type": "string"
+                                  "type": "string",
+                                  "enum": [
+                                    "number",
+                                    "boolean",
+                                    "datetime",
+                                    "text"
+                                  ]
                                 }
                               },
                               "required": [
@@ -60593,7 +61416,15 @@
                       ]
                     },
                     "report": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "access_holders",
+                        "leavers_with_accounts",
+                        "orphan_accounts",
+                        "review_completion",
+                        "privileged_holders",
+                        "sign_in_failures"
+                      ]
                     },
                     "params": {
                       "type": "object",
@@ -60602,14 +61433,7 @@
                       },
                       "additionalProperties": {}
                     },
-                    "scheduleName": {
-                      "anyOf": [
-                        {},
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
+                    "scheduleName": {},
                     "allowed": {
                       "type": "boolean"
                     }
@@ -60708,7 +61532,15 @@
                   "type": "object",
                   "properties": {
                     "report": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "access_holders",
+                        "leavers_with_accounts",
+                        "orphan_accounts",
+                        "review_completion",
+                        "privileged_holders",
+                        "sign_in_failures"
+                      ]
                     },
                     "columns": {
                       "type": "array",
@@ -60719,7 +61551,13 @@
                             "type": "string"
                           },
                           "type": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "number",
+                              "boolean",
+                              "datetime",
+                              "text"
+                            ]
                           }
                         },
                         "required": [
@@ -60750,14 +61588,7 @@
                           "reason": {
                             "type": "string"
                           },
-                          "locked_until": {
-                            "anyOf": [
-                              {},
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
+                          "locked_until": {}
                         },
                         "required": [
                           "occurred_at",
@@ -60782,14 +61613,7 @@
                       "format": "date-time",
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                     },
-                    "snapshotId": {
-                      "anyOf": [
-                        {},
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
+                    "snapshotId": {},
                     "withheldForScope": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -62637,7 +63461,15 @@
                         "type": "object",
                         "properties": {
                           "key": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "credential_changes",
+                              "privileged_role_grants",
+                              "data_exports",
+                              "write_stops",
+                              "suspicious_authentication",
+                              "credential_expiry"
+                            ]
                           },
                           "label": {
                             "type": "string"
@@ -62648,7 +63480,33 @@
                           "actions": {
                             "type": "array",
                             "items": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "credential.changed",
+                                "credential.rotation_cut_over",
+                                "credential.rotation_completed",
+                                "credential.rotation_rolled_back",
+                                "api_token.issued",
+                                "api_token.revoked",
+                                "notify.webhook_secret_rotated",
+                                "person_source.host_key_accepted",
+                                "signing_key.rotated",
+                                "rbac.role_assigned",
+                                "export.request",
+                                "provision.tenant.external_writes.pause",
+                                "provision.tenant.external_writes.resume",
+                                "provision.tenant.external_writes.expire",
+                                "provision.target.external_writes.pause",
+                                "provision.target.external_writes.resume",
+                                "provision.target.external_writes.expire",
+                                "auth.lockout",
+                                "auth.factor_lockout",
+                                "auth.lockout_cleared",
+                                "mfa.removed",
+                                "oidc.decision_missing",
+                                "credential.expiring",
+                                "credential.expired"
+                              ]
                             }
                           },
                           "emailEnabled": {
@@ -63785,7 +64643,12 @@
                         "type": "object",
                         "properties": {
                           "objectType": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "orgUnit",
+                              "user",
+                              "group"
+                            ]
                           },
                           "sourceAttribute": {
                             "type": "string"
@@ -63794,7 +64657,12 @@
                             "type": "string"
                           },
                           "transform": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "trim",
+                              "none",
+                              "lowercase"
+                            ]
                           },
                           "isCorrelation": {
                             "type": "boolean"
@@ -63942,7 +64810,12 @@
                         "type": "object",
                         "properties": {
                           "objectType": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "orgUnit",
+                              "user",
+                              "group"
+                            ]
                           },
                           "sourceAttribute": {
                             "type": "string"
@@ -63951,7 +64824,12 @@
                             "type": "string"
                           },
                           "transform": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "trim",
+                              "none",
+                              "lowercase"
+                            ]
                           },
                           "isCorrelation": {
                             "type": "boolean"
@@ -64416,7 +65294,12 @@
                             "type": "object",
                             "properties": {
                               "objectType": {
-                                "type": "string"
+                                "type": "string",
+                                "enum": [
+                                  "orgUnit",
+                                  "user",
+                                  "group"
+                                ]
                               },
                               "sourceAttribute": {
                                 "type": "string"
@@ -64425,7 +65308,12 @@
                                 "type": "string"
                               },
                               "transform": {
-                                "type": "string"
+                                "type": "string",
+                                "enum": [
+                                  "trim",
+                                  "none",
+                                  "lowercase"
+                                ]
                               },
                               "isCorrelation": {
                                 "type": "boolean"
@@ -64446,7 +65334,12 @@
                             "type": "object",
                             "properties": {
                               "objectType": {
-                                "type": "string"
+                                "type": "string",
+                                "enum": [
+                                  "orgUnit",
+                                  "user",
+                                  "group"
+                                ]
                               },
                               "sourceAttribute": {
                                 "type": "string"
@@ -64455,7 +65348,12 @@
                                 "type": "string"
                               },
                               "transform": {
-                                "type": "string"
+                                "type": "string",
+                                "enum": [
+                                  "trim",
+                                  "none",
+                                  "lowercase"
+                                ]
                               },
                               "isCorrelation": {
                                 "type": "boolean"
@@ -64998,7 +65896,12 @@
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                     },
                     "overall": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "operational",
+                        "degraded",
+                        "unavailable"
+                      ]
                     },
                     "components": {
                       "type": "array",
@@ -65006,10 +65909,23 @@
                         "type": "object",
                         "properties": {
                           "name": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "database",
+                              "smtp",
+                              "queue",
+                              "api",
+                              "key_provider"
+                            ]
                           },
                           "state": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "unknown",
+                              "operational",
+                              "degraded",
+                              "unavailable"
+                            ]
                           },
                           "detail": {
                             "type": "string"
@@ -65031,22 +65947,8 @@
                             "active": {
                               "type": "boolean"
                             },
-                            "since": {
-                              "anyOf": [
-                                {},
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "expiresAt": {
-                              "anyOf": [
-                                {},
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            }
+                            "since": {},
+                            "expiresAt": {}
                           },
                           "required": [
                             "active",
@@ -65072,16 +65974,15 @@
                                 "type": "string"
                               },
                               "reason": {
-                                "type": "string"
-                              },
-                              "checkedAt": {
-                                "anyOf": [
-                                  {},
-                                  {
-                                    "type": "null"
-                                  }
+                                "type": "string",
+                                "enum": [
+                                  "failing",
+                                  "never_tested",
+                                  "configuration_changed",
+                                  "older_than_7_days"
                                 ]
-                              }
+                              },
+                              "checkedAt": {}
                             },
                             "required": [
                               "targetId",
@@ -66022,7 +66923,12 @@
                   "type": "object",
                   "properties": {
                     "outcome": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "cancelled",
+                        "requested",
+                        "already_requested"
+                      ]
                     },
                     "previousStatus": {
                       "type": "string"
@@ -68582,7 +69488,12 @@
                           "type": "object",
                           "properties": {
                             "source": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "stable",
+                                "canary",
+                                "pin"
+                              ]
                             },
                             "release": {
                               "type": "object",
@@ -68596,13 +69507,28 @@
                                   "maximum": 9007199254740991
                                 },
                                 "channel": {
-                                  "type": "string"
+                                  "type": "string",
+                                  "enum": [
+                                    "stable",
+                                    "canary"
+                                  ]
                                 },
                                 "supportState": {
-                                  "type": "string"
+                                  "type": "string",
+                                  "enum": [
+                                    "unavailable",
+                                    "supported",
+                                    "preview",
+                                    "deprecated"
+                                  ]
                                 },
                                 "rollout": {
-                                  "type": "string"
+                                  "type": "string",
+                                  "enum": [
+                                    "disabled",
+                                    "general",
+                                    "controlled"
+                                  ]
                                 },
                                 "deprecationDate": {
                                   "type": [
@@ -68619,7 +69545,13 @@
                                       "maximum": 9007199254740991
                                     },
                                     "status": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "failed",
+                                        "passed",
+                                        "partial",
+                                        "not-run"
+                                      ]
                                     },
                                     "verifiedAt": {
                                       "type": [
@@ -68631,7 +69563,20 @@
                                     "capabilities": {
                                       "type": "array",
                                       "items": {
-                                        "type": "string"
+                                        "type": "string",
+                                        "enum": [
+                                          "create_container",
+                                          "move_container",
+                                          "create_account",
+                                          "update_account",
+                                          "enable_account",
+                                          "disable_account",
+                                          "archive_account",
+                                          "delete_account",
+                                          "rename_account",
+                                          "grant_entitlement",
+                                          "revoke_entitlement"
+                                        ]
                                       }
                                     }
                                   },
@@ -68680,13 +69625,28 @@
                             "maximum": 9007199254740991
                           },
                           "channel": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "stable",
+                              "canary"
+                            ]
                           },
                           "supportState": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "unavailable",
+                              "supported",
+                              "preview",
+                              "deprecated"
+                            ]
                           },
                           "rollout": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "disabled",
+                              "general",
+                              "controlled"
+                            ]
                           },
                           "deprecationDate": {
                             "type": [
@@ -68703,7 +69663,13 @@
                                 "maximum": 9007199254740991
                               },
                               "status": {
-                                "type": "string"
+                                "type": "string",
+                                "enum": [
+                                  "failed",
+                                  "passed",
+                                  "partial",
+                                  "not-run"
+                                ]
                               },
                               "verifiedAt": {
                                 "type": [
@@ -68715,7 +69681,20 @@
                               "capabilities": {
                                 "type": "array",
                                 "items": {
-                                  "type": "string"
+                                  "type": "string",
+                                  "enum": [
+                                    "create_container",
+                                    "move_container",
+                                    "create_account",
+                                    "update_account",
+                                    "enable_account",
+                                    "disable_account",
+                                    "archive_account",
+                                    "delete_account",
+                                    "rename_account",
+                                    "grant_entitlement",
+                                    "revoke_entitlement"
+                                  ]
                                 }
                               }
                             },
@@ -68745,7 +69724,20 @@
                         "type": "object",
                         "properties": {
                           "capability": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "create_container",
+                              "move_container",
+                              "create_account",
+                              "update_account",
+                              "enable_account",
+                              "disable_account",
+                              "archive_account",
+                              "delete_account",
+                              "rename_account",
+                              "grant_entitlement",
+                              "revoke_entitlement"
+                            ]
                           },
                           "certified": {
                             "type": "boolean"
@@ -68949,7 +69941,12 @@
                           "type": "object",
                           "properties": {
                             "source": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "stable",
+                                "canary",
+                                "pin"
+                              ]
                             },
                             "release": {
                               "type": "object",
@@ -68963,13 +69960,28 @@
                                   "maximum": 9007199254740991
                                 },
                                 "channel": {
-                                  "type": "string"
+                                  "type": "string",
+                                  "enum": [
+                                    "stable",
+                                    "canary"
+                                  ]
                                 },
                                 "supportState": {
-                                  "type": "string"
+                                  "type": "string",
+                                  "enum": [
+                                    "unavailable",
+                                    "supported",
+                                    "preview",
+                                    "deprecated"
+                                  ]
                                 },
                                 "rollout": {
-                                  "type": "string"
+                                  "type": "string",
+                                  "enum": [
+                                    "disabled",
+                                    "general",
+                                    "controlled"
+                                  ]
                                 },
                                 "deprecationDate": {
                                   "type": [
@@ -68986,7 +69998,13 @@
                                       "maximum": 9007199254740991
                                     },
                                     "status": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "failed",
+                                        "passed",
+                                        "partial",
+                                        "not-run"
+                                      ]
                                     },
                                     "verifiedAt": {
                                       "type": [
@@ -68998,7 +70016,20 @@
                                     "capabilities": {
                                       "type": "array",
                                       "items": {
-                                        "type": "string"
+                                        "type": "string",
+                                        "enum": [
+                                          "create_container",
+                                          "move_container",
+                                          "create_account",
+                                          "update_account",
+                                          "enable_account",
+                                          "disable_account",
+                                          "archive_account",
+                                          "delete_account",
+                                          "rename_account",
+                                          "grant_entitlement",
+                                          "revoke_entitlement"
+                                        ]
                                       }
                                     }
                                   },
@@ -69047,13 +70078,28 @@
                             "maximum": 9007199254740991
                           },
                           "channel": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "stable",
+                              "canary"
+                            ]
                           },
                           "supportState": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "unavailable",
+                              "supported",
+                              "preview",
+                              "deprecated"
+                            ]
                           },
                           "rollout": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "disabled",
+                              "general",
+                              "controlled"
+                            ]
                           },
                           "deprecationDate": {
                             "type": [
@@ -69070,7 +70116,13 @@
                                 "maximum": 9007199254740991
                               },
                               "status": {
-                                "type": "string"
+                                "type": "string",
+                                "enum": [
+                                  "failed",
+                                  "passed",
+                                  "partial",
+                                  "not-run"
+                                ]
                               },
                               "verifiedAt": {
                                 "type": [
@@ -69082,7 +70134,20 @@
                               "capabilities": {
                                 "type": "array",
                                 "items": {
-                                  "type": "string"
+                                  "type": "string",
+                                  "enum": [
+                                    "create_container",
+                                    "move_container",
+                                    "create_account",
+                                    "update_account",
+                                    "enable_account",
+                                    "disable_account",
+                                    "archive_account",
+                                    "delete_account",
+                                    "rename_account",
+                                    "grant_entitlement",
+                                    "revoke_entitlement"
+                                  ]
                                 }
                               }
                             },
@@ -69112,7 +70177,20 @@
                         "type": "object",
                         "properties": {
                           "capability": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "create_container",
+                              "move_container",
+                              "create_account",
+                              "update_account",
+                              "enable_account",
+                              "disable_account",
+                              "archive_account",
+                              "delete_account",
+                              "rename_account",
+                              "grant_entitlement",
+                              "revoke_entitlement"
+                            ]
                           },
                           "certified": {
                             "type": "boolean"
@@ -69476,13 +70554,28 @@
                           "maximum": 9007199254740991
                         },
                         "channel": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "stable",
+                            "canary"
+                          ]
                         },
                         "supportState": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "unavailable",
+                            "supported",
+                            "preview",
+                            "deprecated"
+                          ]
                         },
                         "rollout": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "disabled",
+                            "general",
+                            "controlled"
+                          ]
                         },
                         "deprecationDate": {
                           "type": [
@@ -69499,7 +70592,13 @@
                               "maximum": 9007199254740991
                             },
                             "status": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "failed",
+                                "passed",
+                                "partial",
+                                "not-run"
+                              ]
                             },
                             "verifiedAt": {
                               "type": [
@@ -69511,7 +70610,20 @@
                             "capabilities": {
                               "type": "array",
                               "items": {
-                                "type": "string"
+                                "type": "string",
+                                "enum": [
+                                  "create_container",
+                                  "move_container",
+                                  "create_account",
+                                  "update_account",
+                                  "enable_account",
+                                  "disable_account",
+                                  "archive_account",
+                                  "delete_account",
+                                  "rename_account",
+                                  "grant_entitlement",
+                                  "revoke_entitlement"
+                                ]
                               }
                             }
                           },
@@ -69543,13 +70655,28 @@
                                 "maximum": 9007199254740991
                               },
                               "channel": {
-                                "type": "string"
+                                "type": "string",
+                                "enum": [
+                                  "stable",
+                                  "canary"
+                                ]
                               },
                               "supportState": {
-                                "type": "string"
+                                "type": "string",
+                                "enum": [
+                                  "unavailable",
+                                  "supported",
+                                  "preview",
+                                  "deprecated"
+                                ]
                               },
                               "rollout": {
-                                "type": "string"
+                                "type": "string",
+                                "enum": [
+                                  "disabled",
+                                  "general",
+                                  "controlled"
+                                ]
                               },
                               "deprecationDate": {
                                 "type": [
@@ -69566,7 +70693,13 @@
                                     "maximum": 9007199254740991
                                   },
                                   "status": {
-                                    "type": "string"
+                                    "type": "string",
+                                    "enum": [
+                                      "failed",
+                                      "passed",
+                                      "partial",
+                                      "not-run"
+                                    ]
                                   },
                                   "verifiedAt": {
                                     "type": [
@@ -69578,7 +70711,20 @@
                                   "capabilities": {
                                     "type": "array",
                                     "items": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "create_container",
+                                        "move_container",
+                                        "create_account",
+                                        "update_account",
+                                        "enable_account",
+                                        "disable_account",
+                                        "archive_account",
+                                        "delete_account",
+                                        "rename_account",
+                                        "grant_entitlement",
+                                        "revoke_entitlement"
+                                      ]
                                     }
                                   }
                                 },
@@ -69633,10 +70779,19 @@
                                   "type": "object",
                                   "properties": {
                                     "status": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "never",
+                                        "unsupported",
+                                        "available"
+                                      ]
                                     },
                                     "validation": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "automated",
+                                        "automated+tenant-evidence-required"
+                                      ]
                                     },
                                     "requiredPermissions": {
                                       "type": "array",
@@ -69659,10 +70814,19 @@
                                   "type": "object",
                                   "properties": {
                                     "status": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "never",
+                                        "unsupported",
+                                        "available"
+                                      ]
                                     },
                                     "validation": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "automated",
+                                        "automated+tenant-evidence-required"
+                                      ]
                                     },
                                     "requiredPermissions": {
                                       "type": "array",
@@ -69685,10 +70849,19 @@
                                   "type": "object",
                                   "properties": {
                                     "status": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "never",
+                                        "unsupported",
+                                        "available"
+                                      ]
                                     },
                                     "validation": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "automated",
+                                        "automated+tenant-evidence-required"
+                                      ]
                                     },
                                     "requiredPermissions": {
                                       "type": "array",
@@ -69711,10 +70884,19 @@
                                   "type": "object",
                                   "properties": {
                                     "status": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "never",
+                                        "unsupported",
+                                        "available"
+                                      ]
                                     },
                                     "validation": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "automated",
+                                        "automated+tenant-evidence-required"
+                                      ]
                                     },
                                     "requiredPermissions": {
                                       "type": "array",
@@ -69737,10 +70919,19 @@
                                   "type": "object",
                                   "properties": {
                                     "status": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "never",
+                                        "unsupported",
+                                        "available"
+                                      ]
                                     },
                                     "validation": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "automated",
+                                        "automated+tenant-evidence-required"
+                                      ]
                                     },
                                     "requiredPermissions": {
                                       "type": "array",
@@ -69763,10 +70954,19 @@
                                   "type": "object",
                                   "properties": {
                                     "status": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "never",
+                                        "unsupported",
+                                        "available"
+                                      ]
                                     },
                                     "validation": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "automated",
+                                        "automated+tenant-evidence-required"
+                                      ]
                                     },
                                     "requiredPermissions": {
                                       "type": "array",
@@ -69789,10 +70989,19 @@
                                   "type": "object",
                                   "properties": {
                                     "status": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "never",
+                                        "unsupported",
+                                        "available"
+                                      ]
                                     },
                                     "validation": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "automated",
+                                        "automated+tenant-evidence-required"
+                                      ]
                                     },
                                     "requiredPermissions": {
                                       "type": "array",
@@ -69815,10 +71024,19 @@
                                   "type": "object",
                                   "properties": {
                                     "status": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "never",
+                                        "unsupported",
+                                        "available"
+                                      ]
                                     },
                                     "validation": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "automated",
+                                        "automated+tenant-evidence-required"
+                                      ]
                                     },
                                     "requiredPermissions": {
                                       "type": "array",
@@ -69841,10 +71059,19 @@
                                   "type": "object",
                                   "properties": {
                                     "status": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "never",
+                                        "unsupported",
+                                        "available"
+                                      ]
                                     },
                                     "validation": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "automated",
+                                        "automated+tenant-evidence-required"
+                                      ]
                                     },
                                     "requiredPermissions": {
                                       "type": "array",
@@ -69867,10 +71094,19 @@
                                   "type": "object",
                                   "properties": {
                                     "status": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "never",
+                                        "unsupported",
+                                        "available"
+                                      ]
                                     },
                                     "validation": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "automated",
+                                        "automated+tenant-evidence-required"
+                                      ]
                                     },
                                     "requiredPermissions": {
                                       "type": "array",
@@ -69893,10 +71129,19 @@
                                   "type": "object",
                                   "properties": {
                                     "status": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "never",
+                                        "unsupported",
+                                        "available"
+                                      ]
                                     },
                                     "validation": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "automated",
+                                        "automated+tenant-evidence-required"
+                                      ]
                                     },
                                     "requiredPermissions": {
                                       "type": "array",
@@ -69919,10 +71164,19 @@
                                   "type": "object",
                                   "properties": {
                                     "status": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "never",
+                                        "unsupported",
+                                        "available"
+                                      ]
                                     },
                                     "validation": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "automated",
+                                        "automated+tenant-evidence-required"
+                                      ]
                                     },
                                     "requiredPermissions": {
                                       "type": "array",
@@ -69945,10 +71199,19 @@
                                   "type": "object",
                                   "properties": {
                                     "status": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "never",
+                                        "unsupported",
+                                        "available"
+                                      ]
                                     },
                                     "validation": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "automated",
+                                        "automated+tenant-evidence-required"
+                                      ]
                                     },
                                     "requiredPermissions": {
                                       "type": "array",
@@ -69971,10 +71234,19 @@
                                   "type": "object",
                                   "properties": {
                                     "status": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "never",
+                                        "unsupported",
+                                        "available"
+                                      ]
                                     },
                                     "validation": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "automated",
+                                        "automated+tenant-evidence-required"
+                                      ]
                                     },
                                     "requiredPermissions": {
                                       "type": "array",
@@ -69997,10 +71269,19 @@
                                   "type": "object",
                                   "properties": {
                                     "status": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "never",
+                                        "unsupported",
+                                        "available"
+                                      ]
                                     },
                                     "validation": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "automated",
+                                        "automated+tenant-evidence-required"
+                                      ]
                                     },
                                     "requiredPermissions": {
                                       "type": "array",
@@ -70023,10 +71304,19 @@
                                   "type": "object",
                                   "properties": {
                                     "status": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "never",
+                                        "unsupported",
+                                        "available"
+                                      ]
                                     },
                                     "validation": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "enum": [
+                                        "automated",
+                                        "automated+tenant-evidence-required"
+                                      ]
                                     },
                                     "requiredPermissions": {
                                       "type": "array",
@@ -70112,7 +71402,12 @@
                       ]
                     },
                     "firstSignInPasswordChange": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "configurable",
+                        "always",
+                        "unsupported"
+                      ]
                     }
                   },
                   "required": [
@@ -72716,7 +74011,8 @@
                       "type": "object",
                       "properties": {
                         "type": {
-                          "type": "string"
+                          "type": "string",
+                          "const": "httpJson"
                         },
                         "adapter": {
                           "type": "string"
@@ -72731,7 +74027,8 @@
                       "type": "object",
                       "properties": {
                         "type": {
-                          "type": "string"
+                          "type": "string",
+                          "const": "entraId"
                         },
                         "adapter": {
                           "type": "string"
@@ -72894,7 +74191,8 @@
                       "type": "object",
                       "properties": {
                         "type": {
-                          "type": "string"
+                          "type": "string",
+                          "const": "httpJson"
                         },
                         "adapter": {
                           "type": "string"
@@ -72909,7 +74207,8 @@
                       "type": "object",
                       "properties": {
                         "type": {
-                          "type": "string"
+                          "type": "string",
+                          "const": "entraId"
                         },
                         "adapter": {
                           "type": "string"
@@ -73127,7 +74426,13 @@
                           "row": {},
                           "effectiveDn": {},
                           "placement": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "manual",
+                              "mirrored",
+                              "not_mirrored",
+                              "unplaced"
+                            ]
                           },
                           "problem": {},
                           "note": {}
@@ -73278,7 +74583,14 @@
                             "type": "string"
                           },
                           "reason": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "dn_taken",
+                              "no_such_row",
+                              "not_manual",
+                              "not_mirroring",
+                              "cannot_derive"
+                            ]
                           },
                           "message": {
                             "type": "string"
@@ -73748,10 +75060,12 @@
                                 "type": "string"
                               },
                               "sourceField": {
-                                "type": "string"
+                                "type": "string",
+                                "const": "person.personalEmail"
                               },
                               "classification": {
-                                "type": "string"
+                                "type": "string",
+                                "const": "sensitive"
                               }
                             },
                             "required": [
@@ -74127,7 +75441,13 @@
                       ]
                     },
                     "containerSource": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "orgUnit",
+                        "template",
+                        "override",
+                        "fallback"
+                      ]
                     },
                     "placesAccountsInContainers": {
                       "type": "boolean"
@@ -75887,7 +77207,13 @@
                                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                                   },
                                   "state": {
-                                    "type": "string"
+                                    "type": "string",
+                                    "enum": [
+                                      "expired",
+                                      "pending",
+                                      "consumed",
+                                      "revoked"
+                                    ]
                                   },
                                   "approvedByUserId": {
                                     "type": "string",
@@ -76610,7 +77936,12 @@
                   "type": "object",
                   "properties": {
                     "outcome": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "cancelled",
+                        "requested",
+                        "already_requested"
+                      ]
                     },
                     "previousStatus": {
                       "type": "string"
@@ -77516,10 +78847,19 @@
                       "maximum": 9007199254740991
                     },
                     "breachedPasswordCheck": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "off",
+                        "online",
+                        "offline"
+                      ]
                     },
                     "breachedPasswordUnavailable": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "allow",
+                        "refuse"
+                      ]
                     },
                     "breachedPasswordSignInCheck": {
                       "type": "boolean"
@@ -77838,10 +79178,19 @@
                       "maximum": 9007199254740991
                     },
                     "breachedPasswordCheck": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "off",
+                        "online",
+                        "offline"
+                      ]
                     },
                     "breachedPasswordUnavailable": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "allow",
+                        "refuse"
+                      ]
                     },
                     "breachedPasswordSignInCheck": {
                       "type": "boolean"
@@ -79114,7 +80463,8 @@
                   "type": "object",
                   "properties": {
                     "schema": {
-                      "type": "string"
+                      "type": "string",
+                      "const": "syntra.tenant-deletion-receipt.v1"
                     },
                     "tenantId": {
                       "type": "string",
@@ -79534,7 +80884,8 @@
                   "type": "object",
                   "properties": {
                     "schema": {
-                      "type": "string"
+                      "type": "string",
+                      "const": "syntra.tenant-export.v1"
                     },
                     "generatedAt": {
                       "type": "string",
@@ -80021,10 +81372,23 @@
                         "type": "object",
                         "properties": {
                           "id": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "backups",
+                              "releases",
+                              "release-files",
+                              "migrations",
+                              "disk"
+                            ]
                           },
                           "status": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "info",
+                              "warn",
+                              "pass",
+                              "fail"
+                            ]
                           },
                           "title": {
                             "type": "string"
@@ -80230,7 +81594,11 @@
                             "type": "string"
                           },
                           "protocol": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "saml",
+                              "oidc"
+                            ]
                           },
                           "enabled": {
                             "type": "boolean"
@@ -80272,7 +81640,11 @@
                             ]
                           },
                           "ssoBinding": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "HTTP-POST",
+                              "HTTP-Redirect"
+                            ]
                           },
                           "idpCertificates": {
                             "type": "array",
@@ -80595,7 +81967,11 @@
                       "type": "string"
                     },
                     "protocol": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "saml",
+                        "oidc"
+                      ]
                     },
                     "enabled": {
                       "type": "boolean"
@@ -80637,7 +82013,11 @@
                       ]
                     },
                     "ssoBinding": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "HTTP-POST",
+                        "HTTP-Redirect"
+                      ]
                     },
                     "idpCertificates": {
                       "type": "array",
@@ -80777,7 +82157,11 @@
                       "type": "string"
                     },
                     "protocol": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "saml",
+                        "oidc"
+                      ]
                     },
                     "enabled": {
                       "type": "boolean"
@@ -80819,7 +82203,11 @@
                       ]
                     },
                     "ssoBinding": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "HTTP-POST",
+                        "HTTP-Redirect"
+                      ]
                     },
                     "idpCertificates": {
                       "type": "array",
@@ -81682,7 +83070,11 @@
                                     "type": "string"
                                   },
                                   "source": {
-                                    "type": "string"
+                                    "type": "string",
+                                    "enum": [
+                                      "person",
+                                      "account"
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -82176,7 +83568,11 @@
                               "type": "string"
                             },
                             "source": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "person",
+                                "account"
+                              ]
                             }
                           },
                           "required": [
@@ -83247,7 +84643,12 @@
                             "type": "string"
                           },
                           "result": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "failed",
+                              "skipped",
+                              "synced"
+                            ]
                           },
                           "message": {
                             "type": "string"
@@ -83423,7 +84824,12 @@
                             "type": "string"
                           },
                           "rule": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "displayName",
+                              "businessEmail",
+                              "personalEmail"
+                            ]
                           },
                           "hasActiveAccount": {
                             "type": "boolean"
@@ -83580,7 +84986,11 @@
                             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                           },
                           "scope": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "portal",
+                              "admin"
+                            ]
                           },
                           "satisfiedFactor": {
                             "type": [
@@ -84588,7 +85998,12 @@
                                     "type": "string"
                                   },
                                   "rule": {
-                                    "type": "string"
+                                    "type": "string",
+                                    "enum": [
+                                      "displayName",
+                                      "businessEmail",
+                                      "personalEmail"
+                                    ]
                                   },
                                   "hasActiveAccount": {
                                     "type": "boolean"

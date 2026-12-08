@@ -128,7 +128,7 @@ export const getTargetsByIdRunsByRunIdResponse = z.object({
     reason: z.string().nullable(),
     approval: z.object({
       id: uuid,
-      state: z.string(),
+      state: z.enum(['expired', 'pending', 'consumed', 'revoked']),
       approvedByUserId: uuid,
       approvedAt: timestamp,
       expiresAt: timestamp,
@@ -183,7 +183,7 @@ export const deleteTargetsByIdRunsByRunIdActionsByActionIdApproveResponse = z.ob
 
 /** `POST /targets/:id/runs/:runId/cancel`. */
 export const postTargetsByIdRunsByRunIdCancelResponse = z.object({
-  outcome: z.string(),
+  outcome: z.enum(['cancelled', 'requested', 'already_requested']),
   previousStatus: z.string(),
   run: z.object({
     id: uuid,

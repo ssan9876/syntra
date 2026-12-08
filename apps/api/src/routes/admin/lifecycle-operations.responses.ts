@@ -653,7 +653,7 @@ export const postLifecycleOperationsByIdCancelResponse = z.object({
 
 /** `POST /lifecycle-operations/bulk`. */
 export const postLifecycleOperationsBulkResponse = z.object({
-  action: z.string(),
+  action: z.enum(['retry', 'acknowledge']),
   approvalRequired: z.boolean(),
   results: z.array(z.object({
     operationId: uuid,
@@ -773,7 +773,7 @@ export const postLifecycleOperationsByIdObservationsResponse = z.object({
     })),
   }),
   result: z.object({
-    completeness: z.string(),
+    completeness: z.enum(['incomplete', 'complete']),
     matches: z.boolean(),
     differences: z.unknown(),
   }),
@@ -834,7 +834,7 @@ export const postPersonsByIdMoverPreviewResponse = z.object({
     fte: z.number().nullable().optional(),
   }),
   changes: z.array(z.object({
-    field: z.string(),
+    field: z.enum(['location', 'jobTitle', 'department', 'costCentre', 'employer', 'managerPersonId', 'fte']),
     before: z.string().nullable(),
     after: z.string().nullable(),
   })),
@@ -851,7 +851,7 @@ export const postPersonsByIdMoverPreviewResponse = z.object({
     targetSystemId: uuid,
     targetName: z.string(),
     accountStatus: z.string(),
-    account: z.string(),
+    account: z.enum(['none', 'keep', 'create', 'enable', 'disable']),
     add: z.array(z.unknown()),
     retain: z.array(z.unknown()),
     remove: z.array(z.unknown()),
@@ -942,7 +942,7 @@ export const postPersonsByIdMoverApplyResponse = z.object({
 
 /** `POST /lifecycle-operations/simulate`. */
 export const postLifecycleOperationsSimulateResponse = z.object({
-  kind: z.string(),
+  kind: z.enum(['move', 'hire', 'leaver']),
   effects: z.array(z.string()),
   writesPerformed: z.boolean(),
 });

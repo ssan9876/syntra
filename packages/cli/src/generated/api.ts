@@ -112,7 +112,7 @@ export interface Operations {
         effectiveOrgUnit: ({
           id: string;
           name: string;
-          source: string;
+          source: "person" | "account";
         }) | null;
       }>;
       total: number;
@@ -176,10 +176,10 @@ export interface Operations {
         createdAt: string;
         updatedAt: string;
         icon: ({
-          kind: string;
-          key?: string;
+          kind: "builtin" | "image";
+          key?: "calendar" | "mail" | "chat" | "video" | "documents" | "files" | "wiki" | "rota" | "clinical" | "pharmacy" | "learning" | "hr" | "finance" | "expenses" | "crm" | "helpdesk" | "analytics" | "security" | "building" | "globe";
           url: string;
-          contentType?: string;
+          contentType?: "image/png" | "image/jpeg" | "image/webp";
           bytes?: number;
         }) | null;
       }>;
@@ -424,7 +424,7 @@ export interface Operations {
     query: Record<string, never>;
     body: Record<string, never>;
     response: {
-      outcome: string;
+      outcome: "cancelled" | "requested" | "already_requested";
       previousStatus: string;
       run: {
         id: string;
@@ -576,7 +576,7 @@ export interface Operations {
         reason: string | null;
         approval: ({
           id: string;
-          state: string;
+          state: "expired" | "pending" | "consumed" | "revoked";
           approvedByUserId: string;
           approvedAt: string;
           expiresAt: string;
@@ -627,7 +627,7 @@ export interface Operations {
     query: Record<string, never>;
     body: Record<string, never>;
     response: {
-      outcome: string;
+      outcome: "cancelled" | "requested" | "already_requested";
       previousStatus: string;
       run: {
         id: string;
@@ -829,8 +829,8 @@ export interface Operations {
     body: never;
     response: {
       incidents: Array<{
-        kind: string;
-        severity: string;
+        kind: "scheduler_unavailable" | "mail_to_test_server" | "database_default_password" | "public_url_not_https" | "webhook_undelivered" | "notification_undelivered" | "target_runs_skipped" | "target_never_completed" | "target_runs_partially_applied" | "provision_run_failed" | "sync_run_failed" | "task_failing" | "credential_expired" | "backups_failing" | "siem_export_failing" | "grant_expiry_held" | "expiry_removal_waiting" | "report_delivery_stopped";
+        severity: "warning" | "critical";
         title: string;
         detail: string;
         count: number;
@@ -880,7 +880,7 @@ export interface Operations {
         updatedAt: string;
         targetName?: string | null;
         ownerName?: unknown;
-        lane?: string;
+        lane?: "action" | "waiting" | "blocked" | "overdue";
       }>;
       counts: {
         onboarding: number;

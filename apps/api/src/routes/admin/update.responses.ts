@@ -35,8 +35,8 @@ export const getUpdatePreflightResponse = z.object({
     notes: z.string(),
   })),
   checks: z.array(z.object({
-    id: z.string(),
-    status: z.string(),
+    id: z.enum(['backups', 'releases', 'release-files', 'migrations', 'disk']),
+    status: z.enum(['info', 'warn', 'pass', 'fail']),
     title: z.string(),
     detail: z.string(),
     items: z.array(z.string()).optional(),

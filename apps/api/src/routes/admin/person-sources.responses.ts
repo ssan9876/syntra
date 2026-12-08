@@ -155,7 +155,7 @@ export const getPersonSourcesMappingDefaultsResponse = z.object({
 
 /** `GET /person-sources/source-documents`. */
 export const getPersonSourcesSourceDocumentsResponse = z.object({
-  types: z.array(z.string()),
+  types: z.array(z.enum(['sftpDelimited', 'httpJson'])),
   documents: z.array(z.object({
     key: z.string(),
     name: z.string(),
@@ -242,7 +242,7 @@ export const postPersonSourcesByIdTestResponse = z.object({
   recordsSampled: z.number().int().optional(),
   hostKey: z.object({
     fingerprint: z.string(),
-    status: z.string(),
+    status: z.enum(['unknown', 'mismatch', 'matched']),
   }).optional(),
 });
 
@@ -267,10 +267,10 @@ export const postPersonSourcesByIdHostKeyResponse = z.object({
 /** `GET /person-sources/:id/mappings`. */
 export const getPersonSourcesByIdMappingsResponse = z.object({
   rules: z.array(z.object({
-    recordType: z.string(),
+    recordType: z.enum(['person', 'contract']),
     sourceColumn: z.string(),
     targetField: z.string(),
-    transform: z.string(),
+    transform: z.enum(['trim', 'none', 'lowercase']),
     isCorrelation: z.boolean(),
   })),
 });
@@ -278,10 +278,10 @@ export const getPersonSourcesByIdMappingsResponse = z.object({
 /** `PUT /person-sources/:id/mappings`. */
 export const putPersonSourcesByIdMappingsResponse = z.object({
   rules: z.array(z.object({
-    recordType: z.string(),
+    recordType: z.enum(['person', 'contract']),
     sourceColumn: z.string(),
     targetField: z.string(),
-    transform: z.string(),
+    transform: z.enum(['trim', 'none', 'lowercase']),
     isCorrelation: z.boolean(),
   })),
 });
@@ -362,7 +362,7 @@ export const postPersonImportRunsByIdApplyResponse = z.object({
 
 /** `POST /person-import-runs/:id/cancel`. */
 export const postPersonImportRunsByIdCancelResponse = z.object({
-  outcome: z.string(),
+  outcome: z.enum(['cancelled', 'requested', 'already_requested']),
   previousStatus: z.string(),
   run: z.object({
     id: uuid,

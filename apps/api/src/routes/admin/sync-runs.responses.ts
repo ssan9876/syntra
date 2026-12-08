@@ -95,7 +95,7 @@ export const postSyncRunsByIdApplyResponse = z.object({
 
 /** `POST /sync-runs/:id/cancel`. */
 export const postSyncRunsByIdCancelResponse = z.object({
-  outcome: z.string(),
+  outcome: z.enum(['cancelled', 'requested', 'already_requested']),
   previousStatus: z.string(),
   run: z.object({
     id: uuid,

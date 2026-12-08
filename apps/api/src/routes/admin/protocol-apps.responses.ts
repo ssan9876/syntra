@@ -15,7 +15,7 @@ export const postApplicationsSetupResponse = z.object({
   applicationId: uuid,
   slug: z.string(),
   name: z.string(),
-  protocol: z.string(),
+  protocol: z.enum(['saml', 'oidc', 'bookmark']),
   clientId: z.string().nullable().optional(),
   clientSecret: z.string().optional(),
 });
@@ -27,7 +27,7 @@ export const postApplicationsByIdSamlImportResponse = z.object({
   spEntityId: z.string(),
   acsUrls: z.array(z.string()),
   defaultAcsUrl: z.string().nullable(),
-  acsBinding: z.string(),
+  acsBinding: z.enum(['HTTP-POST', 'HTTP-Redirect']),
   nameIdFormat: z.string(),
   nameIdClaim: z.string().nullable(),
   spCertificates: z.array(z.string()),
@@ -36,7 +36,7 @@ export const postApplicationsByIdSamlImportResponse = z.object({
   signResponse: z.boolean(),
   encryptionCertificate: z.string().nullable(),
   sloUrl: z.string().nullable(),
-  sloBinding: z.string(),
+  sloBinding: z.enum(['HTTP-POST', 'HTTP-Redirect']),
   sloSoapUrl: z.string().nullable(),
   sloPropagate: z.boolean(),
   allowIdpInitiated: z.boolean(),
@@ -50,7 +50,7 @@ export const getClaimSetsResponse = z.object({
     id: uuid,
     name: z.string(),
     description: z.string().nullable(),
-    protocol: z.string(),
+    protocol: z.enum(['saml', 'oidc']),
     mappings: z.unknown(),
   })),
 });
@@ -60,6 +60,6 @@ export const postClaimSetsResponse = z.object({
   id: uuid,
   name: z.string(),
   description: z.string().nullable(),
-  protocol: z.string(),
+  protocol: z.enum(['saml', 'oidc']),
   mappings: z.unknown(),
 });

@@ -54,7 +54,7 @@ export const getEmployeeWorkResponse = z.object({
     updatedAt: timestamp,
     targetName: z.string().nullable().optional(),
     ownerName: z.unknown().optional(),
-    lane: z.string().optional(),
+    lane: z.enum(['action', 'waiting', 'blocked', 'overdue']).optional(),
   })),
   counts: z.object({
     onboarding: z.number().int(),

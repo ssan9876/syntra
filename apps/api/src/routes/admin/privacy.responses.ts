@@ -168,7 +168,7 @@ export const getPrivacyCasesByIdSubjectDataResponse = z.object({
   sections: z.array(z.object({
     table: z.string(),
     area: z.string(),
-    erasure: z.string().nullable(),
+    erasure: z.enum(['delete', 'pseudonymize', 'retain']).nullable(),
     count: z.number().int(),
     rows: z.array(z.record(z.string(), z.unknown())),
     truncated: z.boolean(),
@@ -309,7 +309,7 @@ export const postPrivacyCasesByIdErasureApproveResponse = z.object({
     updatedAt: timestamp,
   }),
   receipt: z.object({
-    schema: z.string(),
+    schema: z.literal('syntra.erasure-receipt.v1'),
     caseId: uuid,
     reference: z.string(),
     personId: uuid,

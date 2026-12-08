@@ -38,17 +38,17 @@ export const getSourcesResponse = z.object({
 export const getSourcesMappingDefaultsResponse = z.object({
   flavours: z.object({
     activeDirectory: z.array(z.object({
-      objectType: z.string(),
+      objectType: z.enum(['orgUnit', 'user', 'group']),
       sourceAttribute: z.string(),
       targetField: z.string(),
-      transform: z.string(),
+      transform: z.enum(['trim', 'none', 'lowercase']),
       isCorrelation: z.boolean(),
     })),
     openLdap: z.array(z.object({
-      objectType: z.string(),
+      objectType: z.enum(['orgUnit', 'user', 'group']),
       sourceAttribute: z.string(),
       targetField: z.string(),
-      transform: z.string(),
+      transform: z.enum(['trim', 'none', 'lowercase']),
       isCorrelation: z.boolean(),
     })),
   }),
@@ -88,10 +88,10 @@ export const getSourcesByIdResponse = z.object({
 /** `GET /sources/:id/mappings`. */
 export const getSourcesByIdMappingsResponse = z.object({
   rules: z.array(z.object({
-    objectType: z.string(),
+    objectType: z.enum(['orgUnit', 'user', 'group']),
     sourceAttribute: z.string(),
     targetField: z.string(),
-    transform: z.string(),
+    transform: z.enum(['trim', 'none', 'lowercase']),
     isCorrelation: z.boolean(),
   })),
 });
@@ -168,10 +168,10 @@ export const patchSourcesByIdResponse = z.object({
 /** `PUT /sources/:id/mappings`. */
 export const putSourcesByIdMappingsResponse = z.object({
   rules: z.array(z.object({
-    objectType: z.string(),
+    objectType: z.enum(['orgUnit', 'user', 'group']),
     sourceAttribute: z.string(),
     targetField: z.string(),
-    transform: z.string(),
+    transform: z.enum(['trim', 'none', 'lowercase']),
     isCorrelation: z.boolean(),
   })),
 });

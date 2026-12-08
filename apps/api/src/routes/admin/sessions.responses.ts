@@ -15,7 +15,7 @@ const timestamp = z.string().datetime();
 export const getUsersByIdSessionsResponse = z.object({
   sessions: z.array(z.object({
     id: uuid,
-    scope: z.string(),
+    scope: z.enum(['portal', 'admin']),
     satisfiedFactor: z.string().nullable(),
     ip: z.string().nullable(),
     userAgent: z.string().nullable(),

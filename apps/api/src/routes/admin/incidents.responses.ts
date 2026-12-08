@@ -14,8 +14,8 @@ const timestamp = z.string().datetime();
 /** `GET /incidents`. */
 export const getIncidentsResponse = z.object({
   incidents: z.array(z.object({
-    kind: z.string(),
-    severity: z.string(),
+    kind: z.enum(['scheduler_unavailable', 'mail_to_test_server', 'database_default_password', 'public_url_not_https', 'webhook_undelivered', 'notification_undelivered', 'target_runs_skipped', 'target_never_completed', 'target_runs_partially_applied', 'provision_run_failed', 'sync_run_failed', 'task_failing', 'credential_expired', 'backups_failing', 'siem_export_failing', 'grant_expiry_held', 'expiry_removal_waiting', 'report_delivery_stopped']),
+    severity: z.enum(['warning', 'critical']),
     title: z.string(),
     detail: z.string(),
     count: z.number().int(),
@@ -45,7 +45,7 @@ export const getAttentionSummaryResponse = z.object({
       runId: uuid,
       targetSystemId: uuid,
       targetName: z.string(),
-      status: z.string(),
+      status: z.enum(['blocked', 'previewed']),
       requiresConfirmation: z.boolean(),
       blockedReason: z.string().nullable(),
       plannedChanges: z.number().int(),
@@ -65,7 +65,7 @@ export const getAttentionSummaryResponse = z.object({
     items: z.array(z.object({
       operationId: uuid,
       kind: z.string(),
-      state: z.string(),
+      state: z.enum(['failed', 'awaiting_verification']),
       message: z.unknown(),
       updatedAt: timestamp,
       href: z.string(),

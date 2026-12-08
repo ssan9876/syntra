@@ -34,7 +34,7 @@ export const getUsersResponse = z.object({
     effectiveOrgUnit: z.object({
       id: uuid,
       name: z.string(),
-      source: z.string(),
+      source: z.enum(['person', 'account']),
     }).nullable(),
   })),
   total: z.number().int(),
@@ -81,7 +81,7 @@ export const getUsersUnlinkedResponse = z.object({
       personId: uuid,
       givenName: z.string(),
       familyName: z.string(),
-      rule: z.string(),
+      rule: z.enum(['displayName', 'businessEmail', 'personalEmail']),
       hasActiveAccount: z.boolean(),
     }).nullable(),
   })),
@@ -93,7 +93,7 @@ export const getUsersByIdPersonCandidatesResponse = z.object({
     personId: uuid,
     givenName: z.string(),
     familyName: z.string(),
-    rule: z.string(),
+    rule: z.enum(['displayName', 'businessEmail', 'personalEmail']),
     hasActiveAccount: z.boolean(),
   })),
 });
@@ -126,7 +126,7 @@ export const getUsersByIdResponse = z.object({
   effectiveOrgUnit: z.object({
     id: uuid,
     name: z.string(),
-    source: z.string(),
+    source: z.enum(['person', 'account']),
   }).nullable(),
 });
 
@@ -216,5 +216,9 @@ export const patchUsersByIdDetailsResponse = z.object({
 export const postUsersByIdPasswordResponse = z.object({
   sessionsRevoked: z.number().int(),
   mustChange: z.boolean(),
-  targets: z.array(z.object({ targetName: z.string(), result: z.string(), message: z.string() })),
+  targets: z.array(z.object({
+    targetName: z.string(),
+    result: z.enum(['failed', 'skipped', 'synced']),
+    message: z.string(),
+  })),
 });

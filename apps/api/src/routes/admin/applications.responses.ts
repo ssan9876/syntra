@@ -29,10 +29,10 @@ export const getApplicationsResponse = z.object({
     createdAt: timestamp,
     updatedAt: timestamp,
     icon: z.object({
-      kind: z.string(),
-      key: z.string().optional(),
+      kind: z.enum(['builtin', 'image']),
+      key: z.enum(['calendar', 'mail', 'chat', 'video', 'documents', 'files', 'wiki', 'rota', 'clinical', 'pharmacy', 'learning', 'hr', 'finance', 'expenses', 'crm', 'helpdesk', 'analytics', 'security', 'building', 'globe']).optional(),
       url: z.string(),
-      contentType: z.string().optional(),
+      contentType: z.enum(['image/png', 'image/jpeg', 'image/webp']).optional(),
       bytes: z.number().int().optional(),
     }).nullable(),
   })),
@@ -43,7 +43,7 @@ export const getCatalogResponse = z.object({
   entries: z.array(z.object({
     key: z.string(),
     name: z.string(),
-    category: z.string(),
+    category: z.enum(['security', 'collaboration', 'productivity', 'engineering', 'itsm', 'other']),
     description: z.string(),
     docsUrl: z.string(),
     variables: z.array(z.object({
@@ -59,18 +59,18 @@ export const getCatalogResponse = z.object({
       claims: z.array(z.object({
         claimName: z.string(),
         nameFormat: z.string().optional(),
-        sourceKind: z.string(),
+        sourceKind: z.enum(['user', 'person', 'contract', 'attribute', 'groups', 'literal']),
         sourceField: z.string().nullable().optional(),
         multiValued: z.boolean().optional(),
         literalValue: z.string().optional(),
         releaseScope: z.string().optional(),
       })),
       sloUrl: z.string().nullable().optional(),
-      sloBinding: z.string().optional(),
+      sloBinding: z.enum(['HTTP-POST', 'HTTP-Redirect']).optional(),
       wantAuthnRequestsSigned: z.boolean().optional(),
       nameIdClaim: z.string().nullable().optional(),
     }).optional(),
-    source: z.string(),
+    source: z.enum(['tenant', 'builtin']),
     launchUrl: z.string().optional(),
     oidc: z.object({
       redirectUris: z.array(z.string()),
@@ -85,7 +85,7 @@ export const getCatalogResponse = z.object({
 export const postCatalogTemplatesResponse = z.object({
   key: z.string(),
   name: z.string(),
-  category: z.string(),
+  category: z.enum(['security', 'collaboration', 'productivity', 'engineering', 'itsm', 'other']),
   description: z.string(),
   docsUrl: z.string(),
   launchUrl: z.string().optional(),
@@ -98,7 +98,7 @@ export const postCatalogTemplatesResponse = z.object({
   saml: z.object({
     claims: z.array(z.object({
       claimName: z.string(),
-      sourceKind: z.string(),
+      sourceKind: z.enum(['user', 'person', 'contract', 'attribute', 'groups', 'literal']),
       sourceField: z.string().nullable().optional(),
       nameFormat: z.string().optional(),
       literalValue: z.string().optional(),
@@ -118,7 +118,7 @@ export const postCatalogTemplatesResponse = z.object({
     claims: z.array(z.object({
       claimName: z.string(),
       nameFormat: z.string().optional(),
-      sourceKind: z.string(),
+      sourceKind: z.enum(['user', 'person', 'contract', 'attribute', 'groups', 'literal']),
       multiValued: z.boolean().optional(),
       releaseScope: z.string().nullable().optional(),
       sourceField: z.string().optional(),
@@ -133,7 +133,7 @@ export const postCatalogTemplatesResponse = z.object({
 /** `GET /applications/:id/catalog-draft`. */
 export const getApplicationsByIdCatalogDraftResponse = z.object({
   name: z.string(),
-  category: z.string().nullable(),
+  category: z.enum(['security', 'collaboration', 'productivity', 'engineering', 'itsm', 'other']).nullable(),
   description: z.string().nullable(),
   launchUrl: z.string().nullable().optional(),
   variables: z.array(z.unknown()),
@@ -144,7 +144,7 @@ export const getApplicationsByIdCatalogDraftResponse = z.object({
     claims: z.array(z.object({
       claimName: z.string(),
       nameFormat: z.string().optional(),
-      sourceKind: z.string(),
+      sourceKind: z.enum(['user', 'person', 'contract', 'attribute', 'groups', 'literal']),
       releaseScope: z.string().nullable().optional(),
       multiValued: z.boolean().optional(),
       sourceField: z.string().optional(),

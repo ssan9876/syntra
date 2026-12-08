@@ -16,7 +16,7 @@ export const getCredentialsResponse = z.object({
   alertDays: z.array(z.number().int()),
   items: z.array(z.object({
     key: z.string(),
-    kind: z.string(),
+    kind: z.enum(['target_secret', 'source_secret', 'person_source_secret', 'person_source_host_key', 'upstream_client_secret', 'upstream_certificate', 'saml_sp_certificate', 'signing_key', 'api_token', 'webhook_secret', 'oidc_client_secret']),
     label: z.string(),
     subject: z.object({
       type: z.string(),
@@ -25,7 +25,7 @@ export const getCredentialsResponse = z.object({
       href: z.string().nullable(),
     }),
     expiresAt: timestamp.nullable(),
-    expirySource: z.string(),
+    expirySource: z.enum(['unknown', 'certificate', 'issued', 'discovered', 'declared', 'none']),
     alertable: z.boolean(),
     lastRotatedAt: timestamp.nullable(),
     ownerUserId: uuid.nullable(),
@@ -38,10 +38,10 @@ export const getCredentialsResponse = z.object({
       at: timestamp.nullable(),
       expiresAt: timestamp.nullable(),
     }).nullable(),
-    status: z.string(),
+    status: z.enum(['unknown', 'ok', 'expired', 'expiring', 'no_expiry']),
     daysRemaining: z.number().int().nullable(),
     rotation: z.object({
-      systemKind: z.string(),
+      systemKind: z.enum(['target', 'source', 'person_source']),
       systemId: uuid,
     }).nullable(),
     openRotation: z.object({
@@ -72,7 +72,7 @@ export const getCredentialsResponse = z.object({
 /** `PATCH /credentials/:key`. */
 export const patchCredentialsByKeyResponse = z.object({
   key: z.string(),
-  kind: z.string(),
+  kind: z.enum(['target_secret', 'source_secret', 'person_source_secret', 'person_source_host_key', 'upstream_client_secret', 'upstream_certificate', 'saml_sp_certificate', 'signing_key', 'api_token', 'webhook_secret', 'oidc_client_secret']),
   label: z.string(),
   subject: z.object({
     type: z.string(),
@@ -81,7 +81,7 @@ export const patchCredentialsByKeyResponse = z.object({
     href: z.string().nullable(),
   }),
   expiresAt: timestamp.nullable(),
-  expirySource: z.string(),
+  expirySource: z.enum(['unknown', 'certificate', 'issued', 'discovered', 'declared', 'none']),
   alertable: z.boolean(),
   lastRotatedAt: timestamp.nullable(),
   ownerUserId: uuid.nullable(),
@@ -94,10 +94,10 @@ export const patchCredentialsByKeyResponse = z.object({
     at: timestamp.nullable(),
     expiresAt: timestamp.nullable(),
   }).nullable(),
-  status: z.string(),
+  status: z.enum(['unknown', 'ok', 'expired', 'expiring', 'no_expiry']),
   daysRemaining: z.number().int().nullable(),
   rotation: z.object({
-    systemKind: z.string(),
+    systemKind: z.enum(['target', 'source', 'person_source']),
     systemId: uuid,
   }).nullable(),
 });
@@ -179,10 +179,10 @@ export const getSecurityNotificationsResponse = z.object({
   emailCategories: z.array(z.unknown()),
   alertDays: z.array(z.number().int()),
   categories: z.array(z.object({
-    key: z.string(),
+    key: z.enum(['credential_changes', 'privileged_role_grants', 'data_exports', 'write_stops', 'suspicious_authentication', 'credential_expiry']),
     label: z.string(),
     description: z.string(),
-    actions: z.array(z.string()),
+    actions: z.array(z.enum(['credential.changed', 'credential.rotation_cut_over', 'credential.rotation_completed', 'credential.rotation_rolled_back', 'api_token.issued', 'api_token.revoked', 'notify.webhook_secret_rotated', 'person_source.host_key_accepted', 'signing_key.rotated', 'rbac.role_assigned', 'export.request', 'provision.tenant.external_writes.pause', 'provision.tenant.external_writes.resume', 'provision.tenant.external_writes.expire', 'provision.target.external_writes.pause', 'provision.target.external_writes.resume', 'provision.target.external_writes.expire', 'auth.lockout', 'auth.factor_lockout', 'auth.lockout_cleared', 'mfa.removed', 'oidc.decision_missing', 'credential.expiring', 'credential.expired'])),
     emailEnabled: z.boolean(),
   })),
 });

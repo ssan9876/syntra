@@ -14,14 +14,14 @@ const timestamp = z.string().datetime();
 /** `GET /automate/tasks/actions`. */
 export const getAutomateTasksActionsResponse = z.object({
   actions: z.array(z.object({
-    key: z.string(),
+    key: z.enum(['unlock_account', 'send_password_reset', 'add_group_member', 'remove_group_member']),
     label: z.string(),
     description: z.string(),
     inputs: z.array(z.object({
       key: z.string(),
-      type: z.string(),
+      type: z.enum(['number', 'date', 'select', 'text', 'textarea', 'multiselect', 'checkbox', 'resourcePicker', 'lookup']),
       label: z.string(),
-      dataSource: z.string().optional(),
+      dataSource: z.enum(['orgUnit', 'user', 'group', 'person']).optional(),
     })),
   })),
 });
@@ -32,7 +32,7 @@ export const getAutomateTasksResponse = z.object({
     id: uuid,
     name: z.string(),
     description: z.string().nullable(),
-    actionKey: z.string(),
+    actionKey: z.enum(['unlock_account', 'send_password_reset', 'add_group_member', 'remove_group_member']),
     actionLabel: z.string(),
     formSchema: z.unknown(),
     audienceCondition: z.unknown(),
@@ -45,7 +45,7 @@ export const postAutomateTasksResponse = z.object({
   id: uuid,
   name: z.string(),
   description: z.string().nullable(),
-  actionKey: z.string(),
+  actionKey: z.enum(['unlock_account', 'send_password_reset', 'add_group_member', 'remove_group_member']),
   actionLabel: z.string(),
   formSchema: z.unknown(),
   audienceCondition: z.unknown(),
@@ -57,7 +57,7 @@ export const putAutomateTasksByIdResponse = z.object({
   id: uuid,
   name: z.string(),
   description: z.string().nullable(),
-  actionKey: z.string(),
+  actionKey: z.enum(['unlock_account', 'send_password_reset', 'add_group_member', 'remove_group_member']),
   actionLabel: z.string(),
   formSchema: z.unknown(),
   audienceCondition: z.unknown(),
@@ -184,7 +184,7 @@ export const getAutomateRequestsResponse = z.object({
 
 /** `POST /automate/requests/:id/decide`. */
 export const postAutomateRequestsByIdDecideResponse = z.object({
-  status: z.string(),
+  status: z.enum(['pending_approval', 'blocked_no_approver', 'approved', 'awaiting_fulfilment', 'fulfilled', 'partially_fulfilled', 'fulfilment_failed', 'rejected', 'cancelled', 'expired']),
 });
 
 /** `GET /automate/sweeps`. */

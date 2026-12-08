@@ -117,7 +117,7 @@ export const postGovernRoleMiningRunsResponse = z.object({
 /** `POST /govern/role-mining/suggestions/:id/open`. */
 export const postGovernRoleMiningSuggestionsByIdOpenResponse = z.object({
   prefill: z.object({
-    kind: z.string(),
+    kind: z.enum(['businessRule', 'groupRule', 'appAssignment']),
     targetSystemId: uuid.optional(),
     name: z.string().optional(),
     condition: z.unknown().optional(),

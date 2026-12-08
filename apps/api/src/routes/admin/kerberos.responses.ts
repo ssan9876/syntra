@@ -17,7 +17,7 @@ export const getKerberosResponse = z.object({
   realm: z.string(),
   servicePrincipal: z.string(),
   directorySourceId: uuid.nullable(),
-  matchBy: z.string(),
+  matchBy: z.enum(['samAccountName', 'userPrincipalName']),
   keys: z.array(z.object({
     principal: z.string(),
     realm: z.string(),
@@ -40,7 +40,7 @@ export const putKerberosResponse = z.object({
   realm: z.string(),
   servicePrincipal: z.string(),
   directorySourceId: uuid.nullable(),
-  matchBy: z.string(),
+  matchBy: z.enum(['samAccountName', 'userPrincipalName']),
   keys: z.array(z.object({
     principal: z.string(),
     realm: z.string(),
@@ -63,7 +63,7 @@ export const putKerberosKeytabResponse = z.object({
   realm: z.string(),
   servicePrincipal: z.string(),
   directorySourceId: uuid.nullable(),
-  matchBy: z.string(),
+  matchBy: z.enum(['samAccountName', 'userPrincipalName']),
   keys: z.array(z.object({
     principal: z.string(),
     realm: z.string(),
@@ -86,7 +86,7 @@ export const deleteKerberosKeytabResponse = z.object({
   realm: z.string(),
   servicePrincipal: z.string(),
   directorySourceId: uuid.nullable(),
-  matchBy: z.string(),
+  matchBy: z.enum(['samAccountName', 'userPrincipalName']),
   keys: z.array(z.unknown()),
   keytabUploadedAt: timestamp.nullable(),
   skipped: z.array(z.object({

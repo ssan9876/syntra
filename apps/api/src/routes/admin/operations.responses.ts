@@ -33,8 +33,8 @@ export const getJobHealthResponse = z.object({
   }),
   findings: z.array(z.object({
     id: z.string(),
-    finding: z.string(),
-    kind: z.string(),
+    finding: z.enum(['orphaned', 'stuck', 'duplicated', 'delayed', 'poisoned', 'saturation_deferred']),
+    kind: z.enum(['lifecycle_operation', 'sync_run', 'person_import_run', 'provision_run', 'person_provision_receipt', 'data_export', 'scheduled_job']),
     subjectId: uuid,
     subjectType: z.string(),
     status: z.string().nullable(),
@@ -45,45 +45,45 @@ export const getJobHealthResponse = z.object({
     subjectLabel: z.string().nullable(),
     errorClass: z.unknown(),
     inFlightActions: z.unknown(),
-    repairs: z.array(z.string()),
+    repairs: z.array(z.enum(['requeue', 'mark_failed', 'release_lease'])),
   })),
 });
 
 /** `POST /job-health/repair`. */
 export const postJobHealthRepairResponse = z.object({
   repair: z.object({
-    outcome: z.string(),
-    findings: z.array(z.string()),
+    outcome: z.enum(['repaired', 'noop']),
+    findings: z.array(z.enum(['orphaned', 'stuck', 'duplicated', 'delayed', 'poisoned', 'saturation_deferred'])),
     previousStatus: z.string().nullable(),
     status: z.string().nullable(),
     detail: z.string(),
-    kind: z.string(),
+    kind: z.enum(['lifecycle_operation', 'sync_run', 'person_import_run', 'provision_run', 'person_provision_receipt', 'data_export', 'scheduled_job']),
     subjectId: uuid,
-    action: z.string(),
+    action: z.enum(['requeue', 'mark_failed', 'release_lease']),
   }),
 });
 
 /** `GET /status`. */
 export const getStatusResponse = z.object({
   generatedAt: timestamp,
-  overall: z.string(),
+  overall: z.enum(['operational', 'degraded', 'unavailable']),
   components: z.array(z.object({
-    name: z.string(),
-    state: z.string(),
+    name: z.enum(['database', 'smtp', 'queue', 'api', 'key_provider']),
+    state: z.enum(['unknown', 'operational', 'degraded', 'unavailable']),
     detail: z.string(),
   })),
   degradation: z.object({
     writeStop: z.object({
       active: z.boolean(),
-      since: z.unknown().nullable(),
-      expiresAt: z.unknown().nullable(),
+      since: z.unknown(),
+      expiresAt: z.unknown(),
     }),
     targetWriteStops: z.array(z.unknown()),
     staleReadiness: z.array(z.object({
       targetId: uuid,
       name: z.string(),
-      reason: z.string(),
-      checkedAt: z.unknown().nullable(),
+      reason: z.enum(['failing', 'never_tested', 'configuration_changed', 'older_than_7_days']),
+      checkedAt: z.unknown(),
     })),
     connectorOutages: z.array(z.unknown()),
     jobs: z.object({
@@ -101,20 +101,20 @@ export const getStatusResponse = z.object({
 /** `GET /deployment/status`. */
 export const getDeploymentStatusResponse = z.object({
   generatedAt: timestamp,
-  overall: z.string(),
+  overall: z.enum(['operational', 'degraded', 'unavailable']),
   release: z.object({
     version: z.string(),
     commit: z.unknown(),
     released: z.unknown(),
   }),
   components: z.array(z.object({
-    name: z.string(),
-    state: z.string(),
+    name: z.enum(['database', 'smtp', 'queue', 'api', 'key_provider']),
+    state: z.enum(['unknown', 'operational', 'degraded', 'unavailable']),
     detail: z.string(),
   })),
   probes: z.array(z.object({
     name: z.string(),
-    status: z.string(),
+    status: z.enum(['skip', 'pass', 'fail']),
     detail: z.string(),
   })),
   migrations: z.object({

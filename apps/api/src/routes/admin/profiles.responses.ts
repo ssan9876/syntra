@@ -33,8 +33,8 @@ export const getTargetsByIdProfileResponse = z.object({
   dataMinimization: z.object({
     sensitiveMappings: z.array(z.object({
       targetAttribute: z.string(),
-      sourceField: z.string(),
-      classification: z.string(),
+      sourceField: z.literal('person.personalEmail'),
+      classification: z.literal('sensitive'),
     })),
     approved: z.boolean(),
     approvalReason: z.string().nullable(),
@@ -48,7 +48,7 @@ export const postTargetsByIdProfilePreviewResponse = z.object({
   correlationKey: z.string().nullable(),
   taken: z.boolean(),
   container: z.string().nullable(),
-  containerSource: z.string(),
+  containerSource: z.enum(['orgUnit', 'template', 'override', 'fallback']),
   placesAccountsInContainers: z.boolean(),
   userPrincipalName: z.unknown(),
   attributes: z.record(z.string(), z.unknown()),

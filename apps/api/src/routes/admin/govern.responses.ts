@@ -67,9 +67,9 @@ export const getGovernReportsSystemResponse = z.object({
       subjectKey: z.string(),
       personId: z.unknown(),
       displayName: z.string(),
-      bucket: z.string(),
+      bucket: z.enum(['other', 'no_active_contract', 'unattributable', 'unattributed_account']),
       resources: z.array(z.object({
-        resourceKind: z.string(),
+        resourceKind: z.enum(['application', 'targetAccount', 'targetEntitlement', 'syntraGroup', 'syntraRole', 'syntraUser']),
         resourceId: uuid,
         resourceName: z.string(),
         state: z.string(),
@@ -119,7 +119,7 @@ export const getGovernReportsPersonByPersonIdResponse = z.object({
     holdings: z.array(z.object({
       systemKind: z.string(),
       systemId: z.string(),
-      resourceKind: z.string(),
+      resourceKind: z.enum(['application', 'targetAccount', 'targetEntitlement', 'syntraGroup', 'syntraRole', 'syntraUser']),
       resourceId: z.string(),
       resourceName: z.string(),
       state: z.string(),
@@ -350,18 +350,18 @@ export const getGovernIntegrityResponse = z.object({
 export const postGovernIntegrityVerifyResponse = z.object({
   fromSequence: z.number().int(),
   toSequence: z.number().int(),
-  result: z.string(),
+  result: z.enum(['valid', 'broken']),
   brokenAtSequence: z.number().int().nullable(),
   durationMs: z.number(),
   checkpointSequence: z.number().int().nullable(),
-  signatureState: z.string().nullable(),
+  signatureState: z.enum(['signed_and_verified', 'unsigned_no_signer_configured', 'unsigned_while_signer_configured', 'unknown_key', 'invalid']).nullable(),
 });
 
 /** `POST /govern/integrity/verify-full`. */
 export const postGovernIntegrityVerifyFullResponse = z.object({
   fromSequence: z.number().int(),
   toSequence: z.number().int(),
-  result: z.string(),
+  result: z.enum(['valid', 'broken']),
   brokenAtSequence: z.number().int().nullable(),
   durationMs: z.number(),
 });
