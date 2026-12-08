@@ -25,6 +25,8 @@ interface Availability {
     migrations: string[];
   } | null;
   progress: Progress | null;
+  /** `manual`: a failed update is not put back by the updater. */
+  rollback?: 'automatic' | 'manual';
 }
 
 type CheckStatus = 'pass' | 'info' | 'warn' | 'fail';
@@ -431,7 +433,11 @@ export function UpdatesPage() {
                             </strong>
                             ; existing sessions kept
                           </li>
-                          <li>Roll back to {data.current} automatically if it fails</li>
+                          {data.rollback === 'manual' ? (
+                            <li>Keep the files of {data.current} and a database dump; a failed update is not rolled back</li>
+                          ) : (
+                            <li>Roll back to {data.current} automatically if it fails</li>
+                          )}
                         </ul>
                       </Alert>
                       <div className="flex justify-end gap-2">

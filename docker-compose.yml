@@ -42,6 +42,12 @@ services:
       # provider was chosen. See docs/configure.md, "Key management".
       MASTER_KEY: ${MASTER_KEY:-}
       MASTER_KEY_PREVIOUS: ${MASTER_KEY_PREVIOUS:-}
+      # Updating from the console (Administration -> Updates). Off unless
+      # RELEASE_REPO is set and something on the host watches
+      # SYNTRA_UPDATE_VAR for requests: deploy/proxmox/syntra-ct-update.sh
+      # sets both up with `--console-updates on`.
+      RELEASE_REPO: ${RELEASE_REPO:-}
+      RELEASE_ROLLBACK: ${RELEASE_ROLLBACK:-}
       MASTER_KEY_PROVIDER: ${MASTER_KEY_PROVIDER:-local}
       VAULT_ADDR: ${VAULT_ADDR:-}
       VAULT_TRANSIT_KEY: ${VAULT_TRANSIT_KEY:-}
@@ -84,6 +90,9 @@ services:
       # on both sides unless BACKUP_AGENT_TOKEN is set.
       BACKUP_AGENT_URL: http://backup:3100
       BACKUP_AGENT_TOKEN: ${BACKUP_AGENT_TOKEN:-}
+    volumes:
+      # Update requests out, progress in. See RELEASE_REPO above.
+      - ${SYNTRA_UPDATE_VAR:-syntra-update-var}:/opt/syntra/var
     healthcheck:
       # READINESS, not /health: a liveness check that only proves the process
       # is listening would report the api "healthy" while it cannot reach
@@ -304,6 +313,8 @@ services:
 
 volumes:
   syntra-data:
+  # Empty unless SYNTRA_UPDATE_VAR names a host directory. See RELEASE_REPO.
+  syntra-update-var:
   # Kept apart from syntra-data: a backup on the database's own volume is
   # lost with it. Copy it off the host too (BACKUP_COPY_COMMAND).
   syntra-backups:

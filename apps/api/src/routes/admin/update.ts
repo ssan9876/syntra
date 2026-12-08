@@ -29,6 +29,8 @@ export interface UpdateRouteOptions {
   releaseRepo: string | null;
   releaseToken: string | null;
   releaseRoot: string;
+  /** `manual`: the updater does not put a failed update back. Default automatic. */
+  rollback?: 'automatic' | 'manual' | undefined;
   /** Built from the port this process actually bound. See launchUpdater. */
   readyUrl: string;
   /** The backup agent's status, where one is configured; null when it did not answer. */
@@ -84,6 +86,7 @@ export async function registerAdminUpdateRoutes(
         // Read from disk rather than remembered: the process that started the
         // last update was restarted by it.
         progress: readProgress(options.releaseRoot),
+        rollback: options.rollback ?? 'automatic',
       };
     },
   );
@@ -245,6 +248,14 @@ export async function registerAdminUpdateRoutes(
           'updates-not-configured',
           'Updates are not configured',
           'No release configuration, so there is nothing to roll back to.',
+        );
+      }
+      if (options.rollback === 'manual') {
+        throw new ProblemError(
+          409,
+          'rollback-not-available',
+          'Rollback not available',
+          'This install is rolled back by hand. Restore the database dump taken before the update.',
         );
       }
 

@@ -180,3 +180,37 @@ describe('updating from a public repository, with no RELEASE_TOKEN', () => {
     expect(refused.json()).toMatchObject({ detail: 'No release repository is configured. Set RELEASE_REPO.' });
   });
 });
+
+describe('an install whose updater does not roll back (RELEASE_ROLLBACK=manual)', () => {
+  it('says so on GET /update, refuses a rollback, and treats a blank RELEASE_REPO as unset', async () => {
+    forge.current = '1.22.0';
+    forge.releases = [release('1.23.0', 'No migrations.')];
+    ctx = await buildTestApp({
+      scheduler: () => createFakeScheduler(),
+      env: {
+        RELEASE_REPO: 'acme/syntra',
+        RELEASE_ROLLBACK: 'manual',
+        RELEASE_ROOT: mkdtempSync(join(tmpdir(), 'syntra-root-')),
+      },
+    });
+    const owner = await cookieFor('owner', [PERMISSIONS.DEPLOYMENT_MANAGE]);
+
+    const status = await ctx.app.inject({ method: 'GET', url: '/api/admin/update', headers: { host: ctx.host, cookie: owner } });
+    expect(status.json()).toMatchObject({ current: '1.22.0', rollback: 'manual' });
+
+    const launches = forge.tokens.length;
+    const rollback = await ctx.app.inject({ method: 'POST', url: '/api/admin/update/rollback', headers: { host: ctx.host, cookie: owner } });
+    expect(rollback.statusCode).toBe(409);
+    expect(rollback.json().type).toContain('rollback-not-available');
+    expect(forge.tokens).toHaveLength(launches);
+
+    await ctx.app.close();
+    ctx = await buildTestApp({
+      scheduler: () => createFakeScheduler(),
+      env: { RELEASE_REPO: '', RELEASE_ROLLBACK: '', RELEASE_ROOT: mkdtempSync(join(tmpdir(), 'syntra-root-')) },
+    });
+    const again = await cookieFor('owner2', [PERMISSIONS.DEPLOYMENT_MANAGE]);
+    const unset = await ctx.app.inject({ method: 'GET', url: '/api/admin/update', headers: { host: ctx.host, cookie: again } });
+    expect(unset.json()).toMatchObject({ rollback: 'automatic' });
+  });
+});
