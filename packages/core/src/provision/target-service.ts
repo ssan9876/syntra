@@ -602,24 +602,30 @@ const maintenanceWindowSchema = z.object({
   durationMinutes: z.number().int().min(1).max(1440),
 }).strict();
 
-export async function updateTarget(
-  tenantId: string,
+/** What a saved update leaves for `finishTargetUpdate` to do after the commit. */
+export interface TargetUpdateResult {
+  schedule: string | null;
+  enabled: boolean;
+  credentialReplaced: boolean;
+}
+
+/**
+ * The whole of an update that belongs in a transaction: validation, the row,
+ * the vault and the audit events. `updateTarget` runs it in its own
+ * transaction; an approved change request runs it in the approver's.
+ * `finishTargetUpdate` must follow the commit.
+ */
+export async function updateTargetInTransaction(
+  tx: TenantClient,
   provider: MasterKeyProvider,
   actorUserId: string | null,
   targetId: string,
   input: UpdateTargetInput,
-  scheduler?: Scheduler,
-): Promise<void> {
+): Promise<TargetUpdateResult> {
   let config: Record<string, unknown> | undefined;
   if (input.config !== undefined) {
-    // A read OUTSIDE the transaction, only to learn which schema to parse
-    // `input.config` against before the transaction opens. The transactional
-    // read at `withTenant`'s `before` below is still what the write is gated
-    // on; a target deleted between these two reads fails there, as it always
-    // did.
-    const existing = await withTenant(tenantId, (tx) =>
-      tx.targetSystem.findUnique({ where: { id: targetId }, select: { type: true } }),
-    );
+    // Only to learn which schema to parse `input.config` against.
+    const existing = await tx.targetSystem.findUnique({ where: { id: targetId }, select: { type: true } });
     if (!existing) throw new TargetNotFoundError(targetId);
     const effectiveType = input.type ?? existing.type;
     config = targetConfigSchemaFor(effectiveType).parse(input.config) as Record<string, unknown>;
@@ -656,7 +662,7 @@ export async function updateTarget(
     ? undefined
     : maintenanceWindowSchema.parse(input.maintenanceWindow);
 
-  const after = await withTenant(tenantId, async (tx) => {
+  const after = await (async () => {
     const before = await tx.targetSystem.findUnique({ where: { id: targetId } });
     if (!before) throw new TargetNotFoundError(targetId);
     await assertPairedSourceExists(tx, scalars.pairedDirectorySourceId);
@@ -868,9 +874,18 @@ export async function updateTarget(
       where: { id: targetId },
       select: { schedule: true, enabled: true },
     });
-  });
+  })();
+  return { ...after, credentialReplaced: scalars.bindPassword !== undefined };
+}
 
-  if (scalars.bindPassword !== undefined) {
+/** What follows the commit of `updateTargetInTransaction`. */
+export async function finishTargetUpdate(
+  tenantId: string,
+  targetId: string,
+  after: TargetUpdateResult,
+  scheduler?: Scheduler,
+): Promise<void> {
+  if (after.credentialReplaced) {
     // A rotation invalidates every access token the old credential obtained.
     // The caches are process-wide and in memory, so a run already holding a
     // token minted by the retired secret would otherwise keep using it for
@@ -889,6 +904,20 @@ export async function updateTarget(
       enabled: after.enabled,
     });
   }
+}
+
+export async function updateTarget(
+  tenantId: string,
+  provider: MasterKeyProvider,
+  actorUserId: string | null,
+  targetId: string,
+  input: UpdateTargetInput,
+  scheduler?: Scheduler,
+): Promise<void> {
+  const after = await withTenant(tenantId, (tx) =>
+    updateTargetInTransaction(tx, provider, actorUserId, targetId, input),
+  );
+  await finishTargetUpdate(tenantId, targetId, after, scheduler);
 }
 
 export async function deleteTarget(

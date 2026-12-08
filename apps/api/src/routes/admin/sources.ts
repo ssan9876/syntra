@@ -1,5 +1,4 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { ZodError } from 'zod';
 import {
   createSourceRequest,
   deleteSourceQuery,
@@ -31,15 +30,19 @@ import {
   queueRun,
   SourceDisabledError,
   recordEvent,
-  recordConnectorCredentialChanged,
   removeSourceSchedule,
   setMappings,
   sourceWithPassword,
-  updateSource,
   type MappingRule,
   type SchedulableSource,
   type Scheduler,
+  heldSecretName,
+  isChangeClassHeld,
+  putSecret,
 } from '@syntra/core';
+import { heldReply, holdPrivilegedChange } from '../../privileged-changes.js';
+import { applySourceUpdate, SOURCE_CONNECTION_OPERATION, sourceConnectionRevision } from '../../source-changes.js';
+import { dryRun } from '../../target-changes.js';
 import { ProblemError } from '../../plugins/problem-json.js';
 import { requireSession } from '../../plugins/require-session.js';
 import { requirePermission } from '../../plugins/require-permission.js';
@@ -371,81 +374,46 @@ export async function registerAdminSourceRoutes(
   app.patch(
     '/sources/:id',
     { preHandler: requirePermission(PERMISSIONS.SYNC_MANAGE) },
-    async (request) => {
+    async (request, reply) => {
       const { id } = idParam.parse(request.params);
       const body = updateSourceRequest.parse(request.body);
+      const actor = { userId: request.session.userId, sourceIp: request.ip };
 
-      const source = await request.db(async (tx) => {
-        if (body.name !== undefined) {
-          const clash = await tx.directorySource.findFirst({
-            where: { name: body.name, id: { not: id } },
+      // SEPARATION OF DUTIES: where source credentials are held, an update
+      // that replaces the bind password or changes where it is sent is
+      // written on approval. It is validated first by running it and rolling
+      // it back. The password never goes on the request: it is sealed in the
+      // vault under the request's own name and deleted when the request
+      // closes.
+      if (
+        (body.bindPassword !== undefined || body.config !== undefined) &&
+        (await request.db((tx) => isChangeClassHeld(tx, 'source_credentials')))
+      ) {
+        await dryRun(request, (tx) => applySourceUpdate(tx, provider, actor, id, body));
+        const held = await request.db(async (tx) => {
+          const current = await tx.directorySource.findUniqueOrThrow({ where: { id }, select: { name: true } });
+          const { bindPassword, ...patch } = body;
+          const proposal = { id, patch, secretHeld: bindPassword !== undefined };
+          const changes = [
+            ...(bindPassword !== undefined ? ['replace the credential'] : []),
+            ...(body.config !== undefined ? ['change the connection settings'] : []),
+          ];
+          const row = await holdPrivilegedChange(request, tx, {
+            changeClass: 'source_credentials',
+            operation: SOURCE_CONNECTION_OPERATION,
+            targetType: 'DirectorySource',
+            targetId: id,
+            summary: `Directory source "${current.name}": ${changes.join(' and ')}`,
+            proposed: proposal,
+            baseRevision: await sourceConnectionRevision(tx, proposal),
           });
-          if (clash) {
-            throw new ProblemError(
-              409,
-              'conflict',
-              'Conflict',
-              `a source is already named ${body.name}`,
-            );
-          }
-        }
-
-        let updated;
-        try {
-          updated = await updateSource(tx, provider, id, body);
-        } catch (cause) {
-          // `ZodError` only, and deliberately narrow. The one failure in here
-          // that is the caller's mistake is a rejected connection
-          // configuration — a TLS mode contradicting the URL scheme, a missing
-          // search base — and that is the only thing `ldapConfigSchema.parse`
-          // throws. Everything else this can raise is ours: a vault failure, a
-          // P2002 from the name-clash race the pre-check above cannot close
-          // under READ COMMITTED, a dropped connection. Repeating any of those
-          // back as a 400 with `cause.message` as the RFC 9457 `detail` both
-          // misstates whose fault it is and leaks whatever the message
-          // happened to carry, against this API's own stated policy (see
-          // plugins/problem-json.ts). Rethrown, they reach the error handler,
-          // which logs them and tells the client nothing but 500.
-          if (cause instanceof ZodError) {
-            throw new ProblemError(
-              400,
-              'invalid-config',
-              'Invalid source configuration',
-              cause.issues.map((i) => i.message).join('; '),
-              // The same `errors[]` shape the validation handler produces for
-              // a body rejected at the contract boundary, so an editor marks
-              // the offending field the same way whichever check caught it.
-              // Without this a rejected TLS mode is a paragraph at the top of
-              // a form with fourteen fields in it.
-              {
-                errors: cause.issues.map((i) => ({
-                  path: i.path.join('.'),
-                  message: i.message,
-                })),
-              },
-            );
-          }
-          throw cause;
-        }
-        if (!updated) throw new ProblemError(404, 'not-found', 'Source not found');
-
-        await recordEvent(tx, {
-          actorUserId: request.session.userId,
-          action: 'source.update',
-          targetType: 'DirectorySource',
-          targetId: id,
-          outcome: 'success',
-          sourceIp: request.ip,
-          // The changed field names, never their values: `config` holds a bind
-          // DN and `bindPassword` a credential, and the audit log is readable
-          // by anyone holding audit.read.
-          payload: { fields: Object.keys(body).sort() },
+          if (bindPassword !== undefined) await putSecret(tx, provider, heldSecretName(row.id), bindPassword);
+          return row;
         });
-        if (body.bindPassword !== undefined) {
-          await recordConnectorCredentialChanged(tx, request.session.userId, 'DirectorySource', id, request.ip);
-        }
-        return updated;
-      });
+        return heldReply(reply, held);
+      }
+
+      const source = await request.db((tx) => applySourceUpdate(tx, provider, actor, id, body));
 
       await reschedule(request, source);
 

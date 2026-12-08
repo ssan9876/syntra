@@ -67,6 +67,10 @@ import {
   targetWithCredential,
   testTargetConfiguration,
   updateTarget,
+  updateTargetInTransaction,
+  heldSecretName,
+  isChangeClassHeld,
+  putSecret,
   previewDocumentEntraMigration,
   applyDocumentEntraMigration,
   TargetMigrationNotAvailableError,
@@ -102,6 +106,15 @@ import {
 import { ProblemError } from '../../plugins/problem-json.js';
 import { requireSession } from '../../plugins/require-session.js';
 import { requirePermission } from '../../plugins/require-permission.js';
+import { heldReply, holdPrivilegedChange } from '../../privileged-changes.js';
+import {
+  TARGET_CONNECTION_OPERATION,
+  dryRun,
+  recordCredentialReadiness,
+  targetConnectionRevision,
+  targetUpdateProblem,
+  touchesTargetConnection,
+} from '../../target-changes.js';
 import { confirmQuery } from './list-query.js';
 
 export interface TargetRouteOptions {
@@ -878,85 +891,58 @@ export async function registerAdminTargetRoutes(
       );
       if (scalars.name !== undefined) await refuseTakenTargetName(request, scalars.name, id);
       const startedAt = Date.now();
-      try {
-        await updateTarget(
-          request.tenantId,
-          provider,
-          request.session.userId,
-          id,
-          {
-            ...defined(scalars),
-            ...(thresholds === undefined ? {} : { thresholds: defined(thresholds) }),
-            ...(ladder === undefined ? {} : { ladder: defined(ladder) }),
-            ...(maintenanceWindow === undefined ? {} : { maintenanceWindow }),
-          },
-          scheduler(),
-        );
-      } catch (cause) {
-        if (cause instanceof TargetNotFoundError) {
-          throw new ProblemError(404, 'not-found', 'Target not found');
-        }
-        if (cause instanceof LadderConfigurationError) {
-          // 422, matching how core's other configuration refusals surface: the
-          // body parsed and the values are individually in range -- what fails
-          // is the order they put the rungs in.
-          throw new ProblemError(
-            422,
-            cause.code,
-            'Cannot be saved',
-            cause.message,
-            { errors: [{ path: cause.field, message: cause.message }] },
-          );
-        }
-        if (cause instanceof PairedDirectorySourceNotFoundError) {
-          // The target exists; the source it was asked to pair with does not.
-          // A 404 here would read as "no such target" and send an
-          // administrator looking in the wrong place.
-          throw new ProblemError(
-            400,
-            'invalid-paired-source',
-            'No such directory source',
-            cause.message,
-            { errors: [{ path: 'pairedDirectorySourceId', message: cause.message }] },
-          );
-        }
-        throw cause;
+      const input = {
+        ...defined(scalars),
+        ...(thresholds === undefined ? {} : { thresholds: defined(thresholds) }),
+        ...(ladder === undefined ? {} : { ladder: defined(ladder) }),
+        ...(maintenanceWindow === undefined ? {} : { maintenanceWindow }),
+      };
+
+      // SEPARATION OF DUTIES: where target system credentials are held, an
+      // update that replaces the credential or changes where it is sent is
+      // written on approval. It is validated first by running it and rolling
+      // it back. The credential never goes on the request: it is sealed in
+      // the vault under the request's own name and deleted when the request
+      // closes.
+      if (
+        touchesTargetConnection(scalars) &&
+        (await request.db((tx) => isChangeClassHeld(tx, 'target_credentials')))
+      ) {
+        await dryRun(request, (tx) =>
+          updateTargetInTransaction(tx, provider, request.session.userId, id, input),
+        ).catch(targetUpdateProblem);
+        const held = await request.db(async (tx) => {
+          const target = await tx.targetSystem.findUniqueOrThrow({ where: { id }, select: { name: true } });
+          const { bindPassword, ...patch } = input;
+          const proposal = { id, patch, secretHeld: bindPassword !== undefined };
+          const changes = [
+            ...(bindPassword !== undefined ? ['replace the credential'] : []),
+            ...(scalars.config !== undefined || scalars.type !== undefined ? ['change the connection settings'] : []),
+          ];
+          const row = await holdPrivilegedChange(request, tx, {
+            changeClass: 'target_credentials',
+            operation: TARGET_CONNECTION_OPERATION,
+            targetType: 'TargetSystem',
+            targetId: id,
+            summary: `Target "${target.name}": ${changes.join(' and ')}`,
+            proposed: proposal,
+            baseRevision: await targetConnectionRevision(tx, proposal),
+          });
+          if (bindPassword !== undefined) await putSecret(tx, provider, heldSecretName(row.id), bindPassword);
+          return row;
+        });
+        return heldReply(reply, held);
       }
 
-      if (scalars.bindPassword !== undefined) {
-        // A rotation is a change to the one thing a readiness check attests,
-        // so it leaves one behind: the new credential is tried against the
-        // saved configuration and the outcome recorded, prefixed so the
-        // history says why this check exists. Outside `request.db` -- this
-        // opens a socket to a third party, and `testTargetConfiguration`
-        // opens its own short transaction for the vault read.
-        const saved = await request.db((tx) =>
-          tx.targetSystem.findUnique({ where: { id }, select: { type: true, config: true } }),
-        );
-        if (saved) {
-          const result = await testTargetConfiguration(request.tenantId, provider, {
-            type: saved.type,
-            config: saved.config,
-            borrowFromTargetId: id,
-          }).catch((cause: unknown) => ({
-            ok: false,
-            message: cause instanceof Error ? cause.message : String(cause),
-          }));
-          await recordReadinessCheck(request.tenantId, {
-            systemKind: 'target',
-            systemId: id,
-            configuration: saved.config,
-            capabilities:
-              'rights' in result
-                ? (result.rights?.map((right) => `${right.right}:${right.status}`) ?? [])
-                : [],
-            status: result.ok ? 'passed' : 'failed',
-            latencyMs: Date.now() - startedAt,
-            message: `credential rotated: ${result.message}`,
-            actorUserId: request.session.userId,
-          });
-        }
-      }
+      await updateTarget(request.tenantId, provider, request.session.userId, id, input, scheduler()).catch(
+        targetUpdateProblem,
+      );
+
+      // A rotation is a change to the one thing a readiness check attests,
+      // so it leaves one behind: the new credential is tried against the
+      // saved configuration and the outcome recorded, prefixed so the
+      // history says why this check exists.
+      if (scalars.bindPassword !== undefined) await recordCredentialReadiness(request, provider, id, startedAt);
       return reply.code(204).send();
     },
   );
