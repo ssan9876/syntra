@@ -57,6 +57,11 @@ function mockApi(routes: RoutingRule[], write: (call: Sent) => Response = () => 
       sent.push(call);
       return Promise.resolve(write(call));
     }
+    if (url === '/api/admin/applications') {
+      return Promise.resolve(
+        json({ applications: [{ id: 'app-1', name: 'Payroll' }, { id: 'app-2', name: 'Wiki' }] }),
+      );
+    }
     return Promise.resolve(
       json({
         fallback: { outcome: 'allow', factorType: null },
@@ -180,13 +185,78 @@ describe('SignInRoutingRules', () => {
     expect(screen.queryByText('No conditions: every sign-in goes to ADFS.')).toBeNull();
   });
 
-  it('edits a rule and keeps the conditions the form has no control for', async () => {
+  it('sets applications, days, hours and a timezone', async () => {
+    granted.add('access.read');
+    const sent = mockApi([]);
+    renderPanel();
+    await userEvent.click(await screen.findByRole('button', { name: 'Add rule' }));
+    await userEvent.type(screen.getByLabelText(/^Name/), 'Payroll office hours');
+    await userEvent.selectOptions(screen.getByLabelText('Identity provider'), ENTRA);
+    await userEvent.click(await screen.findByLabelText('Payroll'));
+    expect(screen.queryByText('No conditions: every sign-in goes to Entra ID.')).toBeNull();
+    await userEvent.click(screen.getByLabelText('Friday'));
+    await userEvent.click(screen.getByLabelText('Monday'));
+    await userEvent.type(screen.getByLabelText('From'), '08:30');
+    await userEvent.type(screen.getByLabelText('Until'), '17:00');
+    await userEvent.type(screen.getByLabelText('Timezone'), 'Europe/Amsterdam');
+    await userEvent.click(screen.getByRole('button', { name: 'Save rule' }));
+
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toMatchObject({
+      applicationIds: ['app-1'],
+      daysOfWeek: [1, 5],
+      startMinute: 510,
+      endMinute: 1020,
+      timezone: 'Europe/Amsterdam',
+    });
+  });
+
+  it('refuses half a time window and an unknown timezone before asking the API', async () => {
+    const sent = mockApi([]);
+    renderPanel();
+    await userEvent.click(await screen.findByRole('button', { name: 'Add rule' }));
+    await userEvent.type(screen.getByLabelText(/^Name/), 'Staff');
+    await userEvent.selectOptions(screen.getByLabelText('Identity provider'), ENTRA);
+    await userEvent.type(screen.getByLabelText('From'), '08:30');
+    await userEvent.type(screen.getByLabelText('Timezone'), 'Mars/Olympus');
+    await userEvent.click(screen.getByRole('button', { name: 'Save rule' }));
+
+    expect(screen.getAllByText(/Enter both a start and an end time\./).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/"Mars\/Olympus" is not a timezone\. Use the form Europe\/Amsterdam\./).length).toBeGreaterThan(0);
+    expect(sent).toEqual([]);
+  });
+
+  it('names the applications and days of a rule, and clears them from the form', async () => {
+    granted.add('access.read');
+    const sent = mockApi([
+      route({ loginDomains: [], applicationIds: ['app-2'], daysOfWeek: [0, 6], startMinute: 0, endMinute: 360, timezone: 'UTC' }),
+    ]);
+    renderPanel();
+    expect(await screen.findByText('For Wiki · Saturday, Sunday · 00:00 to 06:00 UTC')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Edit rule "Staff"' }));
+    expect(screen.getByLabelText('Wiki')).toBeChecked();
+    expect(screen.getByLabelText('From')).toHaveValue('00:00');
+    await userEvent.click(screen.getByLabelText('Wiki'));
+    await userEvent.click(screen.getByLabelText('Saturday'));
+    await userEvent.click(screen.getByLabelText('Sunday'));
+    await userEvent.clear(screen.getByLabelText('From'));
+    await userEvent.clear(screen.getByLabelText('Until'));
+    expect(screen.getByText('No conditions: every sign-in goes to Entra ID.')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Save rule' }));
+
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toMatchObject({
+      applicationIds: [], daysOfWeek: [], startMinute: null, endMinute: null, timezone: null,
+    });
+  });
+
+  it('edits a rule and keeps applications it cannot list', async () => {
     const sent = mockApi([
       route({ applicationIds: ['app-1'], daysOfWeek: [1, 2], startMinute: 480, endMinute: 1020, timezone: 'Europe/Amsterdam' }),
     ]);
     renderPanel();
     await userEvent.click(await screen.findByRole('button', { name: 'Edit rule "Staff"' }));
-    expect(screen.getByText('Application and schedule conditions set through the API are kept.')).toBeVisible();
+    expect(screen.getByText('1 application that is not in this list is kept.')).toBeVisible();
     const name = screen.getByLabelText(/^Name/);
     await userEvent.clear(name);
     await userEvent.type(name, 'Staff NL');

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Alert,
   Button,
@@ -18,6 +18,7 @@ import { useUnsavedGuard } from './useUnsavedGuard.js';
 import { ApiError, api, problemMessage } from '../../session/api.js';
 import { useCan } from '../../session/SessionProvider.js';
 import { useConsoleT, type ConsoleT } from '../../i18n/console/index.js';
+import { useLocale } from '../../i18n/LocaleProvider.js';
 
 /** One entry of `routes` in `GET /api/admin/policy`: a rule whose outcome is `federate`. */
 export interface RoutingRule {
@@ -48,16 +49,70 @@ interface Draft {
   upstreamIdpId: string;
   loginDomains: string;
   ipRanges: string;
+  applicationIds: string[];
+  daysOfWeek: number[];
+  /** `HH:MM`, or empty for no time window. */
+  startTime: string;
+  endTime: string;
+  timezone: string;
   enabled: boolean;
 }
 
-const EMPTY: Draft = { name: '', upstreamIdpId: '', loginDomains: '', ipRanges: '', enabled: true };
+const EMPTY: Draft = {
+  name: '',
+  upstreamIdpId: '',
+  loginDomains: '',
+  ipRanges: '',
+  applicationIds: [],
+  daysOfWeek: [],
+  startTime: '',
+  endTime: '',
+  timezone: '',
+  enabled: true,
+};
+
+const clock = (minute: number) =>
+  `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
+
+/** `08:30` → 510. Null for an empty or malformed value. */
+function minuteOf(time: string): number | null {
+  const match = /^(\d{2}):(\d{2})$/.exec(time);
+  if (!match) return null;
+  const minute = Number(match[1]) * 60 + Number(match[2]);
+  return minute <= 1439 ? minute : null;
+}
+
+function knownTimezone(zone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const TIMEZONES: string[] =
+  typeof Intl.supportedValuesOf === 'function' ? ['UTC', ...Intl.supportedValuesOf('timeZone')] : ['UTC'];
+
+/** Sunday is 0, as the API counts. 4 January 1970 was a Sunday. */
+const dayNames = (locale: string) =>
+  [0, 1, 2, 3, 4, 5, 6].map((day) =>
+    new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(1970, 0, 4 + day))),
+  );
+
+/** Monday first in the form; the values stay the API's. */
+const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 const draftOf = (rule: RoutingRule): Draft => ({
   name: rule.name,
   upstreamIdpId: rule.upstreamIdpId,
   loginDomains: rule.loginDomains.join(', '),
   ipRanges: rule.ipRanges.join(', '),
+  applicationIds: rule.applicationIds,
+  daysOfWeek: rule.daysOfWeek,
+  startTime: rule.startMinute === null ? '' : clock(rule.startMinute),
+  endTime: rule.endMinute === null ? '' : clock(rule.endMinute),
+  timezone: rule.timezone ?? '',
   enabled: rule.enabled,
 });
 
@@ -72,15 +127,9 @@ const domains = (value: string) => list(value).map((d) => d.replace(/^@/, '').to
 
 const DOMAIN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 
-const clock = (minute: number) =>
-  `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
-
-/**
- * The whole rule, as `PUT /api/admin/policy/rules/:id` replaces it. The
- * conditions this form has no control for (applications, days, hours) go back
- * as they came.
- */
-function bodyOf(draft: Draft, stored: RoutingRule | null) {
+/** The whole rule, as `PUT /api/admin/policy/rules/:id` replaces it. */
+function bodyOf(draft: Draft) {
+  const scheduled = draft.daysOfWeek.length > 0 || draft.startTime !== '' || draft.endTime !== '';
   return {
     name: draft.name.trim(),
     enabled: draft.enabled,
@@ -88,34 +137,58 @@ function bodyOf(draft: Draft, stored: RoutingRule | null) {
     upstreamIdpId: draft.upstreamIdpId,
     loginDomains: domains(draft.loginDomains),
     ipRanges: list(draft.ipRanges),
-    applicationIds: stored?.applicationIds ?? [],
-    daysOfWeek: stored?.daysOfWeek ?? [],
-    startMinute: stored?.startMinute ?? null,
-    endMinute: stored?.endMinute ?? null,
-    timezone: stored?.timezone ?? null,
+    applicationIds: draft.applicationIds,
+    daysOfWeek: [...draft.daysOfWeek].sort((a, b) => a - b),
+    startMinute: minuteOf(draft.startTime),
+    endMinute: minuteOf(draft.endTime),
+    // A timezone means nothing without days or hours to read in it.
+    timezone: scheduled && draft.timezone.trim() !== '' ? draft.timezone.trim() : null,
   };
 }
 
-/** A stored rule with one thing changed, for the enable switch. */
-const storedBody = (rule: RoutingRule, enabled: boolean) => bodyOf({ ...draftOf(rule), enabled }, rule);
+/**
+ * A stored rule with one thing changed, for the enable switch. The stored
+ * timezone goes back as it came.
+ */
+const storedBody = (rule: RoutingRule, enabled: boolean) => ({
+  ...bodyOf({ ...draftOf(rule), enabled }),
+  timezone: rule.timezone,
+});
 
 /** The conditions in words. */
-function conditions(rule: RoutingRule, t: ConsoleT): string {
+function conditions(
+  rule: RoutingRule,
+  t: ConsoleT,
+  days: string[],
+  applicationName: (id: string) => string | undefined,
+): string {
   const parts: string[] = [];
   if (rule.loginDomains.length > 0) {
     parts.push(t('routing.when_domains', { domains: rule.loginDomains.map((d) => `@${d}`).join(', ') }));
   }
   if (rule.ipRanges.length > 0) parts.push(t('routing.when_addresses', { addresses: rule.ipRanges.join(', ') }));
-  if (rule.applicationIds.length > 0) parts.push(t.plural('routing.when_applications', rule.applicationIds.length));
-  if (rule.daysOfWeek.length > 0 || (rule.startMinute !== null && rule.endMinute !== null)) {
+  if (rule.applicationIds.length > 0) {
+    const names = rule.applicationIds.map(applicationName);
     parts.push(
-      rule.startMinute !== null && rule.endMinute !== null
-        ? t('routing.when_hours', {
-            from: clock(rule.startMinute),
-            to: clock(rule.endMinute),
-            timezone: rule.timezone ?? 'UTC',
-          })
-        : t('routing.when_days'),
+      names.every((name) => name !== undefined)
+        ? t('routing.when_application_names', { applications: names.join(', ') })
+        : t.plural('routing.when_applications', rule.applicationIds.length),
+    );
+  }
+  if (rule.daysOfWeek.length > 0) {
+    parts.push(
+      DAY_ORDER.filter((day) => rule.daysOfWeek.includes(day))
+        .map((day) => days[day])
+        .join(', '),
+    );
+  }
+  if (rule.startMinute !== null && rule.endMinute !== null) {
+    parts.push(
+      t('routing.when_hours', {
+        from: clock(rule.startMinute),
+        to: clock(rule.endMinute),
+        timezone: rule.timezone ?? 'UTC',
+      }),
     );
   }
   return parts.length > 0 ? parts.join(' · ') : t('routing.when_always');
@@ -138,6 +211,11 @@ export function SignInRoutingRules({
   const { data: policy, error, reload } = useApiResource<Policy>(
     can('policy.read') ? '/api/admin/policy' : null,
   );
+  const { data: catalog } = useApiResource<{ applications: Array<{ id: string; name: string }> }>(
+    can('policy.read') && can('access.read') ? '/api/admin/applications' : null,
+  );
+  const { locale } = useLocale();
+  const days = useMemo(() => dayNames(locale), [locale]);
 
   /** The rule in the form: an id, `new`, or null when the form is closed. */
   const [editing, setEditing] = useState<string | null>(null);
@@ -156,6 +234,12 @@ export function SignInRoutingRules({
   const routes = policy?.routes ?? [];
   const providerName = (id: string) => upstreams.find((u) => u.id === id)?.name ?? id;
   const stored = routes.find((rule) => rule.id === editing) ?? null;
+  const applications = catalog?.applications ?? null;
+  const applicationName = (id: string) => applications?.find((application) => application.id === id)?.name;
+  /** Applications the rule names that the list does not hold: kept, and not shown as a box. */
+  const unlisted = draft.applicationIds.filter((id) => applicationName(id) === undefined);
+  const flip = <T,>(values: T[], value: T, on: boolean) =>
+    on ? [...values.filter((v) => v !== value), value] : values.filter((v) => v !== value);
   const set = <K extends keyof Draft>(key: K) => (value: Draft[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));
 
@@ -164,6 +248,11 @@ export function SignInRoutingRules({
     upstreamIdpId: t('routing.provider'),
     loginDomains: t('routing.domains'),
     ipRanges: t('routing.addresses'),
+    applicationIds: t('routing.applications'),
+    daysOfWeek: t('routing.days'),
+    startMinute: t('routing.from_time'),
+    endMinute: t('routing.to_time'),
+    timezone: t('routing.timezone'),
   };
 
   function open(rule: RoutingRule | null) {
@@ -185,6 +274,10 @@ export function SignInRoutingRules({
     if (draft.upstreamIdpId === '') found.upstreamIdpId = t('routing.provider_required');
     const bad = domains(draft.loginDomains).find((domain) => !DOMAIN.test(domain));
     if (bad !== undefined) found.loginDomains = t('routing.domain_invalid', { domain: bad });
+    if (draft.startTime !== '' && draft.endTime === '') found.endMinute = t('routing.time_both');
+    if (draft.startTime === '' && draft.endTime !== '') found.startMinute = t('routing.time_both');
+    const zone = draft.timezone.trim();
+    if (zone !== '' && !knownTimezone(zone)) found.timezone = t('routing.timezone_invalid', { timezone: zone });
     return found;
   }
 
@@ -197,7 +290,7 @@ export function SignInRoutingRules({
     try {
       await api(editing === 'new' ? '/api/admin/policy/rules' : `/api/admin/policy/rules/${editing}`, {
         method: editing === 'new' ? 'POST' : 'PUT',
-        body: JSON.stringify(bodyOf(draft, stored)),
+        body: JSON.stringify(bodyOf(draft)),
       });
       toast({ tone: 'success', title: t('routing.saved', { name: draft.name.trim() }) });
       setEditing(null);
@@ -262,10 +355,13 @@ export function SignInRoutingRules({
     );
   }
 
-  const unconditional = list(draft.loginDomains).length === 0 && list(draft.ipRanges).length === 0;
-  const storedConditions =
-    stored !== null &&
-    (stored.applicationIds.length > 0 || stored.daysOfWeek.length > 0 || stored.startMinute !== null);
+  const unconditional =
+    list(draft.loginDomains).length === 0 &&
+    list(draft.ipRanges).length === 0 &&
+    draft.applicationIds.length === 0 &&
+    draft.daysOfWeek.length === 0 &&
+    draft.startTime === '' &&
+    draft.endTime === '';
 
   return (
     <Panel
@@ -308,7 +404,7 @@ export function SignInRoutingRules({
                   <span className="text-muted">{t('routing.to', { provider: providerName(rule.upstreamIdpId) })}</span>
                   {!rule.enabled && <Status tone="neutral">{t('routing.disabled')}</Status>}
                 </div>
-                <p className="mt-1 text-sm text-muted">{conditions(rule, t)}</p>
+                <p className="mt-1 text-sm text-muted">{conditions(rule, t, days, applicationName)}</p>
               </div>
               {mayManage && (
                 <div className="flex shrink-0 flex-wrap gap-1">
@@ -428,12 +524,78 @@ export function SignInRoutingRules({
               autoComplete="off"
             />
           </div>
-          {unconditional && !storedConditions && draft.upstreamIdpId !== '' && (
+          {applications !== null && applications.length > 0 && (
+            <fieldset>
+              <legend className="text-sm font-medium text-ink">{t('routing.applications')}</legend>
+              <div className="mt-2 grid max-h-48 gap-2 overflow-y-auto sm:grid-cols-2">
+                {applications.map((application) => (
+                  <Check
+                    key={application.id}
+                    name="applicationIds"
+                    checked={draft.applicationIds.includes(application.id)}
+                    onChange={(on) => set('applicationIds')(flip(draft.applicationIds, application.id, on))}
+                    label={application.name}
+                  />
+                ))}
+              </div>
+            </fieldset>
+          )}
+          {unlisted.length > 0 && (
+            <p className="text-sm text-muted">{t.plural('routing.kept_applications', unlisted.length)}</p>
+          )}
+          <fieldset>
+            <legend className="text-sm font-medium text-ink">{t('routing.days')}</legend>
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
+              {DAY_ORDER.map((day) => (
+                <Check
+                  key={day}
+                  name="daysOfWeek"
+                  checked={draft.daysOfWeek.includes(day)}
+                  onChange={(on) => set('daysOfWeek')(flip(draft.daysOfWeek, day, on))}
+                  label={days[day]}
+                />
+              ))}
+            </div>
+          </fieldset>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field
+              name="startMinute"
+              type="time"
+              label={t('routing.from_time')}
+              value={draft.startTime}
+              onChange={set('startTime')}
+              error={fields.startMinute}
+            />
+            <Field
+              name="endMinute"
+              type="time"
+              label={t('routing.to_time')}
+              value={draft.endTime}
+              onChange={set('endTime')}
+              error={fields.endMinute}
+            />
+            <Field
+              name="timezone"
+              label={t('routing.timezone')}
+              value={draft.timezone}
+              onChange={set('timezone')}
+              placeholder="UTC"
+              list="routing-timezones"
+              error={fields.timezone}
+              spellCheck={false}
+              autoComplete="off"
+            />
+            <datalist id="routing-timezones">
+              {TIMEZONES.map((zone) => (
+                <option key={zone} value={zone} />
+              ))}
+            </datalist>
+          </div>
+          {unconditional && draft.upstreamIdpId !== '' && (
             <Alert tone="warning">
               {t('routing.every_sign_in', { provider: providerName(draft.upstreamIdpId) })}
             </Alert>
           )}
-          {storedConditions && <p className="text-sm text-muted">{t('routing.kept_conditions')}</p>}
           <Check name="enabled" checked={draft.enabled} onChange={set('enabled')} label={t('routing.enabled_label')} />
           <FormActions
             status={

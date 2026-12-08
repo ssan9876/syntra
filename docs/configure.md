@@ -2732,7 +2732,11 @@ Identity providers → Sign-in routing** lists the rules in order
 3. Set the conditions. **Login domains**: the part of the login after the
    last `@`, matched whole (`contoso.com` does not match
    `jo@mail.contoso.com`). **Source addresses**: addresses or CIDR ranges.
-   A rule with neither matches every sign-in.
+   **Applications**: the rule matches only a sign-in that was started for
+   one of the ticked applications (the list needs `access.read`). **Days**,
+   **From**, **Until** and **Timezone**: the days and the hours the rule
+   matches in; an empty timezone is UTC, and **From** and **Until** go
+   together. A rule with no condition matches every sign-in.
 4. **Save rule**.
 
 The first enabled rule that matches decides. A sign-in no rule matches stays
@@ -2742,10 +2746,8 @@ is kept. A rule that points at a disabled provider refuses the sign-ins it
 matches (`409 federation-misconfigured`).
 
 A routing rule is a policy rule with `outcome: "federate"`
-(`/api/admin/policy/rules`, `upstreamIdpId`, `loginDomains`, `ipRanges`).
-The API also takes `applicationIds` and a schedule (`daysOfWeek`,
-`startMinute`, `endMinute`, `timezone`). The console has no controls for
-those; it shows them on the rule and keeps them when the rule is edited.
+(`/api/admin/policy/rules`, `upstreamIdpId`, `loginDomains`, `ipRanges`,
+`applicationIds`, `daysOfWeek`, `startMinute`, `endMinute`, `timezone`).
 Group, contract and factor conditions are refused on a routing rule.
 
 **How an upstream sign-in finds its account.** The subject (`sub`, or the
