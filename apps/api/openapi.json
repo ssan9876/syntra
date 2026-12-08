@@ -91476,6 +91476,13 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "rollback": {
+                      "type": "string",
+                      "enum": [
+                        "automatic",
+                        "manual"
+                      ]
                     }
                   },
                   "required": [
@@ -91484,7 +91491,8 @@
                     "reason",
                     "latest",
                     "updateAvailable",
-                    "progress"
+                    "progress",
+                    "rollback"
                   ]
                 }
               }

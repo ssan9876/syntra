@@ -29,6 +29,7 @@ export const getUpdateResponse = z.object({
     at: z.string().nullable(),
     running: z.boolean(),
   }).nullable(),
+  rollback: z.enum(['automatic', 'manual']),
 });
 
 /** `GET /update/status`. */
