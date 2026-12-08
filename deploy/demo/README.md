@@ -15,7 +15,7 @@ From a checkout (the stack mounts `infra/initdb` from it):
 
 ```bash
 git clone https://github.com/ssan9876/syntra.git && cd syntra
-SYNTRA_VERSION=1.19.1 deploy/demo/reset.sh
+SYNTRA_VERSION=1.28.0 deploy/demo/reset.sh
 ```
 
 The first run writes `deploy/demo/.env` with generated secrets and a
@@ -102,7 +102,7 @@ The compose file sets `SYNTRA_DEMO=1` on the API. With it:
 
 Details: [Demo mode](../../docs/operate.md#demo-mode). Do not remove it.
 
-Releases up to 1.19.1 ignore `SYNTRA_DEMO`. Check that the API logged
+Older releases may ignore `SYNTRA_DEMO`. Check that the API logged
 `demo mode on` after a reset:
 
 ```bash
