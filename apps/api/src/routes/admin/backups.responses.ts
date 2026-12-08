@@ -11,6 +11,28 @@ import { z } from 'zod';
 const uuid = z.string().uuid();
 const timestamp = z.string().datetime();
 
+/** One job of the backup agent, as `backup-agent/agent.ts` declares it. */
+const backupJob = z.object({
+  id: uuid,
+  kind: z.string(),
+  state: z.enum(['running', 'succeeded', 'failed']),
+  step: z.string(),
+  /** The outcome, once finished. */
+  message: z.string().nullable(),
+  backupName: z.string().nullable(),
+  requestedBy: uuid.nullable(),
+  startedAt: timestamp,
+  finishedAt: timestamp.nullable(),
+});
+
+/** The last backup, verification or off-site copy (`BackupEvent` in core). */
+const backupEvent = z.object({
+  at: timestamp,
+  ok: z.boolean(),
+  name: z.string().nullable(),
+  message: z.string().nullable(),
+});
+
 /** `GET /backups`. */
 export const getBackupsResponse = z.object({
   configured: z.boolean(),
@@ -18,32 +40,17 @@ export const getBackupsResponse = z.object({
     version: z.string(),
     startedAt: timestamp,
     health: z.object({
-      lastBackup: z.object({
-        at: timestamp,
-        ok: z.boolean(),
-        name: z.string(),
-        message: z.unknown().nullable(),
-      }).nullable(),
+      lastBackup: backupEvent.nullable(),
       lastBackupSuccessAt: timestamp.nullable(),
-      lastVerify: z.object({
-        at: timestamp,
-        ok: z.boolean(),
-        name: z.string(),
-        message: z.unknown().nullable(),
-      }).nullable(),
+      lastVerify: backupEvent.nullable(),
       lastVerifySuccessAt: timestamp.nullable(),
-      lastCopy: z.object({
-        at: timestamp,
-        ok: z.boolean(),
-        name: z.string(),
-        message: z.string(),
-      }).nullable(),
-      lastCopySuccessAt: z.unknown().nullable(),
+      lastCopy: backupEvent.nullable(),
+      lastCopySuccessAt: timestamp.nullable(),
     }),
     verifyEveryDays: z.number().int(),
     offsite: z.object({
       bucket: z.string(),
-      endpoint: z.unknown().nullable(),
+      endpoint: z.string().nullable(),
       prefix: z.string(),
     }).nullable(),
     intervalHours: z.number().int(),
@@ -54,21 +61,11 @@ export const getBackupsResponse = z.object({
       weekly: z.number().int(),
       manual: z.number().int(),
     }),
-    fingerprint: z.unknown().nullable(),
+    fingerprint: z.string().nullable(),
     copyConfigured: z.boolean(),
-    current: z.unknown().nullable(),
-    recent: z.array(z.object({
-      id: uuid,
-      kind: z.string(),
-      state: z.string(),
-      step: z.string(),
-      message: z.string(),
-      backupName: z.string(),
-      requestedBy: uuid,
-      startedAt: timestamp,
-      finishedAt: timestamp,
-    })),
-    lastScheduledAt: z.unknown().nullable(),
+    current: backupJob.nullable(),
+    recent: z.array(backupJob),
+    lastScheduledAt: timestamp.nullable(),
   }).nullable(),
   backups: z.array(z.object({
     name: z.string(),
@@ -95,47 +92,17 @@ export const putBackupsScheduleResponse = z.object({
 
 /** `POST /backups`. */
 export const postBackupsResponse = z.object({
-  job: z.object({
-    id: uuid,
-    kind: z.string(),
-    state: z.string(),
-    step: z.string(),
-    message: z.unknown().nullable(),
-    backupName: z.unknown().nullable(),
-    requestedBy: uuid,
-    startedAt: timestamp,
-    finishedAt: z.unknown().nullable(),
-  }),
+  job: backupJob,
 });
 
 /** `GET /backups/jobs/:id`. */
 export const getBackupsJobsByIdResponse = z.object({
-  job: z.object({
-    id: uuid,
-    kind: z.string(),
-    state: z.string(),
-    step: z.string(),
-    message: z.string(),
-    backupName: z.string(),
-    requestedBy: uuid,
-    startedAt: timestamp,
-    finishedAt: timestamp,
-  }),
+  job: backupJob,
 });
 
 /** `POST /backups/:name/verify`. */
 export const postBackupsByNameVerifyResponse = z.object({
-  job: z.object({
-    id: uuid,
-    kind: z.string(),
-    state: z.string(),
-    step: z.string(),
-    message: z.unknown().nullable(),
-    backupName: z.string(),
-    requestedBy: uuid,
-    startedAt: timestamp,
-    finishedAt: z.unknown().nullable(),
-  }),
+  job: backupJob,
 });
 
 /** `POST /backups/upload`. */
@@ -156,15 +123,5 @@ export const postBackupsUploadResponse = z.object({
 
 /** `POST /backups/:name/restore`. */
 export const postBackupsByNameRestoreResponse = z.object({
-  job: z.object({
-    id: uuid,
-    kind: z.string(),
-    state: z.string(),
-    step: z.string(),
-    message: z.unknown().nullable(),
-    backupName: z.string(),
-    requestedBy: uuid,
-    startedAt: timestamp,
-    finishedAt: z.unknown().nullable(),
-  }),
+  job: backupJob,
 });
