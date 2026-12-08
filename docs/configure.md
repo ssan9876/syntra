@@ -311,6 +311,10 @@ ever runs on, including the one somebody puts on a network "just to have a look"
 
 `RELEASE_REPO`, `RELEASE_TOKEN`, `RELEASE_ROOT` (default `/opt/syntra`) and
 `PG_CONTAINER` configure the in-console updater. `RELEASE_REPO` turns it on;
+`RELEASE_ROLLBACK=manual` (default `automatic`) tells the console the
+updater does not put a failed update back, and refuses the console's
+rollback; the Proxmox container updater sets it
+([Syntra on Proxmox VE](https://github.com/ssan9876/syntra/blob/main/deploy/proxmox/README.md#from-the-console)).
 `RELEASE_TOKEN` is needed only when that repository is private.
 `SYNTRA_UPDATE_CHECKSUM_ONLY=1` lets `syntra-update` install a release
 without checking its provenance (see
