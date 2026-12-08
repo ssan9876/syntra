@@ -1,5 +1,9 @@
 import { exportListQuery, exportRequestBody, idParam } from '@syntra/contracts';
 import { describeAdminRoutes } from '../../openapi/describe.js';
+import {
+  getExportsResponse,
+  postExportsByIdRevokeResponse,
+} from './exports.responses.js';
 
 /**
  * The OpenAPI description of the routes in `exports.ts`. See
@@ -19,6 +23,7 @@ export const exportsOpenApi = describeAdminRoutes('Exports', {
     body: exportRequestBody,
   },
   'GET /exports': {
+    response: getExportsResponse,
     summary: 'List exports',
     description: '`scope=all` lists every administrator\'s exports and needs `tenant.manage`; otherwise your own.',
     query: exportListQuery,
@@ -34,6 +39,7 @@ export const exportsOpenApi = describeAdminRoutes('Exports', {
     params: idParam,
   },
   'POST /exports/:id/revoke': {
+    response: postExportsByIdRevokeResponse,
     summary: 'Revoke an export and erase its file',
     description: 'By the requester, or by an administrator holding `tenant.manage`.',
     params: idParam,

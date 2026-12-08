@@ -1,19 +1,27 @@
 import { idParam, patchRoleBody, roleAssignmentBody, roleAssignmentParams, roleAssignmentQuery, roleBody } from '@syntra/contracts';
 import { describeAdminRoutes } from '../../openapi/describe.js';
+import {
+  getRolesPresetsResponse,
+  postRolesPresetsByKeyResponse,
+  getRolesResponse,
+  postRolesResponse,
+} from './roles.responses.js';
 
 /** The OpenAPI description of the routes in `roles.ts`. See openapi/describe.ts. */
 export const rolesOpenApi = describeAdminRoutes('Roles', {
-  'GET /roles/presets': { summary: 'List the built-in role presets' },
+  'GET /roles/presets': { response: getRolesPresetsResponse, summary: 'List the built-in role presets' },
   'POST /roles/presets/:key': {
+    response: postRolesPresetsByKeyResponse,
     summary: 'Create a role from a preset',
     description: 'Refused with `role-exists` when a role of the preset\'s name already exists.',
     status: 201,
   },
   'GET /roles': {
+    response: getRolesResponse,
     summary: 'List roles with their assignment counts and the permission catalog',
     description: '`restricted` lists the permissions only the built-in Data deletion role holds (`person.purge`). `viewerIsOwner` says whether the caller may grant or remove that role.',
   },
-  'POST /roles': { summary: 'Create a role', body: roleBody, status: 201 },
+  'POST /roles': { response: postRolesResponse, summary: 'Create a role', body: roleBody, status: 201 },
   'PATCH /roles/:id': {
     summary: 'Update a role',
     description: 'Refused with `would-strand-rbac` if nobody would be left holding `rbac.manage`, `422 restricted-permission` for `person.purge` on any role but Data deletion, and `409 system-role-permissions` for a change to the permissions of the Data deletion role. Adding a privileged permission is a privileged role grant. Where the tenant holds this change class for a second administrator (Change control), the change is not applied: the answer is `202` with the stored change request, given a reason in the `X-Syntra-Change-Reason` header, or `409 change-approval-required` without one.',

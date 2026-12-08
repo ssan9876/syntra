@@ -1,6 +1,10 @@
 import { idParam, issueApiTokenRequest } from '@syntra/contracts';
 import { tokenParams } from './tokens.js';
 import { describeAdminRoutes } from '../../openapi/describe.js';
+import {
+  getUsersByIdTokensResponse,
+  postUsersByIdTokensResponse,
+} from './tokens.responses.js';
 
 /**
  * The OpenAPI description of the routes in `tokens.ts`. Published although no
@@ -9,8 +13,9 @@ import { describeAdminRoutes } from '../../openapi/describe.js';
  * that here rather than discover it from a 403.
  */
 export const tokensOpenApi = describeAdminRoutes('API tokens', {
-  'GET /users/:id/tokens': { summary: "List a service account's API tokens", params: idParam },
+  'GET /users/:id/tokens': { response: getUsersByIdTokensResponse, summary: "List a service account's API tokens", params: idParam },
   'POST /users/:id/tokens': {
+    response: postUsersByIdTokensResponse,
     summary: 'Issue an API token for a service account',
     description:
       'The response carries the token secret. It is returned exactly once and cannot be read back; store it immediately.' +

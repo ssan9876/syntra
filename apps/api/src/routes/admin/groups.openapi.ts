@@ -1,6 +1,12 @@
 import { applyGroupRuleRequest, createGroupRequest, deactivateGroupRequest, groupMembershipRuleRequest, groupResponse, groupRuleResponse, idParam, membershipParams, patchGroupRequest } from '@syntra/contracts';
 import { pagingQuery, statusPageQuery } from './list-query.js';
 import { describeAdminRoutes } from '../../openapi/describe.js';
+import {
+  getGroupsResponse,
+  getGroupsByIdMembersResponse,
+  postGroupsByIdRulePreviewResponse,
+  postGroupsByIdRuleApplyResponse,
+} from './groups.responses.js';
 
 /** Set by the server: the source fields by Directory Sync, the status by deactivate and reactivate. */
 const GROUP_READ_ONLY = [
@@ -32,7 +38,7 @@ export const groupsOpenApi = describeAdminRoutes('Groups', {
     response: groupResponse,
     readOnly: GROUP_READ_ONLY,
   },
-  'GET /groups': { summary: 'List groups', query: statusPageQuery },
+  'GET /groups': { response: getGroupsResponse, summary: 'List groups', query: statusPageQuery },
   'GET /groups/:id': { summary: 'Get a group', params: idParam, response: groupResponse, readOnly: GROUP_READ_ONLY },
   'POST /groups': {
     summary: 'Create a group',
@@ -43,6 +49,7 @@ export const groupsOpenApi = describeAdminRoutes('Groups', {
     status: 201,
   },
   'GET /groups/:id/members': {
+    response: getGroupsByIdMembersResponse,
     summary: 'List the members of a group, a page at a time',
     description: 'By display name. `page` and `pageSize` (default 50, at most 200); `total` counts every member.',
     params: idParam,
@@ -59,11 +66,13 @@ export const groupsOpenApi = describeAdminRoutes('Groups', {
     readOnly: [...GROUP_READ_ONLY.map((field) => `group.${field}`), 'added', 'removed'],
   },
   'POST /groups/:id/rule/preview': {
+    response: postGroupsByIdRulePreviewResponse,
     summary: 'Preview a membership rule',
     body: groupMembershipRuleRequest,
     params: idParam,
   },
   'POST /groups/:id/rule/apply': {
+    response: postGroupsByIdRuleApplyResponse,
     summary: 'Apply the membership rule now',
     description: 'A pass that would remove more than 25% of the rule members (and more than 5) is refused with 409 rule-held unless confirm is true.',
     body: applyGroupRuleRequest,

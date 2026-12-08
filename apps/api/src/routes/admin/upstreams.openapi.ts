@@ -6,11 +6,19 @@ import {
   upstreamTestResponse,
 } from '@syntra/contracts';
 import { describeAdminRoutes } from '../../openapi/describe.js';
+import {
+  getUpstreamsResponse,
+  postUpstreamsResponse,
+  getUpstreamsByIdResponse,
+  getUpstreamsByIdGroupMappingsResponse,
+  putUpstreamsByIdGroupMappingsResponse,
+} from './upstreams.responses.js';
 
 /** The OpenAPI description of the routes in `upstreams.ts`. See openapi/describe.ts. */
 export const upstreamsOpenApi = describeAdminRoutes('Upstream identity providers', {
-  'GET /upstreams': { summary: 'List upstream identity providers' },
+  'GET /upstreams': { response: getUpstreamsResponse, summary: 'List upstream identity providers' },
   'POST /upstreams': {
+    response: postUpstreamsResponse,
     summary: 'Register or change an upstream identity provider',
     description:
       'Creates the provider, or replaces every setting of the one that already has this `slug`. Omit `clientSecret` to keep the stored one. `createUsers` (just-in-time accounts) is off unless sent as `true`; with it on, a first sign-in creates an account only for an email address in a verified email domain of the tenant that no account and no person already has. Audited as `access.upstream_configured`.',
@@ -19,6 +27,7 @@ export const upstreamsOpenApi = describeAdminRoutes('Upstream identity providers
     status: 201,
   },
   'GET /upstreams/:id': {
+    response: getUpstreamsByIdResponse,
     summary: 'Read an upstream identity provider',
     description:
       'The provider, enabled or not, with `hasClientSecret` (never the secret), `linkCount` (accounts linked to it), `membershipCount` (group memberships its group mappings gave), `routingRules` (sign-in rules that send sign-ins to it), `verifiedEmailDomains` (the domains just-in-time accounts are created in) and `serviceProvider` (the addresses to register at the provider: the OIDC redirect URI, or the SAML entity ID, ACS URL and metadata URL).',
@@ -40,10 +49,12 @@ export const upstreamsOpenApi = describeAdminRoutes('Upstream identity providers
     status: 204,
   },
   'GET /upstreams/:id/group-mappings': {
+    response: getUpstreamsByIdGroupMappingsResponse,
     summary: 'List the group mappings of an upstream identity provider',
     params: idParam,
   },
   'PUT /upstreams/:id/group-mappings': {
+    response: putUpstreamsByIdGroupMappingsResponse,
     summary: 'Replace the group mappings of an upstream identity provider',
     description:
       'Each mapping names a group `value` exactly as the provider asserts it and the Syntra group it stands for. At sign-in the person is added to the mapped groups the provider asserts and removed from the ones it no longer asserts; only memberships this provider added are removed. A group no longer mapped loses those memberships at once. `409 group-source-owned` for a group synced from a directory source. Audited as `access.upstream_group_mappings_changed`.',

@@ -5,6 +5,12 @@ import {
   changeRequestStatusResponse,
 } from '@syntra/contracts';
 import { describeAdminRoutes } from '../../openapi/describe.js';
+import {
+  getChangeControlResponse,
+  putChangeControlPolicyResponse,
+  postChangeControlRequestsByIdApproveResponse,
+  postChangeControlRequestsByIdWithdrawResponse,
+} from './change-control.responses.js';
 
 /**
  * The OpenAPI description of the routes in `change-control.ts`. The
@@ -29,16 +35,19 @@ export const changeControlOpenApi = describeAdminRoutes('Change control', {
     readOnly: Object.keys(changeRequestStatusResponse.shape),
   },
   'GET /change-control': {
+    response: getChangeControlResponse,
     summary: 'Get the privileged change policy and the queue of held changes',
     description: 'Lists which privileged change classes the tenant holds for a second administrator, the class catalogue, and recent change requests (pending ones past their 72-hour window are closed as expired first).',
   },
   'PUT /change-control/policy': {
+    response: putChangeControlPolicyResponse,
     summary: 'Set which privileged change classes are held for a second administrator',
     description: 'Turning a class on applies at once. Turning one off is itself held: the response is `202` with the change request, and needs a reason in the `X-Syntra-Change-Reason` header (URI-encoded) — without one the answer is `409 change-approval-required`.',
     body: changeControlPolicyBody,
     heldForApproval: true,
   },
   'POST /change-control/requests/:id/approve': {
+    response: postChangeControlRequestsByIdApproveResponse,
     summary: 'Approve and apply a held privileged change',
     description: 'Four-eyes: never the requester, and only an administrator holding the permission the change class needs, from a console session stepped up in the last ten minutes. Refused as `stale` (and the request invalidated) if the object it changes was modified after the request. The change is applied in the same transaction; for a token or a new webhook endpoint the response carries its secret, returned once.',
     params: changeRequestParams,
@@ -51,6 +60,7 @@ export const changeControlOpenApi = describeAdminRoutes('Change control', {
     body: changeDecisionBody,
   },
   'POST /change-control/requests/:id/withdraw': {
+    response: postChangeControlRequestsByIdWithdrawResponse,
     summary: 'Withdraw your own held privileged change',
     params: changeRequestParams,
   },

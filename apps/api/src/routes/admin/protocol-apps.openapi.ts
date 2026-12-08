@@ -1,6 +1,12 @@
 import { claimMappingListResponse, claimMappingRequest, claimMappingResponse, claimMappingSetRequest, idParam, logoutDeliveryListResponse, oidcClientRequest, oidcClientResponse, oidcClientWriteResponse, samlConfigRequest, samlConfigResponse, setupApplicationRequest, spMetadataImportRequest } from '@syntra/contracts';
 import { applyClaimSetRequest, claimParams } from './protocol-apps.js';
 import { describeAdminRoutes } from '../../openapi/describe.js';
+import {
+  postApplicationsSetupResponse,
+  postApplicationsByIdSamlImportResponse,
+  getClaimSetsResponse,
+  postClaimSetsResponse,
+} from './protocol-apps.responses.js';
 
 /** The OpenAPI description of the routes in `protocol-apps.ts`. See openapi/describe.ts. */
 export const protocolAppsOpenApi = describeAdminRoutes('Protocol applications', {
@@ -27,12 +33,14 @@ export const protocolAppsOpenApi = describeAdminRoutes('Protocol applications', 
     response: logoutDeliveryListResponse,
   },
   'POST /applications/setup': {
+    response: postApplicationsSetupResponse,
     summary: 'Create an application with its sign-in configuration',
     description: 'The tile, its SAML (from metadata, or entity ID and ACS URLs) or OpenID Connect configuration, and its claims, in one transaction. An OpenID Connect client secret is returned once.',
     body: setupApplicationRequest,
     status: 201,
   },
   'POST /applications/:id/saml/import': {
+    response: postApplicationsByIdSamlImportResponse,
     summary: 'Configure SAML from the service provider\'s metadata',
     description: 'Metadata that would weaken the tenant\'s signing posture is refused unless the request explicitly accepts it.',
     body: spMetadataImportRequest,
@@ -56,8 +64,8 @@ export const protocolAppsOpenApi = describeAdminRoutes('Protocol applications', 
     response: oidcClientResponse,
     readOnly: ['id', 'tenantId', 'applicationId', 'createdAt', 'updatedAt'],
   },
-  'GET /claim-sets': { summary: 'List reusable claim mapping sets' },
-  'POST /claim-sets': { summary: 'Create a claim mapping set', body: claimMappingSetRequest, status: 201 },
+  'GET /claim-sets': { response: getClaimSetsResponse, summary: 'List reusable claim mapping sets' },
+  'POST /claim-sets': { response: postClaimSetsResponse, summary: 'Create a claim mapping set', body: claimMappingSetRequest, status: 201 },
   'DELETE /claim-sets/:id': { summary: 'Delete a claim mapping set', params: idParam, status: 204 },
   'POST /applications/:id/claims/apply-set': {
     summary: 'Apply a claim mapping set to an application',

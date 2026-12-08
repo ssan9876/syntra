@@ -1,0 +1,151 @@
+import { z } from 'zod';
+
+/**
+ * What the routes in `role-mining.ts` answer, as published in the OpenAPI document.
+ *
+ * Checked against every real answer in the test suite
+ * (`openapi/conformance.ts`): a member a handler returns and a schema here
+ * does not name fails the test that made the request.
+ */
+
+const uuid = z.string().uuid();
+const timestamp = z.string().datetime();
+
+/** `GET /govern/role-mining`. */
+export const getGovernRoleMiningResponse = z.object({
+  settings: z.object({
+    id: uuid,
+    tenantId: uuid,
+    minGroupSize: z.number().int(),
+    minConfidencePercent: z.number(),
+    minSupport: z.number().int(),
+    includePairs: z.boolean(),
+    runAfterSnapshot: z.boolean(),
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  }),
+  latestRun: z.object({
+    id: uuid,
+    tenantId: uuid,
+    snapshotId: uuid.nullable(),
+    snapshotAsOf: timestamp.nullable(),
+    trigger: z.string(),
+    status: z.string(),
+    requestedByUserId: z.string().nullable(),
+    createdAt: timestamp,
+    startedAt: timestamp.nullable(),
+    finishedAt: timestamp.nullable(),
+    thresholds: z.unknown(),
+    populationCount: z.number().int(),
+    suggestionCount: z.number().int(),
+    suppressedCount: z.number().int(),
+    error: z.string().nullable(),
+  }),
+  run: z.object({
+    id: uuid,
+    tenantId: uuid,
+    snapshotId: uuid.nullable(),
+    snapshotAsOf: timestamp.nullable(),
+    trigger: z.string(),
+    status: z.string(),
+    requestedByUserId: z.string().nullable(),
+    createdAt: timestamp,
+    startedAt: timestamp.nullable(),
+    finishedAt: timestamp.nullable(),
+    thresholds: z.unknown(),
+    populationCount: z.number().int(),
+    suggestionCount: z.number().int(),
+    suppressedCount: z.number().int(),
+    error: z.string().nullable(),
+  }),
+  suggestions: z.array(z.object({
+    id: uuid,
+    tenantId: uuid,
+    runId: uuid,
+    rank: z.number().int(),
+    kind: z.string(),
+    systemId: uuid,
+    systemName: z.string(),
+    conditionKey: z.string(),
+    condition: z.unknown(),
+    matchCount: z.number().int(),
+    resources: z.unknown(),
+    gainCount: z.number().int(),
+    confidence: z.number(),
+    sodConflicts: z.unknown(),
+    privileged: z.boolean(),
+    blockedReason: z.string().nullable(),
+  })),
+});
+
+/** `PUT /govern/role-mining/settings`. */
+export const putGovernRoleMiningSettingsResponse = z.object({
+  settings: z.object({
+    id: uuid,
+    tenantId: uuid,
+    minGroupSize: z.number().int(),
+    minConfidencePercent: z.number(),
+    minSupport: z.number().int(),
+    includePairs: z.boolean(),
+    runAfterSnapshot: z.boolean(),
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  }),
+});
+
+/** `POST /govern/role-mining/runs`. */
+export const postGovernRoleMiningRunsResponse = z.object({
+  run: z.object({
+    id: uuid,
+    tenantId: uuid,
+    snapshotId: z.string().nullable(),
+    snapshotAsOf: timestamp.nullable(),
+    trigger: z.string(),
+    status: z.string(),
+    requestedByUserId: uuid.nullable(),
+    createdAt: timestamp,
+    startedAt: timestamp.nullable(),
+    finishedAt: timestamp.nullable(),
+    thresholds: z.unknown(),
+    populationCount: z.number().int(),
+    suggestionCount: z.number().int(),
+    suppressedCount: z.number().int(),
+    error: z.string().nullable(),
+  }),
+});
+
+/** `POST /govern/role-mining/suggestions/:id/open`. */
+export const postGovernRoleMiningSuggestionsByIdOpenResponse = z.object({
+  prefill: z.object({
+    kind: z.string(),
+    targetSystemId: uuid,
+    name: z.string(),
+    condition: z.unknown(),
+    entitlementIds: z.array(z.string()),
+    grantsAccount: z.boolean(),
+  }),
+});
+
+/** `POST /govern/role-mining/suggestions/:id/dismiss`. */
+export const postGovernRoleMiningSuggestionsByIdDismissResponse = z.object({
+  dismissed: z.number().int(),
+});
+
+/** `GET /govern/role-mining/dismissals`. */
+export const getGovernRoleMiningDismissalsResponse = z.object({
+  dismissals: z.array(z.object({
+    id: uuid,
+    tenantId: uuid,
+    key: z.string(),
+    kind: z.string(),
+    systemId: uuid,
+    conditionKey: z.string(),
+    condition: z.unknown(),
+    resourceKind: z.string(),
+    resourceId: z.string(),
+    resourceName: z.string(),
+    reason: z.string(),
+    dismissedByUserId: uuid.nullable(),
+    dismissedAt: timestamp,
+  })),
+});

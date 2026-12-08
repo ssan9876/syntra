@@ -7,7 +7,8 @@ import { routeRefusesTokens } from '../plugins/bearer-token.js';
 import { pageQuery } from '../routes/admin/list-query.js';
 import { ADMIN_ROUTE_DESCRIPTIONS, PUBLIC_ROUTE_DESCRIPTIONS, ROUTE_DESCRIPTIONS } from './descriptions.js';
 import { deprecationHeaders, honoursNoticePeriod, registerDeprecationHeaders } from './deprecation.js';
-import { markFields, operationId, toOpenApiPath } from './document.js';
+import { markFields, operationId, PAGE_ROWS, toOpenApiPath } from './document.js';
+import { RESPONSE_UNDESCRIBED } from './undescribed-responses.js';
 import { toJsonSchema } from './json-schema.js';
 import { OPENAPI_PATH } from './route.js';
 
@@ -123,6 +124,20 @@ describe('route coverage', () => {
       expect(route.summary, key(route)).not.toMatch(/TODO|\n|\.$/);
       expect(route.summary.length, key(route)).toBeLessThanOrEqual(90);
     }
+  });
+
+  it('describes the response body of every JSON operation that is not listed as undescribed', () => {
+    const undescribed = ROUTE_DESCRIPTIONS.filter(
+      (route) =>
+        route.response === undefined &&
+        route.status !== 204 &&
+        (route.produces === undefined || route.produces === 'application/json') &&
+        // A paged list with no schema still publishes its envelope.
+        typeof PAGE_ROWS[key(route)] !== 'string',
+    ).map(key);
+    // Both ways: a new route needs a `response`, and a route that got one
+    // leaves the list.
+    expect(undescribed.sort()).toEqual([...RESPONSE_UNDESCRIBED].sort());
   });
 });
 

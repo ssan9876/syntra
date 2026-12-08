@@ -1,8 +1,13 @@
 import { describeAdminRoutes } from '../../openapi/describe.js';
+import {
+  getIncidentsResponse,
+  getAttentionSummaryResponse,
+} from './incidents.responses.js';
 
 /** The OpenAPI description of the routes in `incidents.ts`. See openapi/describe.ts. */
 export const incidentsOpenApi = describeAdminRoutes('Incidents', {
   'GET /incidents': {
+    response: getIncidentsResponse,
     summary: 'List current operational incidents',
     description:
       'Derived on each request from the tenant\'s failing work. Each incident carries up to ten `items` -- the run, delivery, target or credential behind it, with its stored error scrubbed of credentials, addresses and DNs -- whether it is `resolvable`, and its current `acknowledged` state (null once something newer has happened).',
@@ -20,6 +25,7 @@ export const incidentsOpenApi = describeAdminRoutes('Incidents', {
     status: 204,
   },
   'GET /attention/summary': {
+    response: getAttentionSummaryResponse,
     summary: 'Summarise work waiting for a person',
     description:
       'Counts and the oldest items of work that needs a decision: provisioning runs held for review (`previewed` or `blocked`, with the target, the run and the guard\'s reason), held actions per target (changes in the target\'s latest finished run that need a confirmation and have no standing approval), lifecycle operations that failed or are waiting on read-back verification, and pending privileged change requests. ' +

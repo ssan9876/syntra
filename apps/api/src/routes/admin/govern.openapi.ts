@@ -1,5 +1,36 @@
 import { acceptFindingBody, approvalReportQuery, assignFindingBody, buildSnapshotBody, businessFunctionBody, campaignListQuery, changeReportQuery, classificationBody, confirmBatchBody, createCampaignBody, decideExceptionBody, denyOrphanBody, evidencePackBody, exportCsvBody, extendCampaignBody, findingQuery, governSettingsBody, governSnapshotQuery, graphQuery, idParam, personParam, personReportQuery, previewReviewersBody, previewScopeBody, rebaseCampaignBody, refreshSourceParams, requestExceptionBody, resolveRemediationBody, revokeExceptionBody, ruleMiningQuery, skipDispatchBody, sodRuleBody, sodRulePreviewBody, systemReportQuery, violationQuery } from '@syntra/contracts';
 import { describeAdminRoutes } from '../../openapi/describe.js';
+import {
+  getGovernSnapshotsResponse,
+  getGovernSnapshotsByIdRuleCandidatesResponse,
+  getGovernReportsSystemResponse,
+  getGovernReportsPersonByPersonIdResponse,
+  getGovernReportsChangesResponse,
+  getGovernReportsApprovalResponse,
+  postGovernEvidenceResponse,
+  getGovernFindingsResponse,
+  getGovernRemediationResponse,
+  getGovernOrphansResponse,
+  getGovernIntegrityResponse,
+  postGovernIntegrityVerifyResponse,
+  postGovernIntegrityVerifyFullResponse,
+  postGovernDormancyRunResponse,
+  getGovernSettingsResponse,
+  getGovernCampaignsResponse,
+  postGovernCampaignsResponse,
+  postGovernCampaignsPreviewScopeResponse,
+  postGovernCampaignsPreviewReviewersResponse,
+  postGovernCampaignsByIdStartResponse,
+  postGovernCampaignsByIdRevocationsResponse,
+  getGovernBatchesByIdResponse,
+  postGovernBatchesByIdConfirmResponse,
+  getGovernSodFunctionsResponse,
+  postGovernSodFunctionsResponse,
+  getGovernSodRulesResponse,
+  postGovernSodRulesPreviewResponse,
+  getGovernSodViolationsResponse,
+  getGovernSodGraphResponse,
+} from './govern.responses.js';
 
 /**
  * The OpenAPI description of the routes in `govern.ts`. See openapi/describe.ts.
@@ -14,7 +45,7 @@ const SCOPED =
 
 export const governOpenApi = describeAdminRoutes('Govern', {
   // ---- snapshots and coverage ----
-  'GET /govern/snapshots': { summary: 'List access snapshots', query: governSnapshotQuery },
+  'GET /govern/snapshots': { response: getGovernSnapshotsResponse, summary: 'List access snapshots', query: governSnapshotQuery },
   'POST /govern/snapshots': {
     summary: 'Build an access snapshot',
     description: 'Builds the snapshot synchronously and returns it.',
@@ -22,6 +53,7 @@ export const governOpenApi = describeAdminRoutes('Govern', {
   },
   'GET /govern/snapshots/:id': { summary: 'Get an access snapshot', params: idParam },
   'GET /govern/snapshots/:id/rule-candidates': {
+    response: getGovernSnapshotsByIdRuleCandidatesResponse,
     summary: "Mine candidate access rules from a snapshot's data",
     description: SCOPED,
     query: ruleMiningQuery,
@@ -36,22 +68,26 @@ export const governOpenApi = describeAdminRoutes('Govern', {
   },
   // ---- the four reports ----
   'GET /govern/reports/system': {
+    response: getGovernReportsSystemResponse,
     summary: 'Report who has access to a system',
     description: SCOPED,
     query: systemReportQuery,
   },
   'GET /govern/reports/person/:personId': {
+    response: getGovernReportsPersonByPersonIdResponse,
     summary: 'Report what a person has access to',
     description: `${SCOPED} A person outside the scope answers 404.`,
     query: personReportQuery,
     params: personParam,
   },
   'GET /govern/reports/changes': {
+    response: getGovernReportsChangesResponse,
     summary: 'Report what access changed over a period',
     description: SCOPED,
     query: changeReportQuery,
   },
   'GET /govern/reports/approval': {
+    response: getGovernReportsApprovalResponse,
     summary: 'Report who approved a grant',
     description: SCOPED,
     query: approvalReportQuery,
@@ -64,6 +100,7 @@ export const governOpenApi = describeAdminRoutes('Govern', {
     produces: 'text/csv',
   },
   'POST /govern/evidence': {
+    response: postGovernEvidenceResponse,
     summary: 'Create a signed evidence pack',
     body: evidencePackBody,
   },
@@ -74,7 +111,7 @@ export const governOpenApi = describeAdminRoutes('Govern', {
     params: idParam,
   },
   // ---- findings and remediation ----
-  'GET /govern/findings': { summary: 'List governance findings', description: SCOPED, query: findingQuery },
+  'GET /govern/findings': { response: getGovernFindingsResponse, summary: 'List governance findings', description: SCOPED, query: findingQuery },
   'POST /govern/findings/:id/assign': {
     summary: 'Assign a finding to an owner',
     body: assignFindingBody,
@@ -88,6 +125,7 @@ export const governOpenApi = describeAdminRoutes('Govern', {
     status: 204,
   },
   'GET /govern/remediation': {
+    response: getGovernRemediationResponse,
     summary: 'List open remediation items',
     description: `At most 200 items, soonest due first. ${SCOPED}`,
   },
@@ -98,7 +136,7 @@ export const governOpenApi = describeAdminRoutes('Govern', {
     status: 204,
   },
   // ---- orphan accounts ----
-  'GET /govern/orphans': { summary: 'List orphan accounts and their link proposals' },
+  'GET /govern/orphans': { response: getGovernOrphansResponse, summary: 'List orphan accounts and their link proposals' },
   'POST /govern/orphans/:id/deny': {
     summary: 'Deny an orphan-account link proposal',
     body: denyOrphanBody,
@@ -106,24 +144,27 @@ export const governOpenApi = describeAdminRoutes('Govern', {
     status: 204,
   },
   // ---- audit integrity ----
-  'GET /govern/integrity': { summary: 'Get the audit-chain integrity status' },
+  'GET /govern/integrity': { response: getGovernIntegrityResponse, summary: 'Get the audit-chain integrity status' },
   'POST /govern/integrity/verify': {
+    response: postGovernIntegrityVerifyResponse,
     summary: 'Verify the audit chain from the last checkpoint',
     description: 'Runs the incremental verification inside the request and returns its result.',
   },
   'POST /govern/integrity/verify-full': {
+    response: postGovernIntegrityVerifyFullResponse,
     summary: 'Verify the whole audit chain from genesis',
     description:
       'For investigations: walks the entire chain inside the request, records the check, and writes no checkpoint. Slow on a large tenant.',
   },
   // ---- settings and classification ----
   'POST /govern/dormancy/run': {
+    response: postGovernDormancyRunResponse,
     summary: 'Run dormant-account detection now',
     description:
       'Enqueues the dormancy job for this tenant: it reads last use, records assignment baselines and, when the dormancy policy is on, raises and closes `dormant_account` and `unused_assignment` findings. Answers 503 `scheduler-unavailable` when no job scheduler is running.',
     status: 202,
   },
-  'GET /govern/settings': { summary: 'Get governance settings' },
+  'GET /govern/settings': { response: getGovernSettingsResponse, summary: 'Get governance settings' },
   'PATCH /govern/settings': { summary: 'Update governance settings', body: governSettingsBody, status: 204 },
   'POST /govern/classifications': {
     summary: 'Classify a target resource as privileged or not',
@@ -131,21 +172,24 @@ export const governOpenApi = describeAdminRoutes('Govern', {
     status: 204,
   },
   // ---- campaigns ----
-  'GET /govern/campaigns': { summary: 'List access-review campaigns', query: campaignListQuery },
-  'POST /govern/campaigns': { summary: 'Create an access-review campaign', body: createCampaignBody, status: 201 },
+  'GET /govern/campaigns': { response: getGovernCampaignsResponse, summary: 'List access-review campaigns', query: campaignListQuery },
+  'POST /govern/campaigns': { response: postGovernCampaignsResponse, summary: 'Create an access-review campaign', body: createCampaignBody, status: 201 },
   'GET /govern/campaigns/:id': { summary: 'Get an access-review campaign', description: SCOPED, params: idParam },
   // ---- previews ----
   'POST /govern/campaigns/preview-scope': {
+    response: postGovernCampaignsPreviewScopeResponse,
     summary: 'Preview the items a campaign scope would include',
     description: 'Writes nothing.',
     body: previewScopeBody,
   },
   'POST /govern/campaigns/preview-reviewers': {
+    response: postGovernCampaignsPreviewReviewersResponse,
     summary: 'Preview how campaign reviewers would resolve',
     description: 'Shows which items resolve to a reviewer, fall to the fallback, or resolve to nobody. Writes nothing.',
     body: previewReviewersBody,
   },
   'POST /govern/campaigns/:id/start': {
+    response: postGovernCampaignsByIdStartResponse,
     summary: 'Start an access-review campaign',
     description:
       'Resolves reviewers and emails each of them a link. A refusal (a stale source, an empty scope) is a 409 carrying its code.',
@@ -164,16 +208,19 @@ export const governOpenApi = describeAdminRoutes('Govern', {
   },
   // ---- revocation ----
   'POST /govern/campaigns/:id/revocations': {
+    response: postGovernCampaignsByIdRevocationsResponse,
     summary: "Compute the revocation batch for a campaign's rejected items",
     description: 'Computes the batch only; nothing is revoked until the batch is confirmed.',
     params: idParam,
   },
   'GET /govern/batches/:id': {
+    response: getGovernBatchesByIdResponse,
     summary: 'Get a revocation batch and its dispatches',
     description: `${SCOPED} \`withheldOutOfScope\` counts the dispatches left out.`,
     params: idParam,
   },
   'POST /govern/batches/:id/confirm': {
+    response: postGovernBatchesByIdConfirmResponse,
     summary: 'Confirm a revocation batch for dispatch',
     description:
       'Confirmation is explicit and per batch; `confirmed` is required rather than defaulted. A refusal is a 409 carrying its code.',
@@ -187,16 +234,18 @@ export const governOpenApi = describeAdminRoutes('Govern', {
     status: 204,
   },
   // ---- segregation of duties ----
-  'GET /govern/sod/functions': { summary: 'List business functions' },
-  'POST /govern/sod/functions': { summary: 'Create a business function', body: businessFunctionBody, status: 201 },
-  'GET /govern/sod/rules': { summary: 'List segregation-of-duties rules' },
+  'GET /govern/sod/functions': { response: getGovernSodFunctionsResponse, summary: 'List business functions' },
+  'POST /govern/sod/functions': { response: postGovernSodFunctionsResponse, summary: 'Create a business function', body: businessFunctionBody, status: 201 },
+  'GET /govern/sod/rules': { response: getGovernSodRulesResponse, summary: 'List segregation-of-duties rules' },
   'POST /govern/sod/rules': { summary: 'Create a segregation-of-duties rule', body: sodRuleBody, status: 201 },
   'POST /govern/sod/rules/preview': {
+    response: postGovernSodRulesPreviewResponse,
     summary: 'Preview the impact of a segregation-of-duties rule',
     description: 'Writes nothing.',
     body: sodRulePreviewBody,
   },
   'GET /govern/sod/violations': {
+    response: getGovernSodViolationsResponse,
     summary: 'List segregation-of-duties violations',
     description: SCOPED,
     query: violationQuery,
@@ -223,6 +272,7 @@ export const governOpenApi = describeAdminRoutes('Govern', {
     status: 204,
   },
   'GET /govern/sod/graph': {
+    response: getGovernSodGraphResponse,
     summary: 'Get the approval-reciprocity and laundering graph',
     description: `Reads what the nightly detection found; it never runs detection. ${SCOPED}`,
     query: graphQuery,
