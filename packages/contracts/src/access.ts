@@ -42,7 +42,7 @@ const applicationFields = z.object({
   iconUrl: webUrl.optional(),
   // Access I launched bookmarks only. Access II widens this: the column has
   // always been a free string, so it is a code change and not a migration.
-  type: z.enum(['bookmark', 'saml', 'oidc', 'ldap']).default('bookmark'),
+  type: z.enum(['bookmark', 'saml', 'oidc', 'ldap', 'proxy', 'ssh', 'radius']).default('bookmark'),
   /**
    * Where the browser is sent.
    *
@@ -74,7 +74,7 @@ const applicationFields = z.object({
 });
 
 export const createApplicationRequest = applicationFields.refine(
-  (value) => value.type === 'saml' || value.type === 'ldap' || value.launchUrl !== undefined,
+  (value) => value.type === 'saml' || value.type === 'ldap' || value.type === 'proxy' || value.type === 'ssh' || value.type === 'radius' || value.launchUrl !== undefined,
   {
     message: 'This application needs a launch URL',
     path: ['launchUrl'],
@@ -91,7 +91,7 @@ export const updateApplicationRequest = applicationFields
   .partial()
   .omit({ slug: true })
   .extend({
-    type: z.enum(['bookmark', 'saml', 'oidc', 'ldap']).optional(),
+    type: z.enum(['bookmark', 'saml', 'oidc', 'ldap', 'proxy', 'ssh', 'radius']).optional(),
     visibility: z.enum(['assigned', 'hidden']).optional(),
     status: z.enum(['active', 'inactive']).optional(),
   });
@@ -142,6 +142,39 @@ export const applicationTile = z.object({
   category: z.string().nullable(),
 });
 export type ApplicationTile = z.infer<typeof applicationTile>;
+
+/**
+ * The device verification page (RFC 8628): the code a person read off a
+ * device's screen, as they typed it. Folded to upper case and stripped of
+ * separators by the server, so `bcdf ghjk` and `BCDF-GHJK` are one code.
+ */
+export const deviceUserCodeRequest = z.object({
+  userCode: z.string().min(1).max(64),
+});
+export type DeviceUserCodeRequest = z.infer<typeof deviceUserCodeRequest>;
+
+/** A step the person must complete before the code can be approved. */
+type DeviceStep =
+  | { status: 'challenge'; attemptToken: string; expiresAt: string; acceptableFactors: string[] }
+  | { status: 'enrol'; attemptToken: string; expiresAt: string; enrollableFactors: string[] }
+  | { status: 'renew'; attemptToken: string; expiresAt: string };
+
+/** `POST /api/portal/device/lookup`. */
+export type DeviceLookupResponse =
+  | {
+      status: 'confirm';
+      /** The code as the device shows it: `BCDF-GHJK`. */
+      userCode: string;
+      application: { id: string; name: string };
+      /** When the code stops being answerable. */
+      expiresAt: string;
+    }
+  | DeviceStep;
+
+/** `POST /api/portal/device/approve` and `/deny`, once decided. */
+export type DeviceApprovalResponse =
+  | { status: 'approved'; application: { id: string; name: string } }
+  | { status: 'denied'; application: { id: string; name: string } };
 
 /**
  * The application catalog: known service providers, with their SSO settings

@@ -158,6 +158,36 @@ spec:
     {{- include "syntra.np.dns" $np.dns | nindent 4 }}
     {{- include "syntra.np.cidrRule" (dict "rule" $np.postgres "except" $np.metadataExcept) | nindent 4 }}
 {{- end }}
+{{- if .Values.radius.enabled }}
+---
+# The RADIUS listener: reached by RADIUS clients (or only from
+# radius.allowFrom) on UDP, and reaching only Postgres. The kubelet's probes
+# of the health port are not filtered by network policies.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "syntra.fullname" . }}-radius
+  labels:
+    {{- include "syntra.labels" (dict "ctx" $ "component" "radius") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "syntra.selectorLabels" (dict "ctx" $ "component" "radius") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports:
+        - { protocol: UDP, port: 11812 }
+      {{- with .Values.radius.allowFrom }}
+      from:
+        {{- range . }}
+        - ipBlock:
+            cidr: {{ . | quote }}
+        {{- end }}
+      {{- end }}
+  egress:
+    {{- include "syntra.np.dns" $np.dns | nindent 4 }}
+    {{- include "syntra.np.cidrRule" (dict "rule" $np.postgres "except" $np.metadataExcept) | nindent 4 }}
+{{- end }}
 {{- if .Values.apiRolloutRestart.enabled }}
 ---
 # The restart Job reaches only the Kubernetes API server. Its address is

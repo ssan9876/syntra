@@ -10,6 +10,7 @@ import {
   type LdapConfigResponse,
 } from '@syntra/contracts';
 import {
+  APP_PASSWORD_APPLICATION_TYPES,
   AppPasswordError,
   DEFAULT_LDAP_ATTRIBUTE_MAPPING,
   LdapConfigError,
@@ -88,8 +89,9 @@ async function create(
   return request.db(async (tx) => {
     const user = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { login: true, kind: true } });
     const config = await findLdapConfig(tx, body.applicationId);
-    if (!config) {
-      throw new ProblemError(422, 'app-password-refused', 'App password not created', 'Application is not an LDAP application.', {
+    const radius = config ? null : await tx.radiusConfig.findUnique({ where: { applicationId: body.applicationId }, select: { id: true } });
+    if (!config && !radius) {
+      throw new ProblemError(422, 'app-password-refused', 'App password not created', 'Application is not an LDAP or RADIUS application.', {
         errors: [{ path: 'applicationId', message: 'not_ldap_application' }],
       });
     }
@@ -102,7 +104,12 @@ async function create(
       expiresAt: body.expiresAt === null ? null : new Date(body.expiresAt),
       createdBy,
     }).catch(appPasswordProblem);
-    return { ...view(row), password, bindDn: bindDn(user.login, user.kind === 'service' ? 'service' : 'person', config.baseDn) };
+    return {
+      ...view(row),
+      password,
+      bindDn: config ? bindDn(user.login, user.kind === 'service' ? 'service' : 'person', config.baseDn) : null,
+      userName: user.login,
+    };
   });
 }
 
@@ -276,7 +283,7 @@ export async function registerPortalAppPasswordRoutes(app: FastifyInstance): Pro
       // is still assigned, and an LDAP application is often hidden.
       const ids = await resolveApplicationIdsForUser(tx, userId);
       const applications = await tx.application.findMany({
-        where: { id: { in: [...ids] }, type: 'ldap', status: 'active' },
+        where: { id: { in: [...ids] }, type: { in: [...APP_PASSWORD_APPLICATION_TYPES] }, status: 'active' },
         select: { id: true, name: true },
         orderBy: { name: 'asc' },
       });
@@ -293,10 +300,14 @@ export async function registerPortalAppPasswordRoutes(app: FastifyInstance): Pro
     await requirePortalStepUp(request);
     const assigned = await request.db(async (tx) => {
       const application = await findApplication(tx, body.applicationId);
-      return application?.type === 'ldap' && (await isApplicationAssigned(tx, userId, body.applicationId));
+      return (
+        application !== null &&
+        APP_PASSWORD_APPLICATION_TYPES.includes(application.type) &&
+        (await isApplicationAssigned(tx, userId, body.applicationId))
+      );
     });
     if (!assigned) {
-      throw new ProblemError(422, 'app-password-refused', 'App password not created', 'You are not assigned to that LDAP application.', {
+      throw new ProblemError(422, 'app-password-refused', 'App password not created', 'You are not assigned to that LDAP or RADIUS application.', {
         errors: [{ path: 'applicationId', message: 'not_assigned' }],
       });
     }

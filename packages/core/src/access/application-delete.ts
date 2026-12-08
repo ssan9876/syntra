@@ -2,6 +2,7 @@ import type { TenantClient } from '@syntra/db';
 import { recordEvent } from '../audit/audit-service.js';
 import { LIVE_GRANT_STATUSES } from '../automate/types.js';
 import { SYNTRA_SYSTEM_ID } from '../govern/types.js';
+import { deleteRadiusClientSecrets } from './radius/radius-config-service.js';
 
 /**
  * DELETING AN APPLICATION: the permanent option behind "retire".
@@ -113,6 +114,12 @@ export type DeleteApplicationOutcome =
       products: string[];
       /** Live (scheduled, pending or active) Automate grants of it. */
       liveGrants: number;
+      /**
+       * SSH certificates for it that have not expired. Deleting their rows
+       * would drop them from the tenant's revoked keys while servers still
+       * accept them, so the application waits until the last one expires.
+       */
+      liveSshCertificates: number;
     };
 
 /** What the audit event records. Never a secret, never a token. */
@@ -120,8 +127,8 @@ export interface DeletedApplicationSummary {
   name: string;
   slug: string;
   type: string;
-  /** 'saml', 'oidc', 'saml+oidc', 'ldap' or 'none' -- what it could sign in over. */
-  protocol: 'saml' | 'oidc' | 'saml+oidc' | 'ldap' | 'none';
+  /** 'saml', 'oidc', 'saml+oidc', 'ldap', 'ssh', 'radius' or 'none' -- what it could sign in over. */
+  protocol: 'saml' | 'oidc' | 'saml+oidc' | 'ldap' | 'ssh' | 'radius' | 'none';
   /** The LDAP base DN it answered under, for an LDAP application. */
   ldapBaseDn: string | null;
   entityId: string | null;
@@ -138,6 +145,8 @@ export interface DeletedApplicationSummary {
     pendingSignIns: number;
     /** App passwords for it, live or not, deleted with it. */
     appPasswords: number;
+    /** RADIUS clients whose sealed shared secrets were deleted with it. */
+    radiusClients: number;
   };
   governanceRowsRemoved: number;
   /** Policy rules still naming the id; left alone, see above. */
@@ -180,13 +189,15 @@ export async function deleteApplication(
       samlConfig: { select: { spEntityId: true } },
       oidcClient: { select: { clientId: true } },
       ldapConfig: { select: { baseDn: true } },
+      radiusConfig: { select: { id: true } },
+      sshConfig: { select: { id: true } },
     },
   });
   if (!application) return { ok: false, reason: 'not_found' };
 
   if (!confirms(input.confirm, application.name)) return { ok: false, reason: 'confirm_mismatch' };
 
-  const [productGrants, liveGrants] = await Promise.all([
+  const [productGrants, liveGrants, liveSshCertificates] = await Promise.all([
     tx.productGrant.findMany({
       where: { resourceType: 'application', resourceId: id },
       select: { product: { select: { name: true } } },
@@ -198,13 +209,15 @@ export async function deleteApplication(
         status: { in: [...LIVE_GRANT_STATUSES] },
       },
     }),
+    tx.sshCertificate.count({ where: { applicationId: id, validBefore: { gt: new Date() } } }),
   ]);
-  if (productGrants.length > 0 || liveGrants > 0) {
+  if (productGrants.length > 0 || liveGrants > 0 || liveSshCertificates > 0) {
     return {
       ok: false,
       reason: 'in_use',
       products: [...new Set(productGrants.map((g) => g.product.name))].sort(),
       liveGrants,
+      liveSshCertificates,
     };
   }
 
@@ -244,6 +257,9 @@ export async function deleteApplication(
   // cascade; the listener's base-DN table drops it within 30 seconds, and a
   // bind in that window finds no active LDAP application.
   const appPasswords = (await tx.appPassword.deleteMany({ where: { applicationId: id } })).count;
+  // RADIUS: each client's shared secret leaves the vault; RadiusClient and
+  // RadiusConfig follow by cascade.
+  const radiusClients = await deleteRadiusClientSecrets(tx, id);
   const ldapPolicy = await tx.authPolicy.findFirst({ select: { id: true, ldapPrimaryPasswordAppIds: true } });
   if (ldapPolicy?.ldapPrimaryPasswordAppIds.includes(id)) {
     await tx.authPolicy.update({
@@ -284,7 +300,11 @@ export async function deleteApplication(
             ? 'oidc'
             : application.ldapConfig
               ? 'ldap'
-              : 'none',
+              : application.radiusConfig
+                ? 'radius'
+              : application.sshConfig
+                ? 'ssh'
+                : 'none',
     ldapBaseDn: application.ldapConfig?.baseDn ?? null,
     entityId,
     clientId,
@@ -299,6 +319,7 @@ export async function deleteApplication(
       pendingSamlRequests,
       pendingSignIns,
       appPasswords,
+      radiusClients,
     },
     governanceRowsRemoved,
     policyRulesNamingIt,

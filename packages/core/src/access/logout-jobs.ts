@@ -1,6 +1,6 @@
 import { DELIVERY_QUEUE, type Scheduler } from '../jobs/scheduler.js';
 import type { MasterKeyProvider } from '../vault/master-key.js';
-import { runLogoutDeliveryJob } from './logout-delivery.js';
+import { runLogoutDeliveryJob, type SamlLogoutSender } from './logout-delivery.js';
 
 export const LOGOUT_DELIVER_JOB = 'access.logout_deliver';
 
@@ -22,12 +22,18 @@ export function logoutScheduleKey(tenantId: string): string {
 export function registerLogoutJobs(
   scheduler: Scheduler,
   provider: MasterKeyProvider,
-  options: { allowPrivateAddresses?: boolean; publicUrl?: string } = {},
+  options: {
+    allowPrivateAddresses?: boolean;
+    publicUrl?: string;
+    /** SAML back-channel (SOAP) logout. From `@syntra/protocols`. */
+    samlSender?: SamlLogoutSender;
+  } = {},
 ): void {
   scheduler.register<LogoutJobPayload>(LOGOUT_DELIVER_JOB, async (payload) => {
     await runLogoutDeliveryJob(payload.tenantId, provider, {
       allowPrivateAddresses: options.allowPrivateAddresses ?? true,
       ...(options.publicUrl === undefined ? {} : { publicUrl: options.publicUrl }),
+      ...(options.samlSender === undefined ? {} : { samlSender: options.samlSender }),
     });
   }, DELIVERY_QUEUE);
 }

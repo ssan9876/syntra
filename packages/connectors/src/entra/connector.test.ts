@@ -344,9 +344,15 @@ describe('read', () => {
     server.throttleNext(1, 0, /memberOf/);
     const records = await collect(entraTargetConnector.read(config()));
     expect(records.every((r) => r.readFailure === undefined)).toBe(true);
-    expect(graphRequests().filter((r) => r.url === '/v1.0/$batch')).toHaveLength(2);
-    const second = graphRequests().filter((r) => r.url === '/v1.0/$batch')[1]!;
-    expect((second.body as { requests: unknown[] }).requests).toHaveLength(1);
+    // The direct-membership batches: the first, then one carrying only the
+    // throttled item. The nested reads go in batches of their own.
+    const direct = graphRequests().filter(
+      (r) =>
+        r.url === '/v1.0/$batch' &&
+        (r.body as { requests: { url: string }[] }).requests.every((q) => /\/memberOf\//.test(q.url)),
+    );
+    expect(direct).toHaveLength(2);
+    expect((direct[1]!.body as { requests: unknown[] }).requests).toHaveLength(1);
   });
 });
 
@@ -403,6 +409,154 @@ describe('entitlements', () => {
     const result = await entraTargetConnector.write(config(), { op: 'create_container', actionId: 'a', dn: 'OU=x' });
     expect(result).toMatchObject({ ok: false, failure: 'rejected' });
     expect(result.message).toMatch(/no organizational units/);
+  });
+});
+
+describe('group kinds, nesting and role-assignable groups', () => {
+  const G_TEAM = 'dddddddd-0000-0000-0000-000000000001';
+  const G_STAFF = 'dddddddd-0000-0000-0000-000000000002';
+  const G_ALL = 'dddddddd-0000-0000-0000-000000000003';
+  const G_ONPREM = 'dddddddd-0000-0000-0000-000000000004';
+  const G_ROLE = 'dddddddd-0000-0000-0000-000000000005';
+  const G_DIST = 'dddddddd-0000-0000-0000-000000000006';
+  const G_UNIFIED = 'dddddddd-0000-0000-0000-000000000007';
+
+  /** Care Team sits in Staff, which sits in Everyone. Ben is in Care Team. */
+  const restart = async (appRoles?: string[]) => {
+    await server.close();
+    forgetEntraTokens();
+    server = await startFakeGraphServer({
+      tenantId: TENANT,
+      clientId: CLIENT,
+      clientSecret: SECRET,
+      users: seedUsers(),
+      groups: [
+        { id: G_TEAM, displayName: 'Care Team', securityEnabled: true, mailEnabled: false, groupTypes: [], members: [U2] },
+        { id: G_STAFF, displayName: 'Staff', securityEnabled: true, mailEnabled: false, groupTypes: [], members: [U1], memberGroups: [G_TEAM] },
+        { id: G_ALL, displayName: 'Everyone', securityEnabled: true, mailEnabled: false, groupTypes: [], members: [], memberGroups: [G_STAFF] },
+        { id: G_ONPREM, displayName: 'Legacy Share', securityEnabled: true, mailEnabled: false, groupTypes: [], members: [U1], onPremisesSyncEnabled: true },
+        { id: G_ROLE, displayName: 'Helpdesk Admins', securityEnabled: true, mailEnabled: false, groupTypes: [], members: [], isAssignableToRole: true },
+        { id: G_DIST, displayName: 'Newsletter', securityEnabled: false, mailEnabled: true, groupTypes: [], members: [] },
+        { id: G_UNIFIED, displayName: 'Team Site', securityEnabled: false, mailEnabled: true, groupTypes: ['Unified'], members: [] },
+        { id: G_DYN, displayName: 'All Nurses', securityEnabled: true, mailEnabled: false, groupTypes: ['DynamicMembership'], membershipRule: 'user.jobTitle -eq "Nurse"', members: [U1] },
+      ],
+      pageSize: 2,
+      ...(appRoles === undefined ? {} : { appRoles }),
+    });
+  };
+  const everyKind = { groupScope: { securityEnabledOnly: false, includeMailEnabled: true } };
+
+  it('recognises each kind of group and which ones cannot be written', async () => {
+    await restart();
+    const listed = await collect(entraTargetConnector.listEntitlements(config(everyKind)));
+    const by = (id: string) => listed.find((e) => e.externalId === id)!;
+    expect(by(G_TEAM)).toMatchObject({ groupKind: 'security', manageable: true, hasGroupMembers: false, roleAssignable: false });
+    expect(by(G_STAFF)).toMatchObject({ groupKind: 'security', manageable: true, hasGroupMembers: true });
+    expect(by(G_UNIFIED)).toMatchObject({ groupKind: 'microsoft365', manageable: true });
+    expect(by(G_ROLE)).toMatchObject({ groupKind: 'security', manageable: true, roleAssignable: true });
+    // An opaque token says nothing about permissions: Graph judges the write.
+    expect(by(G_ROLE).writeRefusal).toBeUndefined();
+    expect(by(G_ONPREM)).toMatchObject({ manageable: false, onPremisesSynced: true });
+    expect(by(G_ONPREM).unmanageableReason).toMatch(/on-premises/);
+    expect(by(G_DIST)).toMatchObject({ groupKind: 'distribution', manageable: false });
+    expect(by(G_DIST).unmanageableReason).toMatch(/Exchange Online/);
+    expect(by(G_DYN)).toMatchObject({ manageable: false, membershipKind: 'dynamic' });
+  });
+
+  it('reports memberships held through nested groups with the group they come through', async () => {
+    await restart();
+    const records = await collect(entraTargetConnector.read(config()));
+    const ben = records.find((r) => r.anchor === U2)!;
+    expect(ben.attributes.memberOf).toEqual([G_TEAM]);
+    expect(ben.inheritedMemberships).toEqual(
+      [
+        { dn: G_ALL, via: [G_TEAM] },
+        { dn: G_STAFF, via: [G_TEAM] },
+      ].sort((a, b) => a.dn.localeCompare(b.dn)),
+    );
+    // Anna is in Staff directly: Everyone comes through Staff, and Staff is
+    // only a direct membership.
+    const anna = records.find((r) => r.anchor === U1)!;
+    expect(anna.inheritedMemberships).toEqual([{ dn: G_ALL, via: [G_STAFF] }]);
+    const cara = records.find((r) => r.anchor === U3)!;
+    expect(cara.inheritedMemberships).toEqual([]);
+    // Transitive reads travel through $batch like the direct ones.
+    const batched = graphRequests()
+      .filter((r) => r.url === '/v1.0/$batch')
+      .flatMap((r) => (r.body as { requests: { url: string }[] }).requests.map((q) => q.url));
+    expect(batched.some((u) => u.includes('/transitiveMemberOf/'))).toBe(true);
+    expect(batched.some((u) => u.includes('/transitiveMembers/'))).toBe(true);
+  });
+
+  it('marks a user incomplete when the nested membership read fails', async () => {
+    await restart();
+    server.failNext(readRetry.attempts, 503, /transitiveMemberOf/);
+    const records = await collect(entraTargetConnector.read(config()));
+    expect(records).toHaveLength(5);
+    const failed = records.filter((r) => r.readFailure !== undefined);
+    expect(failed.length).toBeGreaterThan(0);
+    expect(failed[0]?.readFailure).toMatch(/nested membership read/);
+    expect(failed[0]?.inheritedMemberships).toBeUndefined();
+  });
+
+  it('asks again when a nested read is throttled', async () => {
+    await restart();
+    server.throttleNext(1, 2, /transitiveMemberOf/);
+    const records = await collect(entraTargetConnector.read(config()));
+    expect(records.every((r) => r.readFailure === undefined)).toBe(true);
+    expect(records.find((r) => r.anchor === U2)?.inheritedMemberships).toHaveLength(2);
+  });
+
+  it('refuses a grant on an on-premises or distribution group before any write', async () => {
+    await restart();
+    for (const group of [G_ONPREM, G_DIST]) {
+      const result = await entraTargetConnector.write(config(everyKind), { op: 'grant_entitlement', actionId: 'a', anchor: U2, entitlementId: group });
+      expect(result, group).toMatchObject({ ok: false, failure: 'rejected' });
+      expect(result.message).toMatch(/not granted/);
+    }
+    expect(graphRequests().some((r) => r.url.includes('$ref'))).toBe(false);
+  });
+
+  it('classifies Graph refusing a revoke on an on-premises group as rejected', async () => {
+    // The engine never plans this; an archive of a hand-made holding can.
+    await restart();
+    const result = await entraTargetConnector.write(config(), { op: 'revoke_entitlement', actionId: 'a', anchor: U1, entitlementId: G_ONPREM });
+    expect(result).toMatchObject({ ok: false, failure: 'rejected' });
+    expect(server.groups.get(G_ONPREM)?.members).toEqual([U1]);
+  });
+
+  it('reports the role-assignable permission as granted or denied from the token', async () => {
+    await restart(['User.ReadWrite.All', 'GroupMember.ReadWrite.All', 'Group.Read.All']);
+    const denied = await entraTargetConnector.test(config());
+    const right = denied.rights?.find((r) => r.right === 'modifyRoleAssignableMembership');
+    expect(right).toMatchObject({ status: 'denied' });
+    expect(right?.detail).toMatch(/RoleManagement\.ReadWrite\.Directory/);
+
+    const listed = await collect(entraTargetConnector.listEntitlements(config()));
+    expect(listed.find((e) => e.externalId === G_ROLE)?.writeRefusal).toMatch(
+      /Helpdesk Admins is a role-assignable group\..*RoleManagement\.ReadWrite\.Directory/,
+    );
+    expect(listed.find((e) => e.externalId === G_TEAM)?.writeRefusal).toBeUndefined();
+
+    const grant = await entraTargetConnector.write(config(), { op: 'grant_entitlement', actionId: 'r', anchor: U3, entitlementId: G_ROLE });
+    expect(grant).toMatchObject({ ok: false, failure: 'unauthorized' });
+    expect(server.groups.get(G_ROLE)?.members).toEqual([]);
+
+    await restart(['User.ReadWrite.All', 'GroupMember.ReadWrite.All', 'Group.Read.All', 'RoleManagement.ReadWrite.Directory']);
+    const granted = await entraTargetConnector.test(config());
+    expect(granted.rights?.find((r) => r.right === 'modifyRoleAssignableMembership')).toMatchObject({ status: 'granted' });
+    const again = await entraTargetConnector.write(config(), { op: 'grant_entitlement', actionId: 'r', anchor: U3, entitlementId: G_ROLE });
+    expect(again.ok).toBe(true);
+    expect(server.groups.get(G_ROLE)?.members).toEqual([U3]);
+  });
+
+  it('removes only the direct membership on revoke and never the parent group', async () => {
+    await restart();
+    const revoked = await entraTargetConnector.write(config(), { op: 'revoke_entitlement', actionId: 'r', anchor: U1, entitlementId: G_STAFF });
+    expect(revoked.ok).toBe(true);
+    expect(server.groups.get(G_STAFF)?.members).toEqual([]);
+    expect(server.groups.get(G_STAFF)?.memberGroups).toEqual([G_TEAM]);
+    expect(server.groups.get(G_ALL)?.memberGroups).toEqual([G_STAFF]);
   });
 });
 
@@ -845,15 +999,20 @@ describe('the outbound guard', () => {
 });
 
 describe('the capability matrix', () => {
-  it('declares delete as protocol-verified only, and never advertises nested or dynamic groups', () => {
+  it('declares delete and the group kinds as verified against the fake Graph only', () => {
     expect(ENTRA_CAPABILITY_MATRIX.version).toBe(1);
     expect(ENTRA_CAPABILITY_MATRIX.entries.deleteAccount).toMatchObject({
       status: 'available',
       validation: 'automated',
       requiredPermissions: ['User.ReadWrite.All'],
     });
-    expect(ENTRA_CAPABILITY_MATRIX.entries.nestedGroups.status).toBe('unsupported');
-    expect(ENTRA_CAPABILITY_MATRIX.entries.dynamicGroups.status).toBe('unsupported');
+    for (const key of ['nestedGroups', 'dynamicGroups', 'roleAssignableGroups'] as const) {
+      expect(ENTRA_CAPABILITY_MATRIX.entries[key]).toMatchObject({ status: 'available', validation: 'automated' });
+      expect(ENTRA_CAPABILITY_MATRIX.entries[key].note).toMatch(/fake Graph only/);
+    }
+    expect(ENTRA_CAPABILITY_MATRIX.entries.roleAssignableGroups.requiredPermissions).toContain(
+      'RoleManagement.ReadWrite.Directory',
+    );
     for (const entry of Object.values(ENTRA_CAPABILITY_MATRIX.entries)) {
       expect(entry.note.length).toBeGreaterThan(20);
       if (entry.status === 'available') {

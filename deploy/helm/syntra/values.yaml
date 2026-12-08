@@ -492,6 +492,37 @@ ldap:
       memory: 384Mi
 
 # -----------------------------------------------------------------------------
+# The RADIUS listener (RFC 2865, authentication only, PAP only), for VPN
+# gateways, firewalls and switches. OFF by default. See docs/guides/radius.md.
+# Runs the api image as its own Deployment; the Service answers on UDP 1812.
+# Keep the network path to the clients trusted: there is no RadSec.
+# -----------------------------------------------------------------------------
+radius:
+  enabled: false
+  # Keep 1 when an application asks for an authenticator code: the pending
+  # challenge lives in the pod that sent it.
+  replicaCount: 1
+  service:
+    # LoadBalancer or NodePort to reach it from outside the cluster. Clients
+    # are matched by source address, so the Service keeps it
+    # (externalTrafficPolicy: Local).
+    type: ClusterIP
+    annotations: {}
+  # With networkPolicy.enabled: the CIDRs that may send requests. Empty: any.
+  allowFrom: []
+  # Requests a minute from one address, and for one tenant. Empty: 600, and
+  # ten times the address limit.
+  rateLimitMax: ""
+  rateLimitTenantMax: ""
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: "1"
+      memory: 384Mi
+
+# -----------------------------------------------------------------------------
 # Scheduled rolling restart of the API. OFF by default, and optional: it was a
 # workaround for replicas that kept signing with a rotated-out key, and every
 # replica now rebuilds its cached OIDC provider on its next request after a

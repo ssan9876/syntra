@@ -38,6 +38,8 @@ describe('connector service targets', () => {
     expect(row.config).toEqual({
       baseUrl: 'https://hr.acme.test/syntra',
       placesAccountsInContainers: false,
+      // Off until an administrator turns it on.
+      deleteAccounts: false,
       pageSize: 200,
       timeoutMs: 30_000,
       allowPrivateAddresses: false,

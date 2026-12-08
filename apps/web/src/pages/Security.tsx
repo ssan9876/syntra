@@ -13,6 +13,7 @@ import type { AppPasswordView, MfaStatusResponse } from '@syntra/contracts';
 import { PasswordPanel } from './security/PasswordPanel.js';
 import { DevicesPanel } from './security/DevicesPanel.js';
 import { AppPasswordsPanel } from './security/AppPasswordsPanel.js';
+import { NotificationsPanel } from './security/NotificationsPanel.js';
 import { formatNow } from '../i18n/format-now.js';
 
 
@@ -212,6 +213,8 @@ export function Security() {
           load={loadAppPasswords}
           stepUpHref="/login?step_up=1&next=%2Fsecurity"
         />
+
+        <NotificationsPanel stepUpHref="/login?step_up=1&next=%2Fsecurity" />
 
         <Panel
           title="Authenticator app"

@@ -132,6 +132,8 @@ export async function buildTestApp(
     withoutTenant?: boolean;
     /** The first-run setup state, for a test that moves its clock. */
     firstRunSetup?: FirstRunSetup;
+    /** A fake Slack Web API, for the chat tests. */
+    slackApiUrl?: string;
   } = {},
 ) {
   await resetDatabase();
@@ -167,6 +169,7 @@ export async function buildTestApp(
     txtLookup: options.txtLookup ?? (async () => []),
     ...(options.scheduler ? { scheduler: options.scheduler } : {}),
     ...(options.firstRunSetup ? { firstRunSetup: options.firstRunSetup } : {}),
+    ...(options.slackApiUrl ? { slackApiUrl: options.slackApiUrl } : {}),
   });
   // `config` too, so a test about running several replicas can build a second
   // app over the same database without resetting it.

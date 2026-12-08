@@ -1,4 +1,4 @@
-import { acceptHostKeyRequest, applyImportRunRequest, cancelRunRequest, createPersonSourceRequest, idParam, resolveDuplicateReviewRequest, setPersonMappingsRequest, unlinkPersonSourceRequest, updatePersonSourceRequest } from '@syntra/contracts';
+import { acceptHostKeyRequest, applyImportRunRequest, cancelRunRequest, createPersonSourceRequest, idParam, resolveDuplicateReviewRequest, setPersonMappingsRequest, unlinkPersonSourceRequest, updatePersonSourceRequest, validatePersonSourceDocumentRequest } from '@syntra/contracts';
 import { confirmQuery, sourceIdQuery } from './list-query.js';
 import {
   createReferenceValueRequest,
@@ -52,9 +52,30 @@ export const personSourcesOpenApi = describeAdminRoutes('HR sources', {
   'GET /person-sources/mapping-defaults': {
     summary: 'Read the person and contract fields an HR mapping may write',
   },
+  'GET /person-sources/source-documents': {
+    summary: 'List the HR source types and the built-in person source documents',
+    description:
+      'Constants shipped with the product; placeholders in them such as `{clientId}` are for the administrator to replace.',
+  },
+  'POST /person-sources/source-documents/validate': {
+    summary: 'Check a person source document without saving it',
+    body: validatePersonSourceDocumentRequest,
+  },
   'GET /person-sources/:id': { summary: 'Read an HR source and how many persons it owns', params: idParam },
-  'POST /person-sources': { summary: 'Create an HR source', body: createPersonSourceRequest, status: 201 },
-  'PATCH /person-sources/:id': { summary: 'Update an HR source', body: updatePersonSourceRequest, params: idParam },
+  'POST /person-sources': {
+    summary: 'Create an HR source',
+    description:
+      '`type` is `sftpDelimited` (a delimited file over SFTP) or `httpJson` (a JSON HTTP API; `config.document` is a person source document, and its `baseUrl` must start with `https://`). The credential is stored encrypted and is never returned.',
+    body: createPersonSourceRequest,
+    status: 201,
+  },
+  'PATCH /person-sources/:id': {
+    summary: 'Update an HR source',
+    description:
+      "Changing the base URL origin or the authentication of an `httpJson` source without sending `credential` answers 400 `credential-required`.",
+    body: updatePersonSourceRequest,
+    params: idParam,
+  },
   'DELETE /person-sources/:id': {
     summary: 'Delete an HR source',
     description:
@@ -65,7 +86,7 @@ export const personSourcesOpenApi = describeAdminRoutes('HR sources', {
   'POST /person-sources/:id/test': {
     summary: 'Test the connection of a saved HR source',
     description:
-      'Uses the saved configuration only. For an SFTP source the answer includes the host key the server presented, for pinning with the host-key operation.',
+      'Uses the saved configuration only. The answer names the columns a mapping can choose from. For an SFTP source it includes the host key the server presented, for pinning with the host-key operation.',
     params: idParam,
   },
   'POST /person-sources/:id/host-key': {

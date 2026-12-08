@@ -244,6 +244,15 @@ export async function registerAdminGroupRoutes(
             `${membership.user.displayName} matches this group's rule. Change the rule to remove them.`,
           );
         }
+        // Their next sign-in through the provider would put them back.
+        if (membership?.origin === 'upstream') {
+          throw new ProblemError(
+            409,
+            'upstream-member',
+            'Added by an identity provider',
+            `${membership.user.displayName} was added by an identity provider's group mapping. Change the mapping to remove them.`,
+          );
+        }
         // Idempotent (204 either way), but only a removal is an event: a
         // success naming a user who was never a member -- another tenant's,
         // which RLS hides -- is a false record. Found by the tenant-isolation

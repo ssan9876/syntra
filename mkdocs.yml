@@ -82,6 +82,10 @@ nav:
       - Provision into Active Directory: guides/provision-active-directory.md
       - Active Directory walkthrough: guides/active-directory-walkthrough.md
       - LDAP sign-in: guides/ldap.md
+      - RADIUS sign-in: guides/radius.md
+      - SSH certificates: guides/ssh-certificates.md
+      - Sign in through a reverse proxy: guides/forward-auth.md
+      - Windows sign-in (Kerberos): guides/kerberos.md
       - Switch Mattermost users to SAML: guides/mattermost-saml.md
       - Leave one person out of a target: guides/leave-person-out.md
       - Grant access for hours: guides/access-for-hours.md
@@ -89,10 +93,12 @@ nav:
       - Back up off-host: guides/backups-off-host.md
       - Lifecycle with Jira: guides/jira-lifecycle-steps.md
       - Lifecycle with ServiceNow: guides/servicenow-lifecycle-steps.md
+      - Slack and Teams: guides/slack-and-teams.md
   - Reference:
       - Configure: configure.md
       - Connector SDK: connector-sdk.md
       - "API: Terraform readiness": api-terraform-readiness.md
+      - "API: syntra CLI": cli.md
       - Operate: operate.md
       - Compatibility: compatibility.md
       - Releases and support: releases.md

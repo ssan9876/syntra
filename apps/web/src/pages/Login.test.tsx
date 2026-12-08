@@ -7,6 +7,14 @@ import { BrandProvider } from '../branding/BrandProvider.js';
 import { Login } from './Login.js';
 import { RequireSession, signInPath } from '../routes.js';
 import { api } from '../session/api.js';
+import { leaveTo } from '../mfa/leave.js';
+import { windowsSignInTarget } from '../session/windows-sign-in.js';
+
+vi.mock('../mfa/leave.js', () => ({ leaveTo: vi.fn() }));
+// Windows sign-in is its own request; the tests below count fetch calls.
+vi.mock('../session/windows-sign-in.js', () => ({
+  windowsSignInTarget: vi.fn(() => Promise.resolve(null)),
+}));
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -111,6 +119,17 @@ describe('Login', () => {
 
     expect(button).toBeDisabled();
     release(problem('invalid-credentials', 401));
+  });
+
+  it('leaves once for Windows sign-in when the API says to try, and keeps the form', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(problem('unauthenticated', 401));
+    vi.mocked(windowsSignInTarget).mockResolvedValueOnce('/api/auth/kerberos/start?next=%2F');
+
+    renderLogin();
+    expect(await screen.findByRole('status')).toHaveTextContent('Signing in with your Windows account…');
+    expect(vi.mocked(leaveTo).mock.calls).toEqual([['/api/auth/kerberos/start?next=%2F']]);
+    expect(screen.getByLabelText(/password/i)).toBeInTheDocument();
+    vi.mocked(leaveTo).mockClear();
   });
 
   it('marks the fields invalid when the login is rejected', async () => {

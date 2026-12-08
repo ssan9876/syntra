@@ -6,6 +6,7 @@ import {
   ldapConfigSchema,
   ldapConnector,
   personSourceConnectorFor,
+  personSourceCredentialFields,
 } from '@syntra/connectors';
 import { recordEvent, stableStringify } from '../audit/audit-service.js';
 import { deleteSecret, getSecret, putSecret } from '../vault/vault-service.js';
@@ -148,12 +149,10 @@ export function connectorTester(tenantId: string, provider: MasterKeyProvider): 
         const result = await ldapConnector.test({ ...ldapConfigSchema.parse(system.config), bindPassword: secret });
         return { ok: result.ok, message: result.message };
       }
-      // The same split `personSourceWithCredential` makes: a PEM private key
-      // or a password, sharing one vault entry.
-      const isKey = secret.includes('BEGIN') && secret.includes('PRIVATE KEY');
+      // The same split `personSourceWithCredential` makes.
       const result = await personSourceConnectorFor(system.type).test({
         ...(system.config as Record<string, unknown>),
-        ...(isKey ? { privateKey: secret } : { password: secret }),
+        ...personSourceCredentialFields(system.type, secret),
       } as never);
       return { ok: result.ok, message: result.message };
     } catch (cause) {

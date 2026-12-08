@@ -8,14 +8,22 @@ import {
   idParam,
   setPersonMappingsRequest,
   updatePersonSourceRequest,
+  validatePersonSourceDocumentRequest,
   resolveDuplicateReviewRequest,
   unlinkPersonSourceRequest,
 } from '@syntra/contracts';
-import { UnknownPersonSourceTypeError, personSourceConnectorFor } from '@syntra/connectors';
+import {
+  BUILTIN_PERSON_SOURCE_DOCUMENTS,
+  PERSON_SOURCE_TYPES,
+  UnknownPersonSourceTypeError,
+  personSourceConnectorFor,
+  personSourceDocument,
+} from '@syntra/connectors';
 import {
   ASSIGNABLE_CONTRACT_FIELDS,
   ASSIGNABLE_PERSON_FIELDS,
   PERMISSIONS,
+  PersonSourceCredentialRequiredError,
   PersonSourceDisabledError,
   PersonSourceOwnsPersonsError,
   UnassignableFieldError,
@@ -135,6 +143,11 @@ export async function registerAdminPersonSourceRoutes(
         cause.message,
         { errors: cause.fields.map((path) => ({ path, message: 'not writable by a source' })) },
       );
+    }
+    if (cause instanceof PersonSourceCredentialRequiredError) {
+      throw new ProblemError(400, 'credential-required', 'Credential required', cause.message, {
+        errors: [{ path: 'credential', message: cause.message }],
+      });
     }
     if (cause instanceof PersonSourceDisabledError) {
       throw new ProblemError(409, 'source-disabled', 'This source is disabled', cause.message);
@@ -278,6 +291,45 @@ export async function registerAdminPersonSourceRoutes(
         contract: ASSIGNABLE_CONTRACT_FIELDS,
       },
     }),
+  );
+
+  /**
+   * The person source documents that ship with the product, for the "start
+   * from" list of an HTTP API source. Constants, the same for every tenant,
+   * with placeholders where a credential's client ID or a company name goes.
+   *
+   * Static path, registered before `/person-sources/:id`.
+   */
+  app.get(
+    '/person-sources/source-documents',
+    { preHandler: requirePermission(PERMISSIONS.SYNC_READ) },
+    async () => ({
+      types: PERSON_SOURCE_TYPES,
+      documents: Object.entries(BUILTIN_PERSON_SOURCE_DOCUMENTS).map(([key, document]) => ({
+        key,
+        name: document.name,
+        document,
+      })),
+    }),
+  );
+
+  /**
+   * Checks a person source document against the schema the connector runs.
+   * Paths are relative to the document, e.g. `people.list.path`.
+   */
+  app.post(
+    '/person-sources/source-documents/validate',
+    { preHandler: requirePermission(PERMISSIONS.SYNC_READ) },
+    async (request) => {
+      const { document } = validatePersonSourceDocumentRequest.parse(request.body);
+      const result = personSourceDocument.safeParse(document);
+      return {
+        valid: result.success,
+        errors: result.success
+          ? []
+          : result.error.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message })),
+      };
+    },
   );
 
   app.get(
@@ -431,6 +483,9 @@ export async function registerAdminPersonSourceRoutes(
         const source = await findPersonSource(tx, id);
         if (!source) throw new ProblemError(404, 'not-found', 'Person source not found');
 
+        if (source.type !== 'sftpDelimited') {
+          throw new ProblemError(409, 'no-host-key', 'Source has no host key', 'Only an SFTP source has a host key.');
+        }
         const config = source.config as Record<string, unknown>;
         const pinned = config.hostKeyFingerprint;
         if (typeof pinned === 'string' && pinned !== '' && pinned !== fingerprint) {

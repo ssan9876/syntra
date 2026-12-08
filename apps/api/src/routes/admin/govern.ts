@@ -41,6 +41,8 @@ import {
   ExceptionRefusedError,
   PERMISSIONS,
   PROVISION_JOB,
+  GOVERN_DORMANCY_JOB,
+  governJobPayload,
   mineFromSnapshot,
   RevocationRefusedError,
   SYNC_JOB,
@@ -57,6 +59,7 @@ import {
   previewSodRuleImpact,
   rebaseCampaign,
   requestSodException,
+  scopeSystemAccessRows,
   skipDispatch,
   startCampaign,
   upsertBusinessFunction,
@@ -413,21 +416,14 @@ export async function registerAdminGovernRoutes(
     const admitted = await request.db((tx) => personIdsInScope(tx, scope));
     if (admitted === 'all') return report;
 
-    // AN UNATTRIBUTED ACCOUNT IS KEPT. It belongs to nobody, so it sits in no
-    // org unit and no scope admits it — but §6 is explicit: "Nobody may read a
-    // per-person report as complete while accounts belonging to nobody are in
-    // the same systems." Dropping those rows while the header still carries the
-    // tenant's `unattributedAccountCount` gives a scoped reader a report whose
-    // header and body disagree, and the disagreement is invisible.
-    const rows = report.body.rows.filter(
-      (row) => row.personId === null || admitted.has(row.personId),
-    );
+    // An unattributed account is kept: see `scopeSystemAccessRows`.
+    const { rows, withheldForScope } = scopeSystemAccessRows(report.body.rows, admitted);
     return {
       ...report,
       body: {
         ...report.body,
         rows,
-        withheldForScope: report.body.rows.length - rows.length,
+        withheldForScope,
       },
     };
   });
@@ -706,6 +702,28 @@ export async function registerAdminGovernRoutes(
       // deliberately writes no checkpoint -- `verifyIncremental` remains the
       // only writer of those.
       verifyFull(request.tenantId),
+  );
+
+  // ---- dormant accounts ---------------------------------------------------
+  //
+  // Enqueued, not run inside the request: the first run reads the audit log in
+  // pages and resolves every application assignment in the tenant.
+  app.post(
+    '/govern/dormancy/run',
+    { preHandler: requirePermission(PERMISSIONS.GOVERN_MANAGE) },
+    async (request, reply) => {
+      const scheduler = options.scheduler?.() ?? null;
+      if (scheduler === null) {
+        throw new ProblemError(
+          503,
+          'scheduler-unavailable',
+          'Background jobs are not running',
+          'Nothing was queued. Check the API log.',
+        );
+      }
+      await scheduler.enqueue(GOVERN_DORMANCY_JOB, governJobPayload(request.tenantId));
+      return reply.status(202).send({ enqueued: GOVERN_DORMANCY_JOB });
+    },
   );
 
   // ---- settings and classification ----------------------------------------

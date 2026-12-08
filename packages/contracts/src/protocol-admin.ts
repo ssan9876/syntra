@@ -75,6 +75,18 @@ export const samlConfigRequest = z
      * message is small enough for a URL, unlike an assertion.
      */
     sloBinding: binding.default('HTTP-POST'),
+    /**
+     * The service provider's SOAP single logout endpoint. When set, a logout
+     * that started elsewhere is posted there from the delivery queue, and no
+     * browser is needed. Optional: left out, an update keeps what is stored.
+     */
+    sloSoapUrl: endpoint.nullable().optional(),
+    /**
+     * Whether a logout that started at Syntra or at another application is
+     * sent on to this one. Acts only when `sloSoapUrl` or `sloUrl` is set.
+     * Optional: left out, an update keeps what is stored (true for a new one).
+     */
+    sloPropagate: z.boolean().optional(),
     allowIdpInitiated: z.boolean().default(false),
     /**
      * Whether this application may also sign in over WS-Federation.
@@ -142,6 +154,14 @@ export const oidcClientRequest = z
       .max(2)
       .default(['authorization_code', 'refresh_token']),
     clientCredentialsEnabled: z.boolean().default(false),
+    /**
+     * The device authorization grant (RFC 8628), for a CLI, a TV or another
+     * client with no browser of its own. Its own field and default false for
+     * the reason `clientCredentialsEnabled` is: turning it on is one decision
+     * about one client. Every approval still goes through `authorize()` for
+     * the person who types the code.
+     */
+    deviceGrantEnabled: z.boolean().default(false),
     scopes: z.array(z.string().max(64)).max(32).default(['openid', 'profile', 'email']),
     // Settable but not to false: spec section 7 asks for the code flow with
     // PKCE without qualification, and a client registered without it is a
@@ -185,10 +205,25 @@ export const oidcClientRequest = z
      */
     rotateSecret: z.boolean().default(false),
   })
-  .refine((v) => v.clientCredentialsEnabled || v.grantTypes.length > 0, {
-    message: 'A client needs at least one grant',
-    path: ['grantTypes'],
-  })
+  .refine(
+    // A device-only client (a CLI) has no redirect URI and so no
+    // authorization code grant; the device grant is its one way in.
+    (v) => v.clientCredentialsEnabled || v.deviceGrantEnabled || v.grantTypes.length > 0,
+    {
+      message: 'A client needs at least one grant',
+      path: ['grantTypes'],
+    },
+  )
+  .refine(
+    // A machine client's tokens carry no person and none of the user scopes;
+    // a device sign-in issues exactly a person's token. One client cannot be
+    // both.
+    (v) => !(v.clientCredentialsEnabled && v.deviceGrantEnabled),
+    {
+      message: 'A machine client cannot use the device grant',
+      path: ['deviceGrantEnabled'],
+    },
+  )
   .refine((v) => !v.grantTypes.includes('authorization_code') || v.redirectUris.length > 0, {
     message: 'A client using the authorization code flow needs a redirect URI',
     path: ['redirectUris'],
@@ -278,10 +313,12 @@ export const upstreamIdpRequest = z
     emailAttribute: z.string().max(128).default('email'),
     displayNameAttribute: z.string().max(128).default('name'),
     groupsAttribute: z.string().max(128).nullable().default(null),
-    createUsers: z.boolean().default(true),
-    // FALSE. `createUsers` may default to true because creating a new account
-    // grants nothing that did not just arrive from the upstream; adopting an
-    // existing one hands over whatever that account already holds.
+    // FALSE. Just-in-time accounts change who can sign in, so a provider
+    // creates none until an administrator says it may, and then only for an
+    // email address in a verified domain of the tenant.
+    createUsers: z.boolean().default(false),
+    // FALSE. Adopting an existing account hands over whatever that account
+    // already holds.
     allowLoginAdoption: z.boolean().default(false),
     refreshOnLogin: z.boolean().default(true),
     defaultOrgUnitId: z.string().uuid().nullable().default(null),
@@ -299,6 +336,80 @@ export const upstreamIdpRequest = z
     path: ['idpCertificates'],
   });
 export type UpstreamIdpRequest = z.input<typeof upstreamIdpRequest>;
+
+/**
+ * Every group mapping of one upstream identity provider, replaced as a set.
+ *
+ * `value` is the group name or id exactly as the provider asserts it. It is
+ * compared whole and case-sensitively: a prefix or a pattern would let a
+ * provider that can name its own groups choose which Syntra group it lands in.
+ */
+export const upstreamGroupMappingsRequest = z
+  .object({
+    mappings: z
+      .array(
+        z
+          .object({
+            value: z.string().trim().min(1).max(256),
+            groupId: z.string().uuid(),
+          })
+          .strict(),
+      )
+      .max(500),
+  })
+  .strict();
+export type UpstreamGroupMappingsRequest = z.input<typeof upstreamGroupMappingsRequest>;
+
+/**
+ * What a test of a saved provider found. Codes, not sentences: the console
+ * words each one in the reader's language. `message` is the cause as the
+ * failing step reported it, where there was one.
+ */
+export const upstreamTestResponse = z.object({
+  ok: z.boolean(),
+  checks: z.array(
+    z.object({
+      check: z.enum([
+        'discovery',
+        'endpoints',
+        'signing_keys',
+        'signing_algorithm',
+        'client_secret',
+        'sso_url',
+        'certificates',
+      ]),
+      status: z.enum(['ok', 'warning', 'failed']),
+      message: z.string().nullable(),
+    }),
+  ),
+  /** OIDC: what the provider's discovery document says. */
+  discovered: z
+    .object({
+      issuer: z.string(),
+      authorizationEndpoint: z.string().nullable(),
+      tokenEndpoint: z.string().nullable(),
+      userinfoEndpoint: z.string().nullable(),
+      jwksUri: z.string().nullable(),
+    })
+    .nullable(),
+  /** SAML: the signing certificates on file. */
+  certificates: z.array(
+    z.object({
+      subject: z.string().nullable(),
+      notAfter: z.string().nullable(),
+      expired: z.boolean(),
+    }),
+  ),
+});
+export type UpstreamTestResponse = z.infer<typeof upstreamTestResponse>;
+
+/** The members a delete was shown, so a count that moved since refuses it. */
+export const upstreamDeleteQuery = z
+  .object({
+    ackLinks: z.coerce.number().int().min(0),
+    ackMemberships: z.coerce.number().int().min(0),
+  })
+  .strict();
 
 /**
  * A metadata import, by upload or by address.
@@ -468,6 +579,55 @@ export const ldapConfigResponse = z.object({
 });
 export type LdapConfigResponse = z.infer<typeof ldapConfigResponse>;
 
+/** A request header name. Core checks the characters and the reserved names. */
+const proxyHeaderName = z.string().trim().min(1).max(64);
+
+/**
+ * A Proxy (forward-auth) application's settings. A header name left out keeps
+ * its current value, or on the first save takes the default (`Remote-User`,
+ * `Remote-Email`, `Remote-Name`, `Remote-Groups`).
+ */
+export const proxyConfigRequest = z
+  .object({
+    /** Scheme, host and port the reverse proxy serves the application at. No path. */
+    externalUrl: z.string().trim().min(1).max(300),
+    userHeader: proxyHeaderName.optional(),
+    emailHeader: proxyHeaderName.optional(),
+    nameHeader: proxyHeaderName.optional(),
+    groupsHeader: proxyHeaderName.optional(),
+    /** How long a sign-in to the application lasts before the browser returns to Syntra. */
+    sessionMinutes: z.number().int().min(5).max(1440).optional(),
+    /** Replace the proxy secret. The new one is in the response, once. */
+    rotateSecret: z.boolean().optional(),
+  })
+  .strict();
+export type ProxyConfigRequest = z.input<typeof proxyConfigRequest>;
+
+export const proxyConfigResponse = z.object({
+  applicationId: z.string().uuid(),
+  externalUrl: z.string(),
+  userHeader: z.string(),
+  emailHeader: z.string(),
+  nameHeader: z.string(),
+  groupsHeader: z.string(),
+  sessionMinutes: z.number().int(),
+  /** Syntra's own address for this organization: where the proxy sends its checks. */
+  syntraUrl: z.string(),
+  /** The path of this application's forward-auth routes, on Syntra and on the application's host. */
+  pathPrefix: z.string(),
+  /** Answers 200, 401 or 403. For nginx `auth_request`. */
+  verifyUrl: z.string(),
+  /** Answers 200, 403, or a redirect to sign-in. For Traefik and Caddy. */
+  verifyRedirectUrl: z.string(),
+  /** Ends the session on the application's host. */
+  signOutUrl: z.string(),
+  /** The request header the proxy sends its secret in. */
+  secretHeader: z.string(),
+  /** The proxy secret. Present on the first save and after `rotateSecret`, never again. */
+  secret: z.string().optional(),
+});
+export type ProxyConfigResponse = z.infer<typeof proxyConfigResponse>;
+
 export const appPasswordCreateRequest = z
   .object({
     applicationId: z.string().uuid(),
@@ -490,8 +650,12 @@ export const appPasswordView = z.object({
 });
 export type AppPasswordView = z.infer<typeof appPasswordView>;
 
-/** Returned once, on creation. Nothing reads `password` back. */
-export const appPasswordCreated = appPasswordView.extend({ password: z.string(), bindDn: z.string() });
+/**
+ * Returned once, on creation. Nothing reads `password` back. `bindDn` is the
+ * DN to bind with for an LDAP application, and null for a RADIUS application,
+ * where `userName` (the login) is what the device asks for.
+ */
+export const appPasswordCreated = appPasswordView.extend({ password: z.string(), bindDn: z.string().nullable(), userName: z.string() });
 export type AppPasswordCreated = z.infer<typeof appPasswordCreated>;
 
 export const appPasswordListResponse = z.object({ appPasswords: z.array(appPasswordView) });
@@ -528,3 +692,61 @@ export const ldapBindActivityResponse = z.object({
   blocked: z.array(ldapBindBlock),
 });
 export type LdapBindActivityResponse = z.infer<typeof ldapBindActivityResponse>;
+
+/** An attribute an Access-Accept may carry. Mirrors `RADIUS_REPLY_ATTRIBUTES` in core. */
+export const radiusReplyAttributeName = z.enum(['Class', 'Filter-Id', 'Session-Timeout', 'Idle-Timeout']);
+
+export const radiusReplyAttribute = z
+  .object({
+    attribute: radiusReplyAttributeName,
+    value: z.string().trim().min(1).max(253),
+    /** Sent only to members of this group; null sends it to everyone. Class and Filter-Id only. */
+    groupId: z.string().uuid().nullable().default(null),
+  })
+  .strict();
+
+/** A RADIUS application's settings. A field left out keeps its current value. */
+export const radiusConfigRequest = z
+  .object({
+    primaryPasswordAllowed: z.boolean().optional(),
+    /** After a correct password, ask for an authenticator-app code (Access-Challenge). */
+    totpRequired: z.boolean().optional(),
+    replyAttributes: z.array(radiusReplyAttribute).max(32).optional(),
+  })
+  .strict();
+export type RadiusConfigRequest = z.input<typeof radiusConfigRequest>;
+
+export const radiusClientView = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  /** CIDR, e.g. `192.0.2.10/32`. */
+  address: z.string(),
+  createdAt: z.string(),
+  /** When the shared secret was last set. */
+  secretSetAt: z.string(),
+});
+export type RadiusClientView = z.infer<typeof radiusClientView>;
+
+export const radiusConfigResponse = z.object({
+  applicationId: z.string().uuid(),
+  primaryPasswordAllowed: z.boolean(),
+  totpRequired: z.boolean(),
+  replyAttributes: z.array(
+    z.object({ attribute: radiusReplyAttributeName, value: z.string(), groupId: z.string().uuid().nullable() }),
+  ),
+  clients: z.array(radiusClientView),
+});
+export type RadiusConfigResponse = z.infer<typeof radiusConfigResponse>;
+
+export const radiusClientCreateRequest = z
+  .object({
+    name: z.string().trim().min(1).max(100),
+    /** An address (`192.0.2.10`) or a CIDR range (`192.0.2.0/24`), IPv4 or IPv6. */
+    address: z.string().trim().min(1).max(64),
+  })
+  .strict();
+export type RadiusClientCreateRequest = z.input<typeof radiusClientCreateRequest>;
+
+/** Returned once, when a client is added or its secret replaced. Nothing reads `secret` back. */
+export const radiusClientSecretResponse = z.object({ client: radiusClientView, secret: z.string() });
+export type RadiusClientSecretResponse = z.infer<typeof radiusClientSecretResponse>;

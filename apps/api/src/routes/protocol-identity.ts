@@ -1,5 +1,5 @@
 import type { FastifyRequest } from 'fastify';
-import { protocolBase } from '@syntra/core';
+import { protocolBase, samlEntityIdFor } from '@syntra/core';
 import { ProblemError } from '../plugins/problem-json.js';
 
 /**
@@ -52,7 +52,7 @@ export function tenantProtocolIdentity(
   return {
     base,
     issuer: `${base}/oidc`,
-    entityId: `${base}/saml/idp`,
+    entityId: samlEntityIdFor(tenant, publicUrl),
     ssoUrl: `${base}/saml/sso`,
     sloUrl: `${base}/saml/slo`,
     // Under `/saml` because it is the SAML machinery. WS-Fed names no

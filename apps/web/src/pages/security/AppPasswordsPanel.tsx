@@ -6,14 +6,14 @@ import { useLocale, useT } from '../../i18n/LocaleProvider.js';
 
 interface Listing {
   appPasswords: AppPasswordView[];
-  /** The LDAP applications a new one may be made for. */
+  /** The LDAP and RADIUS applications a new one may be made for. */
   applications: { id: string; name: string }[];
 }
 
 const EXPIRY_DAYS = ['never', '30', '90', '365'] as const;
 
 /**
- * App passwords for LDAP applications: create one, see it once, list and
+ * App passwords for LDAP and RADIUS applications: create one, see it once, list and
  * revoke.
  *
  * One component for both places they are made. In the portal a person makes
@@ -143,9 +143,9 @@ export function AppPasswordsPanel({
             {t('app_passwords.shown_once')}
           </Alert>
           <dl className="space-y-2 text-sm">
-            <dt className="font-medium text-ink">{t('app_passwords.bind_dn')}</dt>
+            <dt className="font-medium text-ink">{t(created.bindDn ? 'app_passwords.bind_dn' : 'app_passwords.user_name')}</dt>
             <dd>
-              <Identifier value={created.bindDn} />
+              <Identifier value={created.bindDn ?? created.userName} />
             </dd>
             <dt className="font-medium text-ink">{t('app_passwords.password')}</dt>
             <dd>

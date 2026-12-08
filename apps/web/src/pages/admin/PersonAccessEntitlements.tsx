@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { Field, FilterBar, FilterChips, Segmented, Status, Table, type ActiveFilter } from '@syntra/ui';
 import type { PersonExclusion } from './PersonAccessExclusion.js';
 import { formatNow } from '../../i18n/format-now.js';
+import { useConsoleT, type ConsoleT } from '../../i18n/console/index.js';
+import { groupKindLabels } from './entra-group-facts.js';
 
 /**
  * One rule that asks for a holding **today**, with the contract of this person
@@ -19,6 +21,8 @@ export interface CurrentRule {
 export interface Holding {
   entitlementId: string;
   displayName: string;
+  /** Entra ID's kind of group; absent or null for other targets. */
+  groupKind?: string | null;
   origin: string;
   ruleId: string | null;
   ruleName: string | null;
@@ -59,7 +63,19 @@ export interface Access {
     status: string;
     anchor: string | null;
     entitlements: Holding[];
+    /** Held through a nested group, as the last run read it. */
+    inherited?: InheritedHolding[];
   }[];
+}
+
+export interface InheritedHolding {
+  entitlementId: string;
+  displayName: string;
+  groupKind: string | null;
+  /** Names of the person's own groups that confer it. */
+  via: string[];
+  /** Also held as a direct membership. */
+  direct: boolean;
 }
 
 export const ORIGINS: Record<string, string> = {
@@ -304,6 +320,7 @@ function matches(holding: Holding, query: string): boolean {
  * of the list is hidden, so a filtered table is never mistaken for the whole.
  */
 export function HoldingsTable({ holdings }: { holdings: Holding[] }) {
+  const t = useConsoleT();
   const [query, setQuery] = useState('');
   const [origin, setOrigin] = useState('all');
   const filterable = holdings.length >= FILTER_FROM;
@@ -373,7 +390,10 @@ export function HoldingsTable({ holdings }: { holdings: Holding[] }) {
           <tbody>
             {shown.map((holding) => (
               <tr key={holding.entitlementId}>
-                <td className="text-ink">{holding.displayName}</td>
+                <td className="text-ink">
+                  {holding.displayName}
+                  <GroupKind t={t} groupKind={holding.groupKind} />
+                </td>
                 <td>{ORIGINS[holding.origin] ?? holding.origin}</td>
                 <td className="text-ink"><HeldByNow holding={holding} /></td>
                 <td className="text-ink"><RecordedAtGrant holding={holding} /></td>
@@ -382,6 +402,52 @@ export function HoldingsTable({ holdings }: { holdings: Holding[] }) {
           </tbody>
         </Table>
       )}
+    </>
+  );
+}
+
+function GroupKind({ t, groupKind }: { t: ConsoleT; groupKind: string | null | undefined }) {
+  const labels = groupKindLabels(t, { groupKind: groupKind ?? null });
+  if (labels.length === 0) return null;
+  return <span className="block text-sm text-muted">{labels.join(' · ')}</span>;
+}
+
+/**
+ * What an account holds through nested groups: listed apart from the holdings
+ * above, because Syntra neither granted these nor revokes them, and "held
+ * through" is the answer to why the person has them.
+ */
+export function InheritedTable({ inherited }: { inherited: InheritedHolding[] }) {
+  const t = useConsoleT();
+  return (
+    <>
+      <h3 className="border-t border-border-subtle px-4 pt-3 text-sm font-medium text-ink">
+        {t('entra.inherited_title')}
+      </h3>
+      <Table>
+        <thead>
+          <tr>
+            <th scope="col">{t('entra.inherited_col_group')}</th>
+            <th scope="col">{t('entra.inherited_col_through')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {inherited.map((held) => (
+            <tr key={held.entitlementId}>
+              <td className="text-ink">
+                {held.displayName}
+                <GroupKind t={t} groupKind={held.groupKind} />
+              </td>
+              <td className="text-ink">
+                {held.via.length === 0 ? t('entra.inherited_via_unknown') : held.via.join(', ')}
+                {held.direct && (
+                  <span className="block text-sm text-muted">{t('entra.inherited_also_direct')}</span>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </Table>
     </>
   );
 }
