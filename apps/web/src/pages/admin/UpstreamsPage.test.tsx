@@ -51,6 +51,22 @@ describe('UpstreamsPage', () => {
     expect(screen.queryByRole('link', { name: 'Add identity provider' })).toBeNull();
   });
 
+  it('shows the sign-in routing rules to a reader of the policy', async () => {
+    granted.add('policy.read');
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+      Promise.resolve(
+        json({
+          upstreams: [{ id: 'u-1', slug: 'entra', name: 'Entra ID', protocol: 'oidc', enabled: true, createUsers: false }],
+          rules: [],
+          routes: [],
+        }),
+      ),
+    );
+    renderPage();
+    expect(await screen.findByText('Sign-in routing')).toBeVisible();
+    expect(await screen.findByText('No routing rules yet')).toBeVisible();
+  });
+
   it('offers to add one when there are none and the reader may manage access', async () => {
     granted.add('access.manage');
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({ upstreams: [] }));
