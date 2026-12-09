@@ -2627,7 +2627,7 @@ workflow calls. Its jobs:
 - **`tests (shard N/4)`** — the unit and integration suite, against a real
   PostgreSQL, OpenLDAP, Samba domain controller, MailDev and Vault dev server,
   split by file into four shards, each on its own runner with its own
-  containers and scratch databases, running `pnpm test -- --shard=N/4`. One
+  containers and scratch databases, running `pnpm test --shard=N/4`. One
   red shard does not cancel the other three. Locally, `pnpm test` with no
   argument is still the whole suite, unsharded.
 - **`typecheck, lint and console`** — the shell scripts (`bash -n` or

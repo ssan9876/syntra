@@ -394,10 +394,11 @@ jobs:
       - name: Wait for Vault
         run: pnpm vault:wait
 
-      # `pnpm test -- --shard=…` reaches Vitest as `vitest run --shard=…`:
-      # pnpm 9 drops the `--` and passes the rest through.
+      # `pnpm test --shard=…` reaches Vitest as `vitest run --shard=…`.
+      # No `--` before it: pnpm 12 passes one through, and Vitest then reads
+      # `--shard=…` as a file filter.
       - name: Test
-        run: pnpm test -- --shard=${{ matrix.shard }}/4
+        run: pnpm test --shard=${{ matrix.shard }}/4
         env:
           VAULT_TRANSIT_INTEGRATION: '1'
 
