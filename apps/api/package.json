@@ -24,7 +24,7 @@
     "@opentelemetry/exporter-trace-otlp-http": "^0.302.0",
     "@opentelemetry/resources": "^3.1.2",
     "@opentelemetry/sdk-trace": "^3.1.2",
-    "@prisma/instrumentation": "7.10.0",
+    "@prisma/instrumentation": "7.10.1",
     "@prometheus-io/client": "^0.16.1",
     "@syntra/connectors": "workspace:*",
     "@syntra/contracts": "workspace:*",
