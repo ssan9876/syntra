@@ -42,7 +42,7 @@
     "@peculiar/x509": "3.1.0",
     "@types/oidc-provider": "9.12.1",
     "asn1js": "4.1.0",
-    "openid-client": "6.8.8",
+    "openid-client": "6.9.1",
     "otpauth": "9.5.2",
     "reflect-metadata": "0.2.2"
   }
