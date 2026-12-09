@@ -8,6 +8,9 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Changed
+- Build: pnpm 12.28.0 in place of 9.12.0. The api image no longer carries the 47 `tar` and `cross-spawn` findings of the bundled pnpm 9, and their entries are gone from `.trivyignore.yaml`. Working from source: run `corepack enable` again, then `pnpm install`. Overrides and the list of packages allowed to run install scripts are now in `pnpm-workspace.yaml`. `pnpm test --shard=N/4` takes no `--`. No migration.
+
 ## [1.29.0] - 2026-12-08
 
 ### Security

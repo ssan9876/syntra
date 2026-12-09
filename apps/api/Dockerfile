@@ -16,8 +16,12 @@
 # reviewed Dependabot pull request moves the digest (.github/dependabot.yml).
 FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS base
 ENV COREPACK_HOME=/opt/corepack
+# `pnpm --version` here, as root: pnpm 12 fetches its platform binary on first
+# run and keeps it beside itself in COREPACK_HOME. Fetched now, it is part of
+# the image; `node` cannot write there and the container needs no download.
 RUN corepack enable \
-  && corepack prepare pnpm@9.12.0 --activate \
+  && corepack prepare pnpm@12.28.0 --activate \
+  && pnpm --version \
   && chmod -R a+rX /opt/corepack
 WORKDIR /app
 
