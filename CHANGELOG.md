@@ -8,6 +8,8 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+## [1.30.0] - 2026-12-09
+
 ### Fixed
 - Inbound SCIM: `POST /api/admin/sources/scim` with a `name` creates the SCIM source (`sync.manage`, one per tenant, audited as `source.create`). Before this nothing created one: `POST /api/admin/sources` makes LDAP sources only, so every SCIM write answered `409 No SCIM source is configured`. The console has no form for it yet. API contract 1.5.0. No migration.
 - Proxy applications: the nginx configuration on the application's page now has `proxy_redirect off` on the sign-in path. Without it nginx rewrote Syntra's redirect to the application's host, and sign-in looped between `/start`, `/authorize` and `/login`. Copy the nginx configuration again, or add the line to the `location /api/forward-auth/<tenant>/<app>/` block. Found with nginx 1.31.11; Traefik and Caddy are not affected. No migration.
@@ -754,7 +756,9 @@ Not published. The changes below first install with 1.0.4.
 ### Added
 - First release: SCIM 2.0 target connector, compound AND/OR/NOT business rules, and the self-updater (`syntra-update`) with rollback.
 
-[Unreleased]: https://github.com/ssan9876/syntra/compare/v1.28.0...HEAD
+[Unreleased]: https://github.com/ssan9876/syntra/compare/v1.30.0...HEAD
+[1.30.0]: https://github.com/ssan9876/syntra/compare/v1.29.0...v1.30.0
+[1.29.0]: https://github.com/ssan9876/syntra/compare/v1.28.0...v1.29.0
 [1.28.0]: https://github.com/ssan9876/syntra/compare/v1.27.0...v1.28.0
 [1.27.0]: https://github.com/ssan9876/syntra/compare/v1.26.0...v1.27.0
 [1.26.0]: https://github.com/ssan9876/syntra/compare/v1.25.0...v1.26.0
