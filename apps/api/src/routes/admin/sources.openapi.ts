@@ -1,4 +1,4 @@
-import { createSourceRequest, idParam, setMappingsRequest, testConnectionRequest, updateSourceRequest } from '@syntra/contracts';
+import { createScimSourceRequest, createSourceRequest, idParam, setMappingsRequest, testConnectionRequest, updateSourceRequest } from '@syntra/contracts';
 import { deleteQuery } from './sources.js';
 import { describeAdminRoutes } from '../../openapi/describe.js';
 import {
@@ -32,6 +32,14 @@ export const sourcesOpenApi = describeAdminRoutes('Directory sources', {
     body: testConnectionRequest,
   },
   'POST /sources': { response: postSourcesResponse, summary: 'Create a directory source', body: createSourceRequest, status: 201 },
+  'POST /sources/scim': {
+    response: postSourcesResponse,
+    summary: 'Create the SCIM source',
+    description:
+      'The source that owns what an identity provider pushes to `/scim/v2`. One per tenant: a second is refused with `409 scim-source-exists`. It has no connection, schedule or write-back. Audited as `source.create`.',
+    body: createScimSourceRequest,
+    status: 201,
+  },
   'PATCH /sources/:id': {
     response: patchSourcesByIdResponse,
     summary: 'Update a directory source',

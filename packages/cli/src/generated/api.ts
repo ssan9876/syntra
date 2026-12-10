@@ -2,7 +2,7 @@
 // Do not edit by hand: src/openapi/render.test.ts fails when this file is stale.
 
 /** The `info.version` of the API contract this file was generated from. */
-export const API_CONTRACT_VERSION = "1.4.0";
+export const API_CONTRACT_VERSION = "1.5.0";
 
 export type JsonObject = Record<string, unknown>;
 
@@ -1353,6 +1353,7 @@ export const OPERATION_INDEX: readonly OperationIndexEntry[] = [
   { operationId: "postSourcesByIdRun", method: "POST", path: "/api/admin/sources/{id}/run", tokenAllowed: true, heldForApproval: false, paginated: false, permissions: ["sync.manage"] },
   { operationId: "postSourcesByIdTest", method: "POST", path: "/api/admin/sources/{id}/test", tokenAllowed: true, heldForApproval: false, paginated: false, permissions: ["sync.read"] },
   { operationId: "getSourcesMappingDefaults", method: "GET", path: "/api/admin/sources/mapping-defaults", tokenAllowed: true, heldForApproval: false, paginated: false, permissions: ["sync.read"] },
+  { operationId: "postSourcesScim", method: "POST", path: "/api/admin/sources/scim", tokenAllowed: true, heldForApproval: false, paginated: false, permissions: ["sync.manage"] },
   { operationId: "postSourcesTest", method: "POST", path: "/api/admin/sources/test", tokenAllowed: true, heldForApproval: false, paginated: false, permissions: ["sync.manage"] },
   { operationId: "getSshCa", method: "GET", path: "/api/admin/ssh/ca", tokenAllowed: true, heldForApproval: false, paginated: false, permissions: ["access.read"] },
   { operationId: "postSshCa", method: "POST", path: "/api/admin/ssh/ca", tokenAllowed: true, heldForApproval: false, paginated: false, permissions: ["access.manage"] },

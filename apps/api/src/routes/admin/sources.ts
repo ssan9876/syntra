@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import {
+  createScimSourceRequest,
   createSourceRequest,
   deleteSourceQuery,
   idParam,
@@ -19,6 +20,7 @@ import {
   SourceCountsChangedError,
   SourceOwnsObjectsError,
   applySourceSchedule,
+  createScimSource,
   createSource,
   deleteSource,
   findSource,
@@ -367,6 +369,48 @@ export async function registerAdminSourceRoutes(
 
       // The row carries only the secret's name; the password itself is in the
       // vault and is never echoed.
+      return reply.status(201).send(source);
+    },
+  );
+
+  // The source inbound SCIM writes into (routes/scim). Nothing else made one:
+  // `POST /sources` makes LDAP sources only, so every SCIM write answered 409.
+  app.post(
+    '/sources/scim',
+    { preHandler: requirePermission(PERMISSIONS.SYNC_MANAGE) },
+    async (request, reply) => {
+      const body = createScimSourceRequest.parse(request.body);
+
+      const source = await request.db(async (tx) => {
+        const clash = await tx.directorySource.findFirst({ where: { name: body.name } });
+        if (clash) {
+          throw new ProblemError(409, 'conflict', 'Conflict', `a source is already named ${body.name}`);
+        }
+        // SCIM refuses to choose between two (routes/scim/users.ts), so a
+        // second one would stop every SCIM write.
+        const existing = await tx.directorySource.findFirst({ where: { type: 'scim' } });
+        if (existing) {
+          throw new ProblemError(
+            409,
+            'scim-source-exists',
+            'SCIM source exists',
+            `SCIM source "${existing.name}" already exists.`,
+          );
+        }
+
+        const created = await createScimSource(tx, { name: body.name });
+        await recordEvent(tx, {
+          actorUserId: request.session.userId,
+          action: 'source.create',
+          targetType: 'DirectorySource',
+          targetId: created.id,
+          outcome: 'success',
+          sourceIp: request.ip,
+          payload: { name: created.name, type: 'scim' },
+        });
+        return created;
+      });
+
       return reply.status(201).send(source);
     },
   );

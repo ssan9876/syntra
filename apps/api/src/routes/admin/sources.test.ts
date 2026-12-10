@@ -4,6 +4,7 @@ import {
   ASSIGNABLE_FIELDS,
   DEFAULT_MAPPINGS,
   PERMISSIONS,
+  SCIM_USER_SCHEMA,
   SYNC_JOB,
   assignRole,
   localMasterKeyProvider,
@@ -11,6 +12,7 @@ import {
   createRole,
   createUser,
   hashPassword,
+  issueApiToken,
   setPasswordHash,
   syncScheduleKey,
   type Permission,
@@ -1484,5 +1486,68 @@ describe('a manual run is a job, not a request', () => {
     // And no run row invented for a job nobody will ever take.
     const runs = await withTenant(ctx.tenantId, (tx) => tx.syncRun.findMany());
     expect(runs).toEqual([]);
+  });
+});
+
+describe('the SCIM source', () => {
+  /** A service account token, as an identity provider would hold. */
+  const scimToken = () =>
+    withTenant(ctx.tenantId, async (tx) => {
+      const user = await createUser(tx, { login: 'svc-entra', email: 'svc-entra@acme.test', displayName: 'Entra' });
+      const role = await createRole(tx, 'SCIM', [PERMISSIONS.DIRECTORY_WRITE, PERMISSIONS.DIRECTORY_READ]);
+      await assignRole(tx, user.id, role.id);
+      const issued = await issueApiToken(tx, { userId: user.id, name: 'entra', scopes: [], expiresAt: null, createdBy: null });
+      return issued.token;
+    });
+
+  const createScimUser = (token: string) =>
+    ctx.app.inject({
+      method: 'POST',
+      url: '/scim/v2/Users',
+      headers: { host: ctx.host, authorization: `Bearer ${token}`, 'content-type': 'application/scim+json' },
+      payload: {
+        schemas: [SCIM_USER_SCHEMA],
+        userName: 'ada@acme.test',
+        emails: [{ value: 'ada@acme.test', primary: true }],
+      },
+    });
+
+  it('is created over the API, and SCIM can then provision into it', async () => {
+    const cookie = await adminCookie([PERMISSIONS.SYNC_MANAGE, PERMISSIONS.SYNC_READ]);
+    const token = await scimToken();
+    expect((await createScimUser(token)).statusCode).toBe(409);
+
+    const res = await post('/api/admin/sources/scim', cookie, { name: 'Entra ID' });
+
+    expect(res.statusCode, res.payload).toBe(201);
+    expect(res.json()).toMatchObject({ name: 'Entra ID', type: 'scim', schedule: null, writebackEnabled: false });
+    const created = await createScimUser(token);
+    expect(created.statusCode, created.payload).toBe(201);
+    const account = await withTenant(ctx.tenantId, (tx) => tx.user.findFirst({ where: { login: 'ada@acme.test' } }));
+    expect(account?.sourceId).toBe(res.json().id);
+    const events = await withTenant(ctx.tenantId, (tx) =>
+      tx.auditEvent.findMany({ where: { action: 'source.create', targetId: res.json().id } }),
+    );
+    expect(events.map((e) => e.payload)).toEqual([{ name: 'Entra ID', type: 'scim' }]);
+  });
+
+  it('refuses a second one, which would stop every SCIM write', async () => {
+    const cookie = await adminCookie([PERMISSIONS.SYNC_MANAGE]);
+    expect((await post('/api/admin/sources/scim', cookie, { name: 'Entra ID' })).statusCode).toBe(201);
+
+    const res = await post('/api/admin/sources/scim', cookie, { name: 'Okta' });
+
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({ title: 'SCIM source exists', detail: 'SCIM source "Entra ID" already exists.' });
+  });
+
+  it('needs sync.manage', async () => {
+    const reader = await adminCookie([PERMISSIONS.SYNC_READ]);
+    expect((await post('/api/admin/sources/scim', reader, { name: 'Entra ID' })).statusCode).toBe(403);
+  });
+
+  it('takes nothing but a name', async () => {
+    const cookie = await adminCookie([PERMISSIONS.SYNC_MANAGE]);
+    expect((await post('/api/admin/sources/scim', cookie, { name: 'Entra ID', config })).statusCode).toBe(400);
   });
 });

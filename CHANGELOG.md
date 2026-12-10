@@ -8,6 +8,9 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Fixed
+- Inbound SCIM: `POST /api/admin/sources/scim` with a `name` creates the SCIM source (`sync.manage`, one per tenant, audited as `source.create`). Before this nothing created one: `POST /api/admin/sources` makes LDAP sources only, so every SCIM write answered `409 No SCIM source is configured`. The console has no form for it yet. API contract 1.5.0. No migration.
+
 ### Changed
 - Build: pnpm 12.28.0 in place of 9.12.0. The api image no longer carries the 47 `tar` and `cross-spawn` findings of the bundled pnpm 9, and their entries are gone from `.trivyignore.yaml`. Working from source: run `corepack enable` again, then `pnpm install`. Overrides and the list of packages allowed to run install scripts are now in `pnpm-workspace.yaml`. `pnpm test --shard=N/4` takes no `--`. No migration.
 

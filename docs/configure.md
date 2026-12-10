@@ -3674,7 +3674,10 @@ lets a system that already knows the moment something changed tell you.
 ### Setting it up
 
 1. **Create a SCIM source.** It is a directory source like any other, and it is
-   what will own everything the IdP pushes.
+   what will own everything the IdP pushes. One per tenant, made with
+   `POST /api/admin/sources/scim` and `{"name": "Entra ID"}` (needs
+   `sync.manage`); the console has no form for it yet. Until it exists, every
+   SCIM write answers `409 No SCIM source is configured`.
 2. **Create a service account** — a user with nobody behind it — and give it a
    role holding `directory.write`.
 3. **Issue an API token** for it (see [Machine access](#machine-access)).
