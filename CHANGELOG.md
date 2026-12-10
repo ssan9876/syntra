@@ -8,6 +8,9 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Fixed
+- Proxy applications: the nginx configuration on the application's page now has `proxy_redirect off` on the sign-in path. Without it nginx rewrote Syntra's redirect to the application's host, and sign-in looped between `/start`, `/authorize` and `/login`. Copy the nginx configuration again, or add the line to the `location /api/forward-auth/<tenant>/<app>/` block. Found with nginx 1.31.11; Traefik and Caddy are not affected. No migration.
+
 ### Changed
 - Build: pnpm 12.28.0 in place of 9.12.0. The api image no longer carries the 47 `tar` and `cross-spawn` findings of the bundled pnpm 9, and their entries are gone from `.trivyignore.yaml`. Working from source: run `corepack enable` again, then `pnpm install`. Overrides and the list of packages allowed to run install scripts are now in `pnpm-workspace.yaml`. `pnpm test --shard=N/4` takes no `--`. No migration.
 

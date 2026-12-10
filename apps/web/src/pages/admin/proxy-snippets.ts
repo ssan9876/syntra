@@ -78,7 +78,10 @@ export function nginxSnippet(input: SnippetInput): string {
       '    proxy_set_header X-Forwarded-Method $request_method;',
       '}',
     ],
-    [`location ${input.pathPrefix}/ {`, `    proxy_pass ${input.syntraUrl};`, ...sni, '}'],
+    // `proxy_redirect off`: Syntra's redirects to its own `…/authorize` share
+    // this location's path, and nginx's default rewrite would point them at
+    // the application's host, where the sign-in loops.
+    [`location ${input.pathPrefix}/ {`, `    proxy_pass ${input.syntraUrl};`, '    proxy_redirect off;', ...sni, '}'],
     [
       'location / {',
       '    auth_request /_syntra_verify;',

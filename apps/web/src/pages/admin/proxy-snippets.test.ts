@@ -36,6 +36,13 @@ describe('nginx', () => {
     expect(text).toContain(`"${SECRET_PLACEHOLDER}"`);
     expect(text).not.toContain('proxy_ssl_server_name');
   });
+
+  it('passes Syntra’s redirects on unchanged from the sign-in path', () => {
+    // nginx 1.31 rewrote `https://idm…/api/forward-auth/…/authorize` to the
+    // application's host by default, and the sign-in looped there.
+    const block = nginxSnippet(input).match(new RegExp(`location ${PREFIX}/ \\{([^}]*)\\}`))![1]!;
+    expect(block).toContain('proxy_redirect off;');
+  });
 });
 
 describe('Traefik', () => {
