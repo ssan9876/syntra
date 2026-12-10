@@ -8,6 +8,9 @@ message, shown on the GitHub release and in Administration → Updates.
 
 ## [Unreleased]
 
+### Fixed
+- SSH certificates: the web container now forwards `/ssh/applications/` to the API. Before this, `ca-keys` and `revoked-keys` answered the console page with `200`, the fetch script in `docs/guides/ssh-certificates.md` wrote it to the server, and `sshd` refused every key (`invalid format`). Docker Compose and Helm; a reverse proxy that routes the whole host to `web` needs no change. Found on a test instance with OpenSSH 10.6. No migration.
+
 ### Changed
 - Build: pnpm 12.28.0 in place of 9.12.0. The api image no longer carries the 47 `tar` and `cross-spawn` findings of the bundled pnpm 9, and their entries are gone from `.trivyignore.yaml`. Working from source: run `corepack enable` again, then `pnpm install`. Overrides and the list of packages allowed to run install scripts are now in `pnpm-workspace.yaml`. `pnpm test --shard=N/4` takes no `--`. No migration.
 
