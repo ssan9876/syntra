@@ -11,12 +11,12 @@
     "start:radius": "node --env-file-if-exists=../../.env --import tsx src/server-radius.ts"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1146.0",
+    "@aws-sdk/client-s3": "^3.1185.0",
     "@aws-sdk/lib-storage": "^3.1146.0",
     "@fastify/cookie": "^11.1.5",
-    "@fastify/formbody": "^9.0.0",
+    "@fastify/formbody": "^9.0.2",
     "@fastify/rate-limit": "^11.3.0",
-    "@fastify/static": "^10.1.12",
+    "@fastify/static": "^11.0.0",
     "@nuintun/qrcode": "5.0.3",
     "@opentelemetry/api": "^1.10.0",
     "@opentelemetry/context-async-hooks": "^3.1.2",
@@ -24,7 +24,7 @@
     "@opentelemetry/exporter-trace-otlp-http": "^0.302.0",
     "@opentelemetry/resources": "^3.1.2",
     "@opentelemetry/sdk-trace": "^3.1.2",
-    "@prisma/instrumentation": "7.10.0",
+    "@prisma/instrumentation": "7.10.1",
     "@prometheus-io/client": "^0.16.1",
     "@syntra/connectors": "workspace:*",
     "@syntra/contracts": "workspace:*",
@@ -42,7 +42,7 @@
     "@peculiar/x509": "3.1.0",
     "@types/oidc-provider": "9.12.1",
     "asn1js": "4.1.0",
-    "openid-client": "6.8.8",
+    "openid-client": "6.9.1",
     "otpauth": "9.5.2",
     "reflect-metadata": "0.2.2"
   }
