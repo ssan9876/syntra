@@ -107,6 +107,7 @@ The published site also links to the [demo](https://github.com/ssan9876/syntra/t
 | Back up, restore, update, or respond to an incident | [Operations and runbooks](operate.md) |
 | Run Syntra on Proxmox, Unraid, or Kubernetes | [Deployment guides](install.md#further-reading) |
 | Use the Terraform provider | [Terraform provider](https://github.com/ssan9876/syntra/tree/main/terraform-provider-syntra) |
+| Try the public demo stack locally | [Demo deployment](https://github.com/ssan9876/syntra/tree/main/deploy/demo) |
 | Decide between Syntra and another IAM | [Comparison](comparison.md) |
 | Contribute code or report a security issue | [Contributing](https://github.com/ssan9876/syntra/blob/main/CONTRIBUTING.md) and [security](https://github.com/ssan9876/syntra/blob/main/SECURITY.md) |
 

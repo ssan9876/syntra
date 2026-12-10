@@ -15,7 +15,7 @@ From a checkout (the stack mounts `infra/initdb` from it):
 
 ```bash
 git clone https://github.com/ssan9876/syntra.git && cd syntra
-SYNTRA_VERSION=1.28.0 deploy/demo/reset.sh
+SYNTRA_VERSION=1.29.0 deploy/demo/reset.sh
 ```
 
 The first run writes `deploy/demo/.env` with generated secrets and a
@@ -44,7 +44,7 @@ next reset applies them):
 
 ```bash
 DEMO_HOST=demo.example.com PUBLIC_URL=https://demo.example.com \
-SYNTRA_VERSION=1.19.1 deploy/demo/reset.sh
+SYNTRA_VERSION=1.29.0 deploy/demo/reset.sh
 ```
 
 `reset.sh` makes `DEMO_HOST` the demo tenant's primary domain, so SAML, OIDC
