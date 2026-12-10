@@ -87,6 +87,13 @@ export const createSourceRequest = z
   })
   .strict();
 
+/** The source inbound SCIM writes into. It has no connection, schedule or write-back. */
+export const createScimSourceRequest = z
+  .object({
+    name: z.string().min(1).max(256),
+  })
+  .strict();
+
 /**
  * Every field optional, and only what was sent is written: changing a
  * schedule must not mean resending the whole connection configuration.

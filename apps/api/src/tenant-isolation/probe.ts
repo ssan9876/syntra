@@ -383,6 +383,7 @@ export const NO_ID_INPUT: ReadonlyMap<string, string> = new Map<string, string>(
   ['POST /api/admin/groups', 'Creates a group from a name and description.'],
   ['POST /api/admin/lifecycle-operations/simulate', 'A pure what-if over the state described in the body; it reads no saved object.'],
   ['POST /api/admin/sources', 'Creates a directory source from a connection description.'],
+  ['POST /api/admin/sources/scim', 'Creates the SCIM source from a name.'],
   ['POST /api/admin/identity-reference-values', 'Adds a department or location name.'],
   ['POST /api/admin/person-sources', 'Creates an HR source from a connection description.'],
   ['POST /api/admin/applications/from-catalog', 'Installs a catalog template by its product-wide key.'],
