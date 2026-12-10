@@ -9,7 +9,7 @@
   },
   "license": "Apache-2.0",
   "dependencies": {
-    "@aws-sdk/client-kms": "^3.1141.0",
+    "@aws-sdk/client-kms": "^3.1185.0",
     "@peculiar/asn1-schema": "3.1.0",
     "@peculiar/x509": "3.1.0",
     "@simplewebauthn/server": "14.1.0",
