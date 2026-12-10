@@ -188,6 +188,7 @@ location = /_syntra_verify {
 
 location /api/forward-auth/<tenant-id>/<application-id>/ {
     proxy_pass https://idm.example.com;
+    proxy_redirect off;
     proxy_ssl_server_name on;
 }
 
@@ -210,6 +211,9 @@ location / {
 nginx's `auth_request` accepts only `2xx`, `401` and `403` from the check,
 which is why nginx uses `…/verify` (always `401`) and turns it into a
 redirect with `error_page`.
+
+Keep `proxy_redirect off` on the sign-in path. Without it nginx rewrites
+Syntra's redirect to the application's host, and the sign-in loops.
 
 ### Traefik
 
@@ -314,7 +318,7 @@ never receives the secret.
 | `403` for everyone, and Syntra's log has `forward-auth check refused: proxy secret missing or wrong` | The proxy sends no secret or an old one. Copy the secret again, or issue a new one and update the proxy. For Traefik, check the `-secret` middleware comes first. |
 | `403` for everyone, and `forward-auth check refused: X-Forwarded-Host is not the external URL host` | The External URL's host or port differs from the one people open, or something in front of the proxy sends its own `X-Forwarded-Host`. Fix the External URL, or make the front proxy replace the header. |
 | `404` from the check | The application is inactive, deleted, not a Proxy application, or not saved yet. Or the proxy calls another tenant's path. |
-| A sign-in loop | The proxy does not route `/api/forward-auth/<tenant>/<app>/` to Syntra, or it runs the check on that path too. Route it to Syntra before the check. |
+| A sign-in loop | The proxy does not route `/api/forward-auth/<tenant>/<app>/` to Syntra, or it runs the check on that path too. Route it to Syntra before the check. nginx: `proxy_redirect off` is missing from that location. |
 | `Sign-in not completed` after signing in | The sign-in took longer than 1 minute between Syntra and the callback, or the browser refused the state cookie. Open the application again. |
 | `Not available to you` | The person is not assigned the application, or a sign-in policy rule refuses it. Check **Assignments** and **Activity**. |
 | The application sees no headers | nginx: the `auth_request_set` lines are missing, or a header was renamed in Syntra without updating them. Traefik: `authResponseHeaders`. Caddy: `copy_headers`. Copy the configuration again. |

@@ -9,6 +9,7 @@ message, shown on the GitHub release and in Administration → Updates.
 ## [Unreleased]
 
 ### Fixed
+- Proxy applications: the nginx configuration on the application's page now has `proxy_redirect off` on the sign-in path. Without it nginx rewrote Syntra's redirect to the application's host, and sign-in looped between `/start`, `/authorize` and `/login`. Copy the nginx configuration again, or add the line to the `location /api/forward-auth/<tenant>/<app>/` block. Found with nginx 1.31.11; Traefik and Caddy are not affected. No migration.
 - SSH certificates: the web container now forwards `/ssh/applications/` to the API. Before this, `ca-keys` and `revoked-keys` answered the console page with `200`, the fetch script in `docs/guides/ssh-certificates.md` wrote it to the server, and `sshd` refused every key (`invalid format`). Docker Compose and Helm; a reverse proxy that routes the whole host to `web` needs no change. Found on a test instance with OpenSSH 10.6. No migration.
 
 ### Changed
