@@ -302,7 +302,8 @@ containerSecurityContext:
 
 # -----------------------------------------------------------------------------
 # Ingress. Routes the whole host to the web Service; nginx inside that pod
-# forwards /api, /saml, /oidc, /federation, /scim, /health and /metrics.
+# forwards /api, /saml, /oidc, /federation, /scim, /ssh/applications, /health
+# and /metrics.
 # -----------------------------------------------------------------------------
 ingress:
   enabled: false
