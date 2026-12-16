@@ -308,8 +308,8 @@ importers:
         specifier: ^5.12.8
         version: 5.12.8
       jose:
-        specifier: 6.2.12
-        version: 6.2.12
+        specifier: 6.3.1
+        version: 6.3.1
       oidc-provider:
         specifier: 9.12.2
         version: 9.12.2
@@ -477,8 +477,8 @@ importers:
         specifier: 2.5.0
         version: 2.5.0
       jose:
-        specifier: 6.2.12
-        version: 6.2.12
+        specifier: 6.3.1
+        version: 6.3.1
       ldapts:
         specifier: ^9.2.0
         version: 9.2.0
@@ -539,8 +539,8 @@ importers:
         specifier: 0.9.12
         version: 0.9.12
       jose:
-        specifier: 6.2.12
-        version: 6.2.12
+        specifier: 6.3.1
+        version: 6.3.1
       oidc-provider:
         specifier: 9.12.2
         version: 9.12.2
@@ -2666,11 +2666,8 @@ packages:
     resolution: {integrity: sha512-AC/7JofJvZGrrneWNaEnJeOLUx+JlGt7tNa0wZiRPT4MY1wmfKjt2+6O2p2uz2+skll8OZZmJMNqeke7kKbNgQ==}
     hasBin: true
 
-  jose@6.2.12:
-    resolution: {integrity: sha512-9NiFmJEex0sy2Dk58j2UGBSHgUs2ypF9eZSu4L6vjOX3Dp96Sw1F3uL+H+D1sx02jZZdzUT0HgvCy59CuvXcWw==}
-
-  jose@6.3.0:
-    resolution: {integrity: sha512-LlJZRLi7aBKfJWPFaikQ28HrxWWDU6a0j6zW0L/N+4rpZ5zdTWuf6QlBwGlsJufZuh/rajqt1Hx4JIZ6LaSqFg==}
+  jose@6.3.1:
+    resolution: {integrity: sha512-mk93iX+xGxYGLrE4ClUZQ7ejfBIr6BO8ZZJ0/sFHlMAA1lJJRkVTN1eOOf+OWHvX6d0yEAixxyPOE7P6oZhOEg==}
 
   js-tokens@4.0.0:
     resolution: {integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==}
@@ -5954,9 +5951,7 @@ snapshots:
 
   jiti@2.7.0: {}
 
-  jose@6.2.12: {}
-
-  jose@6.3.0: {}
+  jose@6.3.1: {}
 
   js-tokens@4.0.0: {}
 
@@ -6191,7 +6186,7 @@ snapshots:
   oidc-provider@9.12.2:
     dependencies:
       debug: 4.4.3
-      jose: 6.2.12
+      jose: 6.3.1
       koa: 3.2.1
     transitivePeerDependencies:
       - supports-color
@@ -6204,7 +6199,7 @@ snapshots:
 
   openid-client@6.9.1:
     dependencies:
-      jose: 6.3.0
+      jose: 6.3.1
       oauth4webapi: 3.8.9
 
   optionator@0.9.4:
