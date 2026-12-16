@@ -19,7 +19,7 @@
     "argon2": "^0.45.2",
     "asn1js": "4.1.0",
     "ipaddr.js": "2.5.0",
-    "jose": "6.2.12",
+    "jose": "6.3.1",
     "ldapts": "^9.2.0",
     "nodemailer": "^10.6.4",
     "otpauth": "9.5.2",
